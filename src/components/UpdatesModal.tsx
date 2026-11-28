@@ -25,6 +25,53 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.26.2LH.0',
+    version: 'R1.26.2LH.0',
+    label: 'Correção · Super Mario TypeScript World Online (Testes)',
+    title: 'Novo Modo Super Mario TypeScript World Online (Versão em Testes) com Mapas em Nuvem por Burocratas',
+    isFix: true,
+    items: [
+      'Adicionado o modo em testes Super Mario TypeScript World Online na tela inicial, carregando mundos, submundos e fases oficiais de Super Mario World diretamente da nuvem Firebase.',
+      'Controle rigoroso de publicação no banco de dados: apenas contas Google autorizadas como burocratas nas regras de segurança podem enviar ou atualizar mapas oficiais na nuvem, sem expor credenciais no cliente.',
+      'Plaqueta e indicadores visuais dedicados no Overworld SMB3 sinalizando o modo World Online e o estado dos mapas publicados.',
+    ],
+  },
+  {
+    uid: 'R1.26.1PJ.0',
+    version: 'R1.26.1PJ.0',
+    label: 'Correção · Consulta em Nuvem & Notificação de Mapa Ausente',
+    title: 'Abertura Prioritária em Nuvem no World Online com Notificação Direta ao Burocrata Quando o Mapa Não Existir',
+    isFix: true,
+    items: [
+      'Ao entrar no World Online, selecionar qualquer fase ou atravessar canos/portas de warp no modo online, o jogo consulta diretamente o mapa correspondente no Firebase Firestore.',
+      'Quando o mapa esperado ainda não estiver salvo na nuvem, o jogo interrompe a abertura com segurança e exibe uma notificação indicando o arquivo esperado e a chave do mapa para que o burocrata faça o upload.',
+      'Burocratas autenticados podem enviar o mapa padrão do repositório em 1 clique ou selecionar um arquivo .json personalizado tanto pelo aviso quanto pelo Editor e pelo Overworld.',
+    ],
+  },
+  {
+    uid: 'R1.26.2E.0',
+    version: 'R1.26.2E.0',
+    label: 'Recurso · Lunar Magic Completo, 3 Biomas & 6 Novos Inimigos',
+    title: 'Editor Estilo Lunar Magic Enriquecido, Novos Biomas (Noite, Pôr-do-Sol e Star World) e 6 Inimigos SMW',
+    items: [
+      'Editor de Fases ampliado com ferramenta Linha (atalho L com pré-visualização Bresenham), edição por Camadas (Tudo / Apenas Blocos / Apenas Entidades), carimbos rápidos Lunar Magic (escadaria 4×4, arco de moedas, ponte musical, combo [!] e par Chave + Fechadura) e botão "Copiar Tela Txx".',
+      'Adicionados 3 novos biomas jogáveis e musicais (Hex 011A Noite Estrelada, Hex 011B Pôr-do-Sol e Hex 011C Star World) e 2 novas paletas de tabuleiro SMB3 para mundos (Noite e Star World).',
+      'Adicionados 6 novos inimigos inspirados em Super Mario World com IA e física próprias: Spiny (protegido contra pulo comum, vulnerável ao Pulo Carpado), Buzzy Beetle (imune a fogo), Monty Mole (salta em perseguição), Chargin’ Chuck (3 pontos de vida e investida), Rex (2 pisões) e Thwomp (esmagador vertical).',
+    ],
+  },
+  {
+    uid: 'R1.24.AE.8',
+    version: 'R1.24.AE.8',
+    label: 'Correção · Novos Blocos, Biomas no World & Fase por Hex (SMB3)',
+    title: 'Novos Blocos (Grama, Terra e Biomas), 5 Novos Temas no Modo World e Atribuição de Fases por Hexadecimal (SMB3)',
+    isFix: true,
+    items: [
+      'Adicionados 11 novos blocos no Editor de Fases e no motor do jogo: Grama (grass_ground), Terra (dirt), Areia (sand_ground), Arenito (sandstone_brick), Neve (snow_ground), Gelo (ice_block com física escorregadia), Madeira (wood_plank), Pedra Musgo (moss_stone), Nuvem Sólida (cloud_block), Rocha Vulcânica (obsidian_brick) e Bloco Musical (note_block com quique vertical e efeito sonoro).',
+      'Adicionados 5 novos tipos de fases e paletas de mapa no Modo World e no Editor: Deserto (Hex 0115), Neve (Hex 0116), Céu (Hex 0117), Floresta (Hex 0118) e Vulcão (Hex 0119), com cenários parallax exclusivos, trilhas musicais próprias, paletas de tabuleiro SMB3 (Neve, Céu, Floresta) e mundos/submundos enriquecidos.',
+      'Nova opção estilo Super Mario Bros. 3 no Editor de Fases e no Editor do Mundo para escolher e inserir exatamente qual fase (pelo código Hexadecimal, incluindo mapas do catálogo e fases personalizadas com Hex definido) será usada em cada nó do Modo World.',
+    ],
+  },
+  {
     uid: 'R1.26.1J9.0',
     version: 'R1.26.1J9.0',
     label: 'Correção · 7 Mundos + 7 Submundos (JSON & Lunar Magic)',

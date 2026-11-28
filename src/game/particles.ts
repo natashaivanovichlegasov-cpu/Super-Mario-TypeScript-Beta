@@ -106,6 +106,18 @@ export class ParticleSystem {
         return { primary: '#ffffff', secondary: '#c8d0ec', accent: '#d82058' };
       case 'dry_bones':
         return { primary: '#fcfcfc', secondary: '#b8c0d8', accent: '#687090' };
+      case 'spiny':
+        return { primary: '#d82800', secondary: '#f86820', accent: '#fcfcfc' };
+      case 'buzzy_beetle':
+        return { primary: '#1c4898', secondary: '#4888e8', accent: '#f8d888' };
+      case 'monty_mole':
+        return { primary: '#985828', secondary: '#d88848', accent: '#fce0a8' };
+      case 'chargin_chuck':
+        return { primary: '#188838', secondary: '#fce060', accent: '#fcfcfc' };
+      case 'rex':
+        return { primary: '#7838a8', secondary: '#b868e8', accent: '#fce078' };
+      case 'thwomp':
+        return { primary: '#607088', secondary: '#98acc8', accent: '#384458' };
       default:
         return { primary: '#fc9838', secondary: '#fffa50', accent: '#ffffff' };
     }
@@ -114,7 +126,7 @@ export class ParticleSystem {
   // --- EFFECT EMITTERS ---
 
   /** Classic tumbling brick shards + theme-colored flying splinters + impact ring & dust puffs */
-  public emitBrickBreak(x: number, y: number, theme: 'overworld' | 'underground' | 'castle' | 'underwater' | 'ghost_house' = 'overworld') {
+  public emitBrickBreak(x: number, y: number, theme: LevelTheme = 'overworld') {
     const themeColors =
       theme === 'underground'
         ? { primary: '#187888', secondary: '#70d8e8', dust: '#70b8c8', ring: '#70d8e8' }
@@ -124,6 +136,22 @@ export class ParticleSystem {
         ? { primary: '#e05848', secondary: '#ffb090', dust: '#98e0ff', ring: '#98e0ff' }
         : theme === 'ghost_house'
         ? { primary: '#48346c', secondary: '#8868b0', dust: '#b898e0', ring: '#c898ff' }
+        : theme === 'desert'
+        ? { primary: '#d89838', secondary: '#ffe090', dust: '#f4c878', ring: '#ffe8a0' }
+        : theme === 'snow'
+        ? { primary: '#78c8f8', secondary: '#ffffff', dust: '#d8f0ff', ring: '#ffffff' }
+        : theme === 'sky'
+        ? { primary: '#d8e8ff', secondary: '#ffffff', dust: '#ffffff', ring: '#a8e0ff' }
+        : theme === 'forest'
+        ? { primary: '#488838', secondary: '#a8d878', dust: '#98d888', ring: '#b8f098' }
+        : theme === 'volcano'
+        ? { primary: '#583030', secondary: '#ff7840', dust: '#ff8848', ring: '#ffa040' }
+        : theme === 'night'
+        ? { primary: '#203878', secondary: '#78a8f8', dust: '#98c0ff', ring: '#fce078' }
+        : theme === 'sunset'
+        ? { primary: '#a84828', secondary: '#f8a858', dust: '#f8b878', ring: '#ffe090' }
+        : theme === 'star_world'
+        ? { primary: '#4838a8', secondary: '#f8e068', dust: '#98f8ff', ring: '#ff98f8' }
         : { primary: undefined, secondary: '#f8b880', dust: '#e09060', ring: '#fff4c0' };
 
     // 4 main tumbling corner brick chunks
@@ -161,6 +189,22 @@ export class ParticleSystem {
         ? ['#e05848', '#ffb090', '#98e0ff']
         : theme === 'ghost_house'
         ? ['#48346c', '#8868b0', '#241438']
+        : theme === 'desert'
+        ? ['#d89838', '#ffe090', '#985c18']
+        : theme === 'snow'
+        ? ['#78c8f8', '#ffffff', '#4898d8']
+        : theme === 'sky'
+        ? ['#b8d8ff', '#ffffff', '#88b8f8']
+        : theme === 'forest'
+        ? ['#488838', '#a8d878', '#285820']
+        : theme === 'volcano'
+        ? ['#482020', '#ff6830', '#281010']
+        : theme === 'night'
+        ? ['#203878', '#78a8f8', '#101c40']
+        : theme === 'sunset'
+        ? ['#a84828', '#f8a858', '#682418']
+        : theme === 'star_world'
+        ? ['#4838a8', '#f8e068', '#68d8ff']
         : ['#c84c0c', '#f8b880', '#882800'];
 
     for (let i = 0; i < 10; i++) {
@@ -254,6 +298,12 @@ export class ParticleSystem {
         ? '#88d878'
         : theme === 'volcano'
         ? '#f87838'
+        : theme === 'night'
+        ? '#88b4ff'
+        : theme === 'sunset'
+        ? '#f8b068'
+        : theme === 'star_world'
+        ? '#fce878'
         : '#f8b880';
 
     for (let i = 0; i < 4; i++) {

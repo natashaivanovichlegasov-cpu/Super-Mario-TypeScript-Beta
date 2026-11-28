@@ -2111,6 +2111,14 @@ export function createSingleplayerLevel(
     underwater: 'OCEANO',
     ghost_house: 'MANSÃO FANTASMA',
     castle: isFinalCastle ? 'CASTELO FINAL' : `CASTELO ${w}`,
+    desert: 'DESERTO',
+    snow: 'NEVE',
+    sky: 'CÉU',
+    forest: 'FLORESTA',
+    volcano: 'VULCÃO',
+    night: 'NOITE ESTRELADA',
+    sunset: 'PÔR DO SOL',
+    star_world: 'STAR WORLD',
   };
 
   const bgColor =
@@ -4056,10 +4064,20 @@ export function createBlankCustomLevel(
       ? 'grass_ground'
       : theme === 'volcano'
       ? 'obsidian_brick'
+      : theme === 'night'
+      ? 'grass_ground'
+      : theme === 'sunset'
+      ? 'grass_ground'
+      : theme === 'star_world'
+      ? 'cloud_block'
       : 'ground';
 
   const subGroundType: TileType =
-    theme === 'forest' ? 'dirt' : theme === 'snow' ? 'ice_block' : groundType;
+    theme === 'forest' || theme === 'night' || theme === 'sunset'
+      ? 'dirt'
+      : theme === 'snow'
+      ? 'ice_block'
+      : groundType;
 
   const ceilingType: TileType =
     theme === 'castle' ? 'castle_stone' : theme === 'ghost_house' ? 'ghost_brick' : 'underground_brick';
@@ -4142,9 +4160,12 @@ const VALID_THEMES = new Set<LevelData['theme']>([
   'sky',
   'forest',
   'volcano',
+  'night',
+  'sunset',
+  'star_world',
 ]);
 
-const THEME_DEFAULT_BG: Record<LevelData['theme'], string> = {
+export const THEME_DEFAULT_BG: Record<LevelData['theme'], string> = {
   overworld: '#5c94fc',
   underground: '#000000',
   underwater: '#1840b8',
@@ -4155,6 +4176,9 @@ const THEME_DEFAULT_BG: Record<LevelData['theme'], string> = {
   sky: '#58b4fc',
   forest: '#1b5a38',
   volcano: '#280a0c',
+  night: '#0c1438',
+  sunset: '#c85840',
+  star_world: '#141044',
 };
 
 const VALID_TILE_TYPES = new Set<TileType>([
@@ -4289,6 +4313,12 @@ const VALID_ENEMY_TYPES = new Set<EnemyType>([
   'lava_bubble',
   'boo',
   'dry_bones',
+  'spiny',
+  'buzzy_beetle',
+  'monty_mole',
+  'chargin_chuck',
+  'rex',
+  'thwomp',
 ]);
 
 export interface ExportedLevelFile {
@@ -5005,7 +5035,7 @@ export function createWorldSnowStage(): LevelData {
     subTile: 'ice_block',
     platformTile: 'ice_block',
     accentTile: 'snow_ground',
-    enemyTypes: ['koopa', 'paratroopa', 'spiny'],
+    enemyTypes: ['koopa', 'paratroopa', 'red_koopa'],
   });
 }
 
@@ -5052,10 +5082,52 @@ export function createWorldVolcanoStage(): LevelData {
     platformTile: 'bridge',
     accentTile: 'moss_stone',
     useLavaPits: true,
-    enemyTypes: ['dry_bones', 'buzzy', 'hammer_bro'],
+    enemyTypes: ['dry_bones', 'koopa', 'hammer_bro'],
   });
 }
 
+export function createWorldNightStage(): LevelData {
+  return buildWorldBiomeStageTemplate({
+    id: 'world-night',
+    hexId: '011A',
+    name: 'VALE NOTURNO',
+    theme: 'night',
+    biomeLabel: 'PLANICIE NOTURNA · LUAR & ESTRELAS',
+    topTile: 'grass_ground',
+    subTile: 'dirt',
+    platformTile: 'hard_block',
+    accentTile: 'note_block',
+    enemyTypes: ['buzzy_beetle', 'spiny', 'rex'],
+  });
+}
 
+export function createWorldSunsetStage(): LevelData {
+  return buildWorldBiomeStageTemplate({
+    id: 'world-sunset',
+    hexId: '011B',
+    name: 'COLINA CREPUSCULO',
+    theme: 'sunset',
+    biomeLabel: 'POR DO SOL · REX & MONTY MOLE',
+    topTile: 'grass_ground',
+    subTile: 'dirt',
+    platformTile: 'wood_plank',
+    accentTile: 'brick',
+    enemyTypes: ['monty_mole', 'rex', 'chargin_chuck'],
+  });
+}
 
-
+export function createWorldStarWorldStage(): LevelData {
+  return buildWorldBiomeStageTemplate({
+    id: 'world-star-world',
+    hexId: '011C',
+    name: 'MUNDO ESTELAR',
+    theme: 'star_world',
+    biomeLabel: 'STAR WORLD · NUVENS COSMICAS',
+    topTile: 'cloud_block',
+    subTile: 'cloud_block',
+    platformTile: 'note_block',
+    accentTile: 'bonus_block',
+    lowGravity: true,
+    enemyTypes: ['rex', 'spiny', 'paratroopa'],
+  });
+}

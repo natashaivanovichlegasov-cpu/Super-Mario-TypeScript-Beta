@@ -420,7 +420,7 @@
         },
         "theme": {
           "type": "string",
-          "enum": ["overworld", "underground", "underwater", "castle", "ghost_house"],
+          "enum": ["overworld", "underground", "underwater", "castle", "ghost_house", "desert", "snow", "sky", "forest", "volcano", "night", "sunset", "star_world"],
           "description": "Visual and physics biome theme of the level"
         },
         "width": {
@@ -543,6 +543,324 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "WorldOnlineStage": {
+      "title": "WorldOnlineStage",
+      "description": "Official Super Mario TypeScript World Online stage map stored in Firestore by authorized bureaucrats.",
+      "type": "object",
+      "properties": {
+        "mapKey": {
+          "type": "string",
+          "description": "Canonical map key matching repository filename or hex code",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sourceFilename": {
+          "type": "string",
+          "description": "Suggested repository JSON filename",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "title": {
+          "type": "string",
+          "description": "Stage display title",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["overworld", "underground", "underwater", "castle", "ghost_house", "desert", "snow", "sky", "forest", "volcano", "night", "sunset", "star_world"],
+          "description": "Stage biome theme"
+        },
+        "width": {
+          "type": "integer",
+          "description": "Stage width in tiles (20..240)"
+        },
+        "height": {
+          "type": "integer",
+          "description": "Stage height in tiles (15)"
+        },
+        "bgColor": {
+          "type": "string",
+          "description": "Stage background color hex",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "musicTrack": {
+          "type": "string",
+          "description": "Music track override or auto",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "timeLimit": {
+          "type": "integer",
+          "description": "Stage timer in seconds (60..999)"
+        },
+        "enemySpeedMultiplier": {
+          "type": "number",
+          "description": "Enemy speed multiplier (0.5..3.0)"
+        },
+        "useBonusBackdrop": {
+          "type": "boolean",
+          "description": "SMW bonus backdrop flag"
+        },
+        "lowGravity": {
+          "type": "boolean",
+          "description": "Lunar Magic low gravity flag"
+        },
+        "lockLeftScroll": {
+          "type": "boolean",
+          "description": "Lunar Magic left-scroll lock flag"
+        },
+        "hexId": {
+          "type": "string",
+          "description": "Optional 4-digit hex code",
+          "minLength": 0,
+          "maxLength": 8
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["normal", "pipe"],
+          "description": "Stage entry type"
+        },
+        "entryPipeDir": {
+          "type": "string",
+          "enum": ["up", "down", "left", "right"],
+          "description": "Pipe entry direction"
+        },
+        "marioStart": {
+          "type": "object",
+          "description": "Initial spawn { x, y }"
+        },
+        "flagX": {
+          "type": "number",
+          "description": "Flagpole X coordinate"
+        },
+        "castleX": {
+          "type": "number",
+          "description": "Castle X coordinate"
+        },
+        "dryFinishStartX": {
+          "type": "number",
+          "description": "Dry exterior finish X (-1 if unset)"
+        },
+        "smwNodeId": {
+          "type": "string",
+          "description": "Optional SMW node identifier",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "smwWorldName": {
+          "type": "string",
+          "description": "Optional SMW world label",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "bossName": {
+          "type": "string",
+          "description": "Optional boss display name",
+          "minLength": 0,
+          "maxLength": 48
+        },
+        "isFinalCastle": {
+          "type": "boolean",
+          "description": "Final castle flag"
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the uploading bureaucrat",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "levelPayload": {
+          "type": "object",
+          "description": "Native Firestore map storing stage tiles and entities"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Initial upload timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        }
+      },
+      "required": [
+        "mapKey",
+        "sourceFilename",
+        "title",
+        "theme",
+        "width",
+        "height",
+        "bgColor",
+        "musicTrack",
+        "timeLimit",
+        "enemySpeedMultiplier",
+        "useBonusBackdrop",
+        "lowGravity",
+        "lockLeftScroll",
+        "hexId",
+        "entryType",
+        "entryPipeDir",
+        "marioStart",
+        "flagX",
+        "castleX",
+        "dryFinishStartX",
+        "smwNodeId",
+        "smwWorldName",
+        "bossName",
+        "isFinalCastle",
+        "uploadedByUid",
+        "levelPayload",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorldOnlineWorld": {
+      "title": "WorldOnlineWorld",
+      "description": "World or subworld overworld JSON structure stored in Firestore for World Online mode.",
+      "type": "object",
+      "properties": {
+        "worldKey": {
+          "type": "string",
+          "description": "Canonical world key (e.g. wikiworld, island2, world-3, subworld-1)",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "description": "World island id",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "number": {
+          "type": "integer",
+          "description": "World number (1..7)"
+        },
+        "worldType": {
+          "type": "string",
+          "enum": ["main", "subworld"],
+          "description": "Whether world is main or subworld"
+        },
+        "parentWorldId": {
+          "type": "string",
+          "description": "Parent main world ID for subworlds",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "subworldId": {
+          "type": "string",
+          "description": "Linked subworld ID for main worlds",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "overworldGrid": {
+          "type": "object",
+          "description": "Grid dimensions { cols, rows }"
+        },
+        "name": {
+          "type": "string",
+          "description": "World display name",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "World subtitle",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "playable": {
+          "type": "boolean",
+          "description": "Playable flag"
+        },
+        "boardPalette": {
+          "type": "string",
+          "enum": ["grass", "desert", "ocean", "haunted", "volcano", "snow", "sky", "forest", "night", "star"],
+          "description": "SMB3 board palette"
+        },
+        "introStory": {
+          "type": "string",
+          "description": "Optional intro story",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "nodes": {
+          "type": "array",
+          "description": "Native list of SMW overworld nodes"
+        },
+        "paths": {
+          "type": "array",
+          "description": "Native list of SMB3 straight-line paths"
+        },
+        "decorations": {
+          "type": "array",
+          "description": "Native list of board scenery decorations"
+        },
+        "sourceFilename": {
+          "type": "string",
+          "description": "Original world JSON filename",
+          "minLength": 1,
+          "maxLength": 96
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the uploading bureaucrat",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Initial upload timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update timestamp"
+        }
+      },
+      "required": [
+        "worldKey",
+        "id",
+        "number",
+        "worldType",
+        "parentWorldId",
+        "subworldId",
+        "overworldGrid",
+        "name",
+        "subtitle",
+        "playable",
+        "boardPalette",
+        "introStory",
+        "nodes",
+        "paths",
+        "decorations",
+        "sourceFilename",
+        "uploadedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BureaucratGate": {
+      "title": "BureaucratGate",
+      "description": "Empty read-only permission gate allowing verified bureaucrats to check upload authorization via security rules without exposing emails in client code.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "User UID",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": ["uid"]
     }
   },
   "firestore": {
@@ -569,6 +887,18 @@
     "/community_levels/{levelId}": {
       "schema": { "$ref": "#/entities/CommunityLevel" },
       "description": "Public user-created custom levels uploaded from the editor or JSON files."
+    },
+    "/world_online_stages/{mapKey}": {
+      "schema": { "$ref": "#/entities/WorldOnlineStage" },
+      "description": "Stage maps stored in Firestore for Super Mario TypeScript World Online."
+    },
+    "/world_online_worlds/{worldKey}": {
+      "schema": { "$ref": "#/entities/WorldOnlineWorld" },
+      "description": "World and subworld overworld maps stored in Firestore for World Online."
+    },
+    "/bureaucrat_gate/{uid}": {
+      "schema": { "$ref": "#/entities/BureaucratGate" },
+      "description": "Zero-PII rule-enforced bureaucrat verification probe path."
     }
   }
 }

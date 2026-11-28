@@ -107,6 +107,22 @@ const PALETTE_COLORS: Record<
     hillFill: '#1c7830',
     hillShade: '#0e4c1c',
   },
+  night: {
+    oceanBg: '#060c24',
+    boardBg: '#18345a',
+    boardBorder: '#74b8f8',
+    gridStroke: '#0e2444',
+    hillFill: '#0e2848',
+    hillShade: '#081830',
+  },
+  star: {
+    oceanBg: '#0d062c',
+    boardBg: '#2e2278',
+    boardBorder: '#fde047',
+    gridStroke: '#20185a',
+    hillFill: '#443298',
+    hillShade: '#261a60',
+  },
 };
 
 export function buildStraightPathSvgData(seg: SmwPathSegment): string {

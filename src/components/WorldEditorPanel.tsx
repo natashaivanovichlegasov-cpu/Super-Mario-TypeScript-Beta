@@ -26,6 +26,7 @@ import {
   Trees,
   Undo2,
   Upload,
+  CloudUpload,
 } from 'lucide-react';
 import { LevelData, SmwSwitchColor } from '../game/types.ts';
 import {
@@ -86,6 +87,8 @@ interface WorldEditorPanelProps {
   onEditStageByHex?: (stageRef: string) => void;
   notify: (msg: string) => void;
   notifyError: (msg: string) => void;
+  isBureaucrat?: boolean;
+  onUploadWorldOnlineWorld?: (worldKey: string, island: SmwWorldIslandConfig) => Promise<void> | void;
 }
 
 const DECOR_OPTIONS: { kind: SmwMapDecorationKind; label: string }[] = [
@@ -109,6 +112,8 @@ const PALETTE_OPTIONS: { id: SmwBoardPalette; label: string }[] = [
   { id: 'forest', label: 'Floresta (Bosque Verde)' },
   { id: 'haunted', label: 'Sombrio (Fantasmas)' },
   { id: 'volcano', label: 'Vulcão / Castelo (Mundo 8)' },
+  { id: 'night', label: 'Noite Estrelada (Meia-Noite)' },
+  { id: 'star', label: 'Star World (Céu Estelar)' },
 ];
 
 function snapFreePct(v: number): number {
@@ -183,6 +188,8 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
   onEditStageByHex,
   notify,
   notifyError,
+  isBureaucrat = false,
+  onUploadWorldOnlineWorld,
 }) => {
   const [selectedIslandId, setSelectedIslandId] = useState<string>(
     worldDraft.defaultIslandId || worldDraft.islands[0]?.id || 'wikiworld'
@@ -208,6 +215,7 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
   } | null>(null);
   const [jsonScope, setJsonScope] = useState<'single' | 'pack'>('single');
   const [jsonDraftText, setJsonDraftText] = useState<string>('');
+  const [uploadingWorldOnline, setUploadingWorldOnline] = useState<boolean>(false);
   const worldFileRef = useRef<HTMLInputElement | null>(null);
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
   const dragUndoArmedRef = useRef(false);
@@ -933,6 +941,30 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
             <Play className="w-3.5 h-3.5 fill-stone-950" />
             <span>Aplicar &amp; Jogar Mundo</span>
           </button>
+          {isBureaucrat && onUploadWorldOnlineWorld && (
+            <button
+              type="button"
+              disabled={uploadingWorldOnline}
+              onClick={async () => {
+                setUploadingWorldOnline(true);
+                try {
+                  await onUploadWorldOnlineWorld(activeIsland.id, activeIsland);
+                  notify(`Mapa "${activeIsland.name}" enviado para o World Online (Firebase)!`);
+                } catch (err) {
+                  notifyError(
+                    err instanceof Error ? err.message : 'Falha ao enviar mundo para o World Online.'
+                  );
+                } finally {
+                  setUploadingWorldOnline(false);
+                }
+              }}
+              title="Enviar este Mundo/Submundo diretamente para o World Online (Firebase)"
+              className="px-2.5 py-1 rounded bg-indigo-950/95 hover:bg-indigo-900 border border-cyan-400/80 text-cyan-100 font-bold flex items-center gap-1 cursor-pointer disabled:opacity-60"
+            >
+              <CloudUpload className="w-3.5 h-3.5 text-amber-300" />
+              <span>{uploadingWorldOnline ? 'Enviando...' : 'Enviar Mundo p/ World Online'}</span>
+            </button>
+          )}
           <input
             ref={worldFileRef}
             type="file"
@@ -1502,12 +1534,15 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                         }}
                         className="w-full bg-stone-900 border border-sky-500/50 rounded px-2 py-1 text-sky-200"
                       >
-                        <optgroup label="Biomas Novos do Modo World (R1.24.AE.8)">
+                        <optgroup label="Biomas Novos do Modo World (R1.24.AE.8 + R1.26.2LH.0)">
                           <option value="theme:desert">[0115] Deserto Dourado (Areia & Arenito)</option>
                           <option value="theme:snow">[0116] Geleira Alva (Neve & Gelo)</option>
                           <option value="theme:sky">[0117] Nuvens Nota (Céu & Bloco Musical)</option>
                           <option value="theme:forest">[0118] Bosque Verde (Grama, Terra & Madeira)</option>
                           <option value="theme:volcano">[0119] Cratera Vulcão (Rocha & Lava)</option>
+                          <option value="theme:night">[011A] Noite Estrelada (Meia-Noite)</option>
+                          <option value="theme:sunset">[011B] Pôr do Sol (Crepúsculo)</option>
+                          <option value="theme:star_world">[011C] Star World (Estrelas)</option>
                         </optgroup>
                         <optgroup label="Fases Originais do Modo World (JSON)">
                           {WORLD_STAGE_JSON_REGISTRY.map(entry => (
@@ -1655,6 +1690,9 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                       <option value="sky">Céu / Nuvens</option>
                       <option value="forest">Floresta</option>
                       <option value="volcano">Vulcão</option>
+                      <option value="night">Noite</option>
+                      <option value="sunset">Pôr do Sol</option>
+                      <option value="star_world">Star World</option>
                       <option value="castle">Castelo</option>
                     </select>
                   </label>

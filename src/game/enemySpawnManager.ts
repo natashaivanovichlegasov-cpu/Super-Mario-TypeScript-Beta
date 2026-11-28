@@ -149,6 +149,24 @@ export class EnemySpawnManager {
       case 'dry_bones':
         baseSpeed = 0.75;
         break;
+      case 'spiny':
+        baseSpeed = 0.85;
+        break;
+      case 'buzzy_beetle':
+        baseSpeed = 0.78;
+        break;
+      case 'monty_mole':
+        baseSpeed = 1.25;
+        break;
+      case 'chargin_chuck':
+        baseSpeed = 1.35;
+        break;
+      case 'rex':
+        baseSpeed = 0.85;
+        break;
+      case 'thwomp':
+        baseSpeed = 0;
+        break;
       default:
         baseSpeed = 0.7;
         break;
@@ -247,12 +265,22 @@ export class EnemySpawnManager {
       };
     }
 
+    if (type === 'thwomp') {
+      return {
+        type,
+        x: tx * 16,
+        y: Math.max(48, (tyTile - 4) * 16),
+      };
+    }
+
     if (
       type === 'koopa' ||
       type === 'red_koopa' ||
       type === 'paratroopa' ||
       type === 'hammer_bro' ||
-      type === 'dry_bones'
+      type === 'dry_bones' ||
+      type === 'chargin_chuck' ||
+      type === 'rex'
     ) {
       return {
         type,
@@ -389,13 +417,16 @@ export class EnemySpawnManager {
     const tx = Math.floor(spawnX / tileSize);
     if (tx < 2 || tx >= level.width - 4) return null;
 
-    const width = 16;
+    const width = type === 'chargin_chuck' ? 18 : type === 'thwomp' ? 24 : 16;
     const height =
       type === 'koopa' ||
       type === 'red_koopa' ||
       type === 'paratroopa' ||
       type === 'hammer_bro' ||
-      type === 'dry_bones'
+      type === 'dry_bones' ||
+      type === 'chargin_chuck' ||
+      type === 'rex' ||
+      type === 'thwomp'
         ? 24
         : 16;
     const vx = EnemySpawnManager.getInitialVelocity(type, speedMult, -1);
@@ -469,6 +500,8 @@ export class EnemySpawnManager {
     const spawnY =
       type === 'paratroopa'
         ? Math.max(48, surfaceRow * tileSize - height - 18)
+        : type === 'thwomp'
+        ? Math.max(40, surfaceRow * tileSize - height - 64)
         : surfaceRow * tileSize - height;
 
     return {
@@ -486,6 +519,9 @@ export class EnemySpawnManager {
       facing: 'left',
       animFrame: 0,
       animTimer: 0,
+      hp: type === 'chargin_chuck' ? 3 : type === 'rex' ? 2 : undefined,
+      homeY: type === 'thwomp' ? spawnY : undefined,
+      thwompPhase: type === 'thwomp' ? 'idle' : undefined,
       originX: spawnX,
       fireTimer: type === 'hammer_bro' ? 42 : undefined,
     };

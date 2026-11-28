@@ -37,7 +37,7 @@
       "code": "S7-1",
       "title": "Câmara de Magma",
       "subtitle": "Submundo 7 · Setor Vulcânico",
-      "theme": "underground",
+      "theme": "volcano",
       "nodeKind": "stage",
       "stageKey": "hex:0237",
       "hexId": "0237",

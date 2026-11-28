@@ -78,7 +78,83 @@ import {
   canSwitchGameMode,
   canExitToMainMenu,
 } from '../game/modePolicy.ts';
-import { Award, Settings, Play, RotateCcw, Volume2, VolumeX, Maximize2, Minimize2, Trophy, Flame, Users, Crown, Clock, CheckCircle2, WifiOff, Hammer, ShieldAlert, Shield, ScrollText, Heart, Map as MapIcon, Bug, Crosshair, ChevronLeft, ChevronRight, Plus, Tv, Wrench, FolderOpen, Lock, Home, Globe } from 'lucide-react';
+import {
+  Award,
+  Settings,
+  Play,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Maximize2,
+  Minimize2,
+  Trophy,
+  Flame,
+  Users,
+  Crown,
+  Clock,
+  CheckCircle2,
+  WifiOff,
+  Hammer,
+  ShieldAlert,
+  Shield,
+  ScrollText,
+  Heart,
+  Map as MapIcon,
+  Bug,
+  Crosshair,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  Tv,
+  Wrench,
+  FolderOpen,
+  Lock,
+  Home,
+  Globe,
+  CloudUpload,
+  LogIn,
+  Upload,
+  AlertTriangle,
+} from 'lucide-react';
+import { User } from 'firebase/auth';
+import { signInWithGoogle, subscribeAuth } from '../firebase.ts';
+import {
+  checkIsBureaucrat,
+  fetchWorldOnlineStage,
+  fetchWorldOnlineWorlds,
+  getLocalRepositoryStageTemplate,
+  getLocalRepositoryWorldTemplate,
+  getWorldSuggestedFilename,
+  mergeUploadedWorldIntoPack,
+  resolveWorldOnlineStageRef,
+  uploadWorldOnlineStage,
+  uploadWorldOnlineStageFromJsonText,
+  uploadWorldOnlineWorld,
+  uploadWorldOnlineWorldFromJsonText,
+} from '../game/worldOnline.ts';
+
+interface WorldOnlineMissingPromptState {
+  kind: 'stage' | 'world';
+  mapKey: string;
+  suggestedFilename: string;
+  title: string;
+  detail: string;
+  canSeedFromRepo: boolean;
+  pendingNodeId?: string;
+  retryWarpReq?: {
+    targetLevelId: string;
+    targetHex?: string;
+    destPos: { x: number; y: number };
+    originSmwNodeId: string | null;
+    originSmwWorldName?: string;
+    isDoorWarp: boolean;
+    entryMode?: 'normal' | 'pipe';
+    destPipeDir?: 'up' | 'down' | 'left' | 'right';
+    isSmwSubAreaShortcut: boolean;
+  };
+  busy?: boolean;
+  error?: string;
+}
 
 export interface PlayerPhysicsStepOptions {
   isUnderwater?: boolean;
@@ -2634,8 +2710,46 @@ export const GameCanvas: React.FC = () => {
   const [isCustomWorldMapLoaded, setIsCustomWorldMapLoaded] = useState(false);
   const worldMapConfigRef = useRef<SmwWorldMapJson>(worldMapConfig);
   const customLevelsRef = useRef<LevelData[]>(customLevels);
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isBureaucrat, setIsBureaucrat] = useState(false);
+  const [isWorldOnlineMode, setIsWorldOnlineMode] = useState(false);
+  const isWorldOnlineModeRef = useRef(false);
+  const [isWorldOnlineLoading, setIsWorldOnlineLoading] = useState(false);
+  const [worldOnlineMissingWorlds, setWorldOnlineMissingWorlds] = useState<
+    { worldKey: string; suggestedFilename: string; label: string }[]
+  >([]);
+  const [worldOnlineMissingPrompt, setWorldOnlineMissingPrompt] =
+    useState<WorldOnlineMissingPromptState | null>(null);
+  const worldOnlineMissingFileInputRef = useRef<HTMLInputElement | null>(null);
+  const offlineWorldMapBackupRef = useRef<{
+    worldMapConfig: SmwWorldMapJson;
+    isCustomWorldMapLoaded: boolean;
+  } | null>(null);
+  const activeWorldOnlineStageRef = useRef<{
+    nodeId?: string;
+    mapKey: string;
+    title: string;
+    ownerWorldName?: string;
+    bossName?: string;
+    isFinalCastle?: boolean;
+  } | null>(null);
+  const handleEnterSmwStageRef = useRef<(nodeId: string) => void>(() => {});
   const [multiplayerStatus, setMultiplayerStatus] = useState(() => multiplayerClient.getStatus());
   const [multiplayerNotice, setMultiplayerNotice] = useState<MultiplayerLogoffEvent | null>(null);
+
+  useEffect(() => {
+    const unsubAuth = subscribeAuth((user) => {
+      setAuthUser(user);
+      if (!user) {
+        setIsBureaucrat(false);
+        return;
+      }
+      void checkIsBureaucrat()
+        .then(ok => setIsBureaucrat(ok))
+        .catch(() => setIsBureaucrat(false));
+    });
+    return () => unsubAuth();
+  }, []);
 
   useEffect(() => {
     worldMapConfigRef.current = worldMapConfig;
@@ -2895,6 +3009,107 @@ export const GameCanvas: React.FC = () => {
       });
       setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
     };
+    engine.onRequestWorldOnlineWarp = async (req) => {
+      const ref = resolveWorldOnlineStageRef({
+        toLevel: req.targetLevelId,
+        targetHex: req.targetHex,
+      });
+      const prevPaused = engine.isPaused;
+      engine.isPaused = true;
+      setIsPaused(true);
+      try {
+        const res = await fetchWorldOnlineStage(ref.mapKey);
+        if (res.exists) {
+          engine.isPaused = prevPaused;
+          setIsPaused(prevPaused);
+          activeWorldOnlineStageRef.current = {
+            nodeId: req.originSmwNodeId ?? activeWorldOnlineStageRef.current?.nodeId,
+            mapKey: res.mapKey,
+            title: res.level.name || res.mapKey,
+            ownerWorldName: req.originSmwWorldName ?? activeWorldOnlineStageRef.current?.ownerWorldName,
+            bossName: activeWorldOnlineStageRef.current?.bossName,
+            isFinalCastle: activeWorldOnlineStageRef.current?.isFinalCastle,
+          };
+          engine.completeWorldOnlineWarp(res.level, req);
+          return;
+        }
+        engine.cancelPendingWorldOnlineWarp();
+        setWorldOnlineMissingPrompt({
+          kind: 'stage',
+          mapKey: res.mapKey,
+          suggestedFilename: res.suggestedFilename,
+          title: `Mapa de Destino (${res.suggestedFilename})`,
+          detail: `O mapa "${res.suggestedFilename}" (chave ${res.mapKey}) ainda não existe na nuvem do World Online. Um burocrata precisa fazer o upload para acessar esta passagem.`,
+          canSeedFromRepo: res.canSeedFromRepo,
+          retryWarpReq: req,
+        });
+      } catch (err) {
+        engine.cancelPendingWorldOnlineWarp();
+        setWorldOnlineMissingPrompt({
+          kind: 'stage',
+          mapKey: ref.mapKey,
+          suggestedFilename: ref.suggestedFilename,
+          title: `Erro ao Abrir ${ref.suggestedFilename}`,
+          detail: 'Não foi possível consultar este mapa no Firebase World Online.',
+          canSeedFromRepo: Boolean(getLocalRepositoryStageTemplate(ref.mapKey)),
+          retryWarpReq: req,
+          error: err instanceof Error ? err.message : 'Erro ao consultar mapa na nuvem.',
+        });
+      }
+    };
+    engine.onRequestWorldOnlineRestart = async () => {
+      const activeNodeId =
+        engine.getActiveSmwNodeId() ?? activeWorldOnlineStageRef.current?.nodeId ?? null;
+      const cfg = worldMapConfigRef.current;
+      const ownerIsland = activeNodeId
+        ? cfg.islands.find(i => i.nodes.some(n => n.id === activeNodeId))
+        : undefined;
+      const node = activeNodeId ? ownerIsland?.nodes.find(n => n.id === activeNodeId) : undefined;
+      const ref = activeWorldOnlineStageRef.current
+        ? {
+            mapKey: activeWorldOnlineStageRef.current.mapKey,
+            suggestedFilename: `${activeWorldOnlineStageRef.current.mapKey}.json`,
+          }
+        : resolveWorldOnlineStageRef({ node });
+      engine.isPaused = true;
+      setIsPaused(true);
+      try {
+        const res = await fetchWorldOnlineStage(ref.mapKey);
+        if (res.exists) {
+          const nextStage = cloneLevelData(res.level);
+          if (activeNodeId) {
+            nextStage.smwNodeId = activeNodeId;
+            nextStage.smwWorldName =
+              ownerIsland?.name ?? activeWorldOnlineStageRef.current?.ownerWorldName ?? nextStage.smwWorldName;
+            nextStage.bossName =
+              node?.bossName ?? activeWorldOnlineStageRef.current?.bossName ?? nextStage.bossName;
+            nextStage.isFinalCastle = Boolean(
+              activeWorldOnlineStageRef.current?.isFinalCastle ?? nextStage.isFinalCastle
+            );
+          }
+          nextStage.isCustom = false;
+          engine.startSmwStage(nextStage, true);
+          setIsPaused(false);
+          setIsGameOver(false);
+          setIsStageClear(false);
+          setStats({ ...engine.stats, isNewHighScore: false });
+          setMarioPower(engine.marioPower);
+          return;
+        }
+        setWorldOnlineMissingPrompt({
+          kind: 'stage',
+          mapKey: res.mapKey,
+          suggestedFilename: res.suggestedFilename,
+          title: node?.title || activeWorldOnlineStageRef.current?.title || res.suggestedFilename,
+          detail: `O mapa "${res.suggestedFilename}" (chave ${res.mapKey}) ainda não foi enviado para o World Online.`,
+          canSeedFromRepo: res.canSeedFromRepo,
+          pendingNodeId: activeNodeId ?? undefined,
+        });
+      } catch (err) {
+        setCheatToast(err instanceof Error ? err.message : 'Erro ao recarregar mapa da nuvem.');
+        setTimeout(() => setCheatToast(''), 3500);
+      }
+    };
     engineRef.current = engine;
     tileMapRef.current.syncFromEngine(engine);
     playerRef.current.syncFromEngine(engine);
@@ -2917,6 +3132,8 @@ export const GameCanvas: React.FC = () => {
       engine.onAchievementUnlocked = undefined;
       engine.onAchievementsChanged = undefined;
       engine.onCommunityStageCompleted = undefined;
+      engine.onRequestWorldOnlineWarp = undefined;
+      engine.onRequestWorldOnlineRestart = undefined;
       if (achievementToastTimerRef.current) {
         clearTimeout(achievementToastTimerRef.current);
       }
@@ -3973,6 +4190,26 @@ export const GameCanvas: React.FC = () => {
     }
   };
 
+  const deactivateWorldOnlineMode = useCallback(() => {
+    if (!isWorldOnlineModeRef.current && !engineRef.current?.isWorldOnlineMode) return;
+    isWorldOnlineModeRef.current = false;
+    setIsWorldOnlineMode(false);
+    setWorldOnlineMissingWorlds([]);
+    setWorldOnlineMissingPrompt(null);
+    activeWorldOnlineStageRef.current = null;
+    if (engineRef.current) {
+      engineRef.current.isWorldOnlineMode = false;
+    }
+    if (offlineWorldMapBackupRef.current) {
+      setWorldMapConfig(offlineWorldMapBackupRef.current.worldMapConfig);
+      setIsCustomWorldMapLoaded(offlineWorldMapBackupRef.current.isCustomWorldMapLoaded);
+      offlineWorldMapBackupRef.current = null;
+    } else {
+      setWorldMapConfig(getDefaultWorldMapJson());
+      setIsCustomWorldMapLoaded(false);
+    }
+  }, []);
+
   const handleWarpToSpecificStage = useCallback(
     (stageId: string) => {
       const engine = engineRef.current;
@@ -3984,6 +4221,7 @@ export const GameCanvas: React.FC = () => {
       }
 
       SoundEngine.get().resume();
+      deactivateWorldOnlineMode();
       engine.activateCheatMode();
       setIsCheatActive(true);
       setIsSmwMapOpen(false);
@@ -4063,7 +4301,7 @@ export const GameCanvas: React.FC = () => {
       setCheatToast(`Modo Dev: ${classicLevel.biomeLabel || classicLevel.name}`);
       setTimeout(() => setCheatToast(''), 3500);
     },
-    [multiplayerStatus.connected, multiplayerStatus.isHost, multiplayerStatus.transport, smwProgress]
+    [multiplayerStatus.connected, multiplayerStatus.isHost, multiplayerStatus.transport, smwProgress, deactivateWorldOnlineMode]
   );
 
   const openLevelEditor = useCallback(() => {
@@ -4113,6 +4351,7 @@ export const GameCanvas: React.FC = () => {
       const sanitizedLevel = sanitizeCustomLevelEntities(level).level;
       setEditorImmortality(immortal);
       SoundEngine.get().resume();
+      deactivateWorldOnlineMode();
       setIsLevelEditorOpen(false);
       setIsSettingsOpen(false);
       setIsUpdatesOpen(false);
@@ -4133,7 +4372,7 @@ export const GameCanvas: React.FC = () => {
         setMarioPower(engineRef.current.marioPower);
       }
     },
-    [multiplayerStatus.connected, editorImmortality, customLevels]
+    [multiplayerStatus.connected, editorImmortality, customLevels, deactivateWorldOnlineMode]
   );
 
   const handlePlayCustomCampaign = useCallback(
@@ -4148,6 +4387,7 @@ export const GameCanvas: React.FC = () => {
       const sanitizedLevels = levels.map(l => sanitizeCustomLevelEntities(l).level);
       setEditorImmortality(immortal);
       SoundEngine.get().resume();
+      deactivateWorldOnlineMode();
       setIsLevelEditorOpen(false);
       setIsSettingsOpen(false);
       setIsUpdatesOpen(false);
@@ -4168,7 +4408,7 @@ export const GameCanvas: React.FC = () => {
         setMarioPower(engineRef.current.marioPower);
       }
     },
-    [multiplayerStatus.connected, editorImmortality, customLevels]
+    [multiplayerStatus.connected, editorImmortality, customLevels, deactivateWorldOnlineMode]
   );
 
   const handleOpenCommunityMode = useCallback(() => {
@@ -4202,6 +4442,7 @@ export const GameCanvas: React.FC = () => {
       }
       const sanitizedLevel = sanitizeCustomLevelEntities(record.level).level;
       SoundEngine.get().resume();
+      deactivateWorldOnlineMode();
       setIsCommunityOpen(false);
       setIsLevelEditorOpen(false);
       setIsSettingsOpen(false);
@@ -4226,7 +4467,7 @@ export const GameCanvas: React.FC = () => {
       }
       void recordCommunityLevelPlay(record.docId);
     },
-    [multiplayerStatus.connected]
+    [multiplayerStatus.connected, deactivateWorldOnlineMode]
   );
 
   const handleOpenEditorWithCommunityLevel = useCallback(
@@ -4257,6 +4498,7 @@ export const GameCanvas: React.FC = () => {
       setTimeout(() => setCheatToast(''), 3500);
       return;
     }
+    deactivateWorldOnlineMode();
     setIsLevelEditorOpen(false);
     setIsCommunityOpen(false);
     setIsSettingsOpen(false);
@@ -4390,6 +4632,7 @@ export const GameCanvas: React.FC = () => {
       return;
     }
     SoundEngine.get().resume();
+    deactivateWorldOnlineMode();
     setIsCampaignVictory(false);
     setIsSmwMapOpen(false);
     setIsSmwModeActive(false);
@@ -4418,6 +4661,7 @@ export const GameCanvas: React.FC = () => {
       return;
     }
     SoundEngine.get().resume();
+    deactivateWorldOnlineMode();
     setIsCampaignVictory(false);
     setIsSmwMapOpen(false);
     setIsSmwModeActive(false);
@@ -4440,6 +4684,7 @@ export const GameCanvas: React.FC = () => {
   const handleReplaySingleplayerVictory = useCallback(() => {
     if (multiplayerStatus.connected) return;
     SoundEngine.get().resume();
+    deactivateWorldOnlineMode();
     setIsCampaignVictory(false);
     setIsSmwMapOpen(false);
     setIsSmwModeActive(false);
@@ -4457,7 +4702,7 @@ export const GameCanvas: React.FC = () => {
       setStats({ ...engineRef.current.stats, isNewHighScore: false });
       setMarioPower(engineRef.current.marioPower);
     }
-  }, [multiplayerStatus.connected]);
+  }, [multiplayerStatus.connected, deactivateWorldOnlineMode]);
 
   const handleOpenSmwWorldMap = useCallback(() => {
     if (!canSwitchGameMode(getModePolicyInput())) {
@@ -4471,6 +4716,7 @@ export const GameCanvas: React.FC = () => {
       return;
     }
     SoundEngine.get().stopMusic();
+    deactivateWorldOnlineMode();
     setIsCampaignVictory(false);
     setIsSettingsOpen(false);
     setIsLevelEditorOpen(false);
@@ -4500,7 +4746,112 @@ export const GameCanvas: React.FC = () => {
     if (engineRef.current) {
       engineRef.current.returnToSmwOverworldState();
     }
-  }, [multiplayerStatus.connected, getModePolicyInput]);
+  }, [multiplayerStatus.connected, getModePolicyInput, deactivateWorldOnlineMode]);
+
+  const handleOpenWorldOnline = useCallback(async () => {
+    if (!canSwitchGameMode(getModePolicyInput())) {
+      setCheatToast('Troca de modo bloqueada após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
+      setTimeout(() => setCheatToast(''), 3500);
+      return;
+    }
+    if (multiplayerStatus.connected) {
+      setCheatToast('Desconecte do multiplayer para jogar Super Mario TypeScript World Online!');
+      setTimeout(() => setCheatToast(''), 3500);
+      return;
+    }
+    if (isWorldOnlineLoading) return;
+    setIsWorldOnlineLoading(true);
+    try {
+      const res = await fetchWorldOnlineWorlds();
+      if (!res.defaultWorldExists || !res.worldPack) {
+        setWorldOnlineMissingPrompt({
+          kind: 'world',
+          mapKey: 'wikiworld',
+          suggestedFilename: 'worlds/world-1.json',
+          title: 'Mundo Principal — World Online',
+          detail:
+            'O mapa principal do Super Mario TypeScript World Online ainda não foi enviado para o Firebase. Um burocrata autorizado precisa fazer o upload de worlds/world-1.json para liberar a versão em testes.',
+          canSeedFromRepo: true,
+        });
+        return;
+      }
+
+      if (!isWorldOnlineModeRef.current) {
+        offlineWorldMapBackupRef.current = {
+          worldMapConfig: cloneWorldMapJson(worldMapConfigRef.current),
+          isCustomWorldMapLoaded,
+        };
+      }
+
+      SoundEngine.get().stopMusic();
+      setWorldMapConfig(res.worldPack);
+      setIsCustomWorldMapLoaded(false);
+      setWorldOnlineMissingWorlds(res.missingWorldKeys);
+      isWorldOnlineModeRef.current = true;
+      setIsWorldOnlineMode(true);
+      activeWorldOnlineStageRef.current = null;
+
+      const targetIsland =
+        res.worldPack.islands.find(i => i.id === smwProgress.selectedIslandId) ||
+        res.worldPack.islands.find(i => i.id === res.worldPack?.defaultIslandId) ||
+        res.worldPack.islands[0];
+      if (targetIsland) {
+        const hasNode = targetIsland.nodes.some(n => n.id === smwProgress.selectedNodeId);
+        if (targetIsland.id !== smwProgress.selectedIslandId || !hasNode) {
+          setSmwProgress(prev => ({
+            ...prev,
+            selectedIslandId: targetIsland.id,
+            selectedNodeId: hasNode ? prev.selectedNodeId : targetIsland.nodes[0]?.id || 'wiki-1-overworld',
+          }));
+        }
+      }
+
+      setIsCampaignVictory(false);
+      setIsSettingsOpen(false);
+      setIsLevelEditorOpen(false);
+      setIsCommunityOpen(false);
+      setIsUpdatesOpen(false);
+      setIsPaused(false);
+      setIsGameOver(false);
+      setIsStageClear(false);
+      setIsCustomLevelActive(false);
+      setActiveCommunityLevel(null);
+      setSmwJustClearedNodeId(null);
+      setSmwCastleSaveTitle(null);
+      setSmwSaveSlots(loadSmwSaveSlots());
+      setHasStarted(true);
+      setIsSmwModeActive(true);
+      setIsSmwMapOpen(true);
+      manualRunHeldRef.current = false;
+      setControls({
+        left: false,
+        right: false,
+        up: false,
+        down: false,
+        jump: false,
+        spinJump: false,
+        run: false,
+        select: false,
+        pause: false,
+      });
+      if (engineRef.current) {
+        engineRef.current.isWorldOnlineMode = true;
+        engineRef.current.returnToSmwOverworldState();
+      }
+    } catch (err) {
+      setCheatToast(err instanceof Error ? err.message : 'Erro ao conectar ao World Online.');
+      setTimeout(() => setCheatToast(''), 3500);
+    } finally {
+      setIsWorldOnlineLoading(false);
+    }
+  }, [
+    getModePolicyInput,
+    multiplayerStatus.connected,
+    isWorldOnlineLoading,
+    isCustomWorldMapLoaded,
+    smwProgress.selectedIslandId,
+    smwProgress.selectedNodeId,
+  ]);
 
   const handleOpenSmwLoadProgress = useCallback(() => {
     if (!canSwitchGameMode(getModePolicyInput())) {
@@ -4518,7 +4869,7 @@ export const GameCanvas: React.FC = () => {
   }, [multiplayerStatus.connected, handleOpenSmwWorldMap, getModePolicyInput]);
 
   const handleEnterSmwStage = useCallback(
-    (nodeId: string) => {
+    async (nodeId: string) => {
       const cfg = worldMapConfig;
       const ownerIsland =
         cfg.islands.find(i => i.nodes.some(n => n.id === nodeId)) || cfg.islands[0];
@@ -4535,6 +4886,54 @@ export const GameCanvas: React.FC = () => {
 
       if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
+      }
+
+      let stageLevel: LevelData;
+      if (isWorldOnlineModeRef.current) {
+        const ref = resolveWorldOnlineStageRef({ node });
+        try {
+          const res = await fetchWorldOnlineStage(ref.mapKey);
+          if (!res.exists) {
+            setWorldOnlineMissingPrompt({
+              kind: 'stage',
+              mapKey: res.mapKey,
+              suggestedFilename: res.suggestedFilename,
+              title: node.title || res.suggestedFilename,
+              detail: `A fase "${node.title}" (${res.suggestedFilename}) ainda não foi enviada para a nuvem do World Online. Solicite ou realize o upload como burocrata para jogar esta fase.`,
+              canSeedFromRepo: res.canSeedFromRepo,
+              pendingNodeId: nodeId,
+            });
+            return;
+          }
+          stageLevel = cloneLevelData(res.level);
+          stageLevel.smwNodeId = node.id;
+          stageLevel.smwWorldName = ownerIsland?.name ?? stageLevel.smwWorldName;
+          stageLevel.bossName = node.bossName ?? stageLevel.bossName;
+          stageLevel.isFinalCastle = Boolean(stageLevel.isFinalCastle);
+          stageLevel.isCustom = false;
+          activeWorldOnlineStageRef.current = {
+            nodeId: node.id,
+            mapKey: res.mapKey,
+            title: node.title || res.level.name || res.mapKey,
+            ownerWorldName: ownerIsland?.name,
+            bossName: node.bossName,
+            isFinalCastle: Boolean(stageLevel.isFinalCastle),
+          };
+        } catch (err) {
+          setWorldOnlineMissingPrompt({
+            kind: 'stage',
+            mapKey: ref.mapKey,
+            suggestedFilename: ref.suggestedFilename,
+            title: node.title || ref.suggestedFilename,
+            detail: 'Não foi possível carregar esta fase do servidor World Online.',
+            canSeedFromRepo: Boolean(getLocalRepositoryStageTemplate(ref.mapKey)),
+            pendingNodeId: nodeId,
+            error: err instanceof Error ? err.message : 'Erro de conexão com o Firebase.',
+          });
+          return;
+        }
+      } else {
+        stageLevel = resolveWorldStageForNode(node, customLevels, ownerIsland?.name);
       }
 
       const updated: SmwBetaProgress = {
@@ -4566,6 +4965,7 @@ export const GameCanvas: React.FC = () => {
         pause: false,
       });
       if (engineRef.current) {
+        engineRef.current.isWorldOnlineMode = isWorldOnlineModeRef.current;
         engineRef.current.registerCustomLevels(customLevels);
         engineRef.current.yellowSwitchUnlocked = updated.yellowSwitchUnlocked;
         engineRef.current.greenSwitchUnlocked = Boolean(updated.greenSwitchUnlocked);
@@ -4574,7 +4974,6 @@ export const GameCanvas: React.FC = () => {
         engineRef.current.blueSwitchUnlocked = Boolean(updated.blueSwitchUnlocked);
         engineRef.current.goalPointsWallet = updated.goalPointsWallet ?? 0;
         engineRef.current.stats.goalPointsWallet = engineRef.current.goalPointsWallet;
-        const stageLevel = resolveWorldStageForNode(node, customLevels, ownerIsland?.name);
         engineRef.current.startSmwStage(stageLevel, false);
         setIsPaused(false);
         setIsGameOver(false);
@@ -4585,6 +4984,12 @@ export const GameCanvas: React.FC = () => {
     },
     [smwProgress, worldMapConfig, customLevels]
   );
+
+  useEffect(() => {
+    handleEnterSmwStageRef.current = (nodeId: string) => {
+      void handleEnterSmwStage(nodeId);
+    };
+  }, [handleEnterSmwStage]);
 
   const handleSaveSmwSlot = useCallback(
     (slotIndex: number) => {
@@ -4908,20 +5313,20 @@ export const GameCanvas: React.FC = () => {
               </div>
 
               {/* Center Hero & Focused Mode Selection */}
-              <div className="w-full max-w-xl my-auto py-3 flex flex-col items-center">
+              <div className="w-full max-w-3xl my-auto py-3 flex flex-col items-center">
                 <span className="block text-amber-400 font-['Press_Start_2P',monospace] text-xl sm:text-3xl font-extrabold tracking-wider drop-shadow-md">
                   SUPER MARIO BROS.
                 </span>
                 <p className="mt-1.5 text-[11px] sm:text-xs text-stone-400 font-mono">
-                  60 FPS Canvas · Clássico NES · Modo World · 7 Mundos · Comunidade
+                  60 FPS Canvas · Clássico NES · Modo World · World Online (Testes) · 7 Mundos · Comunidade
                 </p>
 
-                {/* Primary Play Actions (4 focused modes) */}
-                <div className="mt-4 sm:mt-5 w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                {/* Primary Play Actions */}
+                <div className="mt-4 sm:mt-5 w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
                   <button
                     type="button"
                     onClick={handleStartGame}
-                    className="px-4 py-3.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-xs font-bold shadow-xl shadow-red-950/50 transform hover:scale-[1.03] active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+                    className="px-3 py-3.5 rounded-xl bg-gradient-to-r from-red-600 to-amber-600 hover:from-red-500 hover:to-amber-500 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-[11px] font-bold shadow-xl shadow-red-950/50 transform hover:scale-[1.03] active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-white shrink-0" />
                     <span>JOGAR CLÁSSICO</span>
@@ -4930,7 +5335,7 @@ export const GameCanvas: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleOpenSmwWorldMap}
-                    className="px-4 py-3.5 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 hover:from-emerald-600 hover:to-teal-500 border border-amber-300/70 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-xs font-bold shadow-xl shadow-emerald-950/50 transform hover:scale-[1.03] active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+                    className="px-3 py-3.5 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-600 hover:from-emerald-600 hover:to-teal-500 border border-amber-300/70 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-[11px] font-bold shadow-xl shadow-emerald-950/50 transform hover:scale-[1.03] active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <MapIcon className="w-4 h-4 text-amber-300 shrink-0" />
                     <span>MODO WORLD</span>
@@ -4938,8 +5343,24 @@ export const GameCanvas: React.FC = () => {
 
                   <button
                     type="button"
+                    disabled={isWorldOnlineLoading}
+                    onClick={() => void handleOpenWorldOnline()}
+                    title="Super Mario TypeScript World Online (Versão em Testes)"
+                    className="relative px-3 py-3.5 rounded-xl bg-gradient-to-r from-cyan-700 to-indigo-700 hover:from-cyan-600 hover:to-indigo-600 border border-cyan-300/80 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-[11px] font-bold shadow-xl shadow-cyan-950/50 transform hover:scale-[1.03] active:scale-95 transition flex flex-col items-center justify-center gap-0.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <CloudUpload className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>{isWorldOnlineLoading ? 'CARREGANDO...' : 'WORLD ONLINE'}</span>
+                    </span>
+                    <span className="text-[7px] font-mono tracking-widest text-cyan-200 uppercase">
+                      EM TESTES
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={handleStartSingleplayer}
-                    className="px-4 py-3.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-500 hover:to-rose-400 border border-pink-300/60 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-xs font-bold shadow-xl shadow-pink-950/50 transform hover:scale-[1.03] active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+                    className="px-3 py-3.5 rounded-xl bg-gradient-to-r from-pink-600 to-rose-500 hover:from-pink-500 hover:to-rose-400 border border-pink-300/60 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-[11px] font-bold shadow-xl shadow-pink-950/50 transform hover:scale-[1.03] active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Crown className="w-4 h-4 text-amber-200 shrink-0" />
                     <span>7 MUNDOS</span>
@@ -4948,7 +5369,7 @@ export const GameCanvas: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleOpenCommunityMode}
-                    className="px-4 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 border border-sky-300/65 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-xs font-bold shadow-xl shadow-indigo-950/50 transform hover:scale-[1.03] active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+                    className="px-3 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-sky-600 hover:from-indigo-500 hover:to-sky-500 border border-sky-300/65 font-['Press_Start_2P',monospace] text-white text-[10px] sm:text-[11px] font-bold shadow-xl shadow-indigo-950/50 transform hover:scale-[1.03] active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Globe className="w-4 h-4 text-sky-200 shrink-0" />
                     <span>COMUNIDADE</span>
@@ -5314,6 +5735,32 @@ export const GameCanvas: React.FC = () => {
             onDismissCastleSave={() => setSmwCastleSaveTitle(null)}
             onBackToMainMenu={handleReturnToMainMenu}
             isReturnToMenuLocked={isModeAndEditorLocked}
+            isWorldOnlineMode={isWorldOnlineMode}
+            isBureaucrat={isBureaucrat}
+            worldOnlineMissingKeys={worldOnlineMissingWorlds}
+            onUploadWorldOnlineWorld={async (worldKey, island) => {
+              await uploadWorldOnlineWorld(worldKey, island, getWorldSuggestedFilename(worldKey));
+              setWorldMapConfig(prev =>
+                mergeUploadedWorldIntoPack(prev, { ...island, id: worldKey })
+              );
+              setWorldOnlineMissingWorlds(prev => prev.filter(m => m.worldKey !== worldKey));
+              setCheatToast(`Mapa "${island.name}" enviado para o World Online!`);
+              setTimeout(() => setCheatToast(''), 3200);
+            }}
+            onUploadWorldOnlineJsonFile={async (worldKey, file) => {
+              const rawJson = await file.text();
+              const uploaded = await uploadWorldOnlineWorldFromJsonText(
+                worldKey,
+                rawJson,
+                file.name
+              );
+              setWorldMapConfig(prev => mergeUploadedWorldIntoPack(prev, uploaded.island));
+              setWorldOnlineMissingWorlds(prev =>
+                prev.filter(m => m.worldKey !== uploaded.worldKey)
+              );
+              setCheatToast(`JSON "${file.name}" publicado no World Online!`);
+              setTimeout(() => setCheatToast(''), 3200);
+            }}
           />
 
           {/* Multiplayer Winner Overlay (when any player loses all lives) */}
@@ -6211,6 +6658,250 @@ export const GameCanvas: React.FC = () => {
         <div className="fixed top-24 z-50 px-5 py-3 rounded-xl bg-red-950 border-2 border-red-500 text-amber-300 font-['Press_Start_2P',monospace] text-[10px] sm:text-xs shadow-2xl animate-bounce flex items-center gap-2">
           <Flame className="w-4 h-4 text-red-500 fill-red-500" />
           <span>{cheatToast}</span>
+        </div>
+      )}
+
+      {/* Missing-Map Bureaucrat Notification Modal (World Online — R1.26.1PJ.0) */}
+      {worldOnlineMissingPrompt && (
+        <div
+          role="dialog"
+          aria-label="Mapa Ausente no World Online"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-stone-950 border-2 border-cyan-400/80 shadow-2xl p-5 text-left text-stone-100">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/70 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-amber-300" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-['Press_Start_2P',monospace] text-cyan-300">
+                  WORLD ONLINE · MAPA AUSENTE
+                </div>
+                <h3 className="mt-1 text-base font-bold text-white truncate">
+                  {worldOnlineMissingPrompt.title}
+                </h3>
+                <p className="mt-1.5 text-xs text-stone-300 leading-relaxed">
+                  {worldOnlineMissingPrompt.detail}
+                </p>
+                <div className="mt-2.5 px-3 py-2 rounded-lg bg-stone-900 border border-stone-700 text-[11px] font-mono text-amber-300 flex flex-wrap items-center justify-between gap-2">
+                  <span>Arquivo esperado: {worldOnlineMissingPrompt.suggestedFilename}</span>
+                  <span className="text-cyan-300">Chave: {worldOnlineMissingPrompt.mapKey}</span>
+                </div>
+              </div>
+            </div>
+
+            {worldOnlineMissingPrompt.error && (
+              <div className="mt-3 px-3 py-2 rounded-lg bg-rose-950/90 border border-rose-500/70 text-rose-200 text-xs">
+                {worldOnlineMissingPrompt.error}
+              </div>
+            )}
+
+            <div className="mt-4 rounded-xl bg-stone-900/90 border border-stone-800 p-3.5 space-y-3">
+              {!authUser ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <p className="text-xs text-stone-300">
+                    Entre com sua conta Google de burocrata para enviar este mapa para a nuvem do Firebase.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={worldOnlineMissingPrompt.busy}
+                    onClick={async () => {
+                      setWorldOnlineMissingPrompt(prev =>
+                        prev ? { ...prev, busy: true, error: undefined } : prev
+                      );
+                      try {
+                        await signInWithGoogle();
+                        const ok = await checkIsBureaucrat();
+                        setIsBureaucrat(ok);
+                      } catch (err) {
+                        setWorldOnlineMissingPrompt(prev =>
+                          prev
+                            ? {
+                                ...prev,
+                                error: err instanceof Error ? err.message : 'Falha no login Google.',
+                              }
+                            : prev
+                        );
+                      } finally {
+                        setWorldOnlineMissingPrompt(prev =>
+                          prev ? { ...prev, busy: false } : prev
+                        );
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition disabled:opacity-60"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Entrar com Google</span>
+                  </button>
+                </div>
+              ) : !isBureaucrat ? (
+                <div className="text-xs text-amber-200/90 leading-relaxed">
+                  A conta Google conectada não possui permissão de burocrata para enviar mapas oficiais do World Online. Aguarde um burocrata publicar o mapa{' '}
+                  <span className="font-mono text-amber-300">{worldOnlineMissingPrompt.suggestedFilename}</span>.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="text-[11px] font-semibold text-emerald-300">
+                    Burocrata autenticado — faça o upload deste mapa para a nuvem:
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {worldOnlineMissingPrompt.canSeedFromRepo && (
+                      <button
+                        type="button"
+                        disabled={worldOnlineMissingPrompt.busy}
+                        onClick={async () => {
+                          const currentPrompt = worldOnlineMissingPrompt;
+                          setWorldOnlineMissingPrompt(prev =>
+                            prev ? { ...prev, busy: true, error: undefined } : prev
+                          );
+                          try {
+                            if (currentPrompt.kind === 'world') {
+                              const tpl = getLocalRepositoryWorldTemplate(currentPrompt.mapKey);
+                              if (!tpl) {
+                                throw new Error('Modelo padrão de mundo não encontrado no repositório.');
+                              }
+                              await uploadWorldOnlineWorld(
+                                currentPrompt.mapKey,
+                                tpl,
+                                currentPrompt.suggestedFilename
+                              );
+                              setWorldOnlineMissingPrompt(null);
+                              await handleOpenWorldOnline();
+                              return;
+                            }
+
+                            const tpl = getLocalRepositoryStageTemplate(currentPrompt.mapKey);
+                            if (!tpl) {
+                              throw new Error('Modelo padrão da fase não encontrado no repositório.');
+                            }
+                            await uploadWorldOnlineStage(currentPrompt.mapKey, tpl, {
+                              sourceFilename: currentPrompt.suggestedFilename,
+                            });
+                            setWorldOnlineMissingPrompt(null);
+                            if (currentPrompt.pendingNodeId) {
+                              handleEnterSmwStageRef.current(currentPrompt.pendingNodeId);
+                            } else if (currentPrompt.retryWarpReq && engineRef.current) {
+                              engineRef.current.isPaused = false;
+                              setIsPaused(false);
+                              engineRef.current.completeWorldOnlineWarp(tpl, currentPrompt.retryWarpReq);
+                            }
+                          } catch (err) {
+                            setWorldOnlineMissingPrompt(prev =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    busy: false,
+                                    error:
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Erro ao enviar mapa padrão para o Firebase.',
+                                  }
+                                : prev
+                            );
+                          }
+                        }}
+                        className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition disabled:opacity-60"
+                      >
+                        <CloudUpload className="w-3.5 h-3.5" />
+                        <span>
+                          {worldOnlineMissingPrompt.busy ? 'Enviando...' : 'Enviar Mapa Padrão para Nuvem'}
+                        </span>
+                      </button>
+                    )}
+
+                    <input
+                      ref={worldOnlineMissingFileInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={async e => {
+                        const file = e.target.files?.[0];
+                        const currentPrompt = worldOnlineMissingPrompt;
+                        if (!file || !currentPrompt) return;
+                        setWorldOnlineMissingPrompt(prev =>
+                          prev ? { ...prev, busy: true, error: undefined } : prev
+                        );
+                        try {
+                          const rawJson = await file.text();
+                          if (currentPrompt.kind === 'world') {
+                            await uploadWorldOnlineWorldFromJsonText(
+                              currentPrompt.mapKey,
+                              rawJson,
+                              file.name
+                            );
+                            setWorldOnlineMissingPrompt(null);
+                            await handleOpenWorldOnline();
+                            return;
+                          }
+
+                          const uploaded = await uploadWorldOnlineStageFromJsonText(
+                            currentPrompt.mapKey,
+                            rawJson,
+                            file.name
+                          );
+                          setWorldOnlineMissingPrompt(null);
+                          if (currentPrompt.pendingNodeId) {
+                            handleEnterSmwStageRef.current(currentPrompt.pendingNodeId);
+                          } else if (currentPrompt.retryWarpReq && engineRef.current) {
+                            engineRef.current.isPaused = false;
+                            setIsPaused(false);
+                            engineRef.current.completeWorldOnlineWarp(
+                              uploaded.level,
+                              currentPrompt.retryWarpReq
+                            );
+                          }
+                        } catch (err) {
+                          setWorldOnlineMissingPrompt(prev =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  busy: false,
+                                  error:
+                                    err instanceof Error
+                                      ? err.message
+                                      : 'Erro ao enviar arquivo JSON para o Firebase.',
+                                }
+                              : prev
+                          );
+                        } finally {
+                          if (worldOnlineMissingFileInputRef.current) {
+                            worldOnlineMissingFileInputRef.current.value = '';
+                          }
+                        }
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={worldOnlineMissingPrompt.busy}
+                      onClick={() => worldOnlineMissingFileInputRef.current?.click()}
+                      className="px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition disabled:opacity-60"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Enviar Arquivo .JSON Personalizado</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={worldOnlineMissingPrompt.busy}
+                onClick={() => {
+                  const hadWarp = Boolean(worldOnlineMissingPrompt.retryWarpReq);
+                  setWorldOnlineMissingPrompt(null);
+                  if (hadWarp && engineRef.current) {
+                    engineRef.current.isPaused = false;
+                    setIsPaused(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs font-medium cursor-pointer transition"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

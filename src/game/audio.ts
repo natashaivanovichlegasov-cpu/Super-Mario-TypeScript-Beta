@@ -10,7 +10,7 @@ type Note = [freq: number, duration: number];
 // Standard Note Frequencies (Hz)
 const N = {
   REST: 0,
-  G2: 98.00,
+  E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, As2: 116.54, B2: 123.47,
   C3: 130.81, D3: 146.83, Ds3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.00, G3: 196.00, Gs3: 207.65, A3: 220.00, As3: 233.08, B3: 246.94,
   C4: 261.63, Cs4: 277.18, D4: 293.66, Ds4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, Gs4: 415.30, A4: 440.00, As4: 466.16, B4: 493.88,
   C5: 523.25, Cs5: 554.37, D5: 587.33, Ds5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, Gs5: 830.61, A5: 880.00, As5: 932.33, B5: 987.77,
@@ -27,7 +27,7 @@ export class SoundEngine {
   private isMuted: boolean = false;
   private volume: number = 0.6;
   private musicEnabled: boolean = true;
-  private currentTrack: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'bonus' | 'starman' | 'none' = 'none';
+  private currentTrack: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman' | 'none' = 'none';
 
   // Music sequence playback state
   private musicTimer: number | null = null;
@@ -959,7 +959,7 @@ export class SoundEngine {
     osc.stop(now + 0.22);
   }
 
-  public playMusic(track: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'bonus' | 'starman') {
+  public playMusic(track: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman') {
     this.currentTrack = track;
     this.musicPaused = false;
     if (!this.musicEnabled || this.commercialSuspended) return;
@@ -986,6 +986,12 @@ export class SoundEngine {
       this.initForestMusic();
     } else if (track === 'volcano') {
       this.initVolcanoMusic();
+    } else if (track === 'night') {
+      this.initNightMusic();
+    } else if (track === 'sunset') {
+      this.initSunsetMusic();
+    } else if (track === 'star_world') {
+      this.initStarWorldMusic();
     } else if (track === 'bonus') {
       this.initBonusMusic();
     } else if (track === 'starman') {
@@ -1340,6 +1346,63 @@ export class SoundEngine {
       [N.D3, E], [N.D3, E], [N.F3, E], [N.E3, E], [N.E3, Q],
       [N.C3, E], [N.B2, E], [N.As2, E], [N.A2, E], [N.G2, Q],
       [N.E2, Q], [N.E3, Q],
+    ];
+    this.musicStep = 0;
+    this.playNextMusicSlice();
+  }
+
+  private initNightMusic() {
+    const E = 0.165;
+    const Q = 0.33;
+    this.currentScore = [
+      [N.A4, E], [N.C5, E], [N.E5, Q], [N.B4, E], [N.D5, E],
+      [N.G5, Q], [N.E5, E], [N.C5, E], [N.A4, Q],
+      [N.F4, E], [N.A4, E], [N.C5, Q], [N.E5, E], [N.D5, E],
+      [N.B4, Q], [N.REST, Q],
+    ];
+    this.currentBass = [
+      [N.A2, Q], [N.E3, E], [N.A3, E], [N.G2, Q],
+      [N.D3, Q], [N.G3, E], [N.E3, E], [N.A2, Q],
+      [N.F2, Q], [N.C3, E], [N.F3, E], [N.E3, Q],
+      [N.E2, Q], [N.A2, Q],
+    ];
+    this.musicStep = 0;
+    this.playNextMusicSlice();
+  }
+
+  private initSunsetMusic() {
+    const E = 0.145;
+    const Q = 0.29;
+    this.currentScore = [
+      [N.G4, E], [N.B4, E], [N.D5, Q], [N.G5, E], [N.Fs5, E],
+      [N.E5, Q], [N.D5, E], [N.B4, E], [N.A4, Q],
+      [N.C5, E], [N.E5, E], [N.G5, Q], [N.Fs5, E], [N.D5, E],
+      [N.G5, Q], [N.REST, Q],
+    ];
+    this.currentBass = [
+      [N.G2, Q], [N.D3, E], [N.G3, E], [N.B2, Q],
+      [N.C3, Q], [N.G3, E], [N.E3, E], [N.D3, Q],
+      [N.C3, Q], [N.G3, E], [N.D3, E], [N.A3, Q],
+      [N.G2, Q], [N.D3, Q],
+    ];
+    this.musicStep = 0;
+    this.playNextMusicSlice();
+  }
+
+  private initStarWorldMusic() {
+    const E = 0.125;
+    const Q = 0.25;
+    this.currentScore = [
+      [N.C5, E], [N.E5, E], [N.G5, E], [N.B5, E], [N.C6, Q],
+      [N.A5, E], [N.G5, E], [N.E5, Q], [N.F5, Q],
+      [N.D5, E], [N.F5, E], [N.A5, E], [N.G5, E], [N.E5, Q],
+      [N.C5, Q], [N.G5, E], [N.C6, E], [N.E6, Q],
+    ];
+    this.currentBass = [
+      [N.C3, E], [N.G3, E], [N.C4, E], [N.G3, E], [N.C3, Q],
+      [N.F3, E], [N.C4, E], [N.C3, Q], [N.F3, Q],
+      [N.G2, E], [N.D3, E], [N.G3, E], [N.B2, E], [N.C3, Q],
+      [N.C3, Q], [N.G3, E], [N.E3, E], [N.C3, Q],
     ];
     this.musicStep = 0;
     this.playNextMusicSlice();

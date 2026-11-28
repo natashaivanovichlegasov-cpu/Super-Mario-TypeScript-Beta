@@ -57,6 +57,14 @@ const THEME_DEFAULT_BG: Record<LevelData['theme'], string> = {
   underwater: '#1044b0',
   castle: '#120808',
   ghost_house: '#140c24',
+  desert: '#f5b864',
+  snow: '#b8e0ff',
+  sky: '#4ca6ff',
+  forest: '#1b3b24',
+  volcano: '#2a0b08',
+  night: '#0c1438',
+  sunset: '#c85840',
+  star_world: '#141044',
 };
 
 export interface CommunityLevelBlock {
@@ -296,7 +304,15 @@ export function buildCommunityLevelDocument(
     sanitized.theme === 'underground' ||
     sanitized.theme === 'underwater' ||
     sanitized.theme === 'castle' ||
-    sanitized.theme === 'ghost_house'
+    sanitized.theme === 'ghost_house' ||
+    sanitized.theme === 'desert' ||
+    sanitized.theme === 'snow' ||
+    sanitized.theme === 'sky' ||
+    sanitized.theme === 'forest' ||
+    sanitized.theme === 'volcano' ||
+    sanitized.theme === 'night' ||
+    sanitized.theme === 'sunset' ||
+    sanitized.theme === 'star_world'
       ? sanitized.theme
       : 'overworld';
 
@@ -375,7 +391,15 @@ export function firestoreDocToCommunityLevel(
     rawTheme === 'underground' ||
     rawTheme === 'underwater' ||
     rawTheme === 'castle' ||
-    rawTheme === 'ghost_house'
+    rawTheme === 'ghost_house' ||
+    rawTheme === 'desert' ||
+    rawTheme === 'snow' ||
+    rawTheme === 'sky' ||
+    rawTheme === 'forest' ||
+    rawTheme === 'volcano' ||
+    rawTheme === 'night' ||
+    rawTheme === 'sunset' ||
+    rawTheme === 'star_world'
       ? rawTheme
       : 'overworld';
   const width = Math.floor(clampNum(Number(raw.width || 100), 20, 240, 100));

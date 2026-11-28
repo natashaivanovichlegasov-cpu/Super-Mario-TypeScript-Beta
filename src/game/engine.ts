@@ -318,6 +318,19 @@ export class GameEngine {
   public isCampaignVictory: boolean = false;
   public lastClearWasSecretExit: boolean = false;
   public onSmwStageCompleted?: (nodeId: string, meta?: { secretExit?: boolean }) => void;
+  public isWorldOnlineMode: boolean = false;
+  public onRequestWorldOnlineWarp?: (req: {
+    targetLevelId: string;
+    targetHex?: string;
+    destPos: Point;
+    originSmwNodeId: string | null;
+    originSmwWorldName?: string;
+    isDoorWarp: boolean;
+    entryMode?: 'normal' | 'pipe';
+    destPipeDir?: 'up' | 'down' | 'left' | 'right';
+    isSmwSubAreaShortcut: boolean;
+  }) => void;
+  public onRequestWorldOnlineRestart?: () => void;
   public yellowSwitchUnlocked: boolean = false;
   public greenSwitchUnlocked: boolean = false;
   public redSwitchUnlocked: boolean = false;
@@ -420,6 +433,12 @@ export class GameEngine {
     { id: 'hammer_bro', label: 'HAMMER BRO', category: 'enemy' },
     { id: 'boo', label: 'FANTASMA BOO', category: 'enemy' },
     { id: 'dry_bones', label: 'DRY BONES', category: 'enemy' },
+    { id: 'spiny', label: 'SPINY (ESPINHOSO)', category: 'enemy' },
+    { id: 'buzzy_beetle', label: 'BUZZY BEETLE', category: 'enemy' },
+    { id: 'monty_mole', label: 'MONTY MOLE', category: 'enemy' },
+    { id: 'chargin_chuck', label: 'CHARGIN CHUCK', category: 'enemy' },
+    { id: 'rex', label: 'REX', category: 'enemy' },
+    { id: 'thwomp', label: 'THWOMP', category: 'enemy' },
     { id: 'yoshi', label: 'YOSHI', category: 'item' },
     { id: 'key', label: 'CHAVE SMW', category: 'item' },
     { id: 'keyhole', label: 'BURACO CHAVE', category: 'item' },
@@ -954,15 +973,17 @@ export class GameEngine {
       y: e.y,
       vx: EnemySpawnManager.getInitialVelocity(e.type, speedMult, dir),
       vy: e.type === 'paratroopa' ? -2.8 : 0,
-      width: e.type === 'bowser' ? 24 : 16,
+      width: e.type === 'bowser' || e.type === 'thwomp' ? 24 : e.type === 'chargin_chuck' ? 18 : 16,
       height:
-        e.type === 'bowser'
+        e.type === 'bowser' || e.type === 'thwomp'
           ? 24
           : e.type === 'koopa' ||
             e.type === 'red_koopa' ||
             e.type === 'paratroopa' ||
             e.type === 'hammer_bro' ||
-            e.type === 'dry_bones'
+            e.type === 'dry_bones' ||
+            e.type === 'chargin_chuck' ||
+            e.type === 'rex'
           ? 24
           : 16,
       alive: true,
@@ -972,8 +993,10 @@ export class GameEngine {
       animFrame: 0,
       animTimer: 0,
       pipeOriginY: e.type === 'piranha' || e.type === 'lava_bubble' ? e.y : undefined,
-      hp: e.type === 'bowser' ? bowserHp : undefined,
+      hp: e.type === 'bowser' ? bowserHp : e.type === 'chargin_chuck' ? 3 : e.type === 'rex' ? 2 : undefined,
       hitFlashTimer: 0,
+      homeY: e.type === 'thwomp' ? e.y : undefined,
+      thwompPhase: e.type === 'thwomp' ? 'idle' : undefined,
       originX: e.x,
       fireTimer: e.type === 'bowser' ? 50 : e.type === 'hammer_bro' ? 42 : undefined,
       bossName: e.type === 'bowser' ? bossName : undefined,
@@ -3387,16 +3410,18 @@ export class GameEngine {
         return;
       }
 
-      // Koopa / Red Koopa stationary shell: wakes back up to patrol if left untouched
-      if ((e.type === 'koopa' || e.type === 'red_koopa') && e.state === 'shell_idle') {
+      // Koopa / Red Koopa / Buzzy Beetle stationary shell: wakes back up to patrol if left untouched
+      if ((e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') && e.state === 'shell_idle') {
         if (e.stateTimer > 0) {
           e.stateTimer--;
           if (e.stateTimer <= 0) {
             const speedMult = this.level.enemySpeedMultiplier ?? 1;
             const dir: -1 | 1 = this.marioX >= e.x ? 1 : -1;
             e.state = 'walk';
-            e.height = 24;
-            e.y -= 8;
+            if (e.type !== 'buzzy_beetle') {
+              e.height = 24;
+              e.y -= 8;
+            }
             e.facing = dir > 0 ? 'right' : 'left';
             e.vx = EnemySpawnManager.getInitialVelocity(e.type, speedMult, dir);
           }
@@ -3404,7 +3429,7 @@ export class GameEngine {
       }
 
       // Post-kick grace period for moving shells so kicking doesn't self-hit immediately
-      if ((e.type === 'koopa' || e.type === 'red_koopa') && e.state === 'shell_moving' && e.stateTimer > 0) {
+      if ((e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') && e.state === 'shell_moving' && e.stateTimer > 0) {
         e.stateTimer--;
       }
 
@@ -3646,10 +3671,92 @@ export class GameEngine {
         return;
       }
 
-      // Walking & hopping enemy animation (Goomba, Koopa, Red Koopa, Paratroopa, Hammer Bro)
+      // Thwomp (SMW Stone Crusher: hovers at homeY, drops violently when Mario nears below, then rises back up)
+      if (e.type === 'thwomp') {
+        const homeY = e.homeY ?? e.y;
+        if (e.homeY === undefined) e.homeY = homeY;
+        const phase = e.thwompPhase ?? 'idle';
+        const dxToMario = Math.abs((this.marioX + 8) - (e.x + e.width / 2));
+
+        if (phase === 'idle') {
+          e.animFrame = dxToMario <= 56 ? 1 : 0;
+          if (dxToMario <= 36 && this.marioY >= e.y - 8) {
+            e.thwompPhase = 'falling';
+            e.vy = 0.8;
+            e.animFrame = 1;
+          }
+        } else if (phase === 'falling') {
+          e.animFrame = 1;
+          e.vy = Math.min(6.4, e.vy + 0.45);
+          e.y += e.vy;
+          const thwompBoxV: Rect = { x: e.x + 2, y: e.y, width: e.width - 4, height: e.height };
+          const tilesV = this.getTilesIntersecting(thwompBoxV);
+          for (const t of tilesV) {
+            if (this.isSolidTile(t.tile.type) && e.vy > 0) {
+              e.y = t.tileY * GameEngine.TILE_SIZE - e.height;
+              e.vy = 0;
+              e.thwompPhase = 'grounded';
+              e.stateTimer = 36;
+              this.sound.playBump();
+              this.triggerScreenShake(2.8, 7);
+              break;
+            }
+          }
+          if (e.y > GameEngine.NES_HEIGHT + 32) {
+            e.alive = false;
+            return;
+          }
+        } else if (phase === 'grounded') {
+          e.animFrame = 1;
+          e.stateTimer--;
+          if (e.stateTimer <= 0) {
+            e.thwompPhase = 'rising';
+          }
+        } else if (phase === 'rising') {
+          e.animFrame = 0;
+          e.y -= 1.05;
+          if (e.y <= homeY) {
+            e.y = homeY;
+            e.thwompPhase = 'idle';
+          }
+        }
+
+        const canCollideThwomp =
+          this.marioState !== 'dead' &&
+          this.marioState !== 'pipe_entering' &&
+          this.marioState !== 'pipe_exiting' &&
+          this.marioState !== 'pole_slide' &&
+          this.marioState !== 'castle_walk' &&
+          this.marioState !== 'castle_entered';
+
+        if (canCollideThwomp) {
+          const thwompHitbox: Rect = { x: e.x + 2, y: e.y + 2, width: e.width - 4, height: e.height - 3 };
+          if (this.rectsIntersect(marioBox, thwompHitbox)) {
+            const prevMarioBottom = marioBox.y + marioBox.height - this.marioVy;
+            const isSpinBounce =
+              this.isSpinJumping &&
+              this.marioVy >= -0.6 &&
+              prevMarioBottom <= e.y + 13;
+            this.marioHitEnemy(e, isSpinBounce);
+          }
+        }
+        return;
+      }
+
+      if (e.hitFlashTimer && e.hitFlashTimer > 0) {
+        e.hitFlashTimer--;
+      }
+
+      // Walking & hopping enemy animation
       e.animTimer++;
       const animRate =
-        e.type === 'paratroopa' ? 6 : e.type === 'red_koopa' ? 7 : e.type === 'hammer_bro' ? 8 : 10;
+        e.type === 'paratroopa'
+          ? 6
+          : e.type === 'red_koopa' || e.type === 'monty_mole' || e.type === 'chargin_chuck'
+          ? 7
+          : e.type === 'hammer_bro' || e.type === 'rex'
+          ? 8
+          : 10;
       if (e.animTimer % animRate === 0) {
         e.animFrame = (e.animFrame + 1) % 2;
       }
@@ -3662,6 +3769,23 @@ export class GameEngine {
           e.vx = Math.abs(e.vx);
         } else if (e.x >= patrolCenter + 22 && e.vx > 0) {
           e.vx = -Math.abs(e.vx);
+        }
+      } else if (e.type === 'monty_mole' && e.state === 'walk') {
+        e.stateTimer++;
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        if (Math.abs(this.marioX - e.x) < 180 && e.stateTimer % 75 === 0 && Math.abs(e.vy) < 0.05) {
+          const dir: -1 | 1 = this.marioX >= e.x ? 1 : -1;
+          e.facing = dir > 0 ? 'right' : 'left';
+          e.vx = dir * 1.25 * speedMult;
+          e.vy = -3.4;
+        }
+      } else if (e.type === 'chargin_chuck' && e.state === 'walk') {
+        e.stateTimer++;
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        if (Math.abs(this.marioX - e.x) < 176) {
+          const dir: -1 | 1 = this.marioX >= e.x ? 1 : -1;
+          e.facing = dir > 0 ? 'right' : 'left';
+          e.vx = dir * 1.55 * speedMult;
         }
       }
 
@@ -3820,7 +3944,7 @@ export class GameEngine {
         // Moving shell kills other enemies with impact screen-shake & classic escalating combo
         const shellBox: Rect = { x: e.x, y: e.y, width: e.width, height: e.height };
         this.enemies.forEach(other => {
-          if (other.id !== e.id && other.alive && this.rectsIntersect(shellBox, { x: other.x, y: other.y, width: other.width, height: other.height })) {
+          if (other.id !== e.id && other.alive && other.type !== 'thwomp' && this.rectsIntersect(shellBox, { x: other.x, y: other.y, width: other.width, height: other.height })) {
             const otherWasMovingShell = other.state === 'shell_moving';
             other.alive = false;
             other.state = 'flipped';
@@ -3863,7 +3987,8 @@ export class GameEngine {
             other.type === 'bullet_bill' ||
             other.type === 'paratroopa' ||
             other.type === 'hammer_bro' ||
-            other.type === 'boo'
+            other.type === 'boo' ||
+            other.type === 'thwomp'
           ) {
             continue;
           }
@@ -3922,13 +4047,13 @@ export class GameEngine {
           // Is Mario jumping/falling down on top of enemy?
           const prevMarioBottom = currentMarioBox.y + currentMarioBox.height - this.marioVy;
           const isShell =
-            (e.type === 'koopa' || e.type === 'red_koopa') &&
+            (e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') &&
             (e.state === 'shell_idle' || e.state === 'shell_moving');
           const isStomp =
             this.marioVy > 0 &&
             prevMarioBottom <= e.y + (isShell ? 12 : this.isSpinJumping ? 13 : 9);
           if (
-            (e.type === 'koopa' || e.type === 'red_koopa') &&
+            (e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') &&
             e.state === 'shell_moving' &&
             e.stateTimer > 0 &&
             !isStomp
@@ -4061,29 +4186,93 @@ export class GameEngine {
           e.type === 'red_koopa' ||
           e.type === 'paratroopa' ||
           e.type === 'hammer_bro' ||
-          e.type === 'bullet_bill'
+          e.type === 'bullet_bill' ||
+          e.type === 'buzzy_beetle' ||
+          e.type === 'monty_mole' ||
+          e.type === 'rex'
         ) {
           e.alive = false;
-          e.state = e.type === 'goomba' ? 'squashed' : 'flipped';
+          e.state = e.type === 'goomba' || e.type === 'monty_mole' || e.type === 'rex' ? 'squashed' : 'flipped';
           e.vx = 0;
-          e.vy = e.type === 'goomba' ? 0 : -4.2;
-          this.spawnEnemyDefeatParticles(e.x, e.y, e.type, false, e.type === 'goomba' ? 'squash' : 'default');
+          e.vy = e.state === 'squashed' ? 0 : -4.2;
+          this.spawnEnemyDefeatParticles(e.x, e.y, e.type, false, e.state === 'squashed' ? 'squash' : 'default');
           this.awardStompCombo(e.x, e.y, e.type === 'hammer_bro' ? 5 : e.type === 'bullet_bill' ? 1 : 0);
           this.recordEnemyDefeat(e.type);
           this.triggerSpinBounce(e.x + e.width / 2, e.y, 'stomp');
           return;
         }
+        if (e.type === 'chargin_chuck') {
+          e.hp = (e.hp ?? 3) - 1;
+          e.hitFlashTimer = 14;
+          if (e.hp <= 0) {
+            e.alive = false;
+            e.state = 'flipped';
+            e.vx = 0;
+            e.vy = -4.5;
+            this.spawnEnemyDefeatParticles(e.x, e.y, e.type);
+            this.awardStompCombo(e.x, e.y, 5);
+            this.recordEnemyDefeat(e.type);
+          } else {
+            this.spawnEnemyDefeatParticles(e.x, e.y, e.type);
+            this.addScore(200, e.x, e.y);
+          }
+          this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
+          this.triggerSpinBounce(e.x + e.width / 2, e.y, 'stomp');
+          return;
+        }
       }
 
-      if (e.type === 'goomba') {
+      if (e.type === 'goomba' || e.type === 'monty_mole') {
         e.alive = false;
         e.state = 'squashed';
         this.sound.playStomp();
         this.marioVy = -6.0; // Stomp bounce
         this.triggerScreenShake(1.5, 4);
         this.spawnEnemyDefeatParticles(e.x, e.y, e.type, false, 'squash');
-        this.awardStompCombo(e.x, e.y);
+        this.awardStompCombo(e.x, e.y, e.type === 'monty_mole' ? 1 : 0);
         this.recordEnemyDefeat(e.type);
+      } else if (e.type === 'rex') {
+        const currentHp = e.hp ?? 2;
+        if (currentHp >= 2) {
+          const speedMult = this.level.enemySpeedMultiplier ?? 1;
+          e.hp = 1;
+          e.y += 8;
+          e.height = 16;
+          e.vx = (e.vx >= 0 ? 1 : -1) * 1.45 * speedMult;
+          this.sound.playStomp();
+          this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
+          this.marioVy = -6.0;
+          this.triggerLargeEnemyImpactShake(e);
+          this.spawnEnemyDefeatParticles(e.x, e.y, e.type, false, 'squash');
+          this.awardStompCombo(e.x, e.y);
+        } else {
+          e.alive = false;
+          e.state = 'squashed';
+          this.sound.playStomp();
+          this.marioVy = -6.0;
+          this.triggerScreenShake(1.8, 5);
+          this.spawnEnemyDefeatParticles(e.x, e.y, e.type, false, 'squash');
+          this.awardStompCombo(e.x, e.y, 1);
+          this.recordEnemyDefeat(e.type);
+        }
+      } else if (e.type === 'chargin_chuck') {
+        e.hp = (e.hp ?? 3) - 1;
+        e.hitFlashTimer = 14;
+        this.sound.playStomp();
+        this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
+        this.marioVy = -6.2;
+        this.triggerLargeEnemyImpactShake(e);
+        this.spawnEnemyDefeatParticles(e.x, e.y, e.type);
+        if (e.hp <= 0) {
+          e.alive = false;
+          e.state = 'flipped';
+          e.vy = -4.5;
+          e.vx = 0;
+          this.awardStompCombo(e.x, e.y, 5);
+          this.recordEnemyDefeat(e.type);
+        } else {
+          this.addScore(200, e.x, e.y);
+        }
       } else if (e.type === 'bullet_bill') {
         e.alive = false;
         e.state = 'flipped';
@@ -4119,15 +4308,17 @@ export class GameEngine {
         this.spawnEnemyDefeatParticles(e.x, e.y, 'hammer_bro');
         this.awardStompCombo(e.x, e.y, 5);
         this.recordEnemyDefeat(e.type);
-      } else if (e.type === 'koopa' || e.type === 'red_koopa') {
+      } else if (e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') {
         if (e.state === 'walk') {
-          // Retreat into shell (large 24px enemy stomp impact)
+          // Retreat into shell
           this.triggerLargeEnemyImpactShake(e);
           e.state = 'shell_idle';
-          e.stateTimer = 330; // ~5.5s before Koopa wakes back up
+          e.stateTimer = 330; // ~5.5s before waking back up
           e.vx = 0;
-          e.y += 8;
-          e.height = 16;
+          if (e.type !== 'buzzy_beetle') {
+            e.y += 8;
+            e.height = 16;
+          }
           e.shellKillStreak = 0;
           this.sound.playStomp();
           this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
@@ -4174,7 +4365,7 @@ export class GameEngine {
           this.awardStompCombo(e.x, e.y);
         }
       } else {
-        // Non-stompable enemies (e.g., Boo, Bowser) still damage Mario
+        // Non-stompable enemies (e.g., Boo, Bowser, Spiny, Thwomp) still damage Mario
         this.damageMario();
       }
     } else {
@@ -4182,8 +4373,8 @@ export class GameEngine {
       if (e.type === 'dry_bones' && e.state === 'shell_idle') {
         return;
       }
-      if ((e.type === 'koopa' || e.type === 'red_koopa') && e.state === 'shell_idle') {
-        // R1.19.1GX.5: Hold Run to pick up and carry Koopa shell like in SMW!
+      if ((e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') && e.state === 'shell_idle') {
+        // R1.19.1GX.5: Hold Run to pick up and carry Koopa/Buzzy shell like in SMW!
         if (
           this.controls.run &&
           !this.isCarryingAnything() &&
@@ -4769,9 +4960,23 @@ export class GameEngine {
       this.enemies.forEach(e => {
         if (e.alive && !fb.exploding && this.rectsIntersect(fbBox, { x: e.x, y: e.y, width: e.width, height: e.height })) {
           fb.exploding = true;
-          if (e.type === 'boo' || e.type === 'lava_bubble') {
+          if (e.type === 'boo' || e.type === 'lava_bubble' || e.type === 'buzzy_beetle' || e.type === 'thwomp') {
             this.sound.playBump();
             return;
+          }
+          if (e.type === 'chargin_chuck' || e.type === 'rex') {
+            e.hp = (e.hp ?? (e.type === 'chargin_chuck' ? 3 : 2)) - 1;
+            e.hitFlashTimer = 10;
+            this.sound.playKick();
+            this.spawnEnemyDefeatParticles(fb.x, fb.y, e.type);
+            if (e.hp > 0) {
+              if (e.type === 'rex') {
+                e.y += 8;
+                e.height = 16;
+              }
+              this.addScore(100, e.x, e.y);
+              return;
+            }
           }
           if (e.type === 'dry_bones') {
             if (e.state === 'walk') {
@@ -5607,7 +5812,11 @@ export class GameEngine {
       enemyType === 'red_koopa' ||
       enemyType === 'paratroopa' ||
       enemyType === 'hammer_bro' ||
-      enemyType === 'dry_bones';
+      enemyType === 'dry_bones' ||
+      enemyType === 'chargin_chuck' ||
+      enemyType === 'rex' ||
+      enemyType === 'thwomp';
+    const enemyWidth = enemyType === 'thwomp' ? 24 : enemyType === 'chargin_chuck' ? 18 : 16;
     const enemyHeight = isTall ? 24 : 16;
     const spawnY = Math.max(16, Math.min(GameEngine.NES_HEIGHT - enemyHeight, py - (isTall ? 8 : 0)));
     this.enemies.push({
@@ -5617,7 +5826,7 @@ export class GameEngine {
       y: spawnY,
       vx: EnemySpawnManager.getInitialVelocity(enemyType, speedMult, -1),
       vy: enemyType === 'paratroopa' ? -2.8 : 0,
-      width: 16,
+      width: enemyWidth,
       height: enemyHeight,
       alive: true,
       state: 'walk',
@@ -5625,6 +5834,9 @@ export class GameEngine {
       facing: 'left',
       animFrame: 0,
       animTimer: 0,
+      hp: enemyType === 'chargin_chuck' ? 3 : enemyType === 'rex' ? 2 : undefined,
+      homeY: enemyType === 'thwomp' ? spawnY : undefined,
+      thwompPhase: enemyType === 'thwomp' ? 'idle' : undefined,
       originX: px,
       fireTimer: enemyType === 'hammer_bro' ? 42 : undefined,
     });
@@ -6102,10 +6314,38 @@ export class GameEngine {
         targetLevelId === '__SURFACE_EXIT__' ||
         targetLevelId === '__GHOST_OUTSIDE_EXIT__');
 
-    if (
+    const isSmwSubAreaShortcut =
       !targetHex?.trim() &&
-      (targetLevelId === 'secret-vault' || targetLevelId === 'smw-wiki-1-secret')
+      (targetLevelId === 'secret-vault' || targetLevelId === 'smw-wiki-1-secret');
+
+    if (
+      this.isWorldOnlineMode &&
+      this.onRequestWorldOnlineWarp &&
+      !isSameLevelWarp &&
+      targetLevelId !== 'custom-subarea-return'
     ) {
+      this.warpTimer = 0;
+      this.marioState = 'idle';
+      this.marioVx = 0;
+      this.marioVy = 0;
+      this.pipeClipLipY = null;
+      this.pipeClipLipX = null;
+      this.warpTarget = null;
+      this.onRequestWorldOnlineWarp({
+        targetLevelId,
+        targetHex,
+        destPos,
+        originSmwNodeId,
+        originSmwWorldName,
+        isDoorWarp,
+        entryMode,
+        destPipeDir,
+        isSmwSubAreaShortcut,
+      });
+      return;
+    }
+
+    if (isSmwSubAreaShortcut) {
       const originIsCustom = Boolean(this.level.isCustom) && !isSmwWorldMode;
       if (originIsCustom && (targetLevelId === 'smw-wiki-1-secret' || isDoorWarp)) {
         const savedReturnPos = this.warpTarget.returnPos
@@ -6302,6 +6542,93 @@ export class GameEngine {
     this.warpTarget = null;
   }
 
+  public cancelPendingWorldOnlineWarp() {
+    this.warpTimer = 0;
+    this.warpTarget = null;
+    this.pipeClipLipY = null;
+    this.pipeClipLipX = null;
+    this.marioState = 'idle';
+    this.marioVx = 0;
+    this.marioVy = -2.2;
+    this.doorWarpCooldown = 28;
+    this.sound.playBump();
+  }
+
+  public completeWorldOnlineWarp(
+    nextMapInput: LevelData,
+    req: {
+      destPos: Point;
+      originSmwNodeId: string | null;
+      originSmwWorldName?: string;
+      isDoorWarp: boolean;
+      entryMode?: 'normal' | 'pipe';
+      destPipeDir?: 'up' | 'down' | 'left' | 'right';
+      isSmwSubAreaShortcut: boolean;
+    }
+  ) {
+    const nextMap = cloneLevelData(nextMapInput);
+    if (req.originSmwNodeId) {
+      nextMap.smwNodeId = req.originSmwNodeId;
+      nextMap.smwWorldName = req.originSmwWorldName ?? nextMap.smwWorldName;
+      nextMap.isCustom = false;
+    }
+    this.isWarpMapSwapActive = true;
+    this.preserveUsedPSwitchesOnLoad = true;
+    this.loadLevel(nextMap, false, false, false);
+    this.preserveUsedPSwitchesOnLoad = false;
+    this.isWarpMapSwapActive = false;
+
+    if (req.isSmwSubAreaShortcut) {
+      this.marioX = req.destPos.x;
+      this.marioY = req.destPos.y;
+      this.marioVx = 0;
+      this.marioVy = 0;
+      this.marioGrounded = false;
+      this.camera.snapTo(0, this.level.width * GameEngine.TILE_SIZE, this.getActiveCameraBounds());
+      this.cameraX = this.camera.x;
+      this.marioState = 'falling';
+      this.pipeClipLipY = null;
+      this.pipeClipLipX = null;
+      if (req.isDoorWarp) {
+        this.warpScreenFadeTimer = 18;
+        this.doorWarpCooldown = 28;
+      }
+    } else {
+      const useDefaultStart =
+        req.isDoorWarp &&
+        Math.abs(req.destPos.x - 48) < 1 &&
+        Math.abs(req.destPos.y - 192) < 1;
+      const resolvedArrivalPos = useDefaultStart ? nextMap.marioStart : req.destPos;
+      this.applyWarpArrivalState(resolvedArrivalPos, {
+        isDoorWarp: req.isDoorWarp,
+        entryMode: req.entryMode ?? nextMap.entryType,
+        destPipeDir: req.destPipeDir ?? nextMap.entryPipeDir,
+        detectPipeAtDest: true,
+      });
+      if (
+        this.level.dryFinishStartX !== undefined &&
+        this.marioX >= this.level.dryFinishStartX
+      ) {
+        this.hasExitedToDryFinish = true;
+      }
+      this.camera.centerOn(
+        this.marioX,
+        this.level.width * GameEngine.TILE_SIZE,
+        this.getActiveCameraBounds()
+      );
+      this.cameraX = this.camera.x;
+      this.warpScreenFadeTimer = 18;
+    }
+
+    const isWazzima = this.playerCharacter === 'wazzima';
+    if (!req.isDoorWarp) {
+      this.triggerScreenShake(isWazzima ? 3.2 : 2.4, 11);
+      this.sound.playPipe();
+    } else {
+      this.sound.playDoor();
+    }
+  }
+
   // Tanooki 360-degree Tail Whip & Cape Spin: hits enemies, deflects boss fireballs (Cape), and bumps blocks
   private checkTailWhipCollisions() {
     const isCape = this.marioPower === 'cape';
@@ -6338,9 +6665,13 @@ export class GameEngine {
       if (!e.alive || e.state === 'flipped' || e.state === 'squashed' || e.type === 'lava_bubble') return;
       const eBox: Rect = { x: e.x, y: e.y, width: e.width, height: e.height };
       if (this.rectsIntersect(whipBox, eBox)) {
-        if (e.type === 'bowser') {
+        if (e.type === 'thwomp') {
+          this.sound.playBump();
+          return;
+        }
+        if (e.type === 'bowser' || e.type === 'chargin_chuck' || e.type === 'rex') {
           if (e.hitFlashTimer && e.hitFlashTimer > 0) return;
-          e.hp = (e.hp ?? 5) - 1;
+          e.hp = (e.hp ?? (e.type === 'bowser' ? 5 : e.type === 'chargin_chuck' ? 3 : 2)) - 1;
           e.hitFlashTimer = 14;
           this.sound.playKick();
           this.triggerScreenShake(2.5, 6);
@@ -6349,9 +6680,17 @@ export class GameEngine {
             e.alive = false;
             e.state = 'flipped';
             e.vy = -5.5;
-            this.addScore(5000, e.x, e.y, `${this.getBossDisplayName(e).toUpperCase()}!`);
-            this.recordEnemyDefeat('bowser');
+            if (e.type === 'bowser') {
+              this.addScore(5000, e.x, e.y, `${this.getBossDisplayName(e).toUpperCase()}!`);
+            } else {
+              this.addScore(400, e.x, e.y);
+            }
+            this.recordEnemyDefeat(e.type);
           } else {
+            if (e.type === 'rex') {
+              e.y += 8;
+              e.height = 16;
+            }
             this.addScore(100, e.x, e.y);
           }
           return;
@@ -8321,6 +8660,10 @@ export class GameEngine {
     const activeSmwNodeId = this.getActiveSmwNodeId();
     if (this.gameMode === 'smw_world_map' && activeSmwNodeId) {
       this.customSubAreaOrigin = null;
+      if (this.isWorldOnlineMode && this.onRequestWorldOnlineRestart) {
+        this.onRequestWorldOnlineRestart();
+        return;
+      }
       this.startSmwStage(createSmwWikiWorldStage(activeSmwNodeId), true);
       return;
     }
@@ -9459,6 +9802,21 @@ export class GameEngine {
       return;
     }
 
+    if (this.level.theme === 'night') {
+      this.renderNightParallax(ctx, camX);
+      return;
+    }
+
+    if (this.level.theme === 'sunset') {
+      this.renderSunsetParallax(ctx, camX);
+      return;
+    }
+
+    if (this.level.theme === 'star_world') {
+      this.renderStarWorldParallax(ctx, camX);
+      return;
+    }
+
     if (this.level.theme !== 'overworld') return;
 
     this.renderOverworldParallax(ctx, camX);
@@ -9754,6 +10112,135 @@ export class GameEngine {
       ctx.fillStyle = i % 2 === 0 ? '#fce058' : '#f86818';
       ctx.fillRect(sx, ey, 2, 2);
     }
+  }
+
+  private renderNightParallax(ctx: CanvasRenderingContext2D, camX: number) {
+    const timeSec = Date.now() / 1000;
+    // Starry midnight sky & crescent moon
+    ctx.fillStyle = '#08102c';
+    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 130);
+    ctx.fillStyle = '#101d48';
+    ctx.fillRect(0, 130, GameEngine.NES_WIDTH, 82);
+
+    // Twinkling stars
+    for (let i = 0; i < 24; i++) {
+      const sx = ((i * 53 + 17) % GameEngine.NES_WIDTH);
+      const sy = 16 + ((i * 31) % 112);
+      const bright = Math.floor(timeSec * 2.5 + i) % 3 !== 0;
+      ctx.fillStyle = bright ? '#fff8c8' : '#7898e8';
+      ctx.fillRect(sx, sy, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
+    }
+
+    // Crescent Moon
+    ctx.fillStyle = '#fce898';
+    ctx.beginPath();
+    ctx.arc(206, 46, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#08102c';
+    ctx.beginPath();
+    ctx.arc(212, 42, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distant indigo hills (0.20x)
+    this.renderParallaxPeriod(200, camX * 0.20, (sx) => {
+      ctx.fillStyle = '#182c58';
+      ctx.beginPath();
+      ctx.arc(sx + 56, 212, 60, Math.PI, 0);
+      ctx.arc(sx + 150, 214, 52, Math.PI, 0);
+      ctx.fill();
+    });
+
+    // Dark pine silhouettes (0.42x)
+    this.renderParallaxPeriod(160, camX * 0.42, (sx) => {
+      ctx.fillStyle = '#0f2836';
+      for (const px of [24, 72, 128]) {
+        ctx.beginPath();
+        ctx.moveTo(sx + px, 158);
+        ctx.lineTo(sx + px - 14, 208);
+        ctx.lineTo(sx + px + 14, 208);
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+  }
+
+  private renderSunsetParallax(ctx: CanvasRenderingContext2D, camX: number) {
+    // Multi-band warm dusk sky
+    ctx.fillStyle = '#703058';
+    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 60);
+    ctx.fillStyle = '#b44848';
+    ctx.fillRect(0, 60, GameEngine.NES_WIDTH, 56);
+    ctx.fillStyle = '#e87844';
+    ctx.fillRect(0, 116, GameEngine.NES_WIDTH, 48);
+    ctx.fillStyle = '#f8b458';
+    ctx.fillRect(0, 164, GameEngine.NES_WIDTH, 50);
+
+    // Giant setting sun
+    ctx.fillStyle = '#fff098';
+    ctx.beginPath();
+    ctx.arc(178, 136, 26, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distant twilight mesas (0.18x)
+    this.renderParallaxPeriod(220, camX * 0.18, (sx) => {
+      ctx.fillStyle = '#68243c';
+      ctx.fillRect(sx + 18, 138, 64, 74);
+      ctx.fillRect(sx + 30, 126, 40, 14);
+      ctx.fillRect(sx + 124, 148, 72, 64);
+    });
+
+    // Midground dark hills (0.40x)
+    this.renderParallaxPeriod(180, camX * 0.40, (sx) => {
+      ctx.fillStyle = '#421828';
+      ctx.beginPath();
+      ctx.arc(sx + 48, 212, 48, Math.PI, 0);
+      ctx.arc(sx + 136, 214, 52, Math.PI, 0);
+      ctx.fill();
+    });
+  }
+
+  private renderStarWorldParallax(ctx: CanvasRenderingContext2D, camX: number) {
+    const timeSec = Date.now() / 1000;
+    ctx.fillStyle = '#100c3c';
+    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 160);
+    ctx.fillStyle = '#1e165c';
+    ctx.fillRect(0, 160, GameEngine.NES_WIDTH, 56);
+
+    // Rainbow cosmic horizon glow
+    ctx.fillStyle = 'rgba(248, 104, 192, 0.20)';
+    ctx.fillRect(0, 174, GameEngine.NES_WIDTH, 18);
+    ctx.fillStyle = 'rgba(92, 224, 248, 0.22)';
+    ctx.fillRect(0, 192, GameEngine.NES_WIDTH, 20);
+
+    // Twinkling 4-point cosmos stars (0.14x)
+    this.renderParallaxPeriod(192, camX * 0.14, (sx, idx) => {
+      for (let s = 0; s < 5; s++) {
+        const stx = sx + 20 + s * 36;
+        const sty = 28 + ((Math.abs(idx + s) * 29) % 104);
+        const pulse = Math.floor(timeSec * 3 + s + idx) % 2 === 0;
+        ctx.fillStyle = pulse ? '#ffe878' : '#78e8ff';
+        ctx.fillRect(stx - 2, sty, 5, 1);
+        ctx.fillRect(stx, sty - 2, 1, 5);
+      }
+    });
+
+    // Floating Star World crystal spires (0.34x)
+    this.renderParallaxPeriod(176, camX * 0.34, (sx) => {
+      ctx.fillStyle = '#2e2480';
+      ctx.beginPath();
+      ctx.moveTo(sx + 24, 212);
+      ctx.lineTo(sx + 44, 144);
+      ctx.lineTo(sx + 64, 212);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#4838a8';
+      ctx.beginPath();
+      ctx.moveTo(sx + 108, 212);
+      ctx.lineTo(sx + 132, 132);
+      ctx.lineTo(sx + 156, 212);
+      ctx.closePath();
+      ctx.fill();
+    });
   }
 
   private drawSeaweed(ctx: CanvasRenderingContext2D, x: number, y: number, h: number) {
@@ -10823,6 +11310,73 @@ export class GameEngine {
             ctx.drawImage(frame, ex, Math.round(e.y));
           }
         }
+      } else if (e.type === 'spiny') {
+        const frame = e.animFrame === 0 ? this.atlas.spiny1 : this.atlas.spiny2;
+        if (e.facing === 'right') {
+          ctx.translate(ex + 16, Math.round(e.y));
+          ctx.scale(-1, 1);
+          ctx.drawImage(frame, 0, 0);
+        } else {
+          ctx.drawImage(frame, ex, Math.round(e.y));
+        }
+      } else if (e.type === 'buzzy_beetle') {
+        if (e.state === 'shell_idle' || e.state === 'shell_moving') {
+          const shakeX =
+            e.state === 'shell_idle' && e.stateTimer > 0 && e.stateTimer < 60 && Math.floor(e.stateTimer / 3) % 2 === 0
+              ? 1
+              : 0;
+          ctx.drawImage(this.atlas.buzzyShell, ex + shakeX, Math.round(e.y));
+        } else {
+          const frame = e.animFrame === 0 ? this.atlas.buzzyBeetle1 : this.atlas.buzzyBeetle2;
+          if (e.facing === 'right') {
+            ctx.translate(ex + 16, Math.round(e.y));
+            ctx.scale(-1, 1);
+            ctx.drawImage(frame, 0, 0);
+          } else {
+            ctx.drawImage(frame, ex, Math.round(e.y));
+          }
+        }
+      } else if (e.type === 'monty_mole') {
+        const frame = e.animFrame === 0 ? this.atlas.montyMole1 : this.atlas.montyMole2;
+        if (e.facing === 'right') {
+          ctx.translate(ex + 16, Math.round(e.y));
+          ctx.scale(-1, 1);
+          ctx.drawImage(frame, 0, 0);
+        } else {
+          ctx.drawImage(frame, ex, Math.round(e.y));
+        }
+      } else if (e.type === 'chargin_chuck') {
+        if (!e.hitFlashTimer || Math.floor(e.hitFlashTimer / 2) % 2 === 0) {
+          const frame = e.animFrame === 0 ? this.atlas.charginChuck1 : this.atlas.charginChuck2;
+          if (e.facing === 'right') {
+            ctx.translate(ex + 18, Math.round(e.y));
+            ctx.scale(-1, 1);
+            ctx.drawImage(frame, 0, 0);
+          } else {
+            ctx.drawImage(frame, ex, Math.round(e.y));
+          }
+        }
+      } else if (e.type === 'rex') {
+        if (!e.hitFlashTimer || Math.floor(e.hitFlashTimer / 2) % 2 === 0) {
+          const isSquished = (e.hp ?? 2) <= 1 || e.state === 'squashed';
+          const frame = isSquished
+            ? e.animFrame === 0
+              ? this.atlas.rexSquished1
+              : this.atlas.rexSquished2
+            : e.animFrame === 0
+            ? this.atlas.rexTall1
+            : this.atlas.rexTall2;
+          if (e.facing === 'right') {
+            ctx.translate(ex + 16, Math.round(e.y));
+            ctx.scale(-1, 1);
+            ctx.drawImage(frame, 0, 0);
+          } else {
+            ctx.drawImage(frame, ex, Math.round(e.y));
+          }
+        }
+      } else if (e.type === 'thwomp') {
+        const frame = e.animFrame === 1 ? this.atlas.thwompAngry : this.atlas.thwompIdle;
+        ctx.drawImage(frame, ex, Math.round(e.y));
       }
 
       ctx.restore();
@@ -11176,6 +11730,27 @@ export class GameEngine {
         break;
       case 'dry_bones':
         sprite = this.atlas.dryBonesWalk1;
+        drawY = cy - 8;
+        break;
+      case 'spiny':
+        sprite = this.atlas.spiny1;
+        break;
+      case 'buzzy_beetle':
+        sprite = this.atlas.buzzyBeetle1;
+        break;
+      case 'monty_mole':
+        sprite = this.atlas.montyMole1;
+        break;
+      case 'chargin_chuck':
+        sprite = this.atlas.charginChuck1;
+        drawY = cy - 8;
+        break;
+      case 'rex':
+        sprite = this.atlas.rexTall1;
+        drawY = cy - 8;
+        break;
+      case 'thwomp':
+        sprite = this.atlas.thwompIdle;
         drawY = cy - 8;
         break;
       case 'yoshi':

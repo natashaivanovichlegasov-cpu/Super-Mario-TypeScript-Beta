@@ -77,6 +77,54 @@ const THEME_BADGE: Record<
     border: 'border-red-500/60',
     text: 'text-red-300',
   },
+  desert: {
+    label: 'Deserto',
+    bg: 'bg-amber-950/90',
+    border: 'border-amber-400/60',
+    text: 'text-amber-200',
+  },
+  snow: {
+    label: 'Neve',
+    bg: 'bg-cyan-950/90',
+    border: 'border-cyan-300/60',
+    text: 'text-cyan-200',
+  },
+  sky: {
+    label: 'Céu',
+    bg: 'bg-indigo-950/90',
+    border: 'border-indigo-400/60',
+    text: 'text-indigo-200',
+  },
+  forest: {
+    label: 'Floresta',
+    bg: 'bg-emerald-950/90',
+    border: 'border-emerald-400/60',
+    text: 'text-emerald-200',
+  },
+  volcano: {
+    label: 'Vulcão',
+    bg: 'bg-orange-950/90',
+    border: 'border-orange-500/60',
+    text: 'text-orange-200',
+  },
+  night: {
+    label: 'Noite',
+    bg: 'bg-slate-950/90',
+    border: 'border-indigo-400/60',
+    text: 'text-indigo-200',
+  },
+  sunset: {
+    label: 'Pôr do Sol',
+    bg: 'bg-rose-950/90',
+    border: 'border-amber-400/60',
+    text: 'text-amber-200',
+  },
+  star_world: {
+    label: 'Star World',
+    bg: 'bg-violet-950/90',
+    border: 'border-yellow-400/60',
+    text: 'text-yellow-200',
+  },
 };
 
 export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
@@ -323,6 +371,14 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
                 <option value="underwater">Água</option>
                 <option value="ghost_house">Mansão Fantasma</option>
                 <option value="castle">Castelo</option>
+                <option value="desert">Deserto</option>
+                <option value="snow">Neve</option>
+                <option value="sky">Céu</option>
+                <option value="forest">Floresta</option>
+                <option value="volcano">Vulcão</option>
+                <option value="night">Noite</option>
+                <option value="sunset">Pôr do Sol</option>
+                <option value="star_world">Star World</option>
               </select>
 
               {authUser && (

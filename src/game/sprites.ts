@@ -436,6 +436,21 @@ export class SpriteAtlas {
   public dryBonesWalk1!: HTMLCanvasElement;
   public dryBonesWalk2!: HTMLCanvasElement;
   public dryBonesCrumbled!: HTMLCanvasElement;
+  public spiny1!: HTMLCanvasElement;
+  public spiny2!: HTMLCanvasElement;
+  public buzzyBeetle1!: HTMLCanvasElement;
+  public buzzyBeetle2!: HTMLCanvasElement;
+  public buzzyShell!: HTMLCanvasElement;
+  public montyMole1!: HTMLCanvasElement;
+  public montyMole2!: HTMLCanvasElement;
+  public charginChuck1!: HTMLCanvasElement;
+  public charginChuck2!: HTMLCanvasElement;
+  public rexTall1!: HTMLCanvasElement;
+  public rexTall2!: HTMLCanvasElement;
+  public rexSquished1!: HTMLCanvasElement;
+  public rexSquished2!: HTMLCanvasElement;
+  public thwompIdle!: HTMLCanvasElement;
+  public thwompAngry!: HTMLCanvasElement;
 
   // Tiles (16x16)
   public tileGround!: HTMLCanvasElement;
@@ -2619,6 +2634,434 @@ export class SpriteAtlas {
     const [dbC, ctxDbC] = createOffscreen(16, 16);
     drawPixelGrid(ctxDbC, dryBonesCrumbledPattern, dryBonesPalette);
     this.dryBonesCrumbled = dbC;
+
+    // Spiny (SMW Spike Shell 16x16 facing left)
+    const spinyPalette = {
+      '.': 'transparent',
+      'K': '#180808',
+      'R': '#d82800',
+      'O': '#f86820',
+      'W': '#fcfcfc',
+      'Y': '#fce078',
+    };
+    const spinyPattern1 = [
+      '.......KK.......',
+      '..KK..KWWK..KK..',
+      '.KWWK.KWWK.KWWK.',
+      '..KWWKRRRRKWWK..',
+      '..KRRRRRRRRRRK..',
+      'KKROORROORROORKK',
+      'KWWROORRRROORWWK',
+      'KRRRRRRRRRRRRRRK',
+      'KRRRRYYYYYYRRRRK',
+      'KKRRYYKYYKYYRRKK',
+      '.KYYYYYYYYYYYYK.',
+      '..KKKKYYYYKKKK..',
+      '..KYYK....KYYK..',
+      '.KYYYK....KYYYK.',
+      '.KKKKK....KKKKK.',
+      '................',
+    ];
+    const spinyPattern2 = [
+      '......KK........',
+      '...KKKWWK...KK..',
+      '..KWWKWWK..KWWK.',
+      '..KWWKRRRRKWWK..',
+      '..KRRRRRRRRRRK..',
+      'KKROORROORROORKK',
+      'KWWROORRRROORWWK',
+      'KRRRRRRRRRRRRRRK',
+      'KRRRRYYYYYYRRRRK',
+      'KKRRYYKYYKYYRRKK',
+      '.KYYYYYYYYYYYYK.',
+      '..KKKKYYYYKKKK..',
+      '...KYYK..KYYK...',
+      '...KYYYK.KYYYK..',
+      '...KKKKK.KKKKK..',
+      '................',
+    ];
+    const [sp1, ctxSp1] = createOffscreen(16, 16);
+    drawPixelGrid(ctxSp1, spinyPattern1, spinyPalette);
+    this.spiny1 = sp1;
+    const [sp2, ctxSp2] = createOffscreen(16, 16);
+    drawPixelGrid(ctxSp2, spinyPattern2, spinyPalette);
+    this.spiny2 = sp2;
+
+    // Buzzy Beetle (Fire-proof blue/slate armored beetle 16x16 facing left)
+    const buzzyPalette = {
+      '.': 'transparent',
+      'K': '#101424',
+      'B': '#1c4898',
+      'L': '#4888e8',
+      'W': '#fcfcfc',
+      'Y': '#f8d888',
+    };
+    const buzzyPattern1 = [
+      '....KKKKKKKK....',
+      '..KKLLLLLLLLKK..',
+      '.KLLBBBBBBBBLLK.',
+      '.KLBBBBLLBBBBLK.',
+      'KBBBBBBBBBBBBBBK',
+      'KBBBBBBBBBBBBBBK',
+      'KBBKKKKKKKKKKBBK',
+      'KWWWKBBBBBBKWWWK',
+      'KWKWKYYYYYYKWKWK',
+      'KKKKYYYYYYYYKKKK',
+      '.KYYYYYYYYYYYYK.',
+      '..KKKKKKKKKKKK..',
+      '..KYYK....KYYK..',
+      '.KYYYK....KYYYK.',
+      '.KKKKK....KKKKK.',
+      '................',
+    ];
+    const buzzyPattern2 = [
+      '....KKKKKKKK....',
+      '..KKLLLLLLLLKK..',
+      '.KLLBBBBBBBBLLK.',
+      '.KLBBBBLLBBBBLK.',
+      'KBBBBBBBBBBBBBBK',
+      'KBBBBBBBBBBBBBBK',
+      'KBBKKKKKKKKKKBBK',
+      'KWWWKBBBBBBKWWWK',
+      'KWKWKYYYYYYKWKWK',
+      'KKKKYYYYYYYYKKKK',
+      '.KYYYYYYYYYYYYK.',
+      '..KKKKKKKKKKKK..',
+      '...KYYK..KYYK...',
+      '...KYYYK.KYYYK..',
+      '...KKKKK.KKKKK..',
+      '................',
+    ];
+    const buzzyShellPattern = [
+      '................',
+      '....KKKKKKKK....',
+      '..KKLLLLLLLLKK..',
+      '.KLLBBBBBBBBLLK.',
+      '.KBBBBBBBBBBBBK.',
+      'KBBLLLBBBBLLLBBK',
+      'KBBBBBBBBBBBBBBK',
+      'KBBKKKKKKKKKKBBK',
+      'KKYYYYYYYYYYYYKK',
+      'KYYYYWWYYWWYYYYK',
+      'KYYYYYYYYYYYYYYK',
+      '.KKYYYYYYYYYYKK.',
+      '..KKKKKKKKKKKK..',
+      '................',
+      '................',
+      '................',
+    ];
+    const [bz1, ctxBz1] = createOffscreen(16, 16);
+    drawPixelGrid(ctxBz1, buzzyPattern1, buzzyPalette);
+    this.buzzyBeetle1 = bz1;
+    const [bz2, ctxBz2] = createOffscreen(16, 16);
+    drawPixelGrid(ctxBz2, buzzyPattern2, buzzyPalette);
+    this.buzzyBeetle2 = bz2;
+    const [bzS, ctxBzS] = createOffscreen(16, 16);
+    drawPixelGrid(ctxBzS, buzzyShellPattern, buzzyPalette);
+    this.buzzyShell = bzS;
+
+    // Monty Mole (SMW Earth Chaser 16x16 facing left)
+    const molePalette = {
+      '.': 'transparent',
+      'K': '#201008',
+      'B': '#985828',
+      'L': '#d88848',
+      'T': '#fce0a8',
+      'W': '#fcfcfc',
+      'P': '#f87878',
+    };
+    const molePattern1 = [
+      '....KKKKKK......',
+      '...KBBBBBBKK....',
+      '..KBBLLLLBBBK...',
+      '.KBBTTTKTTTTBK..',
+      '.KBTTKWKTTTTBK..',
+      'KPPTTTTTTTTTTBK.',
+      'KPPKTTTTTTTTTBK.',
+      '.KKBBBBBBBBBBBK.',
+      '..KBBBBTTTTBBBK.',
+      '..KBBBTTTTTTBBK.',
+      '.KWWKBTTTTTTBWK.',
+      '.KWKBBBBBBBBKWK.',
+      '..KKBBBBBBBBKK..',
+      '..KWWK....KWWK..',
+      '.KKKKK....KKKKK.',
+      '................',
+    ];
+    const molePattern2 = [
+      '....KKKKKK......',
+      '...KBBBBBBKK....',
+      '..KBBLLLLBBBK...',
+      '.KBBTTTKTTTTBK..',
+      '.KBTTKWKTTTTBK..',
+      'KPPTTTTTTTTTTBK.',
+      'KPPKTTTTTTTTTBK.',
+      '.KKBBBBBBBBBBBK.',
+      '..KBBBBTTTTBBBK.',
+      '..KBBBTTTTTTBBK.',
+      '..KWWBTTTTTTWK..',
+      '..KKBBBBBBBBKK..',
+      '...KBBBBBBBBK...',
+      '...KWWK..KWWK...',
+      '...KKKKK.KKKKK..',
+      '................',
+    ];
+    const [mm1, ctxMm1] = createOffscreen(16, 16);
+    drawPixelGrid(ctxMm1, molePattern1, molePalette);
+    this.montyMole1 = mm1;
+    const [mm2, ctxMm2] = createOffscreen(16, 16);
+    drawPixelGrid(ctxMm2, molePattern2, molePalette);
+    this.montyMole2 = mm2;
+
+    // Chargin' Chuck (SMW Football Brute 18x24 facing left)
+    const chuckPalette = {
+      '.': 'transparent',
+      'K': '#141018',
+      'G': '#188838',
+      'L': '#48d068',
+      'W': '#fcfcfc',
+      'Y': '#fce060',
+      'S': '#f8b878',
+      'B': '#482818',
+    };
+    const chuckPattern1 = [
+      '.....KKKKKKKK.....',
+      '...KKLLLLLLLLKK...',
+      '..KLLGGGGGGGGLLK..',
+      '..KGGGGGGGGGGGGK..',
+      '.KGGWWWWWWWWWWGGK.',
+      '.KGGWKKSSWWKKWGGK.',
+      '.KGGWKSSSSSSKWGGK.',
+      '..KKKSSSSSSSSKKK..',
+      '..KYYYYGGGGYYYYK..',
+      '.KYYYYYYGGYYYYYYK.',
+      'KYYWWYYYYYYYYWWYYK',
+      'KYYWWYGGGGGGYWWYYK',
+      'KYYYYGGGGGGGGYYYYK',
+      '.KKKKGGGGGGGGKKKK.',
+      '..KGGGGGGGGGGGGK..',
+      '..KGGGGYYYYGGGGK..',
+      '..KGGGGGGGGGGGGK..',
+      '...KGGGKKKKGGGK...',
+      '...KWWK....KWWK...',
+      '..KWWWK....KWWWK..',
+      '..KBBBK....KBBBK..',
+      '.KBBBBK....KBBBBK.',
+      '.KKKKKK....KKKKKK.',
+      '..................',
+    ];
+    const chuckPattern2 = [
+      '.....KKKKKKKK.....',
+      '...KKLLLLLLLLKK...',
+      '..KLLGGGGGGGGLLK..',
+      '..KGGGGGGGGGGGGK..',
+      '.KGGWWWWWWWWWWGGK.',
+      '.KGGWKKSSWWKKWGGK.',
+      '.KGGWKSSSSSSKWGGK.',
+      '..KKKSSSSSSSSKKK..',
+      '..KYYYYGGGGYYYYK..',
+      '.KYYYYYYGGYYYYYYK.',
+      'KYYWWYYYYYYYYWWYYK',
+      'KYYWWYGGGGGGYWWYYK',
+      'KYYYYGGGGGGGGYYYYK',
+      '.KKKKGGGGGGGGKKKK.',
+      '..KGGGGGGGGGGGGK..',
+      '..KGGGGYYYYGGGGK..',
+      '..KGGGGGGGGGGGGK..',
+      '...KGGGKKKKGGGK...',
+      '....KWWK..KWWK....',
+      '....KWWK..KWWWK...',
+      '...KBBBK..KBBBK...',
+      '...KBBBBKKBBBBK...',
+      '...KKKKKKKKKKKK...',
+      '..................',
+    ];
+    const [chuckC1, ctxChuck1] = createOffscreen(18, 24);
+    drawPixelGrid(ctxChuck1, chuckPattern1, chuckPalette);
+    this.charginChuck1 = chuckC1;
+    const [chuckC2, ctxChuck2] = createOffscreen(18, 24);
+    drawPixelGrid(ctxChuck2, chuckPattern2, chuckPalette);
+    this.charginChuck2 = chuckC2;
+
+    // Rex (SMW Purple Dinosaur: 16x24 tall + 16x16 squished facing left)
+    const rexPalette = {
+      '.': 'transparent',
+      'K': '#180c24',
+      'P': '#7838a8',
+      'L': '#b868e8',
+      'Y': '#fce078',
+      'W': '#fcfcfc',
+      'O': '#f88820',
+    };
+    const rexTallPattern1 = [
+      '....KKKKKK......',
+      '...KPLLLLLK.....',
+      '..KPPLLLLLPK....',
+      '.KWWKPPKKPPPK...',
+      '.KWKKPPWWPPPK...',
+      '.KPPPPPPPPPPOKK.',
+      '..KPPPPPPPPPOOWK',
+      '..KKKKPPPPPPKKK.',
+      '.....KPPPPPK....',
+      '....KYYPPPPPK...',
+      '...KYYYPPPPPPK..',
+      '...KYYYPPPPPWWK.',
+      '...KYYPPPPPPPWK.',
+      '....KYPPPPPPPK..',
+      '....KPPPPPPPPK..',
+      '.....KPPPPPPK...',
+      '.....KPPKKPPK...',
+      '....KPPK..KPPK..',
+      '....KPPK..KPPK..',
+      '...KOOK....KOOK.',
+      '...KYYK....KYYK.',
+      '..KKKKK....KKKKK',
+      '................',
+      '................',
+    ];
+    const rexTallPattern2 = [
+      '....KKKKKK......',
+      '...KPLLLLLK.....',
+      '..KPPLLLLLPK....',
+      '.KWWKPPKKPPPK...',
+      '.KWKKPPWWPPPK...',
+      '.KPPPPPPPPPPOKK.',
+      '..KPPPPPPPPPOOWK',
+      '..KKKKPPPPPPKKK.',
+      '.....KPPPPPK....',
+      '....KYYPPPPPK...',
+      '...KYYYPPPPPPK..',
+      '...KYYYPPPPPWWK.',
+      '...KYYPPPPPPPWK.',
+      '....KYPPPPPPPK..',
+      '....KPPPPPPPPK..',
+      '.....KPPPPPPK...',
+      '.....KPPKKPPK...',
+      '.....KPPKKPPK...',
+      '....KPPK..KPPK..',
+      '....KOOK..KOOK..',
+      '....KYYK..KYYK..',
+      '....KKKKKKKKKK..',
+      '................',
+      '................',
+    ];
+    const rexSquishedPattern1 = [
+      '................',
+      '....KKKKKK......',
+      '...KPLLLLLK.....',
+      '..KPPLLLLLPK....',
+      '.KWWKPPKKPPPK...',
+      '.KWKKPPWWPPPK...',
+      '.KPPPPPPPPPPOKK.',
+      '..KKYYYYPPPPOWK.',
+      '..KYYYYYPPPPPWWK',
+      '..KYYPPPPPPPPPK.',
+      '...KPPPPPPPPPK..',
+      '....KPPKKPPKK...',
+      '...KOOK..KOOK...',
+      '..KYYYK..KYYYK..',
+      '..KKKKK..KKKKK..',
+      '................',
+    ];
+    const rexSquishedPattern2 = [
+      '................',
+      '....KKKKKK......',
+      '...KPLLLLLK.....',
+      '..KPPLLLLLPK....',
+      '.KWWKPPKKPPPK...',
+      '.KWKKPPWWPPPK...',
+      '.KPPPPPPPPPPOKK.',
+      '..KKYYYYPPPPOWK.',
+      '..KYYYYYPPPPPWWK',
+      '..KYYPPPPPPPPPK.',
+      '...KPPPPPPPPPK..',
+      '....KPPKKPPKK...',
+      '....KOOK.KOOK...',
+      '....KYYK.KYYK...',
+      '....KKKKKKKKK...',
+      '................',
+    ];
+    const [rxT1, ctxRxT1] = createOffscreen(16, 24);
+    drawPixelGrid(ctxRxT1, rexTallPattern1, rexPalette);
+    this.rexTall1 = rxT1;
+    const [rxT2, ctxRxT2] = createOffscreen(16, 24);
+    drawPixelGrid(ctxRxT2, rexTallPattern2, rexPalette);
+    this.rexTall2 = rxT2;
+    const [rxS1, ctxRxS1] = createOffscreen(16, 16);
+    drawPixelGrid(ctxRxS1, rexSquishedPattern1, rexPalette);
+    this.rexSquished1 = rxS1;
+    const [rxS2, ctxRxS2] = createOffscreen(16, 16);
+    drawPixelGrid(ctxRxS2, rexSquishedPattern2, rexPalette);
+    this.rexSquished2 = rxS2;
+
+    // Thwomp (SMW Stone Slammer 24x24)
+    const thwompPalette = {
+      '.': 'transparent',
+      'K': '#101420',
+      'S': '#607088',
+      'L': '#98acc8',
+      'D': '#384458',
+      'W': '#fcfcfc',
+      'R': '#e83838',
+    };
+    const thwompIdlePattern = [
+      '..KK..KK........KK..KK..',
+      '.KLLKKLLKKKKKKKKLLKKLLK.',
+      'KLLSSSSSSSSSSSSSSSSSSLLK',
+      'KLSLLLLLLLLLLLLLLLLLLSDK',
+      'KLSLLLLSSSSSSSSSSLLLLSDK',
+      '.KLSLLSSDDDDDDDDSSLLSDK.',
+      '.KLSLLSSTRRRRRRTSSLLSDK.',
+      'KLLSLSDDKWWKKWWKDDSSDLLK',
+      'KLSSSDDDKWRKKWRKDDSSSDDK',
+      '.KLSSSDDKWWKKWWKDDSSSDK.',
+      '.KLSSSDDDDDDDDDDDDSSSDK.',
+      'KLLSSSDDKKKKKKKKDDSSDLLK',
+      'KLSSSSDDKWWWWWWKDDSSSDDK',
+      '.KLSSSDDKWKKKKWKDDSSSDK.',
+      '.KLSSSDDKWWWWWWKDDSSSDK.',
+      'KLLSSSDDKKKKKKKKDDSSDLLK',
+      'KLSSSSDDDDDDDDDDDDSSSDDK',
+      '.KLSSSSSSSSSSSSSSSSSSDK.',
+      '.KDDDDDDDDDDDDDDDDDDDDK.',
+      'KKDDDDDDDDDDDDDDDDDDDDKK',
+      'KLLKDDKKDDDDDDDDKKDDKLLK',
+      '.KK..KK..KKKKKK..KK..KK.',
+      '..........KKKK..........',
+      '........................',
+    ];
+    const thwompAngryPattern = [
+      '..KK..KK........KK..KK..',
+      '.KLLKKLLKKKKKKKKLLKKLLK.',
+      'KLLSSSSSSSSSSSSSSSSSSLLK',
+      'KLSLLLLLLLLLLLLLLLLLLSDK',
+      'KLSLLLLSSSSSSSSSSLLLLSDK',
+      '.KLSLLSSKKDDDDKKSSLLSDK.',
+      '.KLSLLSSRKKKKKKRSSLLSDK.',
+      'KLLSLSDDKRRKKRRKDDSSDLLK',
+      'KLSSSDDDKRRKKRRKDDSSSDDK',
+      '.KLSSSDDKWWKKWWKDDSSSDK.',
+      '.KLSSSDDDDDDDDDDDDSSSDK.',
+      'KLLSSSDDKKKKKKKKDDSSDLLK',
+      'KLSSSSDDKWKWWKWKDDSSSDDK',
+      '.KLSSSDDKWWWWWWKDDSSSDK.',
+      '.KLSSSDDKWKWWKWKDDSSSDK.',
+      'KLLSSSDDKKKKKKKKDDSSDLLK',
+      'KLSSSSDDDDDDDDDDDDSSSDDK',
+      '.KLSSSSSSSSSSSSSSSSSSDK.',
+      '.KDDDDDDDDDDDDDDDDDDDDK.',
+      'KKDDDDDDDDDDDDDDDDDDDDKK',
+      'KLLKDDKKDDDDDDDDKKDDKLLK',
+      '.KK..KK..KKKKKK..KK..KK.',
+      '..........KKKK..........',
+      '........................',
+    ];
+    const [tw1, ctxTw1] = createOffscreen(24, 24);
+    drawPixelGrid(ctxTw1, thwompIdlePattern, thwompPalette);
+    this.thwompIdle = tw1;
+    const [tw2, ctxTw2] = createOffscreen(24, 24);
+    drawPixelGrid(ctxTw2, thwompAngryPattern, thwompPalette);
+    this.thwompAngry = tw2;
 
     // Yoshi (SMW Green Dinosaur Mount 20x20 facing right)
     const yoshiPalette = {

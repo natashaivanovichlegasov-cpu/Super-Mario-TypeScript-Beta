@@ -17,6 +17,9 @@ import {
   createWorldSkyStage,
   createWorldForestStage,
   createWorldVolcanoStage,
+  createWorldNightStage,
+  createWorldSunsetStage,
+  createWorldStarWorldStage,
   normalizeHexLevelCode,
   parseWorldStageFromJson,
   type WorldStageJsonDefaults,
@@ -72,7 +75,9 @@ export type SmwBoardPalette =
   | 'volcano'
   | 'snow'
   | 'sky'
-  | 'forest';
+  | 'forest'
+  | 'night'
+  | 'star';
 
 export type SmwMapDecorationKind =
   | 'hill'
@@ -250,6 +255,8 @@ const VALID_BOARD_PALETTES = new Set<SmwBoardPalette>([
   'snow',
   'sky',
   'forest',
+  'night',
+  'star',
 ]);
 
 const VALID_DECOR_KINDS = new Set<SmwMapDecorationKind>([
@@ -1293,6 +1300,9 @@ const BIOME_HEX_STAGES: {
   { hexId: '0117', key: 'theme:sky', label: 'Bioma Céu (Nuvens & Blocos Musicais)', loadLevel: createWorldSkyStage },
   { hexId: '0118', key: 'theme:forest', label: 'Bioma Floresta (Grama, Terra & Madeira)', loadLevel: createWorldForestStage },
   { hexId: '0119', key: 'theme:volcano', label: 'Bioma Vulcão (Rocha Vulcânica & Lava)', loadLevel: createWorldVolcanoStage },
+  { hexId: '011A', key: 'theme:night', label: 'Bioma Noite (Luar & Grama Noturna)', loadLevel: createWorldNightStage },
+  { hexId: '011B', key: 'theme:sunset', label: 'Bioma Pôr do Sol (Montanhas & Crepúsculo)', loadLevel: createWorldSunsetStage },
+  { hexId: '011C', key: 'theme:star_world', label: 'Bioma Star World (Cosmos & Nuvens)', loadLevel: createWorldStarWorldStage },
 ];
 
 for (const biome of BIOME_HEX_STAGES) {
@@ -1558,6 +1568,12 @@ export function resolveWorldStageForNode(
       stage = createWorldForestStage();
     } else if (ref === 'theme:volcano') {
       stage = createWorldVolcanoStage();
+    } else if (ref === 'theme:night') {
+      stage = createWorldNightStage();
+    } else if (ref === 'theme:sunset') {
+      stage = createWorldSunsetStage();
+    } else if (ref === 'theme:star_world') {
+      stage = createWorldStarWorldStage();
     } else if (ref === 'secret-vault') {
       stage = createSecretVault();
     } else if (ref === 'world-1-1') {
@@ -1607,6 +1623,12 @@ export function resolveWorldStageForNode(
       stage = createWorldForestStage();
     } else if (node.theme === 'volcano') {
       stage = createWorldVolcanoStage();
+    } else if (node.theme === 'night') {
+      stage = createWorldNightStage();
+    } else if (node.theme === 'sunset') {
+      stage = createWorldSunsetStage();
+    } else if (node.theme === 'star_world') {
+      stage = createWorldStarWorldStage();
     } else if (node.theme === 'castle' || node.isCastle) {
       stage = createWorld1_4();
     } else {

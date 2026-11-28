@@ -124,7 +124,13 @@ export type EnemyType =
   | 'bowser'
   | 'lava_bubble'
   | 'boo'
-  | 'dry_bones';
+  | 'dry_bones'
+  | 'spiny'
+  | 'buzzy_beetle'
+  | 'monty_mole'
+  | 'chargin_chuck'
+  | 'rex'
+  | 'thwomp';
 
 export interface Enemy {
   id: number;
@@ -142,6 +148,8 @@ export interface Enemy {
   animFrame: number;
   animTimer: number;
   pipeOriginY?: number;
+  homeY?: number;
+  thwompPhase?: 'idle' | 'falling' | 'grounded' | 'rising';
   hp?: number;
   hitFlashTimer?: number;
   originX?: number;
@@ -290,7 +298,10 @@ export type LevelTheme =
   | 'snow'
   | 'sky'
   | 'forest'
-  | 'volcano';
+  | 'volcano'
+  | 'night'
+  | 'sunset'
+  | 'star_world';
 
 export interface LevelData {
   id: string;
@@ -377,6 +388,12 @@ export type DebugPlaceableId =
   | 'hammer_bro'
   | 'boo'
   | 'dry_bones'
+  | 'spiny'
+  | 'buzzy_beetle'
+  | 'monty_mole'
+  | 'chargin_chuck'
+  | 'rex'
+  | 'thwomp'
   | 'yoshi'
   | 'key'
   | 'keyhole'

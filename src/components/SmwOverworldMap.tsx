@@ -32,6 +32,9 @@ import {
   Snowflake,
   Cloud,
   Flame,
+  Moon,
+  Sunset,
+  CloudUpload,
 } from 'lucide-react';
 import {
   JOHANNNNES_CASTLE_1_BOSS_NAME,
@@ -88,6 +91,11 @@ interface SmwOverworldMapProps {
   onDismissCastleSave?: () => void;
   onBackToMainMenu: () => void;
   isReturnToMenuLocked?: boolean;
+  isWorldOnlineMode?: boolean;
+  isBureaucrat?: boolean;
+  worldOnlineMissingKeys?: { worldKey: string; suggestedFilename: string; label: string }[];
+  onUploadWorldOnlineWorld?: (worldKey: string, island: SmwWorldIslandConfig) => Promise<void> | void;
+  onUploadWorldOnlineJsonFile?: (worldKey: string, file: File) => Promise<void> | void;
 }
 
 interface PixelSpriteViewProps {
@@ -218,13 +226,20 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   onDismissCastleSave,
   onBackToMainMenu,
   isReturnToMenuLocked = false,
+  isWorldOnlineMode = false,
+  isBureaucrat = false,
+  worldOnlineMissingKeys = [],
+  onUploadWorldOnlineWorld,
+  onUploadWorldOnlineJsonFile,
 }) => {
   const [showStory, setShowStory] = useState<boolean>(!progress.storySeen);
   const [showSlotsModal, setShowSlotsModal] = useState<boolean>(false);
   const [slotsModalMode, setSlotsModalMode] = useState<'save' | 'load'>('load');
   const [switchLockedNotice, setSwitchLockedNotice] = useState<string>('');
   const [worldJsonNotice, setWorldJsonNotice] = useState<string>('');
+  const [onlineWorldUploading, setOnlineWorldUploading] = useState<boolean>(false);
   const worldFileInputRef = useRef<HTMLInputElement | null>(null);
+  const onlineWorldFileInputRef = useRef<HTMLInputElement | null>(null);
   const [localIslandId, setLocalIslandId] = useState<SmwIslandId>(
     progress.selectedIslandId || 'wikiworld'
   );
@@ -727,6 +742,12 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         return <Trees className="w-4 h-4 text-lime-200" />;
       case 'volcano':
         return <Flame className="w-4 h-4 text-orange-300" />;
+      case 'night':
+        return <Moon className="w-4 h-4 text-indigo-200" />;
+      case 'sunset':
+        return <Sunset className="w-4 h-4 text-amber-300" />;
+      case 'star_world':
+        return <Sparkles className="w-4 h-4 text-yellow-200 fill-yellow-300" />;
       case 'castle':
         return <Castle className="w-4 h-4 text-amber-100" />;
     }
@@ -842,6 +863,11 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                 </span>
               </>
             )}
+            {isWorldOnlineMode && (
+              <span className="px-1.5 py-0.5 rounded bg-indigo-950 border border-cyan-400/80 text-[9px] text-cyan-200 font-bold">
+                WORLD ONLINE · TESTES
+              </span>
+            )}
             {isCustomWorldLoaded && (
               <span className="px-1.5 py-0.5 rounded bg-sky-950 border border-sky-400/70 text-[9px] text-sky-200 font-bold">
                 JSON ATIVO
@@ -849,7 +875,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
             )}
           </div>
           <h2 className="font-['Press_Start_2P',monospace] text-[10px] sm:text-xs text-white truncate mt-0.5">
-            MAPA DO OVERWORLD · SMB3
+            {isWorldOnlineMode ? 'SUPER MARIO TS WORLD ONLINE' : 'MAPA DO OVERWORLD · SMB3'}
           </h2>
         </div>
 
@@ -928,6 +954,73 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
               <FileJson className="w-3.5 h-3.5 text-amber-300" />
               <span className="hidden md:inline">Mundo Padrão</span>
             </button>
+          )}
+
+          {isWorldOnlineMode && isBureaucrat && onUploadWorldOnlineWorld && (
+            <>
+              <button
+                type="button"
+                disabled={onlineWorldUploading}
+                onClick={async () => {
+                  setOnlineWorldUploading(true);
+                  try {
+                    await onUploadWorldOnlineWorld(activeIslandConfig.id, activeIslandConfig);
+                    setWorldJsonNotice(`Mapa "${activeIslandConfig.name}" salvo no World Online!`);
+                    setTimeout(() => setWorldJsonNotice(''), 3200);
+                  } catch (err) {
+                    setSwitchLockedNotice(
+                      err instanceof Error ? err.message : 'Falha ao enviar mapa para a nuvem.'
+                    );
+                  } finally {
+                    setOnlineWorldUploading(false);
+                  }
+                }}
+                title="Enviar este mapa de mundo/submundo para a nuvem World Online (Firebase)"
+                className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-indigo-950/95 hover:bg-indigo-900 border border-cyan-400/80 text-cyan-100 text-[10px] sm:text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition disabled:opacity-60"
+              >
+                <CloudUpload className="w-3.5 h-3.5 text-amber-300" />
+                <span className="hidden md:inline">
+                  {onlineWorldUploading ? 'Enviando...' : 'Enviar Nuvem'}
+                </span>
+              </button>
+              {onUploadWorldOnlineJsonFile && (
+                <>
+                  <input
+                    ref={onlineWorldFileInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={async e => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      setOnlineWorldUploading(true);
+                      try {
+                        await onUploadWorldOnlineJsonFile(activeIslandConfig.id, file);
+                        setWorldJsonNotice(`JSON "${file.name}" enviado ao World Online!`);
+                        setTimeout(() => setWorldJsonNotice(''), 3200);
+                      } catch (err) {
+                        setSwitchLockedNotice(
+                          err instanceof Error ? err.message : 'Falha ao enviar JSON para a nuvem.'
+                        );
+                      } finally {
+                        setOnlineWorldUploading(false);
+                        if (onlineWorldFileInputRef.current) onlineWorldFileInputRef.current.value = '';
+                      }
+                    }}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={onlineWorldUploading}
+                    onClick={() => onlineWorldFileInputRef.current?.click()}
+                    title="Enviar arquivo JSON de Mundo/Submundo para o World Online"
+                    className="min-h-[34px] px-2 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-emerald-400/70 text-emerald-200 text-[10px] font-medium flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 transition disabled:opacity-60"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-emerald-300" />
+                    <span className="hidden lg:inline">.JSON Nuvem</span>
+                  </button>
+                </>
+              )}
+            </>
           )}
 
           <button
@@ -1027,6 +1120,11 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           ) : (
             <div className="px-2.5 py-1 rounded bg-amber-950/95 border-2 border-amber-400/90 text-[10px] font-mono font-bold text-amber-200 shadow">
               {SMW_ISLAND2_UNAVAILABLE_MSG}
+            </div>
+          )}
+          {isWorldOnlineMode && (
+            <div className="px-2 py-1 rounded bg-indigo-950/95 border-2 border-cyan-400 text-[9px] sm:text-[10px] font-mono font-bold text-cyan-200 shadow">
+              NUVEM{worldOnlineMissingKeys.length > 0 ? ` · ${worldOnlineMissingKeys.length} mapa(s) pendente(s)` : ' · ONLINE'}
             </div>
           )}
           {worldJsonNotice && (

@@ -52,6 +52,8 @@ import {
   ArrowRight,
   FlipHorizontal,
   Replace,
+  Slash,
+  Stamp,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { signInWithGoogle, signOutGoogle, subscribeAuth } from '../firebase.ts';
@@ -61,6 +63,14 @@ import {
   uploadJsonLevelToFirebase,
   uploadLevelToFirebase,
 } from '../game/communityLevels.ts';
+import {
+  checkIsBureaucrat,
+  getCanonicalWorldOnlineStageChoices,
+  normalizeWorldOnlineKey,
+  uploadWorldOnlineStage,
+  uploadWorldOnlineStageFromJsonText,
+  uploadWorldOnlineWorld,
+} from '../game/worldOnline.ts';
 import { BlockTile, CarryableKind, EnemyType, ItemContent, LevelData, TileType } from '../game/types.ts';
 import {
   EDITOR_MAX_CARRYABLES,
@@ -167,7 +177,34 @@ type EditorBrushKind =
   | { kind: 'floating_platform'; axis: 'horizontal' | 'vertical' | 'bob' }
   | { kind: 'enemy'; enemyType: EnemyType };
 
-type EditorToolMode = 'pencil' | 'rect' | 'fill' | 'eyedropper' | 'copy' | 'paste';
+type EditorToolMode = 'pencil' | 'rect' | 'line' | 'fill' | 'eyedropper' | 'copy' | 'paste';
+type EditorActiveLayer = 'all' | 'blocks' | 'entities';
+
+function getBresenhamCells(x0: number, y0: number, x1: number, y1: number): { tx: number; ty: number }[] {
+  const cells: { tx: number; ty: number }[] = [];
+  let cx = x0;
+  let cy = y0;
+  const dx = Math.abs(x1 - x0);
+  const dy = Math.abs(y1 - y0);
+  const sx = x0 < x1 ? 1 : -1;
+  const sy = y0 < y1 ? 1 : -1;
+  let err = dx - dy;
+  let safety = 0;
+  while (safety++ < 512) {
+    cells.push({ tx: cx, ty: cy });
+    if (cx === x1 && cy === y1) break;
+    const e2 = 2 * err;
+    if (e2 > -dy) {
+      err -= dy;
+      cx += sx;
+    }
+    if (e2 < dx) {
+      err += dx;
+      cy += sy;
+    }
+  }
+  return cells;
+}
 
 interface RegionClipboard {
   width: number;
@@ -247,6 +284,9 @@ const THEME_BG_COLORS: Record<LevelData['theme'], string> = {
   sky: '#58b4fc',
   forest: '#1b5a38',
   volcano: '#280a0c',
+  night: '#0c1438',
+  sunset: '#c85840',
+  star_world: '#140c40',
 };
 
 const ITEM_CONTENT_OPTIONS: { value: ItemContent; label: string }[] = [
@@ -477,7 +517,15 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [pendingCampaignStart, setPendingCampaignStart] = useState(false);
 
   const [toolMode, setToolMode] = useState<EditorToolMode>('pencil');
+  const [activeLayer, setActiveLayer] = useState<EditorActiveLayer>('all');
   const [rectSelection, setRectSelection] = useState<{
+    startTx: number;
+    startTy: number;
+    endTx: number;
+    endTy: number;
+    erase: boolean;
+  } | null>(null);
+  const [lineSelection, setLineSelection] = useState<{
     startTx: number;
     startTy: number;
     endTx: number;
@@ -510,6 +558,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [localImmortality, setLocalImmortality] = useState(editorImmortality);
   const [showMissingGoalAlert, setShowMissingGoalAlert] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
+  const [isBureaucrat, setIsBureaucrat] = useState(false);
   const [showCloudPublishModal, setShowCloudPublishModal] = useState(false);
   const [cloudTitleInput, setCloudTitleInput] = useState('');
   const [cloudDescInput, setCloudDescInput] = useState('');
@@ -517,6 +566,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [cloudError, setCloudError] = useState('');
   const [cloudSuccess, setCloudSuccess] = useState('');
   const cloudFileInputRef = useRef<HTMLInputElement | null>(null);
+  const worldOnlineFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [worldOnlineTargetKey, setWorldOnlineTargetKey] = useState('wiki-1-overworld');
   const [editorSurface, setEditorSurface] = useState<'level' | 'world'>('level');
   const [enemyFacing, setEnemyFacing] = useState<'left' | 'right'>('left');
   const [replaceFromTile, setReplaceFromTile] = useState<TileType>('brick');
@@ -539,8 +590,21 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   }, [worldMapConfig]);
 
   useEffect(() => {
-    const unsub = subscribeAuth(user => setAuthUser(user));
-    return unsub;
+    let active = true;
+    const unsub = subscribeAuth(user => {
+      setAuthUser(user);
+      if (!user) {
+        setIsBureaucrat(false);
+      } else {
+        void checkIsBureaucrat().then(ok => {
+          if (active) setIsBureaucrat(ok);
+        });
+      }
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
   }, []);
 
   const effectiveCampaignIds = customCampaignIds ?? internalCampaignIds;
@@ -714,6 +778,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         e.preventDefault();
         setToolMode('pencil');
         setRectSelection(null);
+        setLineSelection(null);
         return;
       }
 
@@ -745,6 +810,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           setToolMode('pencil');
         } else if (lower === 'r') {
           setToolMode('rect');
+        } else if (lower === 'l') {
+          setToolMode('line');
         } else if (lower === 'g') {
           setToolMode('fill');
         } else if (lower === 'i') {
@@ -1283,6 +1350,48 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         brush: { kind: 'enemy', enemyType: 'bowser' },
         preview: () => atlas.bowser1,
       },
+      {
+        id: 'enemy_spiny',
+        label: 'Spiny (Espinhoso)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'spiny' },
+        preview: () => atlas.spiny1,
+      },
+      {
+        id: 'enemy_buzzy_beetle',
+        label: 'Buzzy Beetle (Imune Fogo)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'buzzy_beetle' },
+        preview: () => atlas.buzzyBeetle1,
+      },
+      {
+        id: 'enemy_monty_mole',
+        label: 'Monty Mole (Toupeira)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'monty_mole' },
+        preview: () => atlas.montyMole1,
+      },
+      {
+        id: 'enemy_chargin_chuck',
+        label: "Chargin' Chuck (3 HP)",
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'chargin_chuck' },
+        preview: () => atlas.charginChuck1,
+      },
+      {
+        id: 'enemy_rex',
+        label: 'Rex (2 Pisões)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'rex' },
+        preview: () => atlas.rexTall1,
+      },
+      {
+        id: 'enemy_thwomp',
+        label: 'Thwomp (Esmagador)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'thwomp' },
+        preview: () => atlas.thwompIdle,
+      },
 
       // Special Tools: Spawn, Yoshi, Goals, Eraser
       {
@@ -1652,10 +1761,12 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           brush.enemyType === 'red_koopa' ||
           brush.enemyType === 'paratroopa' ||
           brush.enemyType === 'hammer_bro' ||
-          brush.enemyType === 'dry_bones';
-        const isBoss = brush.enemyType === 'bowser';
+          brush.enemyType === 'dry_bones' ||
+          brush.enemyType === 'chargin_chuck' ||
+          brush.enemyType === 'rex';
+        const isLarge = brush.enemyType === 'bowser' || brush.enemyType === 'thwomp';
         const spawnX = brush.enemyType === 'piranha' ? tx * 16 + 8 : tx * 16;
-        const spawnY = isTall || isBoss ? (ty + 1) * 16 - 24 : ty * 16;
+        const spawnY = isTall || isLarge ? (ty + 1) * 16 - 24 : ty * 16;
         const remainingEnemies = currentLevel.enemies.filter(
           e => !(Math.abs(e.x - spawnX) < 12 && Math.abs(e.y - spawnY) < 16)
         ).length;
@@ -1717,10 +1828,14 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
 
         if (brush.kind === 'erase') {
           const prevTile = draft.tiles[ty][tx];
-          draft.tiles[ty][tx] = null;
-          clearCoinsAndEnemiesAtCell();
+          if (activeLayer !== 'entities') {
+            draft.tiles[ty][tx] = null;
+          }
+          if (activeLayer !== 'blocks') {
+            clearCoinsAndEnemiesAtCell();
+          }
           pruneKeyCavePipeWarps(draft);
-          if (prevTile && (prevTile.type === 'pole' || prevTile.type === 'pole_top')) {
+          if (activeLayer !== 'entities' && prevTile && (prevTile.type === 'pole' || prevTile.type === 'pole_top')) {
             const flagTx = Math.floor(draft.flagX / 16);
             if (flagTx === tx) {
               const hasRemainingPole = draft.tiles.some(
@@ -1993,13 +2108,15 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             brush.enemyType === 'red_koopa' ||
             brush.enemyType === 'paratroopa' ||
             brush.enemyType === 'hammer_bro' ||
-            brush.enemyType === 'dry_bones';
-          const isBoss = brush.enemyType === 'bowser';
+            brush.enemyType === 'dry_bones' ||
+            brush.enemyType === 'chargin_chuck' ||
+            brush.enemyType === 'rex';
+          const isLarge = brush.enemyType === 'bowser' || brush.enemyType === 'thwomp';
           let spawnX = tx * 16;
           let spawnY = ty * 16;
           if (brush.enemyType === 'piranha') {
             spawnX = tx * 16 + 8;
-          } else if (isTall || isBoss) {
+          } else if (isTall || isLarge) {
             spawnY = (ty + 1) * 16 - 24;
           }
           draft.enemies = draft.enemies.filter(
@@ -2015,6 +2132,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     [
       currentLevel,
       activeOption,
+      activeLayer,
       updateCurrentLevel,
       notifyError,
       customLevels,
@@ -2053,22 +2171,26 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             const cMinY = y * 16;
             const cMaxY = (y + 1) * 16;
             if (brush.kind === 'erase') {
-              draft.tiles[y][x] = null;
-              draft.coins = draft.coins.filter(
-                c => !(c.x >= cMinX && c.x < cMaxX && c.y >= cMinY && c.y < cMaxY)
-              );
-              draft.enemies = draft.enemies.filter(
-                e => !(e.x >= cMinX - 4 && e.x < cMaxX + 4 && e.y >= cMinY - 12 && e.y < cMaxY)
-              );
-              if (draft.wCoins) {
-                draft.wCoins = draft.wCoins.filter(
-                  wc => !(cMaxX > wc.x && cMinX < wc.x + 18 && cMaxY > wc.y && cMinY < wc.y + 18)
-                );
+              if (activeLayer !== 'entities') {
+                draft.tiles[y][x] = null;
               }
-              if (draft.checkpoints) {
-                draft.checkpoints = draft.checkpoints.filter(
-                  cp => !(cMaxX > cp.x - 4 && cMinX < cp.x + 20 && cMaxY > cp.respawnPos.y - 16 && cMinY < cp.respawnPos.y + 16)
+              if (activeLayer !== 'blocks') {
+                draft.coins = draft.coins.filter(
+                  c => !(c.x >= cMinX && c.x < cMaxX && c.y >= cMinY && c.y < cMaxY)
                 );
+                draft.enemies = draft.enemies.filter(
+                  e => !(e.x >= cMinX - 4 && e.x < cMaxX + 4 && e.y >= cMinY - 12 && e.y < cMaxY)
+                );
+                if (draft.wCoins) {
+                  draft.wCoins = draft.wCoins.filter(
+                    wc => !(cMaxX > wc.x && cMinX < wc.x + 18 && cMaxY > wc.y && cMinY < wc.y + 18)
+                  );
+                }
+                if (draft.checkpoints) {
+                  draft.checkpoints = draft.checkpoints.filter(
+                    cp => !(cMaxX > cp.x - 4 && cMinX < cp.x + 20 && cMaxY > cp.respawnPos.y - 16 && cMinY < cp.respawnPos.y + 16)
+                  );
+                }
               }
             } else if (brush.kind === 'coin') {
               if (draft.coins.length >= EDITOR_MAX_COINS) continue;
@@ -2109,7 +2231,144 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         return draft;
       }, { recordUndo: true });
     },
-    [currentLevel, activeOption, applyBrushAtCell, updateCurrentLevel]
+    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel]
+  );
+
+  // Lunar Magic Tool: Bresenham Straight Line Draw / Erase
+  const applyLineBrush = useCallback(
+    (startTx: number, startTy: number, endTx: number, endTy: number, forceErase: boolean) => {
+      if (!currentLevel) return;
+      const brush: EditorBrushKind = forceErase ? { kind: 'erase' } : activeOption.brush;
+      if (brush.kind !== 'erase' && brush.kind !== 'tile' && brush.kind !== 'coin') {
+        applyBrushAtCell(endTx, endTy, forceErase);
+        return;
+      }
+      const cells = getBresenhamCells(startTx, startTy, endTx, endTy);
+      updateCurrentLevel(draft => {
+        for (const { tx: x, ty: y } of cells) {
+          if (x < 0 || x >= draft.width || y < 0 || y >= draft.height) continue;
+          const cMinX = x * 16;
+          const cMaxX = (x + 1) * 16;
+          const cMinY = y * 16;
+          const cMaxY = (y + 1) * 16;
+          if (brush.kind === 'erase') {
+            if (activeLayer !== 'entities') {
+              draft.tiles[y][x] = null;
+            }
+            if (activeLayer !== 'blocks') {
+              draft.coins = draft.coins.filter(
+                c => !(c.x >= cMinX && c.x < cMaxX && c.y >= cMinY && c.y < cMaxY)
+              );
+              draft.enemies = draft.enemies.filter(
+                e => !(e.x >= cMinX - 4 && e.x < cMaxX + 4 && e.y >= cMinY - 12 && e.y < cMaxY)
+              );
+            }
+          } else if (brush.kind === 'coin') {
+            if (draft.coins.length >= EDITOR_MAX_COINS) continue;
+            draft.tiles[y][x] = null;
+            const exists = draft.coins.some(
+              c => Math.floor(c.x / 16) === x && Math.floor(c.y / 16) === y
+            );
+            if (!exists) {
+              draft.coins.push({ x: x * 16 + 8, y: y * 16 });
+            }
+          } else if (brush.kind === 'tile') {
+            draft.tiles[y][x] = {
+              type: brush.tileType,
+              content:
+                brush.tileType === 'question'
+                  ? brush.content || 'coin'
+                  : brush.tileType === 'exclam_yellow'
+                  ? brush.content || 'mushroom'
+                  : brush.tileType === 'exclam_green'
+                  ? brush.content || 'feather'
+                  : brush.tileType === 'exclam_red'
+                  ? brush.content || 'fireflower'
+                  : brush.tileType === 'exclam_pink'
+                  ? brush.content || 'femboy'
+                  : brush.tileType === 'exclam_blue'
+                  ? brush.content || 'leaf'
+                  : 'none',
+              bumpOffset: 0,
+              bumpVel: 0,
+              invisible: brush.invisible ? true : undefined,
+            };
+          }
+        }
+        pruneKeyCavePipeWarps(draft);
+        return draft;
+      }, { recordUndo: true });
+    },
+    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel]
+  );
+
+  // Lunar Magic Stamps (Prefabs rápidos)
+  const applyLunarMagicStamp = useCallback(
+    (stampId: 'stairs_4x4' | 'coin_arc_5' | 'exclam_brick_combo' | 'note_bridge' | 'key_keyhole_pair') => {
+      if (!currentLevel) return;
+      const baseTx = Math.max(2, Math.min(currentLevel.width - 8, activeScreenIdx * 16 + 4));
+      updateCurrentLevel(draft => {
+        if (stampId === 'stairs_4x4') {
+          for (let step = 0; step < 4; step++) {
+            for (let row = 0; row <= step; row++) {
+              const x = baseTx + step;
+              const y = 12 - row;
+              if (x < draft.width && y >= 0) {
+                draft.tiles[y][x] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+              }
+            }
+          }
+        } else if (stampId === 'coin_arc_5') {
+          const arcOffsets: [number, number][] = [
+            [0, 9],
+            [1, 8],
+            [2, 7],
+            [3, 8],
+            [4, 9],
+          ];
+          for (const [dx, ty] of arcOffsets) {
+            if (draft.coins.length >= EDITOR_MAX_COINS) break;
+            const cx = (baseTx + dx) * 16 + 8;
+            const cy = ty * 16;
+            if (!draft.coins.some(c => Math.abs(c.x - cx) < 8 && Math.abs(c.y - cy) < 8)) {
+              draft.coins.push({ x: cx, y: cy });
+            }
+          }
+        } else if (stampId === 'exclam_brick_combo') {
+          const types: TileType[] = ['brick', 'question', 'exclam_yellow', 'question', 'brick'];
+          types.forEach((tt, idx) => {
+            const x = baseTx + idx;
+            if (x < draft.width) {
+              draft.tiles[9][x] = {
+                type: tt,
+                content: tt === 'question' ? 'coin' : tt === 'exclam_yellow' ? 'mushroom' : 'none',
+                bumpOffset: 0,
+                bumpVel: 0,
+              };
+            }
+          });
+        } else if (stampId === 'note_bridge') {
+          for (let dx = 0; dx < 5; dx++) {
+            const x = baseTx + dx;
+            if (x < draft.width) {
+              draft.tiles[10][x] = { type: 'note_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            }
+          }
+        } else if (stampId === 'key_keyhole_pair') {
+          if (!draft.carryables) draft.carryables = [];
+          if (!draft.keyholes) draft.keyholes = [];
+          if (draft.carryables.length < EDITOR_MAX_CARRYABLES) {
+            draft.carryables.push({ kind: 'key', x: baseTx * 16, y: 12 * 16 });
+          }
+          if (draft.keyholes.length < EDITOR_MAX_KEYHOLES) {
+            draft.keyholes.push({ x: (baseTx + 3) * 16, y: 11 * 16 + 8 });
+          }
+        }
+        return draft;
+      }, { recordUndo: true });
+      notify(`Carimbo Lunar Magic aplicado na Tela T${String(activeScreenIdx).padStart(2, '0')}!`);
+    },
+    [currentLevel, activeScreenIdx, updateCurrentLevel, notify]
   );
 
   // Lunar Magic Tool 2: Flood Fill (Balde de Tinta)
@@ -2185,57 +2444,61 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       const cellMinY = ty * 16;
       const cellMaxY = (ty + 1) * 16;
 
-      const enemy = currentLevel.enemies.find(
-        e => e.x >= cellMinX - 4 && e.x < cellMaxX + 4 && e.y >= cellMinY - 12 && e.y < cellMaxY
-      );
-      if (enemy) {
-        const match = paletteOptions.find(
-          o => o.brush.kind === 'enemy' && o.brush.enemyType === enemy.type
+      if (activeLayer !== 'blocks') {
+        const enemy = currentLevel.enemies.find(
+          e => e.x >= cellMinX - 4 && e.x < cellMaxX + 4 && e.y >= cellMinY - 12 && e.y < cellMaxY
         );
-        if (match) {
-          setSelectedBrushId(match.id);
-          setActiveTab(match.tab);
-          setToolMode('pencil');
-          notify(`Conta-gotas: ${match.label}`);
-          return;
+        if (enemy) {
+          const match = paletteOptions.find(
+            o => o.brush.kind === 'enemy' && o.brush.enemyType === enemy.type
+          );
+          if (match) {
+            setSelectedBrushId(match.id);
+            setActiveTab(match.tab);
+            setToolMode('pencil');
+            notify(`Conta-gotas: ${match.label}`);
+            return;
+          }
         }
-      }
-      const coin = currentLevel.coins.find(
-        c => c.x >= cellMinX && c.x < cellMaxX && c.y >= cellMinY && c.y < cellMaxY
-      );
-      if (coin) {
-        setSelectedBrushId('coin');
-        setActiveTab('items');
-        setToolMode('pencil');
-        notify('Conta-gotas: Moeda Solta');
-        return;
-      }
-      const tile = currentLevel.tiles[ty]?.[tx];
-      if (tile) {
-        if (tile.type === 'question') {
-          setQuestionContent(tile.content || 'coin');
-          setInvisibleBlock(Boolean(tile.invisible));
-          setSelectedBrushId('tile_question');
+        const coin = currentLevel.coins.find(
+          c => c.x >= cellMinX && c.x < cellMaxX && c.y >= cellMinY && c.y < cellMaxY
+        );
+        if (coin) {
+          setSelectedBrushId('coin');
           setActiveTab('items');
           setToolMode('pencil');
-          notify('Conta-gotas: Bloco ?');
+          notify('Conta-gotas: Moeda Solta');
           return;
         }
-        const tileMatch = paletteOptions.find(
-          o => o.brush.kind === 'tile' && o.brush.tileType === tile.type
-        );
-        if (tileMatch) {
-          setInvisibleBlock(Boolean(tile.invisible));
-          setSelectedBrushId(tileMatch.id);
-          setActiveTab(tileMatch.tab);
-          setToolMode('pencil');
-          notify(`Conta-gotas: ${tileMatch.label}`);
-          return;
+      }
+      if (activeLayer !== 'entities') {
+        const tile = currentLevel.tiles[ty]?.[tx];
+        if (tile) {
+          if (tile.type === 'question') {
+            setQuestionContent(tile.content || 'coin');
+            setInvisibleBlock(Boolean(tile.invisible));
+            setSelectedBrushId('tile_question');
+            setActiveTab('items');
+            setToolMode('pencil');
+            notify('Conta-gotas: Bloco ?');
+            return;
+          }
+          const tileMatch = paletteOptions.find(
+            o => o.brush.kind === 'tile' && o.brush.tileType === tile.type
+          );
+          if (tileMatch) {
+            setInvisibleBlock(Boolean(tile.invisible));
+            setSelectedBrushId(tileMatch.id);
+            setActiveTab(tileMatch.tab);
+            setToolMode('pencil');
+            notify(`Conta-gotas: ${tileMatch.label}`);
+            return;
+          }
         }
       }
       notify('Célula vazia.');
     },
-    [currentLevel, paletteOptions, notify]
+    [currentLevel, paletteOptions, activeLayer, notify]
   );
 
   // Lunar Magic Tool 4: Copy & Paste Region
@@ -2325,6 +2588,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       strokeCommittedRef.current = false;
       rectDragStartRef.current = null;
       setRectSelection(null);
+      setLineSelection(null);
       setHoverCell(null);
       if (canvasRef.current) {
         canvasRef.current.width = 0;
@@ -2555,14 +2819,16 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         }
 
         ctx.save();
-        if (block.invisible) {
+        if (activeLayer === 'entities') {
+          ctx.globalAlpha = block.invisible ? 0.2 : 0.35;
+        } else if (block.invisible) {
           ctx.globalAlpha = 0.45;
         }
         if (sprite) {
           ctx.drawImage(sprite, dx, dy, cellSize, cellSize);
         }
         if (block.invisible) {
-          ctx.globalAlpha = 1;
+          ctx.globalAlpha = activeLayer === 'entities' ? 0.45 : 1;
           ctx.strokeStyle = '#fce078';
           ctx.setLineDash([3, 2]);
           ctx.strokeRect(dx + 1, dy + 1, cellSize - 2, cellSize - 2);
@@ -2768,6 +3034,10 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     // Draw standalone coins, W-Coins, Checkpoints & Sprites Layer
     const scale = cellSize / 16;
     if (showSpritesLayer) {
+      ctx.save();
+      if (activeLayer === 'blocks') {
+        ctx.globalAlpha = 0.32;
+      }
       currentLevel.coins.forEach(c => {
         const cx = (c.x - 8) * scale - offsetX;
         if (cx < -cellSize || cx > drawW + cellSize) return;
@@ -2888,6 +3158,29 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             w = 24;
             h = 24;
             break;
+          case 'spiny':
+            sprite = atlas.spiny1;
+            break;
+          case 'buzzy_beetle':
+            sprite = atlas.buzzyBeetle1;
+            break;
+          case 'monty_mole':
+            sprite = atlas.montyMole1;
+            break;
+          case 'chargin_chuck':
+            sprite = atlas.charginChuck1;
+            w = 18;
+            h = 24;
+            break;
+          case 'rex':
+            sprite = atlas.rexTall1;
+            h = 24;
+            break;
+          case 'thwomp':
+            sprite = atlas.thwompIdle;
+            w = 24;
+            h = 24;
+            break;
         }
 
         ctx.drawImage(sprite, drawX, ey, w * scale, h * scale);
@@ -2929,6 +3222,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         const yy = yPos.y * scale;
         ctx.drawImage(atlas.yoshiIdle, yx, yy, 20 * scale, 20 * scale);
       });
+      ctx.restore();
     }
 
     // Draw Mario Spawn point marker
@@ -3005,7 +3299,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         ctx.restore();
       }
     }
-  }, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showSpritesLayer, showExitsOverlay, atlas]);
+  }, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showSpritesLayer, showExitsOverlay, activeLayer, atlas]);
 
   // Draw Lunar Magic interactive Minimap Strip showing full stage & viewport box
   const drawMinimapCanvas = useCallback(() => {
@@ -3063,7 +3357,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       drawMinimapCanvas();
     });
     return () => cancelAnimationFrame(rafId);
-  }, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showSpritesLayer, showExitsOverlay, atlas, drawEditorCanvas, drawMinimapCanvas]);
+  }, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showSpritesLayer, showExitsOverlay, activeLayer, atlas, drawEditorCanvas, drawMinimapCanvas]);
 
   // Redraw viewport slice smoothly on horizontal scroll or container resize
   useEffect(() => {
@@ -3140,6 +3434,19 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       });
       return;
     }
+    if (toolMode === 'line') {
+      isDrawingRef.current = true;
+      dragEraseModeRef.current = isRightErase;
+      rectDragStartRef.current = cell;
+      setLineSelection({
+        startTx: cell.tx,
+        startTy: cell.ty,
+        endTx: cell.tx,
+        endTy: cell.ty,
+        erase: isRightErase,
+      });
+      return;
+    }
 
     isDrawingRef.current = true;
     dragEraseModeRef.current = isRightErase;
@@ -3156,6 +3463,16 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     if (!isDrawingRef.current || !cell) return;
     if ((toolMode === 'rect' || toolMode === 'copy') && rectDragStartRef.current) {
       setRectSelection({
+        startTx: rectDragStartRef.current.tx,
+        startTy: rectDragStartRef.current.ty,
+        endTx: cell.tx,
+        endTy: cell.ty,
+        erase: dragEraseModeRef.current,
+      });
+      return;
+    }
+    if (toolMode === 'line' && rectDragStartRef.current) {
+      setLineSelection({
         startTx: rectDragStartRef.current.tx,
         startTy: rectDragStartRef.current.ty,
         endTx: cell.tx,
@@ -3189,6 +3506,14 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           rectSelection.erase
         );
       }
+    } else if (isDrawingRef.current && toolMode === 'line' && lineSelection) {
+      applyLineBrush(
+        lineSelection.startTx,
+        lineSelection.startTy,
+        lineSelection.endTx,
+        lineSelection.endTy,
+        lineSelection.erase
+      );
     }
     isDrawingRef.current = false;
     lastPaintedCellRef.current = null;
@@ -3197,6 +3522,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     strokeCommittedRef.current = false;
     rectDragStartRef.current = null;
     setRectSelection(null);
+    setLineSelection(null);
   };
 
   const handleMinimapJump = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -3405,8 +3731,10 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             ? 'snow_ground'
             : draft.theme === 'sky'
             ? 'cloud_block'
-            : draft.theme === 'forest'
+            : draft.theme === 'forest' || draft.theme === 'night' || draft.theme === 'sunset'
             ? 'grass_ground'
+            : draft.theme === 'star_world'
+            ? 'cloud_block'
             : draft.theme === 'volcano'
             ? 'obsidian_brick'
             : 'ground';
@@ -3800,6 +4128,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             }}
             notify={notify}
             notifyError={notifyError}
+            isBureaucrat={isBureaucrat}
+            onUploadWorldOnlineWorld={async (worldKey, island) => {
+              await uploadWorldOnlineWorld(worldKey, island);
+              notify(`Mundo "${worldKey}" enviado para World Online!`);
+            }}
           />
         ) : (
           <>
@@ -3887,6 +4220,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <option value="sky">Céu / Nuvens</option>
               <option value="forest">Floresta</option>
               <option value="volcano">Vulcão</option>
+              <option value="night">Noite Estrelada</option>
+              <option value="sunset">Pôr do Sol</option>
+              <option value="star_world">Star World</option>
               <option value="castle">Castelo</option>
             </select>
 
@@ -4094,6 +4430,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="sky">Céu / Nuvens</option>
                   <option value="forest">Floresta Verde</option>
                   <option value="volcano">Cratera Vulcânica</option>
+                  <option value="night">Noite Estrelada</option>
+                  <option value="sunset">Pôr do Sol Dourado</option>
+                  <option value="star_world">Star World</option>
                   <option value="castle">Castelo do Bowser</option>
                   <option value="bonus">Sala Bônus / Palácio</option>
                 </select>
@@ -4453,6 +4792,43 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 >
                   Limpar Tela T{String(activeScreenIdx).padStart(2, '0')}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const scrStart = activeScreenIdx * 16;
+                    const scrEnd = Math.min(currentLevel.width - 1, scrStart + 15);
+                    if (scrStart <= scrEnd) {
+                      copyRegionToClipboard(scrStart, 0, scrEnd, currentLevel.height - 1);
+                      notify(`Tela T${String(activeScreenIdx).padStart(2, '0')} copiada! Clique no mapa para colar.`);
+                    }
+                  }}
+                  title="Copiar todos os blocos, moedas e inimigos da tela atual para colar em outra tela"
+                  className="px-2 py-1 rounded bg-cyan-950/90 hover:bg-cyan-900 border border-cyan-500/60 text-cyan-200 cursor-pointer"
+                >
+                  Copiar Tela T{String(activeScreenIdx).padStart(2, '0')}
+                </button>
+                <select
+                  value=""
+                  onChange={e => {
+                    const val = e.target.value as
+                      | 'stairs_4x4'
+                      | 'coin_arc_5'
+                      | 'exclam_brick_combo'
+                      | 'note_bridge'
+                      | 'key_keyhole_pair'
+                      | '';
+                    if (val) applyLunarMagicStamp(val);
+                  }}
+                  title="Inserir estrutura pronta (Carimbo Lunar Magic) na tela atual"
+                  className="bg-stone-900 border border-amber-500/50 rounded px-1.5 py-1 text-amber-200"
+                >
+                  <option value="">Carimbos LM...</option>
+                  <option value="stairs_4x4">Escada 4×4</option>
+                  <option value="coin_arc_5">Arco 5 Moedas</option>
+                  <option value="exclam_brick_combo">Conjunto [!] + Tijolos</option>
+                  <option value="note_bridge">Ponte Musical (5 Notas)</option>
+                  <option value="key_keyhole_pair">Chave + Fechadura</option>
+                </select>
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -5104,7 +5480,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setToolMode('rect')}
-                title="Retângulo (Arraste para preencher ou apagar em área)"
+                title="Retângulo (R - Arraste para preencher ou apagar em área)"
                 className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'rect'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
@@ -5113,6 +5489,19 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               >
                 <Square className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">Retângulo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setToolMode('line')}
+                title="Linha Reta (L - Arraste entre dois pontos para traçar blocos/moedas)"
+                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                  toolMode === 'line'
+                    ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
+                    : 'text-stone-300 hover:bg-stone-800'
+                }`}
+              >
+                <Slash className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Linha</span>
               </button>
               <button
                 type="button"
@@ -5173,6 +5562,29 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   {regionClipboard ? `Colar ${regionClipboard.width}x${regionClipboard.height}` : 'Colar'}
                 </span>
               </button>
+            </div>
+
+            <div className="flex items-center gap-0.5 bg-stone-950/70 border border-stone-700/80 rounded-lg p-0.5" title="Camada Ativa (Lunar Magic)">
+              {(
+                [
+                  { id: 'all', label: 'Todas' },
+                  { id: 'blocks', label: 'Blocos' },
+                  { id: 'entities', label: 'Sprites' },
+                ] as const
+              ).map(layer => (
+                <button
+                  key={layer.id}
+                  type="button"
+                  onClick={() => setActiveLayer(layer.id)}
+                  className={`px-1.5 py-1 rounded text-[10px] cursor-pointer ${
+                    activeLayer === layer.id
+                      ? 'bg-sky-500/25 text-sky-200 border border-sky-400/60 font-bold'
+                      : 'text-stone-400 hover:bg-stone-800'
+                  }`}
+                >
+                  {layer.label}
+                </button>
+              ))}
             </div>
 
             <button
@@ -5650,6 +6062,29 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   }}
                 />
               )}
+              {lineSelection &&
+                getBresenhamCells(
+                  lineSelection.startTx,
+                  lineSelection.startTy,
+                  lineSelection.endTx,
+                  lineSelection.endTy
+                ).map((cell, idx) => (
+                  <div
+                    key={`line-${cell.tx}-${cell.ty}-${idx}`}
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute border ${
+                      lineSelection.erase
+                        ? 'border-red-400 bg-red-500/30'
+                        : 'border-sky-300 bg-sky-400/30'
+                    }`}
+                    style={{
+                      left: cell.tx * cellSize,
+                      top: cell.ty * cellSize,
+                      width: cellSize,
+                      height: cellSize,
+                    }}
+                  />
+                ))}
               {hoverCell && toolMode === 'paste' && regionClipboard && (
                 <div
                   aria-hidden="true"
@@ -5662,7 +6097,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   }}
                 />
               )}
-              {hoverCell && !rectSelection && !(toolMode === 'paste' && regionClipboard) && (
+              {hoverCell && !rectSelection && !lineSelection && !(toolMode === 'paste' && regionClipboard) && (
                 <div
                   aria-hidden="true"
                   className={`pointer-events-none absolute border-2 ${
@@ -6029,6 +6464,98 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   }}
                   className="hidden"
                 />
+
+                {authUser && isBureaucrat && (
+                  <div className="mt-2 p-3 rounded-xl bg-teal-950/60 border border-teal-400/70 space-y-2">
+                    <div className="flex items-center gap-1.5 text-[10px] font-['Press_Start_2P',monospace] text-teal-200">
+                      <Stamp className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                      <span>ENVIO OFICIAL — WORLD ONLINE (BUROCRATA)</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs">
+                      <select
+                        value={worldOnlineTargetKey}
+                        onChange={e => setWorldOnlineTargetKey(e.target.value)}
+                        className="flex-1 min-w-[160px] bg-stone-950 border border-teal-500/60 rounded px-2 py-1.5 text-teal-100"
+                      >
+                        {getCanonicalWorldOnlineStageChoices().map(choice => (
+                          <option key={choice.mapKey} value={choice.mapKey}>
+                            {choice.label} ({choice.filename})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        maxLength={40}
+                        value={worldOnlineTargetKey}
+                        onChange={e => setWorldOnlineTargetKey(normalizeWorldOnlineKey(e.target.value))}
+                        placeholder="0201 ou wiki-1-overworld"
+                        className="w-36 bg-stone-950 border border-teal-500/60 rounded px-2 py-1.5 text-amber-200 text-xs"
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        disabled={cloudBusy}
+                        onClick={async () => {
+                          setCloudBusy(true);
+                          setCloudError('');
+                          setCloudSuccess('');
+                          try {
+                            const key = normalizeWorldOnlineKey(worldOnlineTargetKey || currentLevel.hexId || currentLevel.id);
+                            await uploadWorldOnlineStage(key, currentLevel);
+                            setCloudSuccess(`Mapa oficial "${key}" publicado no World Online!`);
+                            notify(`World Online: "${key}" enviado!`);
+                          } catch (err) {
+                            setCloudError(err instanceof Error ? err.message : 'Erro ao enviar para World Online.');
+                          } finally {
+                            setCloudBusy(false);
+                          }
+                        }}
+                        className="flex-1 px-3 py-2 rounded-lg bg-teal-600 hover:bg-teal-500 disabled:opacity-50 text-white font-mono text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <CloudUpload className="w-3.5 h-3.5 text-amber-300" />
+                        <span>Enviar Fase Atual p/ World Online</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={cloudBusy}
+                        onClick={() => worldOnlineFileInputRef.current?.click()}
+                        className="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 disabled:opacity-50 border border-teal-500/60 text-teal-200 font-mono text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <Upload className="w-3.5 h-3.5 text-teal-300" />
+                        <span>.JSON p/ World Online</span>
+                      </button>
+                      <input
+                        ref={worldOnlineFileInputRef}
+                        type="file"
+                        accept=".json,application/json"
+                        onChange={async e => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setCloudBusy(true);
+                          setCloudError('');
+                          setCloudSuccess('');
+                          try {
+                            if (file.size > 2 * 1024 * 1024) {
+                              throw new Error('Arquivo JSON muito grande (máximo 2 MB).');
+                            }
+                            const raw = await file.text();
+                            const key = normalizeWorldOnlineKey(worldOnlineTargetKey || file.name);
+                            await uploadWorldOnlineStageFromJsonText(key, raw, file.name);
+                            setCloudSuccess(`Arquivo "${file.name}" publicado em "${key}" no World Online!`);
+                            notify(`World Online: "${key}" enviado via JSON!`);
+                          } catch (err) {
+                            setCloudError(err instanceof Error ? err.message : 'Erro ao enviar JSON para World Online.');
+                          } finally {
+                            setCloudBusy(false);
+                            if (worldOnlineFileInputRef.current) worldOnlineFileInputRef.current.value = '';
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {onOpenCommunityMode && (
                   <button

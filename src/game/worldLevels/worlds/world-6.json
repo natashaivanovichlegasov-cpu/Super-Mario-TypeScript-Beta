@@ -22,7 +22,7 @@
       "code": "6-1",
       "title": "Bosque Cinzento",
       "subtitle": "Fronteira enevoada de Chronus",
-      "theme": "overworld",
+      "theme": "forest",
       "nodeKind": "stage",
       "stageKey": "hex:0223",
       "hexId": "0223",

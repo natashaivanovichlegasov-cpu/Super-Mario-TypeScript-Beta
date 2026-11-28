@@ -24,6 +24,16 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isBureaucrat() {
+      return isVerified()
+        && request.auth.token.email != null
+        && request.auth.token.email.lower() in [
+          'natashaivanovichlegasov@gmail.com',
+          'pedrohenriquecardonaperes@gmail.com',
+          'wazzimagiygg@gmail.com'
+        ];
+    }
+
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
@@ -194,7 +204,7 @@ service cloud.firestore {
         && data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 300
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 32
         && data.description is string && data.description.size() <= 160
-        && data.theme in ['overworld', 'underground', 'underwater', 'castle', 'ghost_house']
+        && data.theme in ['overworld', 'underground', 'underwater', 'castle', 'ghost_house', 'desert', 'snow', 'sky', 'forest', 'volcano', 'night', 'sunset', 'star_world']
         && data.width is int && data.width >= 20 && data.width <= 240
         && data.height is int && data.height == 15
         && data.bgColor is string && data.bgColor.size() >= 1 && data.bgColor.size() <= 24
@@ -217,6 +227,95 @@ service cloud.firestore {
         && data.clearsCount is int && data.clearsCount >= 0
         && data.published is bool
         && isValidCommunityLevelPayload(data.levelPayload)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorldOnlineStage(data) {
+      return data.keys().hasAll([
+          'mapKey', 'sourceFilename', 'title', 'theme', 'width', 'height',
+          'bgColor', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
+          'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
+          'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
+          'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
+          'isFinalCastle', 'uploadedByUid', 'levelPayload', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'mapKey', 'sourceFilename', 'title', 'theme', 'width', 'height',
+          'bgColor', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
+          'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
+          'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
+          'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
+          'isFinalCastle', 'uploadedByUid', 'levelPayload', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.mapKey)
+        && data.sourceFilename is string && data.sourceFilename.size() >= 1 && data.sourceFilename.size() <= 96
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 32
+        && data.theme in ['overworld', 'underground', 'underwater', 'castle', 'ghost_house', 'desert', 'snow', 'sky', 'forest', 'volcano', 'night', 'sunset', 'star_world']
+        && data.width is int && data.width >= 20 && data.width <= 240
+        && data.height is int && data.height == 15
+        && data.bgColor is string && data.bgColor.size() >= 1 && data.bgColor.size() <= 24
+        && data.musicTrack is string && data.musicTrack.size() >= 1 && data.musicTrack.size() <= 24
+        && data.timeLimit is int && data.timeLimit >= 60 && data.timeLimit <= 999
+        && data.enemySpeedMultiplier is number && data.enemySpeedMultiplier >= 0.5 && data.enemySpeedMultiplier <= 3
+        && data.useBonusBackdrop is bool
+        && data.lowGravity is bool
+        && data.lockLeftScroll is bool
+        && data.hexId is string && data.hexId.size() <= 8
+        && data.entryType in ['normal', 'pipe']
+        && data.entryPipeDir in ['up', 'down', 'left', 'right']
+        && data.marioStart is map
+        && data.marioStart.keys().hasAll(['x', 'y'])
+        && data.marioStart.keys().hasOnly(['x', 'y'])
+        && data.marioStart.x is number && data.marioStart.x >= 0 && data.marioStart.x <= 4000
+        && data.marioStart.y is number && data.marioStart.y >= 0 && data.marioStart.y <= 240
+        && data.flagX is number && data.flagX >= 0 && data.flagX <= 999999
+        && data.castleX is number && data.castleX >= 0 && data.castleX <= 999999
+        && data.dryFinishStartX is number && data.dryFinishStartX >= -1 && data.dryFinishStartX <= 4000
+        && data.smwNodeId is string && data.smwNodeId.size() <= 64
+        && data.smwWorldName is string && data.smwWorldName.size() <= 64
+        && data.bossName is string && data.bossName.size() <= 48
+        && data.isFinalCastle is bool
+        && isValidId(data.uploadedByUid)
+        && data.uploadedByUid == request.auth.uid
+        && isValidCommunityLevelPayload(data.levelPayload)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorldOnlineWorld(data) {
+      return data.keys().hasAll([
+          'worldKey', 'id', 'number', 'worldType', 'parentWorldId', 'subworldId',
+          'overworldGrid', 'name', 'subtitle', 'playable', 'boardPalette', 'introStory',
+          'nodes', 'paths', 'decorations', 'sourceFilename', 'uploadedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'worldKey', 'id', 'number', 'worldType', 'parentWorldId', 'subworldId',
+          'overworldGrid', 'name', 'subtitle', 'playable', 'boardPalette', 'introStory',
+          'nodes', 'paths', 'decorations', 'sourceFilename', 'uploadedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.worldKey)
+        && isValidId(data.id)
+        && data.number is int && data.number >= 1 && data.number <= 99
+        && data.worldType in ['main', 'subworld']
+        && data.parentWorldId is string && data.parentWorldId.size() <= 64
+        && data.subworldId is string && data.subworldId.size() <= 64
+        && data.overworldGrid is map
+        && data.overworldGrid.keys().hasAll(['cols', 'rows'])
+        && data.overworldGrid.keys().hasOnly(['cols', 'rows'])
+        && data.overworldGrid.cols is int && data.overworldGrid.cols >= 10 && data.overworldGrid.cols <= 60
+        && data.overworldGrid.rows is int && data.overworldGrid.rows >= 10 && data.overworldGrid.rows <= 60
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 64
+        && data.subtitle is string && data.subtitle.size() <= 120
+        && data.playable is bool
+        && data.boardPalette in ['grass', 'desert', 'ocean', 'haunted', 'volcano', 'snow', 'sky', 'forest', 'night', 'star']
+        && data.introStory is string && data.introStory.size() <= 400
+        && data.nodes is list && data.nodes.size() <= 64 && (data.nodes.size() == 0 || data.nodes[0] is map)
+        && data.paths is list && data.paths.size() <= 128 && (data.paths.size() == 0 || data.paths[0] is map)
+        && data.decorations is list && data.decorations.size() <= 128 && (data.decorations.size() == 0 || data.decorations[0] is map)
+        && data.sourceFilename is string && data.sourceFilename.size() >= 1 && data.sourceFilename.size() <= 96
+        && isValidId(data.uploadedByUid)
+        && data.uploadedByUid == request.auth.uid
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -373,6 +472,60 @@ service cloud.firestore {
           )
         );
       allow delete: if isVerified() && isValidId(levelId) && existing().authorUid == request.auth.uid;
+    }
+
+    // Super Mario TypeScript World Online — Cloud Stage Maps (Bureaucrat Upload Only)
+    match /world_online_stages/{mapKey} {
+      allow get: if isValidId(mapKey);
+      allow list: if resource.data.mapKey is string && resource.data.width >= 20;
+      allow create: if isBureaucrat() && isValidId(mapKey)
+        && isValidWorldOnlineStage(incoming())
+        && incoming().mapKey == mapKey
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBureaucrat() && isValidId(mapKey)
+        && isValidWorldOnlineStage(incoming())
+        && incoming().mapKey == existing().mapKey
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'sourceFilename', 'title', 'theme', 'width', 'height',
+          'bgColor', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
+          'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
+          'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
+          'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
+          'isFinalCastle', 'uploadedByUid', 'levelPayload', 'updatedAt'
+        ]);
+      allow delete: if isBureaucrat() && isValidId(mapKey);
+    }
+
+    // Super Mario TypeScript World Online — Cloud World/Subworld Maps (Bureaucrat Upload Only)
+    match /world_online_worlds/{worldKey} {
+      allow get: if isValidId(worldKey);
+      allow list: if resource.data.worldKey is string && resource.data.playable is bool;
+      allow create: if isBureaucrat() && isValidId(worldKey)
+        && isValidWorldOnlineWorld(incoming())
+        && incoming().worldKey == worldKey
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBureaucrat() && isValidId(worldKey)
+        && isValidWorldOnlineWorld(incoming())
+        && incoming().worldKey == existing().worldKey
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'number', 'worldType', 'parentWorldId', 'subworldId',
+          'overworldGrid', 'name', 'subtitle', 'playable', 'boardPalette', 'introStory',
+          'nodes', 'paths', 'decorations', 'sourceFilename', 'uploadedByUid', 'updatedAt'
+        ]);
+      allow delete: if isBureaucrat() && isValidId(worldKey);
+    }
+
+    // Zero-PII Rule Gate for Client Bureaucrat Role Probe
+    match /bureaucrat_gate/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid) && isBureaucrat();
+      allow list, create, update, delete: if false;
     }
   }
 }

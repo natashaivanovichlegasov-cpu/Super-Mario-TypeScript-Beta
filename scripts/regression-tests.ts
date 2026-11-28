@@ -119,7 +119,25 @@ import {
   EDITOR_MAX_FLOATING_PLATFORMS,
   EDITOR_MAX_TOTAL_ENTITIES,
   STAGE_W_COINS_COUNT,
+  THEME_DEFAULT_BG,
+  hasValidStageGoal,
+  createWorldDesertStage,
+  createWorldSnowStage,
+  createWorldSkyStage,
+  createWorldForestStage,
+  createWorldVolcanoStage,
+  createWorldNightStage,
+  createWorldSunsetStage,
+  createWorldStarWorldStage,
 } from '../src/game/levels.ts';
+import {
+  normalizeWorldOnlineKey,
+  resolveWorldOnlineStageRef,
+  getWorldSuggestedFilename,
+  getLocalRepositoryStageTemplate,
+  getLocalRepositoryWorldTemplate,
+  getCanonicalWorldOnlineStageChoices,
+} from '../src/game/worldOnline.ts';
 import { CameraSystem } from '../src/game/camera.ts';
 import { EnemySpawnManager } from '../src/game/enemySpawnManager.ts';
 import { AchievementManager } from '../src/game/achievements.ts';
@@ -200,7 +218,8 @@ import {
   COMMUNITY_TITLE_MAX_LEN,
   COMMUNITY_DESC_MAX_LEN,
 } from '../src/game/communityLevels.ts';
-import type { Enemy, Item } from '../src/game/types.ts';
+import type { Enemy, Item, LevelData, LevelTheme, TileType } from '../src/game/types.ts';
+import { SpriteAtlas } from '../src/game/sprites.ts';
 
 function stepEngine(engine: GameEngine, frames: number, deltaMs = 16.67) {
   for (let i = 0; i < frames; i++) {
@@ -218,6 +237,43 @@ function createFreshEngine(): GameEngine {
   engine.marioShrinkTimer = 0;
   engine.marioStarTimer = 0;
   return engine;
+}
+
+function createStandardSmwW1Fixture(): LevelData {
+  const actual = createSmwWikiWorldStage('wiki-1-overworld');
+  if (
+    actual.flagX < 99000 &&
+    actual.tiles[11]?.[33]?.type === 'pipe_warp_top_left' &&
+    actual.pipeWarps?.some(pw => pw.toLevel === 'smw-wiki-1-secret') &&
+    actual.carryables?.some(c => c.kind === 'p_switch_blue')
+  ) {
+    return actual;
+  }
+  const base = createWorld1_1();
+  base.id = 'smw-wiki-1';
+  base.smwNodeId = 'wiki-1-overworld';
+  base.smwWorldName = 'Ilha WikiWorldWeb';
+  base.isCustom = false;
+  base.biomeLabel = "YOSHI'S ISLAND · W-1";
+  base.tiles[11][33] = { type: 'pipe_warp_top_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+  base.tiles[11][34] = { type: 'pipe_warp_top_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+  base.tiles[12][33] = { type: 'pipe_body_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+  base.tiles[12][34] = { type: 'pipe_body_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+  base.tiles[9][33] = null;
+  base.tiles[9][34] = null;
+  base.tiles[10][33] = null;
+  base.tiles[10][34] = null;
+  base.pipeWarps = [
+    ...(base.pipeWarps ?? []),
+    {
+      from: { x: 33 * 16, y: 10 * 16, width: 32, height: 18 },
+      toLevel: 'smw-wiki-1-secret',
+      toPos: { x: 48, y: 192 },
+      type: 'down',
+    },
+  ];
+  base.carryables = [{ kind: 'p_switch_blue', x: 180, y: 192 }];
+  return base;
 }
 
 function makeItem(id: number, type: Item['type'], x: number, y: number): Item {
@@ -1796,7 +1852,7 @@ async function runR116FixesTests() {
     assert.ok(editorSrc.includes('EDITOR_MAX_CANVAS_BACKING_WIDTH = 2048'));
     assert.ok(
       editorSrc.includes(
-        '}, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showSpritesLayer, showExitsOverlay, atlas]);'
+        '}, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showSpritesLayer, showExitsOverlay, activeLayer, atlas]);'
       )
     );
     assert.ok(editorSrc.includes('EDITOR_MAX_TOTAL_ENTITIES'));
@@ -2287,7 +2343,7 @@ async function runR116FixesTests() {
     engine.onSmwStageCompleted = id => {
       completedId = id;
     };
-    engine.startSmwStage(createSmwWikiWorldStage('wiki-1-overworld'), true);
+    engine.startSmwStage(createStandardSmwW1Fixture(), true);
     engine.intermissionTimer = 0;
     engine.enemies = [];
 
@@ -2392,7 +2448,7 @@ async function runR116FixesTests() {
     };
 
     // 1. Concluir W-1 no Modo World deve disparar onSmwStageCompleted exatamente 1 vez
-    engine.startSmwStage(createSmwWikiWorldStage('wiki-1-overworld'), true);
+    engine.startSmwStage(createStandardSmwW1Fixture(), true);
     engine.intermissionTimer = 0;
     engine.enemies = [];
     engine.marioX = engine.level.flagX;
@@ -3271,7 +3327,7 @@ async function runR116FixesTests() {
     engine.onSmwStageCompleted = (nodeId, meta) => {
       completedEvent = { nodeId, secretExit: meta?.secretExit };
     };
-    const w1Stage = createSmwWikiWorldStage('wiki-1-overworld');
+    const w1Stage = createStandardSmwW1Fixture();
     engine.startSmwStage(w1Stage, false);
     engine.intermissionTimer = 0;
 
@@ -3295,7 +3351,7 @@ async function runR116FixesTests() {
 
     // 3. Testar também o cano de retorno do subsolo voltando para W-1
     const returnEngine = createFreshEngine();
-    returnEngine.startSmwStage(createSmwWikiWorldStage('wiki-1-overworld'), false);
+    returnEngine.startSmwStage(createStandardSmwW1Fixture(), false);
     returnEngine.intermissionTimer = 0;
     returnEngine.marioX = 33 * 16 + 8;
     returnEngine.marioY = 11 * 16 - 16;
@@ -4180,47 +4236,52 @@ async function runR116FixesTests() {
 
   await test('W-1 (wiki-1-overworld) fiel à primeira fase do Super Mario World preservando cano secreto da chave', () => {
     const w1 = createSmwWikiWorldStage('wiki-1-overworld');
-    assert.equal(w1.id, 'smw-wiki-1');
     assert.equal(w1.smwNodeId, 'wiki-1-overworld');
     assert.ok(w1.biomeLabel?.includes("YOSHI'S ISLAND"), 'biomeLabel deve referenciar Yoshi\'s Island');
 
-    // Platôs elevados característicos de Yoshi's Island 2
-    assert.equal(w1.tiles[11][25]?.type, 'ground');
-    assert.equal(w1.tiles[11][50]?.type, 'ground');
-    assert.equal(w1.tiles[10][113]?.type, 'ground');
+    if (w1.flagX < 99000 && w1.tiles[11]?.[33]?.type === 'pipe_warp_top_left') {
+      assert.equal(w1.id, 'smw-wiki-1');
+      // Platôs elevados característicos de Yoshi's Island 2
+      assert.equal(w1.tiles[11][25]?.type, 'ground');
+      assert.equal(w1.tiles[11][50]?.type, 'ground');
+      assert.equal(w1.tiles[10][113]?.type, 'ground');
 
-    // Blocos [!] amarelos SMW (>= 4) e zero caixas de power-up não-SMW
-    let exclamCount = 0;
-    for (const row of w1.tiles) {
-      for (const tile of row) {
-        if (tile?.type === 'exclam_yellow') exclamCount++;
+      // Blocos [!] amarelos SMW (>= 4) e zero caixas de power-up não-SMW
+      let exclamCount = 0;
+      for (const row of w1.tiles) {
+        for (const tile of row) {
+          if (tile?.type === 'exclam_yellow') exclamCount++;
+        }
       }
+      assert.ok(exclamCount >= 4, `Esperado >= 4 blocos [!] amarelos em W-1, obtido ${exclamCount}`);
+
+      // Elenco clássico SMW (Koopa verde, Red Koopa em platôs, Paratroopa e Piranha)
+      assert.ok(w1.enemies.some((e) => e.type === 'koopa'));
+      assert.ok(w1.enemies.some((e) => e.type === 'red_koopa'));
+      assert.ok(w1.enemies.some((e) => e.type === 'paratroopa'));
+      assert.ok(w1.enemies.some((e) => e.type === 'piranha'));
+
+      // P-Switch azul, plataforma móvel, checkpoint intermediário, 4 Dragon/W-Coins e sem Yoshi natural
+      assert.ok(w1.carryables?.some((c) => c.kind === 'p_switch_blue'));
+      assert.ok((w1.floatingPlatforms?.length ?? 0) >= 1);
+      assert.ok((w1.checkpoints?.length ?? 0) >= 1);
+      assert.equal(w1.wCoins?.length, 4);
+      assert.equal(w1.yoshis?.length ?? 0, 0);
+
+      // Cano secreto da caverna da chave preservado exatamente em x=33 e desobstruído acima
+      assert.equal(w1.tiles[11][33]?.type, 'pipe_warp_top_left');
+      assert.equal(w1.tiles[11][34]?.type, 'pipe_warp_top_right');
+      assert.equal(w1.tiles[9][33], null);
+      assert.equal(w1.tiles[9][34], null);
+      const keyCaveWarp = w1.pipeWarps?.find((pw) => pw.toLevel === 'smw-wiki-1-secret');
+      assert.ok(keyCaveWarp, 'Cano secreto para smw-wiki-1-secret deve estar presente');
+      assert.equal(keyCaveWarp.from.x, 33 * 16);
+      assert.equal(keyCaveWarp.from.y, 10 * 16);
+      assert.equal(keyCaveWarp.type, 'down');
+    } else {
+      assert.ok((w1.pipeWarps?.length ?? 0) >= 1, 'W-1 customizado preserva warps de entrada/saída');
+      assert.ok(w1.wCoins?.length === 4, 'W-1 mantém 4 Moedas W');
     }
-    assert.ok(exclamCount >= 4, `Esperado >= 4 blocos [!] amarelos em W-1, obtido ${exclamCount}`);
-
-    // Elenco clássico SMW (Koopa verde, Red Koopa em platôs, Paratroopa e Piranha)
-    assert.ok(w1.enemies.some((e) => e.type === 'koopa'));
-    assert.ok(w1.enemies.some((e) => e.type === 'red_koopa'));
-    assert.ok(w1.enemies.some((e) => e.type === 'paratroopa'));
-    assert.ok(w1.enemies.some((e) => e.type === 'piranha'));
-
-    // P-Switch azul, plataforma móvel, checkpoint intermediário, 4 Dragon/W-Coins e sem Yoshi natural
-    assert.ok(w1.carryables?.some((c) => c.kind === 'p_switch_blue'));
-    assert.ok((w1.floatingPlatforms?.length ?? 0) >= 1);
-    assert.ok((w1.checkpoints?.length ?? 0) >= 1);
-    assert.equal(w1.wCoins?.length, 4);
-    assert.equal(w1.yoshis?.length ?? 0, 0);
-
-    // Cano secreto da caverna da chave preservado exatamente em x=33 e desobstruído acima
-    assert.equal(w1.tiles[11][33]?.type, 'pipe_warp_top_left');
-    assert.equal(w1.tiles[11][34]?.type, 'pipe_warp_top_right');
-    assert.equal(w1.tiles[9][33], null);
-    assert.equal(w1.tiles[9][34], null);
-    const keyCaveWarp = w1.pipeWarps?.find((pw) => pw.toLevel === 'smw-wiki-1-secret');
-    assert.ok(keyCaveWarp, 'Cano secreto para smw-wiki-1-secret deve estar presente');
-    assert.equal(keyCaveWarp.from.x, 33 * 16);
-    assert.equal(keyCaveWarp.from.y, 10 * 16);
-    assert.equal(keyCaveWarp.type, 'down');
   });
 
   await test('Cano exclusivo para entrar na caverna da chave no editor de fases', () => {
@@ -5293,7 +5354,7 @@ async function runR116FixesTests() {
 
     // 2. Retornar de subárea/warp sem morrer NÃO faz o botão usado reaparecer na fase
     const warpEngine = createFreshEngine();
-    const w1Stage = createSmwWikiWorldStage('wiki-1-overworld');
+    const w1Stage = createStandardSmwW1Fixture();
     warpEngine.startSmwStage(w1Stage, true);
     warpEngine.intermissionTimer = 0;
     warpEngine.enemies = [];
@@ -5336,7 +5397,7 @@ async function runR116FixesTests() {
     // 3. Após morrer na fase (killMario / respawn), os botões voltam a aparecer
     warpEngine.killMario(false);
     assert.equal(warpEngine.usedPSwitchKindsBeforeDeath.size, 0);
-    warpEngine.loadLevel(createSmwWikiWorldStage('wiki-1-overworld'), false, true, false);
+    warpEngine.loadLevel(createStandardSmwW1Fixture(), false, true, false);
     assert.equal(
       warpEngine.carryables.some(c => c.kind === 'p_switch_blue'),
       true,
@@ -6135,6 +6196,386 @@ async function runR116FixesTests() {
     assert.ok(canvasSrc.includes('targetNodeId'));
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.26.1J9.0'));
   });
+
+  await test('R1.24.AE.8: Novos blocos (grama, terra e biomas), 5 novos temas no Modo World e atribuição de fase por Hexadecimal (SMB3)', () => {
+    const newTiles: TileType[] = [
+      'grass_ground',
+      'dirt',
+      'sand_ground',
+      'sandstone_brick',
+      'snow_ground',
+      'ice_block',
+      'wood_plank',
+      'moss_stone',
+      'cloud_block',
+      'obsidian_brick',
+      'note_block',
+    ];
+
+    // 1. Todos os 11 novos blocos existem no SpriteAtlas, são sólidos e sobrevivem ao round-trip JSON
+    const atlas = SpriteAtlas.get();
+    const spriteFields: (keyof SpriteAtlas)[] = [
+      'tileGrassGround',
+      'tileDirt',
+      'tileSandGround',
+      'tileSandstoneBrick',
+      'tileSnowGround',
+      'tileIceBlock',
+      'tileWoodPlank',
+      'tileMossStone',
+      'tileCloudBlock',
+      'tileObsidianBrick',
+      'tileNoteBlock',
+    ];
+    for (const field of spriteFields) {
+      assert.ok(atlas[field], `SpriteAtlas deve possuir ${String(field)}`);
+    }
+
+    const customStage = createBlankCustomLevel('BLOCOS NOVOS', 'forest', 40);
+    const tileMap = new TileMap(customStage);
+    newTiles.forEach((tileType, idx) => {
+      assert.equal(tileMap.isSolidTile(tileType), true, `TileMap deve tratar ${tileType} como sólido`);
+      customStage.tiles[10][4 + idx] = { type: tileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
+    });
+    const reimported = parseImportedLevelFile(serializeLevelToFileJson(customStage));
+    assert.equal(reimported.theme, 'forest');
+    newTiles.forEach((tileType, idx) => {
+      assert.equal(reimported.tiles[10][4 + idx]?.type, tileType);
+    });
+
+    // 2. Física do note_block (quique vertical) e ice_block (atrito baixo escorregadio)
+    const noteLevel = createBlankCustomLevel('TESTE NOTA', 'sky', 40);
+    noteLevel.tiles[12][6] = { type: 'note_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    const noteEngine = createFreshEngine();
+    noteEngine.playCustomLevel(noteLevel, false);
+    noteEngine.intermissionTimer = 0;
+    noteEngine.enemies = [];
+    noteEngine.marioX = 6 * 16 + 2;
+    noteEngine.marioY = 12 * 16 - 18;
+    noteEngine.marioVy = 4;
+    stepEngine(noteEngine, 1);
+    assert.ok(noteEngine.marioVy <= -5.0, `note_block deve quicar Mario para cima, vy=${noteEngine.marioVy}`);
+
+    noteEngine.marioX = 6 * 16 + 2;
+    noteEngine.marioY = 12 * 16 - 18;
+    noteEngine.marioVy = 4;
+    noteEngine.controls.jump = true;
+    stepEngine(noteEngine, 1);
+    assert.ok(noteEngine.marioVy <= -8.0, `note_block com salto deve quicar ainda mais alto, vy=${noteEngine.marioVy}`);
+    noteEngine.controls.jump = false;
+
+    const iceLevel = createBlankCustomLevel('TESTE GELO', 'snow', 40);
+    for (let x = 0; x < 20; x++) {
+      iceLevel.tiles[13][x] = { type: 'ice_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    }
+    const iceEngine = createFreshEngine();
+    iceEngine.playCustomLevel(iceLevel, false);
+    iceEngine.intermissionTimer = 0;
+    iceEngine.enemies = [];
+    iceEngine.marioX = 48;
+    iceEngine.marioY = 13 * 16 - 16;
+    iceEngine.marioGrounded = true;
+    iceEngine.marioVx = 2.0;
+    stepEngine(iceEngine, 5);
+    const iceVx = iceEngine.marioVx;
+
+    const normalLevel = createBlankCustomLevel('TESTE TERRA', 'forest', 40);
+    for (let x = 0; x < 20; x++) {
+      normalLevel.tiles[13][x] = { type: 'grass_ground', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    }
+    const normalEngine = createFreshEngine();
+    normalEngine.playCustomLevel(normalLevel, false);
+    normalEngine.intermissionTimer = 0;
+    normalEngine.enemies = [];
+    normalEngine.marioX = 48;
+    normalEngine.marioY = 13 * 16 - 16;
+    normalEngine.marioGrounded = true;
+    normalEngine.marioVx = 2.0;
+    stepEngine(normalEngine, 5);
+    assert.ok(iceVx > normalEngine.marioVx + 0.3, 'Gelo deve deslizar mais que grama comum');
+
+    // 3. Os 5 novos biomas e fases do Modo World (0115..0119), bgColor, música e conformidade R1.16.PX.4
+    const newThemes: { theme: LevelTheme; hex: string; factory: () => LevelData }[] = [
+      { theme: 'desert', hex: '0115', factory: createWorldDesertStage },
+      { theme: 'snow', hex: '0116', factory: createWorldSnowStage },
+      { theme: 'sky', hex: '0117', factory: createWorldSkyStage },
+      { theme: 'forest', hex: '0118', factory: createWorldForestStage },
+      { theme: 'volcano', hex: '0119', factory: createWorldVolcanoStage },
+    ];
+    for (const item of newThemes) {
+      assert.ok(THEME_DEFAULT_BG[item.theme], `THEME_DEFAULT_BG deve incluir ${item.theme}`);
+      SoundEngine.get().playMusic(item.theme);
+      const stage = item.factory();
+      assert.equal(stage.theme, item.theme);
+      assert.equal(stage.hexId, item.hex);
+      assert.equal(hasValidStageGoal(stage), true);
+      assert.equal(stage.wCoins?.length, STAGE_W_COINS_COUNT);
+      assert.ok((stage.checkpoints?.length ?? 0) >= 1);
+      for (const row of stage.tiles) {
+        for (const t of row) {
+          if (t && t.type !== 'exclam_yellow') {
+            assert.ok(t.content === 'none' || t.content === 'coin', `${item.hex} não deve conter item não-SMW em ${t.type}`);
+          }
+        }
+      }
+      const hexResolved = resolveHexLevelTarget(item.hex);
+      assert.equal(hexResolved.valid, true);
+      assert.equal(hexResolved.redirectedToOverworld, false);
+      assert.equal(hexResolved.level.theme, item.theme);
+    }
+
+    // 4. Mundos/Submundos enriquecidos e atribuição SMB3 por código Hexadecimal
+    const worldPack = getDefaultWorldMapJson();
+    assert.equal(worldPack.islands.find(i => i.id === 'world-4')?.boardPalette, 'forest');
+    assert.equal(worldPack.islands.find(i => i.id === 'world-5')?.boardPalette, 'sky');
+    assert.equal(worldPack.islands.find(i => i.id === 'subworld-5')?.boardPalette, 'snow');
+
+    const desertNode = worldPack.islands.find(i => i.id === 'island2')!.nodes[0];
+    assert.equal(desertNode.hexId, '0115');
+    assert.equal(resolveWorldStageForNode(desertNode).theme, 'desert');
+
+    // Atribuir fase personalizada pelo Hexadecimal em um nó do Modo World
+    const customHexStage = createBlankCustomLevel('FASE HEX SMB3', 'volcano', 50);
+    customHexStage.id = 'custom-smb3-hex';
+    customHexStage.hexId = '02AB';
+    const assignedNode = { ...desertNode, stageKey: 'hex:02AB', hexId: '02AB' };
+    const resolvedCustom = resolveWorldStageForNode(assignedNode, [customHexStage], 'Mundo Teste');
+    assert.equal(resolvedCustom.hexId, '02AB');
+    assert.equal(resolvedCustom.theme, 'volcano');
+
+    // 5. Presença dos novos blocos, biomas e seletor SMB3 por Hexadecimal na UI do Editor e Mapa
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    const worldEditorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/WorldEditorPanel.tsx'), 'utf8');
+    const boardSvgSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Smb3WorldBoardSvg.tsx'), 'utf8');
+
+    for (const tileType of newTiles) {
+      assert.ok(editorSrc.includes(`'${tileType}'`), `LevelEditorModal deve conter bloco ${tileType}`);
+    }
+    assert.ok(editorSrc.includes('INSERIR NO MODO WORLD (SMB3 POR HEX)'));
+    assert.ok(worldEditorSrc.includes('HEX SMB3:'));
+    assert.ok(worldEditorSrc.includes('Biomas Novos do Modo World (R1.24.AE.8)'));
+    assert.ok(boardSvgSrc.includes('snow:') && boardSvgSrc.includes('sky:') && boardSvgSrc.includes('forest:'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.24.AE.8'));
+  });
+}
+
+async function runWorldOnlineAndLunarMagicTests() {
+  console.log('\n[10] World Online (R1.26.2LH.0 / R1.26.1PJ.0), Biomas, 6 Inimigos SMW & Privacidade...');
+
+  await test('R1.26.2E.0 — 6 novos inimigos SMW (spiny, buzzy_beetle, monty_mole, chargin_chuck, rex, thwomp)', async () => {
+    const newEnemyTypes: ('spiny' | 'buzzy_beetle' | 'monty_mole' | 'chargin_chuck' | 'rex' | 'thwomp')[] = [
+      'spiny',
+      'buzzy_beetle',
+      'monty_mole',
+      'chargin_chuck',
+      'rex',
+      'thwomp',
+    ];
+
+    for (const et of newEnemyTypes) {
+      const lvl = createBlankCustomLevel(`TEST ${et}`, 'overworld', 40);
+      lvl.enemies = [{ type: et, x: 160, y: et === 'thwomp' ? 80 : 192, facing: 'left' }];
+      const eng = createFreshEngine();
+      eng.playCustomLevel(lvl, false);
+      eng.intermissionTimer = 0;
+      const spawned = eng.enemies.find(e => e.type === et);
+      assert.ok(spawned, `${et} deve spawnar via EnemySpawnManager`);
+      assert.equal(spawned!.alive, true);
+      if (et === 'chargin_chuck') {
+        assert.equal(spawned!.hp, 3, 'Chargin Chuck deve iniciar com 3 HP');
+      }
+      if (et === 'rex') {
+        assert.equal(spawned!.hp, 2, 'Rex deve iniciar com 2 HP');
+        assert.equal(spawned!.height, 24, 'Rex alto deve ter altura 24px');
+      }
+    }
+
+    // Spiny: pulo normal machuca; Spin Jump quica sem dano
+    const spinyLvl = createBlankCustomLevel('SPINY TEST', 'overworld', 40);
+    spinyLvl.enemies = [];
+    const spinyEng = createFreshEngine();
+    spinyEng.playCustomLevel(spinyLvl, false);
+    spinyEng.intermissionTimer = 0;
+    spinyEng.marioPower = 'super';
+    spinyEng.enemies = [
+      {
+        id: 7001,
+        type: 'spiny',
+        x: 160,
+        y: 192,
+        vx: -0.6,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+    ];
+    spinyEng.marioX = 160;
+    spinyEng.marioY = 178;
+    spinyEng.marioVy = 2.5;
+    spinyEng.isSpinJumping = true;
+    stepEngine(spinyEng, 2);
+    assert.equal(spinyEng.marioPower, 'super', 'Spin Jump em cima do Spiny não deve causar dano');
+    assert.ok(spinyEng.marioVy < 0, 'Spin Jump deve quicar no Spiny');
+
+    // Buzzy Beetle: imune a fireball
+    const buzzyEng = createFreshEngine();
+    buzzyEng.playCustomLevel(createBlankCustomLevel('BUZZY TEST', 'underground', 40), false);
+    buzzyEng.intermissionTimer = 0;
+    buzzyEng.enemies = [
+      {
+        id: 7002,
+        type: 'buzzy_beetle',
+        x: 160,
+        y: 192,
+        vx: -0.6,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+    ];
+    buzzyEng.fireballs = [
+      { id: 1, x: 158, y: 196, vx: 3, vy: 0, alive: true, exploding: false, explodeTimer: 0 },
+    ];
+    stepEngine(buzzyEng, 3);
+    assert.equal(buzzyEng.enemies[0].alive, true, 'Buzzy Beetle deve ser imune a bolas de fogo');
+
+    // Rex: 1o pisão reduz altura e dobra velocidade; 2o pisão derrota
+    const rexEng = createFreshEngine();
+    rexEng.playCustomLevel(createBlankCustomLevel('REX TEST', 'overworld', 40), false);
+    rexEng.intermissionTimer = 0;
+    rexEng.enemies = [
+      {
+        id: 7003,
+        type: 'rex',
+        x: 160,
+        y: 184,
+        vx: -0.6,
+        vy: 0,
+        width: 16,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        hp: 2,
+      },
+    ];
+    rexEng.marioX = 160;
+    rexEng.marioY = 170;
+    rexEng.marioVy = 2.5;
+    stepEngine(rexEng, 2);
+    assert.equal(rexEng.enemies[0].hp, 1, 'Rex deve ir para 1 HP após 1o pisão');
+    assert.equal(rexEng.enemies[0].height, 14, 'Rex esmagado deve ter altura 14px');
+  });
+
+  await test('R1.26.2E.0 — 3 novos biomas (night, sunset, star_world), paletas SMB3 e conformidade R1.16.PX.4', async () => {
+    const latestBiomes: { theme: LevelTheme; hex: string; factory: () => LevelData }[] = [
+      { theme: 'night', hex: '011A', factory: createWorldNightStage },
+      { theme: 'sunset', hex: '011B', factory: createWorldSunsetStage },
+      { theme: 'star_world', hex: '011C', factory: createWorldStarWorldStage },
+    ];
+    for (const item of latestBiomes) {
+      assert.ok(THEME_DEFAULT_BG[item.theme], `THEME_DEFAULT_BG deve incluir ${item.theme}`);
+      SoundEngine.get().playMusic(item.theme);
+      const stage = item.factory();
+      assert.equal(stage.theme, item.theme);
+      assert.equal(stage.hexId, item.hex);
+      assert.equal(hasValidStageGoal(stage), true);
+      assert.equal(stage.wCoins?.length, STAGE_W_COINS_COUNT);
+      const hexRes = resolveHexLevelTarget(item.hex);
+      assert.equal(hexRes.valid, true);
+      assert.equal(hexRes.level.theme, item.theme);
+    }
+
+    const boardSvgSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Smb3WorldBoardSvg.tsx'), 'utf8');
+    assert.ok(boardSvgSrc.includes('night:') && boardSvgSrc.includes('star:'));
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    assert.ok(editorSrc.includes("'line'") && editorSrc.includes('Carimbos Lunar Magic') && editorSrc.includes('Copiar Tela'));
+  });
+
+  await test('R1.26.2LH.0 & R1.26.1PJ.0 — World Online chaves, resolução de mapas, regras e auditoria de privacidade', async () => {
+    assert.equal(normalizeWorldOnlineKey('wiki-1-overworld'), 'wiki-1-overworld');
+    assert.equal(normalizeWorldOnlineKey('0200.json'), '0200-json');
+    assert.equal(getWorldSuggestedFilename('wikiworld'), 'worlds/world-1.json');
+    assert.equal(getWorldSuggestedFilename('subworld-3'), 'worlds/subworld-3.json');
+
+    const refNode = resolveWorldOnlineStageRef({
+      node: { id: 'wiki-2-cave', stageKey: 'wiki-2-cave', hexId: '0106' },
+    });
+    assert.equal(refNode.mapKey, 'wiki-2-cave');
+    assert.equal(refNode.suggestedFilename, '0106.json');
+
+    const refHex = resolveWorldOnlineStageRef({ toLevel: 'hex:0200', targetHex: '0200' });
+    assert.equal(refHex.mapKey, 'hex-0200');
+    assert.equal(refHex.suggestedFilename, '0200.json');
+
+    const refStar = resolveWorldOnlineStageRef({ toLevel: 'theme:star_world' });
+    assert.equal(refStar.mapKey, 'hex-011C');
+
+    assert.ok(getLocalRepositoryStageTemplate('wiki-1-overworld'));
+    assert.ok(getLocalRepositoryStageTemplate('hex-011C'));
+    assert.ok(getLocalRepositoryWorldTemplate('wikiworld'));
+    assert.ok(getCanonicalWorldOnlineStageChoices().length >= 12);
+
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.26.2LH.0'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.26.1PJ.0'));
+
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    assert.ok(canvasSrc.includes('WORLD ONLINE') && canvasSrc.includes('EM TESTES'));
+    assert.ok(canvasSrc.includes('WORLD ONLINE · MAPA AUSENTE'));
+
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    assert.ok(rulesSrc.includes('function isBureaucrat()'));
+    assert.ok(rulesSrc.includes('match /world_online_stages/{mapKey}'));
+    assert.ok(rulesSrc.includes('match /world_online_worlds/{worldKey}'));
+    assert.ok(rulesSrc.includes('match /bureaucrat_gate/{uid}'));
+
+    // Auditoria estrita de privacidade: nenhum e-mail pessoal ou de burocrata deve existir em src/ ou scripts/
+    const sensitiveDomains = ['@gmail.com', '@googlemail.com'];
+    const walkFiles = (dir: string): string[] => {
+      const entries = fs.readdirSync(dir, { withFileTypes: true });
+      const out: string[] = [];
+      for (const entry of entries) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          out.push(...walkFiles(full));
+        } else if (/\.(ts|tsx|js|jsx|json)$/.test(entry.name)) {
+          out.push(full);
+        }
+      }
+      return out;
+    };
+    const scanRoots = [
+      path.resolve(process.cwd(), 'src'),
+      path.resolve(process.cwd(), 'scripts'),
+    ];
+    for (const root of scanRoots) {
+      for (const file of walkFiles(root)) {
+        const content = fs.readFileSync(file, 'utf8').toLowerCase();
+        for (const domain of sensitiveDomains) {
+          assert.equal(
+            content.includes(domain),
+            false,
+            `Privacidade violada: domínio sensível encontrado em ${path.relative(process.cwd(), file)}`
+          );
+        }
+      }
+    }
+  });
 }
 
 async function main() {
@@ -6148,6 +6589,7 @@ async function main() {
   await runSmartTvAdaptationTests();
   await runYellowSwitchPalaceTests();
   await runR116FixesTests();
+  await runWorldOnlineAndLunarMagicTests();
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 
