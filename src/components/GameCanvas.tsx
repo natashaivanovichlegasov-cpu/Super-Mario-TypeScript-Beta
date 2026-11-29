@@ -41,6 +41,8 @@ import {
   cloneWorldMapJson,
   createSmwWikiWorldStage,
   getDefaultWorldMapJson,
+  getNextUnlockedWorldAfterCastle,
+  getSmwIslandUnlockStatus,
   loadSmwBetaProgress,
   isSmwNodeUnlocked,
   isSmwNodeCompletedAndLocked,
@@ -2985,6 +2987,13 @@ export const GameCanvas: React.FC = () => {
       if (currNode?.isCastle) {
         setSmwSaveSlots(loadSmwSaveSlots());
         setSmwCastleSaveTitle(currNode.title);
+        if (ownerIsland && ownerIsland.worldType !== 'subworld') {
+          const nextWorld = getNextUnlockedWorldAfterCastle(ownerIsland.id, cfg);
+          if (nextWorld) {
+            setCheatToast(`${nextWorld.name} desbloqueado!`);
+            setTimeout(() => setCheatToast(''), 4000);
+          }
+        }
       } else {
         setSmwCastleSaveTitle(null);
       }
@@ -4875,8 +4884,24 @@ export const GameCanvas: React.FC = () => {
         cfg.islands.find(i => i.nodes.some(n => n.id === nodeId)) || cfg.islands[0];
       const activeNodes = ownerIsland?.nodes ?? SMW_WIKIWORLD_NODES;
       const node = activeNodes.find(n => n.id === nodeId);
-      if (!node || !isSmwNodeUnlocked(node.id, smwProgress, activeNodes)) return;
-      if (!canEnterSmwNode(node.id, smwProgress, activeNodes)) {
+      if (!node) return;
+      if (ownerIsland) {
+        const islandStatus = getSmwIslandUnlockStatus(
+          ownerIsland.id,
+          smwProgress,
+          cfg,
+          isDeveloperModeActive
+        );
+        if (!islandStatus.unlocked) {
+          setCheatToast(
+            islandStatus.reason || 'Mundo bloqueado! Passe as fases anteriores primeiro.'
+          );
+          setTimeout(() => setCheatToast(''), 3500);
+          return;
+        }
+      }
+      if (!isSmwNodeUnlocked(node.id, smwProgress, activeNodes, isDeveloperModeActive)) return;
+      if (!canEnterSmwNode(node.id, smwProgress, activeNodes, isDeveloperModeActive)) {
         if (isSmwNodeCompletedAndLocked(node.id, smwProgress)) {
           setCheatToast('Palácio Interruptor já concluído!');
           setTimeout(() => setCheatToast(''), 3000);
@@ -4982,7 +5007,7 @@ export const GameCanvas: React.FC = () => {
         setMarioPower(engineRef.current.marioPower);
       }
     },
-    [smwProgress, worldMapConfig, customLevels]
+    [smwProgress, worldMapConfig, customLevels, isDeveloperModeActive]
   );
 
   useEffect(() => {
@@ -5653,6 +5678,7 @@ export const GameCanvas: React.FC = () => {
             openLoadSignal={smwOpenLoadSignal}
             worldMapConfig={worldMapConfig}
             isCustomWorldLoaded={isCustomWorldMapLoaded}
+            isDeveloperMode={isDeveloperModeActive}
             onLoadWorldMapJson={nextWorld => {
               const cloned = cloneWorldMapJson(nextWorld);
               setWorldMapConfig(cloned);

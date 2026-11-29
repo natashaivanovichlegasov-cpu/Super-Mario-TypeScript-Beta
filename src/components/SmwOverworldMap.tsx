@@ -48,13 +48,18 @@ import {
   SmwWalkStep,
   SmwWorldIslandConfig,
   SmwWorldMapJson,
+  SMW_SWITCH_COLOR_LABELS,
   evaluateSmwPathSegment,
   findSmwMapPath,
   getDefaultWorldMapJson,
   getLinkedParentWorld,
   getLinkedSubworld,
   getMainWorlds,
+  getNextUnlockedWorldAfterCastle,
+  getSmwIslandUnlockStatus,
   getSubworlds,
+  getUnlockedSmwSwitchColors,
+  isSmwIslandUnlocked,
   isSmwNodeCompletedAndLocked,
   isSmwNodeUnlocked,
   isSmwPortalNode,
@@ -65,7 +70,7 @@ import {
 } from '../game/smwWorldMap.ts';
 import { Smb3WorldBoardSvg } from './Smb3WorldBoardSvg.tsx';
 import { SpriteAtlas } from '../game/sprites.ts';
-import { PlayerCharacter } from '../game/types.ts';
+import { PlayerCharacter, SmwSwitchColor } from '../game/types.ts';
 import { resolveTvRemoteAction } from '../game/smartTv.ts';
 
 interface SmwOverworldMapProps {
@@ -78,6 +83,7 @@ interface SmwOverworldMapProps {
   openLoadSignal?: number;
   worldMapConfig?: SmwWorldMapJson;
   isCustomWorldLoaded?: boolean;
+  isDeveloperMode?: boolean;
   onLoadWorldMapJson?: (world: SmwWorldMapJson) => void;
   onResetWorldMapJson?: () => void;
   onSelectNode: (nodeId: string) => void;
@@ -213,6 +219,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   openLoadSignal = 0,
   worldMapConfig,
   isCustomWorldLoaded = false,
+  isDeveloperMode = false,
   onLoadWorldMapJson,
   onResetWorldMapJson,
   onSelectNode,
@@ -293,6 +300,19 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   const activeIsland: SmwIslandId = activeIslandConfig.id;
 
   const switchIsland = (islandId: SmwIslandId, targetNodeId?: string) => {
+    const unlockStatus = getSmwIslandUnlockStatus(
+      islandId,
+      progress,
+      effectiveWorld,
+      isDeveloperMode
+    );
+    if (!unlockStatus.unlocked) {
+      setSwitchLockedNotice(
+        unlockStatus.reason ||
+          'Mundo bloqueado! Passe as fases anteriores ou ative o Modo Desenvolvedor.'
+      );
+      return;
+    }
     setIsland2Notice('');
     setSwitchLockedNotice('');
     if (onSelectIsland) {
@@ -315,11 +335,27 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       ? getLinkedParentWorld(effectiveWorld, activeIslandConfig.id)
       : getLinkedSubworld(effectiveWorld, activeIslandConfig.id);
   }, [effectiveWorld, activeIslandConfig]);
+  const linkedCounterpartUnlocked = useMemo(() => {
+    if (!linkedCounterpart) return false;
+    return isSmwIslandUnlocked(linkedCounterpart.id, progress, effectiveWorld, isDeveloperMode);
+  }, [linkedCounterpart, progress, effectiveWorld, isDeveloperMode]);
 
   const enterOrWarpNode = (node: SmwMapNode) => {
     if (isSmwPortalNode(node) && node.targetIslandId) {
       const targetIsl = islandsList.find(i => i.id === node.targetIslandId);
       if (targetIsl) {
+        const unlockStatus = getSmwIslandUnlockStatus(
+          targetIsl.id,
+          progress,
+          effectiveWorld,
+          isDeveloperMode
+        );
+        if (!unlockStatus.unlocked) {
+          setSwitchLockedNotice(
+            unlockStatus.reason || 'Área bloqueada! Conclua a fase anterior primeiro.'
+          );
+          return;
+        }
         blurActiveElement();
         switchIsland(targetIsl.id, node.targetNodeId || targetIsl.nodes[0]?.id);
         setWorldJsonNotice(`Portal: ${targetIsl.name}`);
@@ -342,6 +378,34 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   const activeDecorations = activeIslandConfig.decorations || [];
   const activePlayable = activeIslandConfig.playable;
   const activeStory = activeIslandConfig.introStory || SMW_INTRO_STORY;
+  const activeIslandUnlock = useMemo(
+    () => getSmwIslandUnlockStatus(activeIsland, progress, effectiveWorld, isDeveloperMode),
+    [activeIsland, progress, effectiveWorld, isDeveloperMode]
+  );
+
+  // If current island becomes locked (e.g. progress reset or slot load), return to unlocked world
+  useEffect(() => {
+    if (!isOpen || activeIslandUnlock.unlocked) return;
+    const firstUnlocked =
+      islandsList.find(i => isSmwIslandUnlocked(i.id, progress, effectiveWorld, isDeveloperMode)) ||
+      islandsList[0];
+    if (firstUnlocked && firstUnlocked.id !== activeIsland) {
+      if (onSelectIsland) {
+        onSelectIsland(firstUnlocked.id, firstUnlocked.nodes[0]?.id);
+      } else {
+        setLocalIslandId(firstUnlocked.id);
+      }
+    }
+  }, [
+    isOpen,
+    activeIslandUnlock.unlocked,
+    activeIsland,
+    islandsList,
+    progress,
+    effectiveWorld,
+    isDeveloperMode,
+    onSelectIsland,
+  ]);
 
   const selectedNode: SmwMapNode = useMemo(() => {
     if (!activePlayable) {
@@ -353,14 +417,23 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
     );
   }, [activePlayable, activeNodes, progress.selectedNodeId]);
 
-  const selectedUnlocked =
-    !activePlayable ? false : isSmwNodeUnlocked(selectedNode.id, progress, activeNodes);
+  const selectedUnlocked = !activePlayable
+    ? false
+    : isSmwNodeUnlocked(selectedNode.id, progress, activeNodes, isDeveloperMode);
   const selectedCleared =
     !activePlayable ? false : progress.clearedNodeIds.includes(selectedNode.id);
   const selectedLockedCompleted =
     !activePlayable ? false : isSmwNodeCompletedAndLocked(selectedNode.id, progress);
   const finalNode = activeNodes.find(n => n.isCastle) || activeNodes[activeNodes.length - 1];
   const islandCompleted = Boolean(finalNode && progress.clearedNodeIds.includes(finalNode.id));
+  const nextUnlockedWorld = useMemo(
+    () =>
+      activeIslandConfig.worldType !== 'subworld'
+        ? getNextUnlockedWorldAfterCastle(activeIslandConfig.id, effectiveWorld)
+        : null,
+    [activeIslandConfig, effectiveWorld]
+  );
+  const unlockedSwitchColors = useMemo(() => getUnlockedSmwSwitchColors(progress), [progress]);
   const clearedCount = activeNodes.filter(n => progress.clearedNodeIds.includes(n.id)).length;
   const usedSlotsCount = saveSlots.filter(Boolean).length;
 
@@ -615,18 +688,33 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         return;
       }
 
-      // Quick island switch via PageUp/PageDown
+      // Quick island switch via PageUp/PageDown (only cycles unlocked worlds unless Dev Mode active)
       if (e.code === 'PageDown' || e.code === 'BracketRight') {
         e.preventDefault();
-        const currIdx = islandsList.findIndex(i => i.id === activeIsland);
-        const nextIsl = islandsList[(currIdx + 1) % islandsList.length];
+        const unlockedIslands = islandsList.filter(i =>
+          isSmwIslandUnlocked(i.id, progress, effectiveWorld, isDeveloperMode)
+        );
+        if (unlockedIslands.length <= 1) {
+          setSwitchLockedNotice('Outros mundos ainda bloqueados! Conclua o castelo atual (ou ative o Modo Desenvolvedor).');
+          return;
+        }
+        const currIdx = unlockedIslands.findIndex(i => i.id === activeIsland);
+        const nextIsl = unlockedIslands[(currIdx + 1) % unlockedIslands.length];
         if (nextIsl) switchIsland(nextIsl.id);
         return;
       }
       if (e.code === 'PageUp' || e.code === 'BracketLeft') {
         e.preventDefault();
-        const currIdx = islandsList.findIndex(i => i.id === activeIsland);
-        const prevIsl = islandsList[(currIdx - 1 + islandsList.length) % islandsList.length];
+        const unlockedIslands = islandsList.filter(i =>
+          isSmwIslandUnlocked(i.id, progress, effectiveWorld, isDeveloperMode)
+        );
+        if (unlockedIslands.length <= 1) {
+          setSwitchLockedNotice('Outros mundos ainda bloqueados! Conclua o castelo atual (ou ative o Modo Desenvolvedor).');
+          return;
+        }
+        const currIdx = unlockedIslands.findIndex(i => i.id === activeIsland);
+        const prevIsl =
+          unlockedIslands[(currIdx - 1 + unlockedIslands.length) % unlockedIslands.length];
         if (prevIsl) switchIsland(prevIsl.id);
         return;
       }
@@ -666,7 +754,12 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           dir,
           progress,
           activeIsland,
-          { nodes: activeNodes, segments: activeSegments, playable: activePlayable }
+          {
+            nodes: activeNodes,
+            segments: activeSegments,
+            playable: activePlayable,
+            isDeveloperMode,
+          }
         );
         if (nextRoadNode) {
           onSelectNode(nextRoadNode.id);
@@ -678,7 +771,10 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           return;
         }
         if (selectedLockedCompleted) {
-          setSwitchLockedNotice('Palácio do Interruptor Amarelo já concluído!');
+          const swColorName = selectedNode.switchColor
+            ? SMW_SWITCH_COLOR_LABELS[selectedNode.switchColor]
+            : 'Amarelo';
+          setSwitchLockedNotice(`Palácio do Interruptor ${swColorName} já concluído!`);
           return;
         }
         if (selectedUnlocked) {
@@ -698,6 +794,8 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
     activeNodes,
     activeSegments,
     islandsList,
+    effectiveWorld,
+    isDeveloperMode,
     selectedNode,
     selectedUnlocked,
     selectedLockedCompleted,
@@ -712,6 +810,22 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
 
   if (!isOpen) return null;
 
+  const getSwitchPalaceIconClass = (color?: SmwSwitchColor): string => {
+    switch (color) {
+      case 'green':
+        return 'w-4 h-4 text-emerald-200 fill-emerald-300';
+      case 'red':
+        return 'w-4 h-4 text-red-200 fill-red-300';
+      case 'pink':
+        return 'w-4 h-4 text-pink-200 fill-pink-300';
+      case 'blue':
+        return 'w-4 h-4 text-sky-200 fill-sky-300';
+      case 'yellow':
+      default:
+        return 'w-4 h-4 text-yellow-200 fill-yellow-300';
+    }
+  };
+
   const getNodeIcon = (node: SmwMapNode) => {
     if (isSmwPortalNode(node)) {
       return node.nodeKind === 'star_warp' ? (
@@ -721,7 +835,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       );
     }
     if (node.isSwitchPalace) {
-      return <Zap className="w-4 h-4 text-yellow-200 fill-yellow-300" />;
+      return <Zap className={getSwitchPalaceIconClass(node.switchColor)} />;
     }
     switch (node.theme) {
       case 'overworld':
@@ -882,41 +996,65 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
           {/* 7 Main Worlds + 7 Subworlds Selector Switcher */}
           <div className="flex flex-wrap items-center gap-1 rounded-lg bg-stone-900 border border-stone-700 p-0.5">
-            {mainWorlds.map(isl => (
-              <button
-                key={isl.id}
-                type="button"
-                onClick={() => switchIsland(isl.id)}
-                title={isl.name}
-                className={`min-h-[28px] px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap transition ${
-                  activeIsland === isl.id
-                    ? isl.playable
-                      ? 'bg-emerald-700 text-white shadow'
-                      : 'bg-purple-700 text-white shadow'
-                    : 'text-stone-400 hover:text-stone-200'
-                }`}
-              >
-                <span>M{isl.number}</span>
-              </button>
-            ))}
+            {mainWorlds.map(isl => {
+              const unlockInfo = getSmwIslandUnlockStatus(
+                isl.id,
+                progress,
+                effectiveWorld,
+                isDeveloperMode
+              );
+              const isLockedWorld = !unlockInfo.unlocked;
+              return (
+                <button
+                  key={isl.id}
+                  type="button"
+                  onClick={() => switchIsland(isl.id)}
+                  title={isLockedWorld ? unlockInfo.reason || `${isl.name} (Bloqueado)` : isl.name}
+                  className={`min-h-[28px] px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap transition ${
+                    activeIsland === isl.id
+                      ? isl.playable
+                        ? 'bg-emerald-700 text-white shadow'
+                        : 'bg-purple-700 text-white shadow'
+                      : isLockedWorld
+                      ? 'text-stone-600 hover:text-stone-400'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  {isLockedWorld && <Lock className="w-2.5 h-2.5 text-amber-500/80" />}
+                  <span>M{isl.number}</span>
+                </button>
+              );
+            })}
             {subworlds.length > 0 && (
               <span aria-hidden="true" className="w-px h-4 bg-stone-700 mx-0.5" />
             )}
-            {subworlds.map(isl => (
-              <button
-                key={isl.id}
-                type="button"
-                onClick={() => switchIsland(isl.id)}
-                title={isl.name}
-                className={`min-h-[28px] px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-0.5 cursor-pointer whitespace-nowrap transition ${
-                  activeIsland === isl.id
-                    ? 'bg-purple-600 text-white shadow'
-                    : 'text-purple-300/75 hover:text-purple-100'
-                }`}
-              >
-                <span>S{isl.number}</span>
-              </button>
-            ))}
+            {subworlds.map(isl => {
+              const unlockInfo = getSmwIslandUnlockStatus(
+                isl.id,
+                progress,
+                effectiveWorld,
+                isDeveloperMode
+              );
+              const isLockedSub = !unlockInfo.unlocked;
+              return (
+                <button
+                  key={isl.id}
+                  type="button"
+                  onClick={() => switchIsland(isl.id)}
+                  title={isLockedSub ? unlockInfo.reason || `${isl.name} (Bloqueado)` : isl.name}
+                  className={`min-h-[28px] px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-0.5 cursor-pointer whitespace-nowrap transition ${
+                    activeIsland === isl.id
+                      ? 'bg-purple-600 text-white shadow'
+                      : isLockedSub
+                      ? 'text-purple-400/35 hover:text-purple-300/65'
+                      : 'text-purple-300/85 hover:text-purple-100'
+                  }`}
+                >
+                  {isLockedSub && <Lock className="w-2.5 h-2.5 text-purple-400/70" />}
+                  <span>S{isl.number}</span>
+                </button>
+              );
+            })}
           </div>
 
           {onLoadWorldMapJson && (
@@ -1080,6 +1218,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           progress={progress}
           islandPlayable={activePlayable}
           yellowSwitchUnlocked={progress.yellowSwitchUnlocked}
+          isDeveloperMode={isDeveloperMode}
         />
 
         {/* Quick Linked World <-> Subworld Switch Link */}
@@ -1087,9 +1226,17 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           <button
             type="button"
             onClick={() => switchIsland(linkedCounterpart.id)}
-            className="hidden sm:flex items-center gap-1.5 absolute top-3 right-4 px-2.5 py-1 rounded bg-purple-950/90 hover:bg-purple-900 border-2 border-purple-400/80 text-[10px] font-mono text-purple-100 shadow cursor-pointer transition z-10"
+            className={`hidden sm:flex items-center gap-1.5 absolute top-3 right-4 px-2.5 py-1 rounded border-2 text-[10px] font-mono shadow cursor-pointer transition z-10 ${
+              linkedCounterpartUnlocked
+                ? 'bg-purple-950/90 hover:bg-purple-900 border-purple-400/80 text-purple-100'
+                : 'bg-stone-900/90 hover:bg-stone-800 border-stone-600 text-stone-400'
+            }`}
           >
-            <ArrowLeftRight className="w-3 h-3" />
+            {!linkedCounterpartUnlocked ? (
+              <Lock className="w-3 h-3 text-amber-400" />
+            ) : (
+              <ArrowLeftRight className="w-3 h-3" />
+            )}
             <span>
               {activeIslandConfig.worldType === 'subworld'
                 ? `Voltar ao Mundo ${linkedCounterpart.number}`
@@ -1106,20 +1253,42 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
             </span>
           </div>
           {activePlayable ? (
-            <div
-              className={`px-2 py-1 rounded border-2 text-[9px] sm:text-[10px] font-mono font-bold shadow ${
-                progress.yellowSwitchUnlocked
-                  ? 'bg-amber-950/95 border-yellow-400 text-yellow-200'
-                  : 'bg-stone-950/90 border-stone-600 text-stone-400'
-              }`}
-            >
-              {progress.yellowSwitchUnlocked
-                ? 'Blocos [!] Amarelos: ATIVOS'
-                : 'Blocos [!] Amarelos: Bloqueados'}
+            <div className="px-2 py-1 rounded border-2 bg-stone-950/92 border-stone-700 text-[9px] sm:text-[10px] font-mono font-bold shadow flex items-center gap-1.5">
+              <span className="text-stone-300">Blocos [!]:</span>
+              {(
+                [
+                  { color: 'yellow' as SmwSwitchColor, letter: 'A', activeCls: 'bg-yellow-400 text-stone-950 border-yellow-200', title: 'Amarelo' },
+                  { color: 'green' as SmwSwitchColor, letter: 'V', activeCls: 'bg-emerald-500 text-stone-950 border-emerald-200', title: 'Verde' },
+                  { color: 'red' as SmwSwitchColor, letter: 'R', activeCls: 'bg-red-500 text-white border-red-200', title: 'Vermelho' },
+                  { color: 'pink' as SmwSwitchColor, letter: 'P', activeCls: 'bg-pink-400 text-stone-950 border-pink-200', title: 'Rosa' },
+                  { color: 'blue' as SmwSwitchColor, letter: 'Z', activeCls: 'bg-sky-400 text-stone-950 border-sky-200', title: 'Azul' },
+                ] as const
+              ).map(sw => {
+                const active = unlockedSwitchColors.includes(sw.color);
+                return (
+                  <span
+                    key={sw.color}
+                    title={`Interruptor ${sw.title}: ${active ? 'ATIVO' : 'Bloqueado'}`}
+                    className={`px-1 py-0.2 rounded border text-[9px] leading-tight ${
+                      active
+                        ? sw.activeCls
+                        : 'bg-stone-900 text-stone-600 border-stone-700'
+                    }`}
+                  >
+                    {sw.letter}
+                  </span>
+                );
+              })}
+              <span className="text-amber-200 ml-0.5">{unlockedSwitchColors.length}/5</span>
             </div>
           ) : (
             <div className="px-2.5 py-1 rounded bg-amber-950/95 border-2 border-amber-400/90 text-[10px] font-mono font-bold text-amber-200 shadow">
               {SMW_ISLAND2_UNAVAILABLE_MSG}
+            </div>
+          )}
+          {isDeveloperMode && (
+            <div className="px-2 py-1 rounded bg-purple-950/95 border-2 border-purple-400 text-[9px] sm:text-[10px] font-mono font-bold text-purple-200 shadow">
+              DEV · MUNDOS LIBERADOS
             </div>
           )}
           {isWorldOnlineMode && (
@@ -1171,7 +1340,9 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         {/* SMB3 Square Stage Panels */}
         {activeNodes.map(node => {
           const isLockedIsland = !activePlayable;
-          const unlocked = isLockedIsland ? false : isSmwNodeUnlocked(node.id, progress, activeNodes);
+          const unlocked = isLockedIsland
+            ? false
+            : isSmwNodeUnlocked(node.id, progress, activeNodes, isDeveloperMode);
           const cleared = isLockedIsland ? false : progress.clearedNodeIds.includes(node.id);
           const secretCleared =
             !isLockedIsland && Boolean(progress.secretClearedNodeIds?.includes(node.id));
@@ -1181,6 +1352,40 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           const isSelected = isLockedIsland
             ? node.order === 0
             : selectedNode.id === node.id;
+
+          const switchColorLabel = node.switchColor
+            ? SMW_SWITCH_COLOR_LABELS[node.switchColor]
+            : 'Amarelo';
+          const switchStyleSelected =
+            node.switchColor === 'green'
+              ? 'bg-emerald-400 border-black text-stone-950 scale-110 ring-4 ring-emerald-200/80 cursor-pointer'
+              : node.switchColor === 'red'
+              ? 'bg-red-500 border-black text-white scale-110 ring-4 ring-red-200/80 cursor-pointer'
+              : node.switchColor === 'pink'
+              ? 'bg-pink-400 border-black text-stone-950 scale-110 ring-4 ring-pink-200/80 cursor-pointer'
+              : node.switchColor === 'blue'
+              ? 'bg-sky-400 border-black text-stone-950 scale-110 ring-4 ring-sky-200/80 cursor-pointer'
+              : 'bg-yellow-400 border-black text-stone-950 scale-110 ring-4 ring-yellow-200/80 cursor-pointer';
+          const switchStyleCleared =
+            node.switchColor === 'green'
+              ? 'bg-emerald-500 hover:bg-emerald-400 border-black text-stone-950 hover:scale-105 cursor-pointer'
+              : node.switchColor === 'red'
+              ? 'bg-red-600 hover:bg-red-500 border-black text-white hover:scale-105 cursor-pointer'
+              : node.switchColor === 'pink'
+              ? 'bg-pink-500 hover:bg-pink-400 border-black text-stone-950 hover:scale-105 cursor-pointer'
+              : node.switchColor === 'blue'
+              ? 'bg-sky-500 hover:bg-sky-400 border-black text-stone-950 hover:scale-105 cursor-pointer'
+              : 'bg-yellow-500 hover:bg-yellow-400 border-black text-stone-950 hover:scale-105 cursor-pointer';
+          const switchStyleAvailable =
+            node.switchColor === 'green'
+              ? 'bg-emerald-700 hover:bg-emerald-600 border-black text-emerald-100 hover:scale-105 cursor-pointer'
+              : node.switchColor === 'red'
+              ? 'bg-red-800 hover:bg-red-700 border-black text-red-100 hover:scale-105 cursor-pointer'
+              : node.switchColor === 'pink'
+              ? 'bg-pink-700 hover:bg-pink-600 border-black text-pink-100 hover:scale-105 cursor-pointer'
+              : node.switchColor === 'blue'
+              ? 'bg-sky-700 hover:bg-sky-600 border-black text-sky-100 hover:scale-105 cursor-pointer'
+              : 'bg-yellow-700 hover:bg-yellow-600 border-black text-yellow-100 hover:scale-105 cursor-pointer';
 
           return (
             <div
@@ -1200,7 +1405,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                   if (!unlocked) return;
                   if (isSelected) {
                     if (lockedCompleted) {
-                      setSwitchLockedNotice('Palácio do Interruptor Amarelo já concluído!');
+                      setSwitchLockedNotice(`Palácio do Interruptor ${switchColorLabel} já concluído!`);
                       return;
                     }
                     enterOrWarpNode(node);
@@ -1211,7 +1416,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                 onDoubleClick={() => {
                   if (isLockedIsland || !unlocked) return;
                   if (lockedCompleted) {
-                    setSwitchLockedNotice('Palácio do Interruptor Amarelo já concluído!');
+                    setSwitchLockedNotice(`Palácio do Interruptor ${switchColorLabel} já concluído!`);
                     return;
                   }
                   enterOrWarpNode(node);
@@ -1241,18 +1446,18 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                       : node.isCastle
                       ? 'bg-red-700 border-white text-white scale-110 ring-4 ring-amber-300/75 cursor-pointer'
                       : node.isSwitchPalace
-                      ? 'bg-yellow-400 border-black text-stone-950 scale-110 ring-4 ring-yellow-200/80 cursor-pointer'
+                      ? switchStyleSelected
                       : 'bg-amber-400 border-black text-stone-950 scale-110 ring-4 ring-white/75 cursor-pointer'
                     : cleared
                     ? node.isSwitchPalace
-                      ? 'bg-yellow-500 hover:bg-yellow-400 border-black text-stone-950 hover:scale-105 cursor-pointer'
+                      ? switchStyleCleared
                       : 'bg-[#fef3c7] hover:bg-white border-black text-stone-950 hover:scale-105 cursor-pointer'
                     : isSmwPortalNode(node)
                     ? 'bg-purple-900 hover:bg-purple-800 border-cyan-400 text-cyan-100 hover:scale-105 cursor-pointer'
                     : node.isCastle
                     ? 'bg-red-900 hover:bg-red-800 border-black text-amber-200 hover:scale-105 cursor-pointer'
                     : node.isSwitchPalace
-                    ? 'bg-yellow-700 hover:bg-yellow-600 border-black text-yellow-100 hover:scale-105 cursor-pointer'
+                    ? switchStyleAvailable
                     : 'bg-[#f8d878] hover:bg-[#fef08a] border-black text-stone-950 hover:scale-105 cursor-pointer'
                 }`}
               >
@@ -1381,10 +1586,15 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           <div className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-lg px-3.5 py-2 rounded-lg bg-stone-950/92 border border-amber-400/80 text-center shadow-xl">
             <p className="text-[11px] sm:text-xs font-bold text-amber-300 flex items-center justify-center gap-1.5">
               <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>{finalNode?.title || 'Castelo'} conquistado! {activeIslandConfig.name} 100% salva!</span>
+              <span>
+                {finalNode?.title || 'Castelo'} conquistado!{' '}
+                {nextUnlockedWorld
+                  ? `${nextUnlockedWorld.name} desbloqueado!`
+                  : `${activeIslandConfig.name} 100% salva!`}
+              </span>
             </p>
             <p className="text-[10px] text-stone-300 mt-0.5">
-              Salve nos Slots após o castelo ou explore outro mundo no mapa.
+              Salve nos Slots após o castelo ou avance para o próximo mundo no seletor acima.
             </p>
           </div>
         )}
@@ -1415,12 +1625,27 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
             {!activePlayable
               ? SMW_ISLAND2_UNAVAILABLE_MSG
               : selectedLockedCompleted
-              ? 'Interruptor Amarelo já ativado! Não é possível jogar novamente este palácio.'
+              ? `Interruptor ${
+                  selectedNode.switchColor
+                    ? SMW_SWITCH_COLOR_LABELS[selectedNode.switchColor]
+                    : 'Amarelo'
+                } já ativado! Não é possível jogar novamente este palácio.`
               : selectedNode.id === 'wiki-1-overworld' &&
                 !progress.yellowSwitchUnlocked &&
                 !progress.secretClearedNodeIds?.includes('wiki-1-overworld')
               ? `${selectedNode.subtitle} · Dica: procure o cano secreto com Chave e Fechadura para abrir o Palácio Amarelo!`
-              : selectedNode.subtitle}
+              : (() => {
+                  const secretChild = activeNodes.find(
+                    n => n.unlocksAfterSecretNodeId === selectedNode.id
+                  );
+                  if (
+                    secretChild &&
+                    !progress.secretClearedNodeIds?.includes(selectedNode.id)
+                  ) {
+                    return `${selectedNode.subtitle} · Dica: encontre a Chave e a Fechadura secretas para liberar ${secretChild.title}!`;
+                  }
+                  return selectedNode.subtitle;
+                })()}
           </p>
         </div>
 
@@ -1596,7 +1821,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                           <div className="truncate font-medium text-white">{slot.stageName}</div>
                           <div className="text-[10px] font-mono text-stone-400">
                             Vidas: {slot.lives} · Pontos: {slot.score.toLocaleString()} ·{' '}
-                            {slot.yellowSwitchUnlocked ? 'Switch [!] ON' : 'Switch OFF'}
+                            Switches [!]: {getUnlockedSmwSwitchColors(slot).length}/5
                           </div>
                         </div>
                       ) : (

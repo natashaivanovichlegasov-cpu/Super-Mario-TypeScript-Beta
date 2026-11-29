@@ -112,6 +112,24 @@
       "unlocksAfterNodeId": "w3-3-corais",
       "mapX": 56,
       "mapY": 20
+    },
+    {
+      "id": "wiki-switch-red",
+      "order": 6,
+      "code": "PR",
+      "title": "Palácio Interruptor Vermelho",
+      "subtitle": "Saída secreta de 3-3 (Chave + Fechadura). Ativa blocos [!] vermelhos",
+      "theme": "underground",
+      "nodeKind": "switch_palace",
+      "stageKey": "wiki-switch-red",
+      "hexId": "0112",
+      "gridX": 14,
+      "gridY": 15,
+      "mapX": 56,
+      "mapY": 75,
+      "isSwitchPalace": true,
+      "switchColor": "red",
+      "unlocksAfterSecretNodeId": "w3-3-corais"
     }
   ],
   "paths": [
@@ -296,6 +314,41 @@
       ],
       "lineStyle": "straight",
       "eventId": 4
+    },
+    {
+      "fromId": "w3-3-corais",
+      "toId": "wiki-switch-red",
+      "fromOrder": 2,
+      "toOrder": 6,
+      "p0": [
+        56,
+        45
+      ],
+      "c1": [
+        56,
+        75
+      ],
+      "c2": [
+        56,
+        45
+      ],
+      "p1": [
+        56,
+        75
+      ],
+      "waypoints": [
+        [
+          56,
+          45
+        ],
+        [
+          56,
+          75
+        ]
+      ],
+      "lineStyle": "orthogonal",
+      "isSecretRoute": true,
+      "eventId": 10
     }
   ],
   "decorations": [

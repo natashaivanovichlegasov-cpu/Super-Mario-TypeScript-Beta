@@ -453,10 +453,10 @@
           "code": "2-1",
           "title": "Dunas de Chronus",
           "subtitle": "Deserto de areia escaldante",
-          "theme": "overworld",
+          "theme": "desert",
           "nodeKind": "stage",
-          "stageKey": "hex:0205",
-          "hexId": "0205",
+          "stageKey": "hex:0115",
+          "hexId": "0115",
           "gridX": 4,
           "gridY": 13,
           "mapX": 16,
@@ -543,6 +543,24 @@
           "unlocksAfterNodeId": "island2-2-ruinas",
           "mapX": 36,
           "mapY": 20
+        },
+        {
+          "id": "wiki-switch-green",
+          "order": 6,
+          "code": "PV",
+          "title": "Palácio Interruptor Verde",
+          "subtitle": "Saída secreta de 2-2 (Chave + Fechadura). Ativa blocos [!] verdes",
+          "theme": "underground",
+          "nodeKind": "switch_palace",
+          "stageKey": "wiki-switch-green",
+          "hexId": "0111",
+          "gridX": 9,
+          "gridY": 14,
+          "mapX": 36,
+          "mapY": 70,
+          "isSwitchPalace": true,
+          "switchColor": "green",
+          "unlocksAfterSecretNodeId": "island2-2-ruinas"
         }
       ],
       "paths": [
@@ -727,6 +745,41 @@
           ],
           "lineStyle": "straight",
           "eventId": 3
+        },
+        {
+          "fromId": "island2-2-ruinas",
+          "toId": "wiki-switch-green",
+          "fromOrder": 1,
+          "toOrder": 6,
+          "p0": [
+            36,
+            40
+          ],
+          "c1": [
+            36,
+            70
+          ],
+          "c2": [
+            36,
+            40
+          ],
+          "p1": [
+            36,
+            70
+          ],
+          "waypoints": [
+            [
+              36,
+              40
+            ],
+            [
+              36,
+              70
+            ]
+          ],
+          "lineStyle": "orthogonal",
+          "isSecretRoute": true,
+          "eventId": 9
         }
       ],
       "decorations": [
@@ -886,6 +939,24 @@
           "unlocksAfterNodeId": "w3-3-corais",
           "mapX": 56,
           "mapY": 20
+        },
+        {
+          "id": "wiki-switch-red",
+          "order": 6,
+          "code": "PR",
+          "title": "Palácio Interruptor Vermelho",
+          "subtitle": "Saída secreta de 3-3 (Chave + Fechadura). Ativa blocos [!] vermelhos",
+          "theme": "underground",
+          "nodeKind": "switch_palace",
+          "stageKey": "wiki-switch-red",
+          "hexId": "0112",
+          "gridX": 14,
+          "gridY": 15,
+          "mapX": 56,
+          "mapY": 75,
+          "isSwitchPalace": true,
+          "switchColor": "red",
+          "unlocksAfterSecretNodeId": "w3-3-corais"
         }
       ],
       "paths": [
@@ -1070,6 +1141,41 @@
           ],
           "lineStyle": "straight",
           "eventId": 4
+        },
+        {
+          "fromId": "w3-3-corais",
+          "toId": "wiki-switch-red",
+          "fromOrder": 2,
+          "toOrder": 6,
+          "p0": [
+            56,
+            45
+          ],
+          "c1": [
+            56,
+            75
+          ],
+          "c2": [
+            56,
+            45
+          ],
+          "p1": [
+            56,
+            75
+          ],
+          "waypoints": [
+            [
+              56,
+              45
+            ],
+            [
+              56,
+              75
+            ]
+          ],
+          "lineStyle": "orthogonal",
+          "isSecretRoute": true,
+          "eventId": 10
         }
       ],
       "decorations": [
@@ -1127,7 +1233,7 @@
       "name": "Mundo 4 · Vale dos Gigantes",
       "subtitle": "Mundo 4 · Florestas Colossais & Abismos",
       "playable": true,
-      "boardPalette": "grass",
+      "boardPalette": "forest",
       "overworldGrid": {
         "cols": 25,
         "rows": 20
@@ -1140,10 +1246,10 @@
           "code": "4-1",
           "title": "Vale Verdejante",
           "subtitle": "Campos altos de gramado gigante",
-          "theme": "overworld",
+          "theme": "forest",
           "nodeKind": "stage",
-          "stageKey": "hex:020F",
-          "hexId": "020F",
+          "stageKey": "hex:0118",
+          "hexId": "0118",
           "gridX": 4,
           "gridY": 8,
           "mapX": 16,
@@ -1171,7 +1277,7 @@
           "code": "4-3",
           "title": "Bosque dos Sinos",
           "subtitle": "Floresta densa com plataformas altas",
-          "theme": "overworld",
+          "theme": "forest",
           "nodeKind": "stage",
           "stageKey": "hex:0214",
           "hexId": "0214",
@@ -1230,6 +1336,24 @@
           "unlocksAfterNodeId": "w4-2-abismo",
           "mapX": 36,
           "mapY": 85
+        },
+        {
+          "id": "wiki-switch-pink",
+          "order": 6,
+          "code": "PP",
+          "title": "Palácio Interruptor Rosa",
+          "subtitle": "Saída secreta de 4-3 (Chave + Fechadura). Ativa blocos [!] rosas",
+          "theme": "underground",
+          "nodeKind": "switch_palace",
+          "stageKey": "wiki-switch-pink",
+          "hexId": "0113",
+          "gridX": 14,
+          "gridY": 3,
+          "mapX": 56,
+          "mapY": 15,
+          "isSwitchPalace": true,
+          "switchColor": "pink",
+          "unlocksAfterSecretNodeId": "w4-3-bosque"
         }
       ],
       "paths": [
@@ -1414,6 +1538,41 @@
           ],
           "lineStyle": "straight",
           "eventId": 5
+        },
+        {
+          "fromId": "w4-3-bosque",
+          "toId": "wiki-switch-pink",
+          "fromOrder": 2,
+          "toOrder": 6,
+          "p0": [
+            56,
+            40
+          ],
+          "c1": [
+            56,
+            15
+          ],
+          "c2": [
+            56,
+            40
+          ],
+          "p1": [
+            56,
+            15
+          ],
+          "waypoints": [
+            [
+              56,
+              40
+            ],
+            [
+              56,
+              15
+            ]
+          ],
+          "lineStyle": "orthogonal",
+          "isSecretRoute": true,
+          "eventId": 11
         }
       ],
       "decorations": [
@@ -1468,7 +1627,7 @@
       "name": "Mundo 5 · Nuvens do Céu",
       "subtitle": "Mundo 5 · Torre Celestial & Estrada das Nuvens",
       "playable": true,
-      "boardPalette": "ocean",
+      "boardPalette": "sky",
       "overworldGrid": {
         "cols": 25,
         "rows": 20
@@ -1481,10 +1640,10 @@
           "code": "5-1",
           "title": "Mirante das Nuvens",
           "subtitle": "Subida às correntes de vento",
-          "theme": "overworld",
+          "theme": "sky",
           "nodeKind": "stage",
-          "stageKey": "hex:0219",
-          "hexId": "0219",
+          "stageKey": "hex:0117",
+          "hexId": "0117",
           "gridX": 4,
           "gridY": 14,
           "mapX": 16,
@@ -1510,9 +1669,9 @@
           "id": "w5-3-ponte",
           "order": 2,
           "code": "5-3",
-          "title": "Ponte das Águias",
-          "subtitle": "Travessia suspensa nas alturas",
-          "theme": "overworld",
+          "title": "Ponte Crepuscular",
+          "subtitle": "Travessia suspensa ao pôr do sol",
+          "theme": "sunset",
           "nodeKind": "stage",
           "stageKey": "hex:021E",
           "hexId": "021E",
@@ -1571,6 +1730,24 @@
           "unlocksAfterNodeId": "w5-3-ponte",
           "mapX": 56,
           "mapY": 80
+        },
+        {
+          "id": "wiki-switch-blue",
+          "order": 6,
+          "code": "PB",
+          "title": "Palácio Interruptor Azul",
+          "subtitle": "Saída secreta de 5-3 (Chave + Fechadura). Ativa blocos [!] azuis",
+          "theme": "underground",
+          "nodeKind": "switch_palace",
+          "stageKey": "wiki-switch-blue",
+          "hexId": "0114",
+          "gridX": 14,
+          "gridY": 2,
+          "mapX": 56,
+          "mapY": 10,
+          "isSwitchPalace": true,
+          "switchColor": "blue",
+          "unlocksAfterSecretNodeId": "w5-3-ponte"
         }
       ],
       "paths": [
@@ -1755,6 +1932,41 @@
           ],
           "lineStyle": "straight",
           "eventId": 6
+        },
+        {
+          "fromId": "w5-3-ponte",
+          "toId": "wiki-switch-blue",
+          "fromOrder": 2,
+          "toOrder": 6,
+          "p0": [
+            56,
+            30
+          ],
+          "c1": [
+            56,
+            10
+          ],
+          "c2": [
+            56,
+            30
+          ],
+          "p1": [
+            56,
+            10
+          ],
+          "waypoints": [
+            [
+              56,
+              30
+            ],
+            [
+              56,
+              10
+            ]
+          ],
+          "lineStyle": "orthogonal",
+          "isSecretRoute": true,
+          "eventId": 12
         }
       ],
       "decorations": [
@@ -1821,9 +2033,9 @@
           "id": "w6-1-campo",
           "order": 0,
           "code": "6-1",
-          "title": "Bosque Cinzento",
-          "subtitle": "Fronteira enevoada de Chronus",
-          "theme": "overworld",
+          "title": "Bosque Noturno Cinzento",
+          "subtitle": "Fronteira noturna enevoada de Chronus",
+          "theme": "night",
           "nodeKind": "stage",
           "stageKey": "hex:0223",
           "hexId": "0223",
@@ -2164,10 +2376,10 @@
           "code": "7-1",
           "title": "Muralha de Magma",
           "subtitle": "Invasão ao território vulcânico",
-          "theme": "castle",
+          "theme": "volcano",
           "nodeKind": "stage",
-          "stageKey": "hex:0228",
-          "hexId": "0228",
+          "stageKey": "hex:0119",
+          "hexId": "0119",
           "gridX": 4,
           "gridY": 13,
           "mapX": 16,
@@ -2179,7 +2391,7 @@
           "code": "7-2",
           "title": "Forja Ardente",
           "subtitle": "Caldeirões e pontes de aço",
-          "theme": "overworld",
+          "theme": "volcano",
           "nodeKind": "stage",
           "stageKey": "hex:022E",
           "hexId": "022E",
@@ -2730,7 +2942,7 @@
           "code": "S2-1",
           "title": "Tumba de Arenito",
           "subtitle": "Submundo 2 · Câmara 1",
-          "theme": "overworld",
+          "theme": "desert",
           "nodeKind": "stage",
           "stageKey": "hex:022A",
           "hexId": "022A",
@@ -3363,15 +3575,15 @@
       "number": 5,
       "worldType": "subworld",
       "parentWorldId": "world-5",
-      "name": "Submundo 5 · Estrada Estelar",
-      "subtitle": "Submundo 5 · Rota especial entre constelações",
+      "name": "Submundo 5 · Geleira Estelar",
+      "subtitle": "Submundo 5 · Picos nevados e rota entre constelações",
       "playable": true,
-      "boardPalette": "haunted",
+      "boardPalette": "snow",
       "overworldGrid": {
         "cols": 25,
         "rows": 20
       },
-      "introStory": "A Estrada Estelar conecta os céus do Mundo 5 a desafios secretos de gravidade e precisão!",
+      "introStory": "A Geleira Estelar conecta os picos nevados e céus do Mundo 5 a desafios secretos de gelo, gravidade e precisão!",
       "nodes": [
         {
           "id": "sw5-return",
@@ -3379,7 +3591,7 @@
           "code": "M5",
           "title": "Voltar ao Mundo 5",
           "subtitle": "Voltar às Nuvens do Céu",
-          "theme": "overworld",
+          "theme": "sky",
           "nodeKind": "star_warp",
           "targetIslandId": "world-5",
           "targetNodeId": "w5-subworld-portal",
@@ -3392,12 +3604,12 @@
           "id": "sw5-1-estrela",
           "order": 1,
           "code": "S5-1",
-          "title": "Trilha Estelar",
-          "subtitle": "Submundo 5 · Setor Alfa",
-          "theme": "overworld",
+          "title": "Trilha Glacial",
+          "subtitle": "Submundo 5 · Gelo & Neve",
+          "theme": "snow",
           "nodeKind": "stage",
-          "stageKey": "hex:022E",
-          "hexId": "022E",
+          "stageKey": "hex:0116",
+          "hexId": "0116",
           "gridX": 10,
           "gridY": 10,
           "mapX": 40,
@@ -3407,9 +3619,9 @@
           "id": "sw5-2-cometa",
           "order": 2,
           "code": "S5-2",
-          "title": "Caverna do Cometa",
-          "subtitle": "Gruta flutuante nas estrelas",
-          "theme": "underground",
+          "title": "Estrada do Cometa",
+          "subtitle": "Trilha estelar em baixa gravidade",
+          "theme": "star_world",
           "nodeKind": "stage",
           "stageKey": "hex:0230",
           "hexId": "0230",
@@ -3612,8 +3824,8 @@
           "subtitle": "Submundo 6 · Câmara 1",
           "theme": "ghost_house",
           "nodeKind": "stage",
-          "stageKey": "hex:0208",
-          "hexId": "0208",
+          "stageKey": "hex:0235",
+          "hexId": "0235",
           "gridX": 10,
           "gridY": 7,
           "mapX": 40,
@@ -3830,7 +4042,7 @@
           "code": "S7-1",
           "title": "Câmara de Magma",
           "subtitle": "Submundo 7 · Setor Vulcânico",
-          "theme": "underground",
+          "theme": "volcano",
           "nodeKind": "stage",
           "stageKey": "hex:0237",
           "hexId": "0237",

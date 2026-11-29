@@ -30,6 +30,7 @@ interface Smb3WorldBoardSvgProps {
   selectedDecorId?: string | null;
   interactiveDecor?: boolean;
   onDecorPointerDown?: (e: React.PointerEvent<SVGGElement>, dec: SmwMapDecoration) => void;
+  isDeveloperMode?: boolean;
 }
 
 const PALETTE_COLORS: Record<
@@ -327,6 +328,7 @@ export const Smb3WorldBoardSvg: React.FC<Smb3WorldBoardSvgProps> = ({
   selectedDecorId = null,
   interactiveDecor = false,
   onDecorPointerDown,
+  isDeveloperMode = false,
 }) => {
   const palette = PALETTE_COLORS[boardPalette] || PALETTE_COLORS.grass;
 
@@ -456,10 +458,12 @@ export const Smb3WorldBoardSvg: React.FC<Smb3WorldBoardSvgProps> = ({
         const toNode = nodes.find(n => n.id === seg.toId);
         const pathUnlocked = !islandPlayable
           ? false
+          : isDeveloperMode
+          ? true
           : !progress
           ? true
           : toNode
-          ? isSmwNodeUnlocked(toNode.id, progress, nodes)
+          ? isSmwNodeUnlocked(toNode.id, progress, nodes, isDeveloperMode)
           : false;
         const d = buildStraightPathSvgData(seg);
         const pts = seg.waypoints && seg.waypoints.length >= 2 ? seg.waypoints : [seg.p0, seg.p1];

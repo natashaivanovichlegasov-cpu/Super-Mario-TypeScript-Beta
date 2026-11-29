@@ -112,6 +112,24 @@
       "unlocksAfterNodeId": "island2-2-ruinas",
       "mapX": 36,
       "mapY": 20
+    },
+    {
+      "id": "wiki-switch-green",
+      "order": 6,
+      "code": "PV",
+      "title": "Palácio Interruptor Verde",
+      "subtitle": "Saída secreta de 2-2 (Chave + Fechadura). Ativa blocos [!] verdes",
+      "theme": "underground",
+      "nodeKind": "switch_palace",
+      "stageKey": "wiki-switch-green",
+      "hexId": "0111",
+      "gridX": 9,
+      "gridY": 14,
+      "mapX": 36,
+      "mapY": 70,
+      "isSwitchPalace": true,
+      "switchColor": "green",
+      "unlocksAfterSecretNodeId": "island2-2-ruinas"
     }
   ],
   "paths": [
@@ -296,6 +314,41 @@
       ],
       "lineStyle": "straight",
       "eventId": 3
+    },
+    {
+      "fromId": "island2-2-ruinas",
+      "toId": "wiki-switch-green",
+      "fromOrder": 1,
+      "toOrder": 6,
+      "p0": [
+        36,
+        40
+      ],
+      "c1": [
+        36,
+        70
+      ],
+      "c2": [
+        36,
+        40
+      ],
+      "p1": [
+        36,
+        70
+      ],
+      "waypoints": [
+        [
+          36,
+          40
+        ],
+        [
+          36,
+          70
+        ]
+      ],
+      "lineStyle": "orthogonal",
+      "isSecretRoute": true,
+      "eventId": 9
     }
   ],
   "decorations": [

@@ -112,6 +112,24 @@
       "unlocksAfterNodeId": "w4-2-abismo",
       "mapX": 36,
       "mapY": 85
+    },
+    {
+      "id": "wiki-switch-pink",
+      "order": 6,
+      "code": "PP",
+      "title": "Palácio Interruptor Rosa",
+      "subtitle": "Saída secreta de 4-3 (Chave + Fechadura). Ativa blocos [!] rosas",
+      "theme": "underground",
+      "nodeKind": "switch_palace",
+      "stageKey": "wiki-switch-pink",
+      "hexId": "0113",
+      "gridX": 14,
+      "gridY": 3,
+      "mapX": 56,
+      "mapY": 15,
+      "isSwitchPalace": true,
+      "switchColor": "pink",
+      "unlocksAfterSecretNodeId": "w4-3-bosque"
     }
   ],
   "paths": [
@@ -296,6 +314,41 @@
       ],
       "lineStyle": "straight",
       "eventId": 5
+    },
+    {
+      "fromId": "w4-3-bosque",
+      "toId": "wiki-switch-pink",
+      "fromOrder": 2,
+      "toOrder": 6,
+      "p0": [
+        56,
+        40
+      ],
+      "c1": [
+        56,
+        15
+      ],
+      "c2": [
+        56,
+        40
+      ],
+      "p1": [
+        56,
+        15
+      ],
+      "waypoints": [
+        [
+          56,
+          40
+        ],
+        [
+          56,
+          15
+        ]
+      ],
+      "lineStyle": "orthogonal",
+      "isSecretRoute": true,
+      "eventId": 11
     }
   ],
   "decorations": [

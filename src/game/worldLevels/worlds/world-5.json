@@ -51,9 +51,9 @@
       "id": "w5-3-ponte",
       "order": 2,
       "code": "5-3",
-      "title": "Ponte das Águias",
-      "subtitle": "Travessia suspensa nas alturas",
-      "theme": "sky",
+      "title": "Ponte Crepuscular",
+      "subtitle": "Travessia suspensa ao pôr do sol",
+      "theme": "sunset",
       "nodeKind": "stage",
       "stageKey": "hex:021E",
       "hexId": "021E",
@@ -112,6 +112,24 @@
       "unlocksAfterNodeId": "w5-3-ponte",
       "mapX": 56,
       "mapY": 80
+    },
+    {
+      "id": "wiki-switch-blue",
+      "order": 6,
+      "code": "PB",
+      "title": "Palácio Interruptor Azul",
+      "subtitle": "Saída secreta de 5-3 (Chave + Fechadura). Ativa blocos [!] azuis",
+      "theme": "underground",
+      "nodeKind": "switch_palace",
+      "stageKey": "wiki-switch-blue",
+      "hexId": "0114",
+      "gridX": 14,
+      "gridY": 2,
+      "mapX": 56,
+      "mapY": 10,
+      "isSwitchPalace": true,
+      "switchColor": "blue",
+      "unlocksAfterSecretNodeId": "w5-3-ponte"
     }
   ],
   "paths": [
@@ -296,6 +314,41 @@
       ],
       "lineStyle": "straight",
       "eventId": 6
+    },
+    {
+      "fromId": "w5-3-ponte",
+      "toId": "wiki-switch-blue",
+      "fromOrder": 2,
+      "toOrder": 6,
+      "p0": [
+        56,
+        30
+      ],
+      "c1": [
+        56,
+        10
+      ],
+      "c2": [
+        56,
+        30
+      ],
+      "p1": [
+        56,
+        10
+      ],
+      "waypoints": [
+        [
+          56,
+          30
+        ],
+        [
+          56,
+          10
+        ]
+      ],
+      "lineStyle": "orthogonal",
+      "isSecretRoute": true,
+      "eventId": 12
     }
   ],
   "decorations": [

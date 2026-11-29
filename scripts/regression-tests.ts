@@ -121,6 +121,7 @@ import {
   STAGE_W_COINS_COUNT,
   THEME_DEFAULT_BG,
   hasValidStageGoal,
+  isSmwExclamTileType,
   createWorldDesertStage,
   createWorldSnowStage,
   createWorldSkyStage,
@@ -190,6 +191,12 @@ import {
   getSubworlds,
   getLinkedSubworld,
   getLinkedParentWorld,
+  getSmwIslandUnlockStatus,
+  isSmwIslandUnlocked,
+  isSmwSwitchColorUnlocked,
+  getUnlockedSmwSwitchColors,
+  getNextUnlockedWorldAfterCastle,
+  getWorldCastleNode,
   type SmwBetaProgress,
 } from '../src/game/smwWorldMap.ts';
 import { buildStraightPathSvgData } from '../src/components/Smb3WorldBoardSvg.tsx';
@@ -6313,7 +6320,7 @@ async function runR116FixesTests() {
       assert.ok((stage.checkpoints?.length ?? 0) >= 1);
       for (const row of stage.tiles) {
         for (const t of row) {
-          if (t && t.type !== 'exclam_yellow') {
+          if (t && !isSmwExclamTileType(t.type)) {
             assert.ok(t.content === 'none' || t.content === 'coin', `${item.hex} não deve conter item não-SMW em ${t.type}`);
           }
         }
@@ -6580,6 +6587,167 @@ async function runWorldOnlineAndLunarMagicTests() {
         }
       }
     }
+  });
+
+  await test('Modo World JSONs completos — biomas alinhados, 6 inimigos SMW, blocos [!], palácios por mundo e travamento por castelo (+ Dev Mode)', async () => {
+    const pack = getDefaultWorldMapJson();
+    const seenThemes = new Set<string>();
+    const seenEnemies = new Set<string>();
+    const seenExclams = new Set<string>();
+
+    for (const island of pack.islands) {
+      for (const node of island.nodes) {
+        if (isSmwPortalNode(node)) continue;
+        const stage = resolveWorldStageForNode(node, [], island.name);
+        assert.equal(stage.theme, node.theme, `${island.id}/${node.code}: tema da fase (${stage.theme}) deve coincidir com o nó (${node.theme})`);
+        const isWiki2PipeExit =
+          node.id === 'wiki-2-caverna' &&
+          (stage.pipeWarps ?? []).some(pw => pw.toLevel === 'hex:0200' || pw.targetHex === '0200');
+        assert.equal(
+          hasValidStageGoal(stage) || isWiki2PipeExit,
+          true,
+          `${island.id}/${node.code}: meta válida obrigatória`
+        );
+        assert.equal((stage.yoshis?.length ?? 0), 0, `${island.id}/${node.code}: R1.16.1RZ.4 sem Yoshi nativo`);
+
+        for (const row of stage.tiles) {
+          for (const t of row) {
+            if (!t) continue;
+            if (isSmwExclamTileType(t.type)) {
+              seenExclams.add(t.type);
+            } else {
+              assert.ok(
+                t.content === 'none' || t.content === 'coin',
+                `${island.id}/${node.code}: R1.16.PX.4 bloco ${t.type} não pode conter ${t.content}`
+              );
+            }
+          }
+        }
+
+        for (const enemy of stage.enemies) {
+          seenEnemies.add(enemy.type);
+        }
+        seenThemes.add(stage.theme);
+
+        if (node.id === 'wiki-2-caverna') {
+          assert.ok(
+            isWiki2PipeExit,
+            'wiki-2-caverna deve preservar o cano para hex:0200 (R1.25.21X.9)'
+          );
+          const target0200 = resolveHexLevelTarget('0200');
+          assert.equal(target0200.valid, true);
+          assert.equal(hasValidStageGoal(target0200.level), true);
+        } else if (node.id === 'wiki-1-overworld') {
+          assert.ok(
+            (stage.pipeWarps ?? []).some(pw => pw.toLevel === 'smw-wiki-1-secret'),
+            'wiki-1-overworld deve preservar a passagem para smw-wiki-1-secret (R1.19.29D.5)'
+          );
+        } else {
+          for (const pw of stage.pipeWarps ?? []) {
+            assert.ok(
+              pw.toLevel === stage.id || pw.toLevel === KEY_CAVE_PIPE_TARGET || pw.targetHex === stage.hexId,
+              `${island.id}/${node.code}: warp não pode vazar para outra fase (${pw.toLevel})`
+            );
+          }
+        }
+      }
+    }
+
+    // Cobertura global dos novos biomas, 6 inimigos SMW e 5 cores de blocos [!]
+    for (const reqTheme of ['desert', 'snow', 'sky', 'forest', 'volcano', 'night', 'sunset', 'star_world']) {
+      assert.ok(seenThemes.has(reqTheme), `Modo World deve incluir o bioma ${reqTheme}`);
+    }
+    for (const reqEnemy of ['spiny', 'buzzy_beetle', 'monty_mole', 'chargin_chuck', 'rex', 'thwomp']) {
+      assert.ok(seenEnemies.has(reqEnemy), `Modo World deve incluir o inimigo SMW ${reqEnemy}`);
+    }
+    for (const reqExclam of ['exclam_yellow', 'exclam_green', 'exclam_red', 'exclam_pink', 'exclam_blue']) {
+      assert.ok(seenExclams.has(reqExclam), `Modo World deve incluir o bloco ${reqExclam}`);
+    }
+
+    // Palácios de Botão nos Mundos 2..5 (PV, PR, PP, PB) + Chave & Fechadura nas fases secretas correspondentes
+    const palaceLinks = [
+      { islandId: 'island2', secretSrcId: 'island2-2-ruinas', palaceId: 'wiki-switch-green', color: 'green' as const },
+      { islandId: 'world-3', secretSrcId: 'w3-3-corais', palaceId: 'wiki-switch-red', color: 'red' as const },
+      { islandId: 'world-4', secretSrcId: 'w4-3-bosque', palaceId: 'wiki-switch-pink', color: 'pink' as const },
+      { islandId: 'world-5', secretSrcId: 'w5-3-ponte', palaceId: 'wiki-switch-blue', color: 'blue' as const },
+    ];
+    for (const link of palaceLinks) {
+      const isl = pack.islands.find(i => i.id === link.islandId)!;
+      const srcNode = isl.nodes.find(n => n.id === link.secretSrcId)!;
+      const palaceNode = isl.nodes.find(n => n.id === link.palaceId)!;
+      assert.ok(palaceNode && palaceNode.isSwitchPalace && palaceNode.switchColor === link.color);
+      assert.equal(palaceNode.unlocksAfterSecretNodeId, link.secretSrcId);
+
+      const srcStage = resolveWorldStageForNode(srcNode, [], isl.name);
+      assert.ok((srcStage.carryables ?? []).some(c => c.kind === 'key'), `${link.secretSrcId} deve ter Chave (key)`);
+      assert.ok((srcStage.keyholes?.length ?? 0) > 0, `${link.secretSrcId} deve ter Fechadura (keyhole)`);
+
+      let prog: SmwBetaProgress = {
+        clearedNodeIds: [],
+        secretClearedNodeIds: [],
+        yellowSwitchUnlocked: false,
+        storySeen: true,
+        selectedNodeId: srcNode.id,
+      };
+      assert.equal(isSmwNodeUnlocked(palaceNode.id, prog, isl.nodes, false), false);
+      prog = applySmwStageCompletion(prog, srcNode.id, { secretExit: true }, isl.nodes);
+      assert.equal(isSmwNodeUnlocked(palaceNode.id, prog, isl.nodes, false), true);
+      prog = applySmwStageCompletion(prog, palaceNode.id, { secretExit: false }, isl.nodes);
+      assert.equal(isSmwSwitchColorUnlocked(link.color, prog), true);
+    }
+
+    // Travamento sequencial de Mundos/Submundos por Castelo e liberação total no Modo Desenvolvedor
+    let seqProg: SmwBetaProgress = {
+      clearedNodeIds: [],
+      secretClearedNodeIds: [],
+      yellowSwitchUnlocked: false,
+      storySeen: true,
+      selectedNodeId: 'wiki-1-overworld',
+    };
+    assert.equal(isSmwIslandUnlocked('wikiworld', seqProg, pack, false), true);
+    assert.equal(isSmwIslandUnlocked('island2', seqProg, pack, false), false);
+    assert.equal(isSmwIslandUnlocked('subworld-1', seqProg, pack, false), false);
+    assert.equal(isSmwIslandUnlocked('world-7', seqProg, pack, false), false);
+    assert.equal(isSmwIslandUnlocked('subworld-7', seqProg, pack, false), false);
+
+    // Modo Desenvolvedor libera todos os mundos, submundos e nós imediatamente
+    for (const isl of pack.islands) {
+      assert.equal(isSmwIslandUnlocked(isl.id, seqProg, pack, true), true, `Dev Mode deve liberar ${isl.id}`);
+      for (const n of isl.nodes) {
+        assert.equal(isSmwNodeUnlocked(n.id, seqProg, isl.nodes, true), true, `Dev Mode deve liberar nó ${n.id}`);
+      }
+    }
+
+    // Passando o Castelo do Mundo N libera o Mundo N+1 (1 -> 2 -> 3 -> ... -> 7)
+    const mainWorlds = getMainWorlds(pack);
+    for (let i = 0; i < mainWorlds.length - 1; i++) {
+      const curr = mainWorlds[i];
+      const next = mainWorlds[i + 1];
+      const castle = getWorldCastleNode(curr);
+      assert.ok(castle, `${curr.id} precisa de nó isCastle`);
+      assert.equal(getNextUnlockedWorldAfterCastle(curr.id, pack)?.id, next.id);
+      seqProg = applySmwStageCompletion(seqProg, castle!.id, { secretExit: false }, curr.nodes);
+      assert.equal(isSmwIslandUnlocked(next.id, seqProg, pack, false), true, `Castelo de ${curr.id} deve liberar ${next.id}`);
+    }
+
+    // Portal do Submundo 1 só abre após passar wiki-2-caverna
+    assert.equal(isSmwIslandUnlocked('subworld-1', seqProg, pack, false), false);
+    seqProg = applySmwStageCompletion(seqProg, 'wiki-2-caverna', { secretExit: false }, mainWorlds[0].nodes);
+    assert.equal(isSmwIslandUnlocked('subworld-1', seqProg, pack, false), true);
+
+    // Todos os 5 interruptores liberáveis
+    const allProg: SmwBetaProgress = {
+      clearedNodeIds: [],
+      secretClearedNodeIds: [],
+      yellowSwitchUnlocked: true,
+      greenSwitchUnlocked: true,
+      redSwitchUnlocked: true,
+      pinkSwitchUnlocked: true,
+      blueSwitchUnlocked: true,
+      storySeen: true,
+      selectedNodeId: 'wiki-1-overworld',
+    };
+    assert.equal(getUnlockedSmwSwitchColors(allProg).length, 5);
   });
 }
 

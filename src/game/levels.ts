@@ -4693,6 +4693,9 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
     rawMusic === 'sky' ||
     rawMusic === 'forest' ||
     rawMusic === 'volcano' ||
+    rawMusic === 'night' ||
+    rawMusic === 'sunset' ||
+    rawMusic === 'star_world' ||
     rawMusic === 'bonus'
       ? rawMusic
       : undefined;
@@ -4881,6 +4884,22 @@ export function hasValidStageGoal(level: LevelData): boolean {
   return false;
 }
 
+function getExclamBlockContent(type: TileType): ItemContent {
+  switch (type) {
+    case 'exclam_green':
+      return 'feather';
+    case 'exclam_red':
+      return 'fireflower';
+    case 'exclam_pink':
+      return 'femboy';
+    case 'exclam_blue':
+      return 'leaf';
+    case 'exclam_yellow':
+    default:
+      return 'mushroom';
+  }
+}
+
 function buildWorldBiomeStageTemplate(opts: {
   id: string;
   hexId: string;
@@ -4893,7 +4912,9 @@ function buildWorldBiomeStageTemplate(opts: {
   accentTile: TileType;
   useLavaPits?: boolean;
   lowGravity?: boolean;
-  enemyTypes: [EnemyType, EnemyType, EnemyType];
+  exclamTiles?: [TileType, TileType];
+  extraExclamTiles?: { tx: number; ty: number; type: TileType }[];
+  enemyTypes: EnemyType[];
 }): LevelData {
   const level = createBlankCustomLevel(opts.name, opts.theme, 128, opts.id);
   level.isCustom = false;
@@ -4939,8 +4960,10 @@ function buildWorldBiomeStageTemplate(opts: {
     level.tiles[12][x] = { type: opts.subTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
   }
 
+  const [ex1, ex2] = opts.exclamTiles ?? ['exclam_yellow', 'exclam_yellow'];
+
   // Bridges / platforms & Note Block jumps
-  level.tiles[9][18] = { type: 'exclam_yellow', content: 'mushroom', bumpOffset: 0, bumpVel: 0 };
+  level.tiles[9][18] = { type: ex1, content: getExclamBlockContent(ex1), bumpOffset: 0, bumpVel: 0 };
   level.tiles[9][24] = { type: 'note_block', content: 'coin', bumpOffset: 0, bumpVel: 0, coinsLeft: 3 };
   level.tiles[9][25] = { type: opts.accentTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
   level.tiles[9][26] = { type: 'question', content: 'coin', bumpOffset: 0, bumpVel: 0 };
@@ -4955,8 +4978,21 @@ function buildWorldBiomeStageTemplate(opts: {
   }
   level.tiles[10][62] = { type: 'note_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
   level.tiles[6][69] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  level.tiles[6][70] = { type: 'exclam_yellow', content: 'mushroom', bumpOffset: 0, bumpVel: 0 };
+  level.tiles[6][70] = { type: ex2, content: getExclamBlockContent(ex2), bumpOffset: 0, bumpVel: 0 };
   level.tiles[6][71] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
+
+  if (opts.extraExclamTiles) {
+    for (const extra of opts.extraExclamTiles) {
+      if (level.tiles[extra.ty] && extra.tx >= 0 && extra.tx < level.width) {
+        level.tiles[extra.ty][extra.tx] = {
+          type: extra.type,
+          content: getExclamBlockContent(extra.type),
+          bumpOffset: 0,
+          bumpVel: 0,
+        };
+      }
+    }
+  }
 
   for (let x = 88; x <= 91; x++) {
     level.tiles[9][x] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
@@ -4975,15 +5011,23 @@ function buildWorldBiomeStageTemplate(opts: {
   placePipe(level.tiles, 48, 12, 3);
   placePipe(level.tiles, 78, 12, 2);
 
-  const [e1, e2, e3] = opts.enemyTypes;
-  level.enemies = [
-    { type: e1, x: 17 * 16, y: 10 * 16 - 4 },
-    { type: e2, x: 38 * 16, y: 9 * 16 - 4 },
-    { type: e1, x: 52 * 16, y: 12 * 16 },
-    { type: e3, x: 69 * 16, y: 10 * 16 - 4 },
-    { type: e2, x: 82 * 16, y: 11 * 16 },
-    { type: e1, x: 96 * 16, y: 12 * 16 },
+  const slots: { x: number; y: number }[] = [
+    { x: 17 * 16, y: 10 * 16 - 4 },
+    { x: 38 * 16, y: 9 * 16 - 4 },
+    { x: 52 * 16, y: 12 * 16 },
+    { x: 69 * 16, y: 10 * 16 - 4 },
+    { x: 82 * 16, y: 11 * 16 },
+    { x: 96 * 16, y: 12 * 16 },
   ];
+  const pool = opts.enemyTypes.length > 0 ? opts.enemyTypes : (['koopa'] as EnemyType[]);
+  level.enemies = slots.map((slot, idx) => {
+    const type = pool[idx % pool.length];
+    return {
+      type,
+      x: slot.x,
+      y: type === 'thwomp' ? 6 * 16 : type === 'rex' ? slot.y - 8 : slot.y,
+    };
+  });
 
   level.coins = [
     { x: 24 * 16 + 4, y: 6 * 16 },
@@ -5020,7 +5064,8 @@ export function createWorldDesertStage(): LevelData {
     subTile: 'sandstone_brick',
     platformTile: 'sandstone_brick',
     accentTile: 'hard_block',
-    enemyTypes: ['koopa', 'red_koopa', 'hammer_bro'],
+    exclamTiles: ['exclam_yellow', 'exclam_green'],
+    enemyTypes: ['koopa', 'spiny', 'red_koopa', 'monty_mole', 'hammer_bro', 'spiny'],
   });
 }
 
@@ -5035,7 +5080,8 @@ export function createWorldSnowStage(): LevelData {
     subTile: 'ice_block',
     platformTile: 'ice_block',
     accentTile: 'snow_ground',
-    enemyTypes: ['koopa', 'paratroopa', 'red_koopa'],
+    exclamTiles: ['exclam_pink', 'exclam_blue'],
+    enemyTypes: ['koopa', 'paratroopa', 'rex', 'chargin_chuck', 'spiny', 'rex'],
   });
 }
 
@@ -5051,7 +5097,8 @@ export function createWorldSkyStage(): LevelData {
     platformTile: 'note_block',
     accentTile: 'cloud_block',
     lowGravity: true,
-    enemyTypes: ['paratroopa', 'paratroopa', 'red_koopa'],
+    exclamTiles: ['exclam_pink', 'exclam_blue'],
+    enemyTypes: ['paratroopa', 'red_koopa', 'rex', 'paratroopa', 'chargin_chuck', 'spiny'],
   });
 }
 
@@ -5066,7 +5113,8 @@ export function createWorldForestStage(): LevelData {
     subTile: 'dirt',
     platformTile: 'wood_plank',
     accentTile: 'moss_stone',
-    enemyTypes: ['goomba', 'koopa', 'red_koopa'],
+    exclamTiles: ['exclam_red', 'exclam_pink'],
+    enemyTypes: ['goomba', 'rex', 'monty_mole', 'chargin_chuck', 'koopa', 'rex'],
   });
 }
 
@@ -5082,7 +5130,13 @@ export function createWorldVolcanoStage(): LevelData {
     platformTile: 'bridge',
     accentTile: 'moss_stone',
     useLavaPits: true,
-    enemyTypes: ['dry_bones', 'koopa', 'hammer_bro'],
+    exclamTiles: ['exclam_red', 'exclam_blue'],
+    extraExclamTiles: [
+      { tx: 54, ty: 9, type: 'exclam_yellow' },
+      { tx: 95, ty: 9, type: 'exclam_green' },
+      { tx: 97, ty: 9, type: 'exclam_pink' },
+    ],
+    enemyTypes: ['dry_bones', 'spiny', 'rex', 'chargin_chuck', 'thwomp', 'hammer_bro'],
   });
 }
 
@@ -5097,7 +5151,8 @@ export function createWorldNightStage(): LevelData {
     subTile: 'dirt',
     platformTile: 'hard_block',
     accentTile: 'note_block',
-    enemyTypes: ['buzzy_beetle', 'spiny', 'rex'],
+    exclamTiles: ['exclam_green', 'exclam_blue'],
+    enemyTypes: ['buzzy_beetle', 'spiny', 'rex', 'thwomp', 'monty_mole', 'chargin_chuck'],
   });
 }
 
@@ -5112,7 +5167,8 @@ export function createWorldSunsetStage(): LevelData {
     subTile: 'dirt',
     platformTile: 'wood_plank',
     accentTile: 'brick',
-    enemyTypes: ['monty_mole', 'rex', 'chargin_chuck'],
+    exclamTiles: ['exclam_red', 'exclam_pink'],
+    enemyTypes: ['monty_mole', 'rex', 'chargin_chuck', 'paratroopa', 'spiny', 'rex'],
   });
 }
 
@@ -5128,6 +5184,12 @@ export function createWorldStarWorldStage(): LevelData {
     platformTile: 'note_block',
     accentTile: 'bonus_block',
     lowGravity: true,
-    enemyTypes: ['rex', 'spiny', 'paratroopa'],
+    exclamTiles: ['exclam_yellow', 'exclam_blue'],
+    extraExclamTiles: [
+      { tx: 54, ty: 9, type: 'exclam_green' },
+      { tx: 56, ty: 9, type: 'exclam_red' },
+      { tx: 95, ty: 9, type: 'exclam_pink' },
+    ],
+    enemyTypes: ['rex', 'spiny', 'paratroopa', 'chargin_chuck', 'buzzy_beetle', 'rex'],
   });
 }

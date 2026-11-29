@@ -282,6 +282,9 @@ const VALID_NODE_THEMES = new Set<LevelData['theme']>([
   'sky',
   'forest',
   'volcano',
+  'night',
+  'sunset',
+  'star_world',
 ]);
 
 function clampPercent(val: unknown, fallback: number): number {
@@ -940,13 +943,19 @@ export function resolveSmwDirectionalStep(
   direction: 'up' | 'down' | 'left' | 'right',
   progress: SmwBetaProgress,
   islandId: SmwIslandId = 'wikiworld',
-  overrideConfig?: { nodes: SmwMapNode[]; segments: SmwPathSegment[]; playable?: boolean }
+  overrideConfig?: {
+    nodes: SmwMapNode[];
+    segments: SmwPathSegment[];
+    playable?: boolean;
+    isDeveloperMode?: boolean;
+  }
 ): SmwMapNode | null {
   const defaultIsland =
     DEFAULT_PARSED_WORLD_MAP.islands.find(i => i.id === islandId) || DEFAULT_WIKIWORLD_ISLAND;
   const nodes = overrideConfig?.nodes ?? defaultIsland.nodes;
   const segments = overrideConfig?.segments ?? defaultIsland.paths;
   const islandPlayable = overrideConfig?.playable ?? defaultIsland.playable;
+  const devBypass = Boolean(overrideConfig?.isDeveloperMode);
   const current = nodes.find(n => n.id === fromNodeId);
   if (!current) return null;
 
@@ -966,7 +975,9 @@ export function resolveSmwDirectionalStep(
   for (const nid of neighborIds) {
     const cand = nodes.find(n => n.id === nid);
     if (!cand) continue;
-    const isAccessible = !islandPlayable
+    const isAccessible = devBypass
+      ? true
+      : !islandPlayable
       ? cand.order === 0
       : isSmwNodeUnlocked(cand.id, progress, nodes);
     if (!isAccessible) continue;
@@ -1925,22 +1936,190 @@ export function applySmwSlotToProgress(slot: SmwSaveSlotData): SmwBetaProgress {
   };
 }
 
+export const SMW_SWITCH_COLOR_LABELS: Record<SmwSwitchColor, string> = {
+  yellow: 'Amarelo',
+  green: 'Verde',
+  red: 'Vermelho',
+  pink: 'Rosa',
+  blue: 'Azul',
+};
+
+export function isSmwSwitchColorUnlocked(
+  color: SmwSwitchColor,
+  progress: Pick<
+    SmwBetaProgress,
+    | 'clearedNodeIds'
+    | 'yellowSwitchUnlocked'
+    | 'greenSwitchUnlocked'
+    | 'redSwitchUnlocked'
+    | 'pinkSwitchUnlocked'
+    | 'blueSwitchUnlocked'
+  >
+): boolean {
+  switch (color) {
+    case 'yellow':
+      return Boolean(
+        progress.yellowSwitchUnlocked || progress.clearedNodeIds?.includes('wiki-switch-yellow')
+      );
+    case 'green':
+      return Boolean(
+        progress.greenSwitchUnlocked || progress.clearedNodeIds?.includes('wiki-switch-green')
+      );
+    case 'red':
+      return Boolean(
+        progress.redSwitchUnlocked || progress.clearedNodeIds?.includes('wiki-switch-red')
+      );
+    case 'pink':
+      return Boolean(
+        progress.pinkSwitchUnlocked || progress.clearedNodeIds?.includes('wiki-switch-pink')
+      );
+    case 'blue':
+      return Boolean(
+        progress.blueSwitchUnlocked || progress.clearedNodeIds?.includes('wiki-switch-blue')
+      );
+  }
+}
+
+export function getUnlockedSmwSwitchColors(
+  progress: Pick<
+    SmwBetaProgress,
+    | 'clearedNodeIds'
+    | 'yellowSwitchUnlocked'
+    | 'greenSwitchUnlocked'
+    | 'redSwitchUnlocked'
+    | 'pinkSwitchUnlocked'
+    | 'blueSwitchUnlocked'
+  >
+): SmwSwitchColor[] {
+  const all: SmwSwitchColor[] = ['yellow', 'green', 'red', 'pink', 'blue'];
+  return all.filter(c => isSmwSwitchColorUnlocked(c, progress));
+}
+
+export function getWorldCastleNode(
+  island: Pick<SmwWorldIslandConfig, 'nodes'>
+): SmwMapNode | undefined {
+  return (
+    island.nodes.find(n => n.isCastle || n.nodeKind === 'castle') ||
+    island.nodes[island.nodes.length - 1]
+  );
+}
+
+export interface SmwIslandUnlockStatus {
+  unlocked: boolean;
+  reason?: string;
+  requiredIslandId?: string;
+  requiredNodeId?: string;
+}
+
+export function getSmwIslandUnlockStatus(
+  islandId: string,
+  progress: SmwBetaProgress,
+  worldConfig: SmwWorldMapJson = DEFAULT_PARSED_WORLD_MAP,
+  isDeveloperMode: boolean = false
+): SmwIslandUnlockStatus {
+  if (isDeveloperMode) {
+    return { unlocked: true };
+  }
+  const island = worldConfig.islands.find(i => i.id === islandId);
+  if (!island) {
+    return { unlocked: false, reason: 'Mundo não encontrado.' };
+  }
+
+  if (island.worldType === 'subworld' || island.parentWorldId) {
+    const parent = getLinkedParentWorld(worldConfig, island.id);
+    if (!parent) {
+      return { unlocked: island.playable };
+    }
+    const parentStatus = getSmwIslandUnlockStatus(parent.id, progress, worldConfig, false);
+    if (!parentStatus.unlocked) {
+      return {
+        unlocked: false,
+        requiredIslandId: parent.id,
+        requiredNodeId: parentStatus.requiredNodeId,
+        reason: `Submundo ${island.number} bloqueado! Libere primeiro o ${parent.name} (${parentStatus.reason || 'derrote o castelo anterior'}).`,
+      };
+    }
+    const portalNode = parent.nodes.find(
+      n => isSmwPortalNode(n) && n.targetIslandId === island.id
+    );
+    if (portalNode && !isSmwNodeUnlocked(portalNode.id, progress, parent.nodes, false)) {
+      const reqStage = portalNode.unlocksAfterNodeId
+        ? parent.nodes.find(n => n.id === portalNode.unlocksAfterNodeId)
+        : undefined;
+      return {
+        unlocked: false,
+        requiredIslandId: parent.id,
+        requiredNodeId: portalNode.unlocksAfterNodeId || portalNode.id,
+        reason: `Submundo ${island.number} bloqueado! Passe ${
+          reqStage ? `a fase ${reqStage.code} (${reqStage.title})` : 'o caminho do portal'
+        } no Mundo ${parent.number} para abrir o portal.`,
+      };
+    }
+    return { unlocked: true };
+  }
+
+  const mainWorlds = getMainWorlds(worldConfig);
+  const idx = mainWorlds.findIndex(w => w.id === island.id);
+  if (idx <= 0) {
+    return { unlocked: true };
+  }
+  const prevWorld = mainWorlds[idx - 1];
+  const prevCastle = getWorldCastleNode(prevWorld);
+  if (!prevCastle) {
+    return { unlocked: true };
+  }
+  if (progress.clearedNodeIds.includes(prevCastle.id)) {
+    return { unlocked: true };
+  }
+  return {
+    unlocked: false,
+    requiredIslandId: prevWorld.id,
+    requiredNodeId: prevCastle.id,
+    reason: `Mundo ${island.number} bloqueado! Conclua ${prevCastle.code} (${prevCastle.title}) no Mundo ${prevWorld.number} para liberar.`,
+  };
+}
+
+export function isSmwIslandUnlocked(
+  islandId: string,
+  progress: SmwBetaProgress,
+  worldConfig: SmwWorldMapJson = DEFAULT_PARSED_WORLD_MAP,
+  isDeveloperMode: boolean = false
+): boolean {
+  return getSmwIslandUnlockStatus(islandId, progress, worldConfig, isDeveloperMode).unlocked;
+}
+
+export function getNextUnlockedWorldAfterCastle(
+  clearedCastleIslandId: string,
+  worldConfig: SmwWorldMapJson = DEFAULT_PARSED_WORLD_MAP
+): SmwWorldIslandConfig | null {
+  const mainWorlds = getMainWorlds(worldConfig);
+  const idx = mainWorlds.findIndex(w => w.id === clearedCastleIslandId);
+  if (idx < 0 || idx + 1 >= mainWorlds.length) return null;
+  return mainWorlds[idx + 1] ?? null;
+}
+
 export function isSmwNodeUnlocked(
   nodeIdOrOrder: string | number,
   progress: SmwBetaProgress,
-  nodes: SmwMapNode[] = SMW_WIKIWORLD_NODES
+  nodes: SmwMapNode[] = SMW_WIKIWORLD_NODES,
+  isDeveloperMode: boolean = false
 ): boolean {
   const node =
     typeof nodeIdOrOrder === 'string'
       ? nodes.find(n => n.id === nodeIdOrOrder)
       : nodes.find(n => n.order === nodeIdOrOrder) || nodes[nodeIdOrOrder];
   if (!node) return false;
+  if (isDeveloperMode) return true;
   if (node.order === 0) return true;
   if (node.unlocksAfterSecretNodeId) {
+    const colorUnlocked =
+      node.isSwitchPalace && node.switchColor
+        ? isSmwSwitchColorUnlocked(node.switchColor, progress)
+        : node.id === 'wiki-switch-yellow' && progress.yellowSwitchUnlocked;
     return Boolean(
       progress.secretClearedNodeIds?.includes(node.unlocksAfterSecretNodeId) ||
         progress.clearedNodeIds.includes(node.id) ||
-        (node.id === 'wiki-switch-yellow' && progress.yellowSwitchUnlocked)
+        colorUnlocked
     );
   }
   if (!node.unlocksAfterNodeId) return true;
@@ -1959,7 +2138,9 @@ export function applySmwStageCompletion(
   nodes: SmwMapNode[] = SMW_WIKIWORLD_NODES
 ): SmwBetaProgress {
   const currNode = nodes.find(n => n.id === nodeId);
-  const isDevOnlyPalace = SMW_DEV_ONLY_SWITCH_PALACES.some(p => p.id === nodeId);
+  const isNodeOnProvidedMap = Boolean(currNode);
+  const isDevOnlyPalace =
+    !isNodeOnProvidedMap && SMW_DEV_ONLY_SWITCH_PALACES.some(p => p.id === nodeId);
   const secretBranchChild = nodes.find(n => n.unlocksAfterSecretNodeId === nodeId);
   const isSecretBranchOnlyExit = Boolean(meta?.secretExit && secretBranchChild);
 
@@ -1975,29 +2156,41 @@ export function applySmwStageCompletion(
     : [...prev.clearedNodeIds, nodeId];
 
   const fallbackFirstId = nodes[0]?.id || 'wiki-1-overworld';
-  const nextNode =
-    nodeId === 'wiki-switch-yellow'
-      ? nextCleared.includes('wiki-1-overworld')
-        ? nodes.find(n => n.id === 'wiki-2-caverna') ??
-          nodes.find(n => n.unlocksAfterNodeId === 'wiki-1-overworld' && !isSmwPortalNode(n))
-        : nodes.find(n => n.id === 'wiki-1-overworld') ?? nodes[0]
-      : nodes.find(
-          n => n.unlocksAfterNodeId === nodeId && !isSmwPortalNode(n) && !n.isSwitchPalace
-        ) ??
-        nodes.find(n => n.unlocksAfterNodeId === nodeId) ??
-        (currNode
-          ? nodes.find(
-              n =>
-                n.order === currNode.order + 1 &&
-                !n.unlocksAfterSecretNodeId &&
-                !isSmwPortalNode(n)
-            )
-          : undefined);
+
+  let nextNode: SmwMapNode | undefined;
+  if (currNode?.isSwitchPalace && currNode.unlocksAfterSecretNodeId) {
+    const parentSecretId = currNode.unlocksAfterSecretNodeId;
+    nextNode = nextCleared.includes(parentSecretId)
+      ? nodes.find(n => n.unlocksAfterNodeId === parentSecretId && !isSmwPortalNode(n) && !n.isSwitchPalace) ??
+        nodes.find(n => n.id === parentSecretId)
+      : nodes.find(n => n.id === parentSecretId) ?? nodes[0];
+  } else if (nodeId === 'wiki-switch-yellow') {
+    nextNode = nextCleared.includes('wiki-1-overworld')
+      ? nodes.find(n => n.id === 'wiki-2-caverna') ??
+        nodes.find(n => n.unlocksAfterNodeId === 'wiki-1-overworld' && !isSmwPortalNode(n))
+      : nodes.find(n => n.id === 'wiki-1-overworld') ?? nodes[0];
+  } else {
+    nextNode =
+      nodes.find(
+        n => n.unlocksAfterNodeId === nodeId && !isSmwPortalNode(n) && !n.isSwitchPalace
+      ) ??
+      nodes.find(n => n.unlocksAfterNodeId === nodeId) ??
+      (currNode
+        ? nodes.find(
+            n =>
+              n.order === currNode.order + 1 &&
+              !n.unlocksAfterSecretNodeId &&
+              !isSmwPortalNode(n)
+          )
+        : undefined);
+  }
 
   const secretChildCompleted = Boolean(
     secretBranchChild &&
       (nextCleared.includes(secretBranchChild.id) ||
-        (secretBranchChild.id === 'wiki-switch-yellow' && prev.yellowSwitchUnlocked))
+        (secretBranchChild.isSwitchPalace && secretBranchChild.switchColor
+          ? isSmwSwitchColorUnlocked(secretBranchChild.switchColor, prev)
+          : false))
   );
 
   const nextSelected = isDevOnlyPalace
@@ -2041,7 +2234,7 @@ export function applySmwStageCompletion(
 }
 
 /**
- * R1.16.O0.4: Impede que o jogador jogue novamente o Palácio Interruptor Amarelo
+ * R1.16.O0.4: Impede que o jogador jogue novamente o Palácio Interruptor
  * após ele já ter sido concluído.
  */
 export function isSmwNodeCompletedAndLocked(
@@ -2079,9 +2272,13 @@ export function isSmwNodeCompletedAndLocked(
 export function canEnterSmwNode(
   nodeId: string,
   progress: SmwBetaProgress,
-  nodes: SmwMapNode[] = SMW_WIKIWORLD_NODES
+  nodes: SmwMapNode[] = SMW_WIKIWORLD_NODES,
+  isDeveloperMode: boolean = false
 ): boolean {
-  return isSmwNodeUnlocked(nodeId, progress, nodes) && !isSmwNodeCompletedAndLocked(nodeId, progress);
+  return (
+    isSmwNodeUnlocked(nodeId, progress, nodes, isDeveloperMode) &&
+    !isSmwNodeCompletedAndLocked(nodeId, progress)
+  );
 }
 
 /**
