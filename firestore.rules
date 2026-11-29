@@ -477,7 +477,7 @@ service cloud.firestore {
     // Super Mario TypeScript World Online — Cloud Stage Maps (Bureaucrat Upload Only)
     match /world_online_stages/{mapKey} {
       allow get: if isValidId(mapKey);
-      allow list: if resource.data.mapKey is string && resource.data.width >= 20;
+      allow list: if false;
       allow create: if isBureaucrat() && isValidId(mapKey)
         && isValidWorldOnlineStage(incoming())
         && incoming().mapKey == mapKey
@@ -502,7 +502,7 @@ service cloud.firestore {
     // Super Mario TypeScript World Online — Cloud World/Subworld Maps (Bureaucrat Upload Only)
     match /world_online_worlds/{worldKey} {
       allow get: if isValidId(worldKey);
-      allow list: if resource.data.worldKey is string && resource.data.playable is bool;
+      allow list: if false;
       allow create: if isBureaucrat() && isValidId(worldKey)
         && isValidWorldOnlineWorld(incoming())
         && incoming().worldKey == worldKey

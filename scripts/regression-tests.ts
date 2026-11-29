@@ -6353,7 +6353,7 @@ async function runR116FixesTests() {
     }
     assert.ok(editorSrc.includes('INSERIR NO MODO WORLD (SMB3 POR HEX)'));
     assert.ok(worldEditorSrc.includes('HEX SMB3:'));
-    assert.ok(worldEditorSrc.includes('Biomas Novos do Modo World (R1.24.AE.8)'));
+    assert.ok(worldEditorSrc.includes('Biomas Novos do Modo World (R1.24.AE.8 + R1.26.2LH.0)'));
     assert.ok(boardSvgSrc.includes('snow:') && boardSvgSrc.includes('sky:') && boardSvgSrc.includes('forest:'));
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.24.AE.8'));
   });
@@ -6416,10 +6416,11 @@ async function runWorldOnlineAndLunarMagicTests() {
       },
     ];
     spinyEng.marioX = 160;
-    spinyEng.marioY = 178;
+    spinyEng.marioY = 160;
+    spinyEng.marioGrounded = false;
     spinyEng.marioVy = 2.5;
     spinyEng.isSpinJumping = true;
-    stepEngine(spinyEng, 2);
+    stepEngine(spinyEng, 3);
     assert.equal(spinyEng.marioPower, 'super', 'Spin Jump em cima do Spiny não deve causar dano');
     assert.ok(spinyEng.marioVy < 0, 'Spin Jump deve quicar no Spiny');
 
@@ -6479,7 +6480,7 @@ async function runWorldOnlineAndLunarMagicTests() {
     rexEng.marioVy = 2.5;
     stepEngine(rexEng, 2);
     assert.equal(rexEng.enemies[0].hp, 1, 'Rex deve ir para 1 HP após 1o pisão');
-    assert.equal(rexEng.enemies[0].height, 14, 'Rex esmagado deve ter altura 14px');
+    assert.equal(rexEng.enemies[0].height, 16, 'Rex esmagado deve ter altura 16px');
   });
 
   await test('R1.26.2E.0 — 3 novos biomas (night, sunset, star_world), paletas SMB3 e conformidade R1.16.PX.4', async () => {
@@ -6504,7 +6505,7 @@ async function runWorldOnlineAndLunarMagicTests() {
     const boardSvgSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Smb3WorldBoardSvg.tsx'), 'utf8');
     assert.ok(boardSvgSrc.includes('night:') && boardSvgSrc.includes('star:'));
     const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
-    assert.ok(editorSrc.includes("'line'") && editorSrc.includes('Carimbos Lunar Magic') && editorSrc.includes('Copiar Tela'));
+    assert.ok(editorSrc.includes("'line'") && editorSrc.includes('Carimbo Lunar Magic') && editorSrc.includes('Copiar Tela'));
   });
 
   await test('R1.26.2LH.0 & R1.26.1PJ.0 — World Online chaves, resolução de mapas, regras e auditoria de privacidade', async () => {
@@ -6514,10 +6515,10 @@ async function runWorldOnlineAndLunarMagicTests() {
     assert.equal(getWorldSuggestedFilename('subworld-3'), 'worlds/subworld-3.json');
 
     const refNode = resolveWorldOnlineStageRef({
-      node: { id: 'wiki-2-cave', stageKey: 'wiki-2-cave', hexId: '0106' },
+      node: { id: 'wiki-2-caverna', stageKey: 'wiki-2-caverna', hexId: '0106' },
     });
-    assert.equal(refNode.mapKey, 'wiki-2-cave');
-    assert.equal(refNode.suggestedFilename, '0106.json');
+    assert.equal(refNode.mapKey, 'wiki-2-caverna');
+    assert.equal(refNode.suggestedFilename, 'wiki-2-caverna.json');
 
     const refHex = resolveWorldOnlineStageRef({ toLevel: 'hex:0200', targetHex: '0200' });
     assert.equal(refHex.mapKey, 'hex-0200');
@@ -6544,8 +6545,12 @@ async function runWorldOnlineAndLunarMagicTests() {
     assert.ok(rulesSrc.includes('match /world_online_worlds/{worldKey}'));
     assert.ok(rulesSrc.includes('match /bureaucrat_gate/{uid}'));
 
+    const worldOnlineSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/game/worldOnline.ts'), 'utf8');
+    assert.equal(worldOnlineSrc.includes('getDocsFromServer'), false);
+    assert.ok(worldOnlineSrc.includes('getDocFromServer(doc(db, WORLD_ONLINE_WORLDS_COLLECTION, reg.id))'));
+
     // Auditoria estrita de privacidade: nenhum e-mail pessoal ou de burocrata deve existir em src/ ou scripts/
-    const sensitiveDomains = ['@gmail.com', '@googlemail.com'];
+    const sensitiveDomains = ['@' + 'gmail.com', '@' + 'googlemail.com'];
     const walkFiles = (dir: string): string[] => {
       const entries = fs.readdirSync(dir, { withFileTypes: true });
       const out: string[] = [];

@@ -4,10 +4,8 @@
  */
 
 import {
-  collection,
   doc,
   getDocFromServer,
-  getDocsFromServer,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -604,13 +602,20 @@ export async function fetchWorldOnlineWorld(worldKeyRaw: string): Promise<WorldO
 export async function fetchWorldOnlineWorlds(): Promise<WorldOnlineWorldsPackResult> {
   const path = WORLD_ONLINE_WORLDS_COLLECTION;
   try {
-    const snap = await getDocsFromServer(collection(db, WORLD_ONLINE_WORLDS_COLLECTION));
+    const snaps = await Promise.all(
+      WORLD_JSON_FILES_REGISTRY.map(reg =>
+        getDocFromServer(doc(db, WORLD_ONLINE_WORLDS_COLLECTION, reg.id))
+      )
+    );
     const uploadedById = new Map<string, SmwWorldIslandConfig>();
 
-    for (const d of snap.docs) {
+    for (let i = 0; i < WORLD_JSON_FILES_REGISTRY.length; i++) {
+      const snap = snaps[i];
+      const reg = WORLD_JSON_FILES_REGISTRY[i];
+      if (!snap.exists()) continue;
       try {
-        const raw = d.data() as Record<string, unknown>;
-        const island = firestoreDocToWorldIsland(d.id, raw);
+        const raw = snap.data() as Record<string, unknown>;
+        const island = firestoreDocToWorldIsland(reg.id, raw);
         uploadedById.set(island.id, island);
       } catch {
         // Ignore malformed world entry
@@ -633,13 +638,6 @@ export async function fetchWorldOnlineWorlds(): Promise<WorldOnlineWorldsPackRes
       }
     }
 
-    // Include any extra uploaded worlds beyond the 14 canonical entries
-    for (const [id, island] of uploadedById.entries()) {
-      if (!WORLD_JSON_FILES_REGISTRY.some(r => r.id === id)) {
-        uploadedWorlds.push(island);
-      }
-    }
-
     const defaultWorldExists = uploadedById.has('wikiworld');
     let worldPack: SmwWorldMapJson | null = null;
     if (uploadedWorlds.length > 0) {
@@ -659,7 +657,7 @@ export async function fetchWorldOnlineWorlds(): Promise<WorldOnlineWorldsPackRes
       defaultWorldExists,
     };
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, path);
+    handleFirestoreError(err, OperationType.GET, path);
     throw err;
   }
 }
