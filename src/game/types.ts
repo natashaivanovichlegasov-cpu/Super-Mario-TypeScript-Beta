@@ -98,7 +98,11 @@ export type TileType =
   | 'cloud_block'
   | 'obsidian_brick'
   | 'note_block'
-  | 'turn_block';
+  | 'turn_block'
+  | 'message_block';
+
+export const MESSAGE_BLOCK_MAX_LEN = 127;
+export const EDITOR_MAX_LEVEL_WIDTH = 720;
 
 export type ItemContent = 'coin' | 'mushroom' | 'fireflower' | 'leaf' | 'feather' | 'femboy' | 'star' | '1up' | 'none';
 
@@ -111,6 +115,7 @@ export interface BlockTile {
   invisible?: boolean;
   spinTimer?: number; // frames remaining while turn_block spins in the air (non-solid)
   spinMaxTimer?: number;
+  message?: string; // SMW message_block dialog text (max 127 chars)
 }
 
 export type EnemyType =
@@ -429,6 +434,7 @@ export type DebugPlaceableId =
   | 'exclam_blue'
   | 'brick'
   | 'turn_block'
+  | 'message_block'
   | 'hard_block'
   | 'goomba'
   | 'koopa'

@@ -637,6 +637,8 @@ export class TileMap {
       type === 'cloud_block' ||
       type === 'obsidian_brick' ||
       type === 'note_block' ||
+      type === 'turn_block' ||
+      type === 'message_block' ||
       type === 'bonus_block' ||
       type === 'yellow_switch' ||
       type === 'yellow_switch_pressed' ||
@@ -1016,6 +1018,9 @@ export class TileMap {
             break;
           case 'note_block':
             ctx.drawImage(atlas.tileNoteBlock, screenX, screenY);
+            break;
+          case 'message_block':
+            ctx.drawImage(atlas.tileMessageBlock, screenX, screenY);
             break;
         }
       }
@@ -3319,7 +3324,12 @@ export const GameCanvas: React.FC = () => {
   const handleCanvasDebugClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const engine = engineRef.current;
     const canvas = canvasRef.current;
-    if (!engine || !canvas || !engine.isDebugMode || !engine.isDebugPlacementActive) return;
+    if (!engine) return;
+    if (engine.activeMessageBoxText !== null) {
+      engine.dismissMessageBox();
+      return;
+    }
+    if (!canvas || !engine.isDebugMode || !engine.isDebugPlacementActive) return;
     if (engine.isPaused || engine.isGameOver || engine.isIllegalInstructionBug) return;
     if (engine.isDebugLockedAtStageEnd()) {
       engine.toggleDebugMode(false);
@@ -3741,6 +3751,26 @@ export const GameCanvas: React.FC = () => {
       }
 
       // --- ACTIVE GAMEPLAY CONTROLS ---
+      if (engineRef.current && engineRef.current.activeMessageBoxText !== null) {
+        if (e.repeat) return;
+        if (
+          e.code === 'Enter' ||
+          e.code === 'NumpadEnter' ||
+          e.code === 'Space' ||
+          e.code === 'Escape' ||
+          tv.isPause ||
+          tv.isBack ||
+          tv.actions.includes('jump') ||
+          tv.actions.includes('run') ||
+          tv.actions.includes('spinJump')
+        ) {
+          e.preventDefault();
+          SoundEngine.get().resume();
+          engineRef.current.dismissMessageBox();
+          return;
+        }
+      }
+
       // Pause / Unpause on Escape, P, Media Play/Pause, or TV Back/Return
       if (tv.isPause || tv.isBack) {
         if (e.repeat) return;

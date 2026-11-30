@@ -55,7 +55,7 @@ import {
   type SmwWorldIslandConfig,
   type SmwWorldMapJson,
 } from './smwWorldMap.ts';
-import { LevelData } from './types.ts';
+import { EDITOR_MAX_LEVEL_WIDTH, LevelData } from './types.ts';
 
 export const WORLD_ONLINE_STAGES_COLLECTION = 'world_online_stages';
 export const WORLD_ONLINE_WORLDS_COLLECTION = 'world_online_worlds';
@@ -394,6 +394,11 @@ function firestoreDocToWorldOnlineStage(
       : undefined;
   const isFinalCastle = raw.isFinalCastle === true;
 
+  const biomeLabel =
+    typeof raw.biomeLabel === 'string' && raw.biomeLabel.trim()
+      ? raw.biomeLabel.trim().slice(0, 48)
+      : rec.level.biomeLabel;
+
   return {
     ...rec.level,
     id: mapKey,
@@ -402,6 +407,7 @@ function firestoreDocToWorldOnlineStage(
     smwNodeId,
     smwWorldName,
     bossName,
+    biomeLabel,
     isFinalCastle,
     isCustom: false,
   };
@@ -458,7 +464,7 @@ export async function uploadWorldOnlineStage(
 
   const sanitized = sanitizeCustomLevelEntities(cloneLevelData(levelInput)).level;
   const theme = sanitized.theme;
-  const width = Math.floor(clampNum(sanitized.width, 20, 240, 100));
+  const width = Math.floor(clampNum(sanitized.width, 20, EDITOR_MAX_LEVEL_WIDTH, 100));
   const title =
     (sanitized.name || mapKey.toUpperCase()).trim().slice(0, 32) || 'WORLD ONLINE STAGE';
   const sourceFilename =
@@ -478,8 +484,9 @@ export async function uploadWorldOnlineStage(
       ? sanitized.entryPipeDir
       : 'up';
 
+  const maxPixelX = EDITOR_MAX_LEVEL_WIDTH * 16;
   const marioStart = {
-    x: clampNum(sanitized.marioStart?.x ?? 48, 0, 4000, 48),
+    x: clampNum(sanitized.marioStart?.x ?? 48, 0, maxPixelX, 48),
     y: clampNum(sanitized.marioStart?.y ?? 192, 0, 240, 192),
   };
   const flagX = clampNum(sanitized.flagX ?? 999999, 0, 999999, 999999);
@@ -491,7 +498,7 @@ export async function uploadWorldOnlineStage(
   );
   const dryFinishStartX =
     typeof sanitized.dryFinishStartX === 'number' && Number.isFinite(sanitized.dryFinishStartX)
-      ? clampNum(sanitized.dryFinishStartX, -1, 4000, -1)
+      ? clampNum(sanitized.dryFinishStartX, -1, maxPixelX, -1)
       : -1;
 
   const docRef = doc(db, WORLD_ONLINE_STAGES_COLLECTION, mapKey);
@@ -506,7 +513,7 @@ export async function uploadWorldOnlineStage(
   }
 
   const payload = stripUndefinedDeep(levelDataToFirestorePayload(sanitized));
-  const docData = {
+  const docData = stripUndefinedDeep({
     mapKey,
     sourceFilename,
     title,
@@ -532,12 +539,18 @@ export async function uploadWorldOnlineStage(
       options?.smwWorldName ?? sanitized.smwWorldName ?? SMW_WORLD_ISLAND_NAME
     ).slice(0, 64),
     bossName: String(options?.bossName ?? sanitized.bossName ?? '').slice(0, 48),
+    biomeLabel: typeof sanitized.biomeLabel === 'string' && sanitized.biomeLabel.trim()
+      ? sanitized.biomeLabel.trim().slice(0, 48)
+      : undefined,
+    entryConditions: Array.isArray(sanitized.entryConditions) && sanitized.entryConditions.length > 0
+      ? sanitized.entryConditions
+      : undefined,
     isFinalCastle: Boolean(options?.isFinalCastle ?? sanitized.isFinalCastle),
     uploadedByUid: user.uid,
     levelPayload: payload,
     createdAt: existingCreatedAt,
     updatedAt: serverTimestamp(),
-  };
+  });
 
   try {
     await setDoc(docRef, docData);

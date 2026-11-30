@@ -35,6 +35,7 @@ import {
   CarryableObject,
   KeyholeEntity,
   StageEntryContext,
+  MESSAGE_BLOCK_MAX_LEN,
 } from './types.ts';
 import { SpriteAtlas, NES_COLORS } from './sprites.ts';
 import { SoundEngine } from './audio.ts';
@@ -63,6 +64,7 @@ import {
   isCastleStageForYoshi,
   normalizeHexLevelCode,
   applyStageEntryConditionsToLevel,
+  sanitizeMessageBlockText,
 } from './levels.ts';
 import {
   createSmwWikiWorldStage,
@@ -397,6 +399,9 @@ export class GameEngine {
   private stageEntrySnapshot: StageEntryContext | null = null;
   public activeEntryConditionNotices: string[] = [];
   private entryConditionBannerTimer: number = 0;
+  public activeMessageBoxText: string | null = null;
+  public activeMessageBoxTimer: number = 0;
+  private messageBoxDismissCooldown: number = 0;
 
   public registerCustomLevels(levels: LevelData[]) {
     this.customLevelRegistry.clear();
@@ -432,6 +437,7 @@ export class GameEngine {
     { id: 'exclam_blue', label: 'BLOCO [!] AZUL', category: 'tile' },
     { id: 'brick', label: 'TIJOLO', category: 'tile' },
     { id: 'turn_block', label: 'BLOCO GIRATÓRIO', category: 'tile' },
+    { id: 'message_block', label: 'CAIXA MENSAGEM', category: 'tile' },
     { id: 'hard_block', label: 'BLOCO DURO', category: 'tile' },
     { id: 'goomba', label: 'GOOMBA', category: 'enemy' },
     { id: 'koopa', label: 'KOOPA VERDE', category: 'enemy' },
@@ -540,6 +546,9 @@ export class GameEngine {
     }
     resolvedLevel = stripNonSmwPowerUpBoxes(resolvedLevel);
     this.spinningTiles.clear();
+    this.activeMessageBoxText = null;
+    this.activeMessageBoxTimer = 0;
+    this.messageBoxDismissCooldown = 0;
     if (!isRespawn) {
       this.stageElapsedMs = 0;
       this.stageEntrySnapshot = {
@@ -1408,6 +1417,26 @@ export class GameEngine {
     // Check pause button pressed (edge-triggered)
     if (this.controls.pause && !this.prevControls.pause) {
       this.togglePause();
+      this.prevControls = { ...this.controls };
+      return;
+    }
+
+    // Active SMW Message Box dialog pauses world/timer until player confirms (Jump/Run/Spin/Select/Click/Enter)
+    if (this.activeMessageBoxText !== null) {
+      this.activeMessageBoxTimer++;
+      if (this.messageBoxDismissCooldown > 0) {
+        this.messageBoxDismissCooldown--;
+      } else {
+        const jumpPressed = Boolean(this.controls.jump) && !Boolean(this.prevControls.jump);
+        const runPressed = Boolean(this.controls.run) && !Boolean(this.prevControls.run);
+        const spinPressed = Boolean(this.controls.spinJump) && !Boolean(this.prevControls.spinJump);
+        const selectPressed = Boolean(this.controls.select) && !Boolean(this.prevControls.select);
+        if (jumpPressed || runPressed || spinPressed || selectPressed) {
+          this.dismissMessageBox();
+        }
+      }
+      this.updateBlocks();
+      this.particleSystem.update();
       this.prevControls = { ...this.controls };
       return;
     }
@@ -2915,6 +2944,20 @@ export class GameEngine {
         vy: -1.4,
         life: 0,
         maxLife: 24,
+      });
+      return;
+    }
+
+    if (block.type === 'message_block') {
+      this.openMessageBox(block.message);
+      this.particleSystem.add({
+        type: 'sparkle',
+        x: tx * GameEngine.TILE_SIZE + 4,
+        y: ty * GameEngine.TILE_SIZE + 4,
+        vx: 0,
+        vy: -1.2,
+        life: 0,
+        maxLife: 20,
       });
       return;
     }
@@ -5891,6 +5934,14 @@ export class GameEngine {
         newTile = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
       } else if (spec.id === 'turn_block') {
         newTile = { type: 'turn_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      } else if (spec.id === 'message_block') {
+        newTile = {
+          type: 'message_block',
+          content: 'none',
+          bumpOffset: 0,
+          bumpVel: 0,
+          message: 'CAIXA DE MENSAGENS SMW! EDITE NO MODO EDITOR (ATE 127 CARACTERES).',
+        };
       } else {
         newTile = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
       }
@@ -7557,10 +7608,22 @@ export class GameEngine {
     });
   }
 
+  private levelHasAxeTile(): boolean {
+    if (!this.level?.tiles) return false;
+    for (let ty = 0; ty < this.level.height; ty++) {
+      const row = this.level.tiles[ty];
+      if (!row) continue;
+      for (let tx = 0; tx < this.level.width; tx++) {
+        if (row[tx]?.type === 'axe') return true;
+      }
+    }
+    return false;
+  }
+
   public hasGoalPointsPost(): boolean {
     return Boolean(
       this.level &&
-        this.level.theme !== 'castle' &&
+        !this.levelHasAxeTile() &&
         !this.level.isFinalCastle &&
         this.level.flagX > 0 &&
         this.level.flagX < 99000 &&
@@ -9027,6 +9090,7 @@ export class GameEngine {
       type === 'obsidian_brick' ||
       type === 'note_block' ||
       type === 'turn_block' ||
+      type === 'message_block' ||
       this.isAnySwitchTile(type) ||
       type === 'bonus_block' ||
       (this.getExclamBlockColor(type) !== null &&
@@ -9228,9 +9292,10 @@ export class GameEngine {
 
     ctx.restore();
 
-    // 12. Castle Dialogue Overlays + In-Canvas Pixel HUD
+    // 12. Castle Dialogue Overlays, Message Box & In-Canvas Pixel HUD
     this.renderCastleToodleDialogue(ctx);
     this.renderCastlePrincessDialogue(ctx);
+    this.renderMessageBoxOverlay(ctx);
     this.renderInCanvasHUD(ctx);
 
     // 13. SMW Keyhole Secret Exit Transition (Key lock-in + expanding keyhole + keyhole-shaped iris curtain)
@@ -10722,6 +10787,9 @@ export class GameEngine {
             }
             break;
           }
+          case 'message_block':
+            ctx.drawImage(this.atlas.tileMessageBlock, screenX, screenY);
+            break;
         }
       }
     }
@@ -11828,6 +11896,135 @@ export class GameEngine {
     ctx.restore();
   }
 
+  public openMessageBox(rawText?: string): void {
+    const clean = sanitizeMessageBlockText(rawText);
+    const resolved =
+      clean || 'CAIXA DE MENSAGENS SMW! EDITE ESTA MENSAGEM NO EDITOR DE FASES.';
+    this.activeMessageBoxText = resolved.slice(0, MESSAGE_BLOCK_MAX_LEN);
+    this.activeMessageBoxTimer = 0;
+    this.messageBoxDismissCooldown = 14;
+    this.sound.playPowerUpAppear();
+  }
+
+  public dismissMessageBox(): boolean {
+    if (this.activeMessageBoxText === null) return false;
+    this.activeMessageBoxText = null;
+    this.activeMessageBoxTimer = 0;
+    this.messageBoxDismissCooldown = 0;
+    this.sound.playCoin();
+    return true;
+  }
+
+  private wrapMessageBoxLines(text: string, maxCharsPerLine: number, maxLines: number): string[] {
+    const normalized = text.replace(/\r\n/g, '\n').trim();
+    if (!normalized) return [''];
+    const paragraphs = normalized.split('\n');
+    const lines: string[] = [];
+    for (const para of paragraphs) {
+      const words = para.split(/\s+/).filter(Boolean);
+      if (words.length === 0) {
+        if (lines.length < maxLines) lines.push('');
+        continue;
+      }
+      let current = '';
+      for (const word of words) {
+        if (word.length > maxCharsPerLine) {
+          if (current) {
+            if (lines.length < maxLines) lines.push(current);
+            current = '';
+          }
+          let rem = word;
+          while (rem.length > maxCharsPerLine && lines.length < maxLines) {
+            lines.push(rem.slice(0, maxCharsPerLine));
+            rem = rem.slice(maxCharsPerLine);
+          }
+          current = rem;
+        } else if (!current) {
+          current = word;
+        } else if (current.length + 1 + word.length <= maxCharsPerLine) {
+          current += ' ' + word;
+        } else {
+          if (lines.length < maxLines) lines.push(current);
+          current = word;
+        }
+        if (lines.length >= maxLines) break;
+      }
+      if (current && lines.length < maxLines) {
+        lines.push(current);
+      }
+      if (lines.length >= maxLines) break;
+    }
+    return lines.slice(0, maxLines);
+  }
+
+  private renderMessageBoxOverlay(ctx: CanvasRenderingContext2D) {
+    if (this.activeMessageBoxText === null) return;
+
+    const boxX = 12;
+    const boxY = 50;
+    const boxW = GameEngine.NES_WIDTH - 24; // 232px
+    const boxH = 98;
+
+    ctx.save();
+
+    // Dim backdrop subtly
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
+
+    // Classic SMW dark dialog box with double white/gold frame
+    ctx.fillStyle = 'rgba(8, 10, 24, 0.96)';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(boxX + 1, boxY + 1, boxW - 2, boxH - 2);
+
+    ctx.strokeStyle = '#f8d838';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(boxX + 3, boxY + 3, boxW - 6, boxH - 6);
+
+    // Header badge
+    ctx.fillStyle = '#d89018';
+    ctx.fillRect(boxX + 10, boxY - 6, 108, 11);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(boxX + 10, boxY - 6, 108, 11);
+    ctx.font = '6px "Press Start 2P", monospace';
+    ctx.fillStyle = '#fff8c8';
+    ctx.textAlign = 'left';
+    ctx.fillText('CAIXA MENSAGEM', boxX + 15, boxY + 2);
+
+    const lines = this.wrapMessageBoxLines(this.activeMessageBoxText, 33, 6);
+    const totalChars = lines.reduce((acc, l) => acc + l.length, 0);
+    const revealedChars = Math.min(totalChars, Math.max(12, Math.floor(this.activeMessageBoxTimer * 2.5)));
+
+    ctx.font = '6px "Press Start 2P", monospace';
+    ctx.textAlign = 'left';
+    let remaining = revealedChars;
+    const textX = boxX + 12;
+    for (let i = 0; i < lines.length; i++) {
+      if (remaining <= 0) break;
+      const line = lines[i];
+      const vis = line.slice(0, remaining);
+      remaining = Math.max(0, remaining - line.length);
+      const lineY = boxY + 18 + i * 11;
+      ctx.fillStyle = '#000000';
+      ctx.fillText(vis, textX + 1, lineY + 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(vis, textX, lineY);
+    }
+
+    // Bottom prompt
+    if (this.activeMessageBoxTimer >= 10 && Math.floor(this.activeMessageBoxTimer / 18) % 2 === 0) {
+      ctx.font = '5px "Press Start 2P", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fce078';
+      ctx.fillText('[PULO / ENTER] CONTINUAR', GameEngine.NES_WIDTH / 2, boxY + boxH - 8);
+    }
+
+    ctx.restore();
+  }
+
   private renderDebugCursor(ctx: CanvasRenderingContext2D) {
     const spec = this.getCurrentDebugPlaceable();
     const cx = Math.round(this.marioX - this.camera.renderX);
@@ -11896,6 +12093,9 @@ export class GameEngine {
         break;
       case 'turn_block':
         sprite = this.atlas.tileTurnBlock;
+        break;
+      case 'message_block':
+        sprite = this.atlas.tileMessageBlock;
         break;
       case 'hard_block':
         sprite = this.atlas.tileHardBlock;

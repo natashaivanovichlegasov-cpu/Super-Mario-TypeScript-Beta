@@ -132,6 +132,8 @@ import {
   createWorldStarWorldStage,
   applyStageEntryConditionsToLevel,
   evaluateStageEntryCondition,
+  sanitizeMessageBlockText,
+  inspectLevelForWorldMode,
 } from '../src/game/levels.ts';
 import {
   normalizeWorldOnlineKey,
@@ -227,7 +229,16 @@ import {
   COMMUNITY_TITLE_MAX_LEN,
   COMMUNITY_DESC_MAX_LEN,
 } from '../src/game/communityLevels.ts';
-import type { Enemy, Item, LevelData, LevelTheme, StageEntryContext, TileType } from '../src/game/types.ts';
+import {
+  EDITOR_MAX_LEVEL_WIDTH,
+  MESSAGE_BLOCK_MAX_LEN,
+  type Enemy,
+  type Item,
+  type LevelData,
+  type LevelTheme,
+  type StageEntryContext,
+  type TileType,
+} from '../src/game/types.ts';
 import { SpriteAtlas } from '../src/game/sprites.ts';
 
 function stepEngine(engine: GameEngine, frames: number, deltaMs = 16.67) {
@@ -6958,6 +6969,206 @@ async function runR124Rv8AndR12622m0Tests() {
   });
 }
 
+async function runR130AndR124Mg8Tests() {
+  console.log('\n[12] Caixa de Mensagem (R1.24.MG.8), Mapas 3x (R1.30.TD.1), Penúltima Fase 7-4 (R1.30.FV.1) & Editor Lunar Magic World (R1.30.U7.1)...');
+
+  await test('R1.24.MG.8: Caixa de Mensagem (message_block) suporta até 127 caracteres, pausa ação ao bater por baixo e persiste em JSON/Nuvem', async () => {
+    assert.equal(MESSAGE_BLOCK_MAX_LEN, 127);
+
+    const longText = 'A'.repeat(150);
+    const sanitized = sanitizeMessageBlockText(longText);
+    assert.equal(sanitized.length, 127);
+
+    const lvl = createBlankCustomLevel('MSG BLOCK TEST', 'overworld', 40);
+    lvl.enemies = [];
+    const exact127 =
+      'MENSAGEM DE TESTE DO SUPER MARIO WORLD TYPESCRIPT ATE CENTO E VINTE E SETE CARACTERES PARA VALIDAR QUEBRA E PAUSA NO JOGO!12345'.slice(
+        0,
+        127
+      );
+    assert.equal(exact127.length, 127);
+    lvl.tiles[10][8] = {
+      type: 'message_block',
+      content: 'none',
+      bumpOffset: 0,
+      bumpVel: 0,
+      message: `${exact127}EXTRA`,
+    };
+
+    // Round-trip JSON e Nuvem preservam e aplicam limite de 127 caracteres
+    const reimported = parseImportedLevelFile(serializeLevelToFileJson(lvl));
+    assert.equal(reimported.tiles[10]?.[8]?.type, 'message_block');
+    assert.equal(reimported.tiles[10]?.[8]?.message?.length, 127);
+    assert.equal(reimported.tiles[10]?.[8]?.message, exact127);
+
+    const cloudDoc = buildCommunityLevelDocument(
+      lvl,
+      { uid: 'uid-test', displayName: 'Autor Teste' },
+      { levelId: 'doc-msg-test', description: 'Teste mensagem' }
+    );
+    const fromCloud = firestoreDocToCommunityLevel('doc-msg-test', cloudDoc as unknown as Record<string, unknown>);
+    assert.equal(fromCloud.level.tiles[10]?.[8]?.type, 'message_block');
+    assert.equal(fromCloud.level.tiles[10]?.[8]?.message, exact127);
+
+    // No motor: é sólido por cima e abre diálogo ao bater por baixo pausando timer/movimento
+    const eng = createFreshEngine();
+    eng.playCustomLevel(reimported, false);
+    eng.intermissionTimer = 0;
+
+    // 1. Pousar em cima -> sólido
+    eng.marioX = 8 * 16;
+    eng.marioY = 9 * 16 - 2;
+    eng.marioVy = 2.5;
+    eng.marioGrounded = false;
+    stepEngine(eng, 2);
+    assert.equal(eng.marioGrounded, true, 'message_block deve ser sólido quando Mario pousa em cima');
+    assert.equal(eng.activeMessageBoxText, null);
+
+    // 2. Bater por baixo -> abre caixa de mensagem com 127 chars e pausa o tempo
+    eng.marioX = 8 * 16;
+    eng.marioY = 11 * 16 + 1;
+    eng.marioVy = -4.5;
+    eng.marioGrounded = false;
+    stepEngine(eng, 2);
+    assert.equal(eng.activeMessageBoxText, exact127);
+
+    const timeFrozen = eng.stats.time;
+    const xFrozen = eng.marioX;
+    eng.controls.right = true;
+    stepEngine(eng, 16);
+    assert.equal(eng.stats.time, timeFrozen, 'Relógio deve permanecer pausado enquanto a Caixa de Mensagem está aberta');
+    assert.equal(eng.marioX, xFrozen, 'Mario não deve se mover enquanto lê a Caixa de Mensagem');
+
+    // 3. Fechar após cooldown -> retoma gameplay
+    eng.dismissMessageBox();
+    assert.equal(eng.activeMessageBoxText, null);
+    stepEngine(eng, 4);
+    assert.ok(eng.marioX > xFrozen, 'Mario deve retomar movimento após fechar a Caixa de Mensagem');
+
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    assert.ok(editorSrc.includes('tile_message_block'));
+    assert.ok(editorSrc.includes('MESSAGE_BLOCK_MAX_LEN'));
+  });
+
+  await test('R1.30.TD.1: Editor, JSON e Nuvem aceitam mapas com o triplo do tamanho (até 720 colunas / 45 telas)', async () => {
+    assert.equal(EDITOR_MAX_LEVEL_WIDTH, 720);
+
+    const wide = createBlankCustomLevel('MAPA 3X 720', 'overworld', 720);
+    assert.equal(wide.width, 720);
+    assert.equal(wide.tiles[0].length, 720);
+
+    // Inserção além de 720 bloqueada, inserção até 720 permitida
+    const wide719 = createBlankCustomLevel('MAPA 719', 'overworld', 719);
+    assert.equal(insertLevelColumnAt(wide719, 100), true);
+    assert.equal(wide719.width, 720);
+    assert.equal(insertLevelColumnAt(wide719, 100), false);
+
+    // Bloco e início próximos ao fim do mapa de 720 colunas sobrevivem ao round-trip JSON e Nuvem
+    wide.marioStart = { x: 700 * 16, y: 12 * 16 };
+    wide.tiles[11][715] = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    const reimported = parseImportedLevelFile(serializeLevelToFileJson(wide));
+    assert.equal(reimported.width, 720);
+    assert.equal(reimported.marioStart?.x, 700 * 16);
+    assert.equal(reimported.tiles[11]?.[715]?.type, 'brick');
+
+    const cloudDoc = buildCommunityLevelDocument(
+      wide,
+      { uid: 'uid-wide', displayName: 'Criador 3x' },
+      { levelId: 'doc-wide', description: 'Teste 3x' }
+    );
+    assert.equal(cloudDoc.width, 720);
+    const fromCloud = firestoreDocToCommunityLevel('doc-wide', cloudDoc as unknown as Record<string, unknown>);
+    assert.equal(fromCloud.level.width, 720);
+    assert.equal(fromCloud.level.marioStart?.x, 700 * 16);
+    assert.equal(fromCloud.level.tiles[11]?.[715]?.type, 'brick');
+
+    assert.equal(parseHexCoord('02CF', 720), 719);
+
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    assert.ok(editorSrc.includes('EDITOR_MAX_LEVEL_WIDTH'));
+    assert.ok(editorSrc.includes('overflow-x-auto flex-nowrap'));
+  });
+
+  await test('R1.30.FV.1: Penúltima fase 7-4 (w7-4-trono) exibe estandarte de finalização enquanto castelos de chefe com axe permanecem sem poste', async () => {
+    const pack = parseWorldMapJson(getDefaultWorldMapJson());
+    const world7 = pack.islands.find(isl => isl.id === 'world-7');
+    const w74Node = world7?.nodes.find(n => n.id === 'w7-4-trono');
+    assert.ok(w74Node, 'Nó w7-4-trono deve existir no Mundo 7');
+    const penultimate = resolveWorldStageForNode(w74Node!, [], world7?.name);
+    assert.equal(penultimate.theme, 'castle');
+    assert.ok(penultimate.flagX > 0 && penultimate.flagX < 99000, '7-4 deve possuir flagX válido');
+
+    const eng = createFreshEngine();
+    eng.startSmwStage(penultimate, true);
+    eng.intermissionTimer = 0;
+    eng.enemies = [];
+
+    assert.equal(eng.hasGoalPointsPost(), true, 'w7-4-trono sem axe deve exibir estandarte de finalização');
+
+    eng.marioX = penultimate.flagX;
+    eng.marioY = eng.goalTapeY - 8;
+    eng.update(16.67);
+    assert.equal(eng.marioState, 'castle_walk', 'Atravessar flagX em w7-4-trono deve iniciar caminhada final');
+    assert.ok(eng.lastGoalGatePoints >= 1, 'Estandarte da fase 7-4 deve computar pontos ao acertar a fita');
+    for (let i = 0; i < 200 && !eng.isStageClear; i++) {
+      eng.update(16.67);
+    }
+    assert.equal(eng.isStageClear, true, 'w7-4-trono deve concluir a fase ao cruzar o estandarte e entrar no castelo');
+
+    // Castelos de chefe reais com axe continuam sem Goal Points Post
+    const world1Boss = createFreshEngine();
+    world1Boss.loadLevel(createWorld1_4(), false, false, false);
+    world1Boss.intermissionTimer = 0;
+    assert.equal(world1Boss.hasGoalPointsPost(), false);
+
+    const wikiBoss = createFreshEngine();
+    wikiBoss.startSmwStage(createSmwWikiWorldStage('wiki-5-castelo'), true);
+    wikiBoss.intermissionTimer = 0;
+    assert.equal(wikiBoss.hasGoalPointsPost(), false);
+  });
+
+  await test('R1.30.U7.1: Editor Lunar Magic possui diagnóstico p/ Modo World, biomeLabel, carimbos extras e exportação dedicada', async () => {
+    const incomplete = createBlankCustomLevel('FASE INCOMPLETA', 'overworld', 60);
+    incomplete.flagX = 999999;
+    incomplete.hexId = undefined;
+    incomplete.biomeLabel = undefined;
+    const badReport = inspectLevelForWorldMode(incomplete);
+    assert.equal(badReport.isReady, false);
+    assert.ok(badReport.issues.length >= 2);
+    assert.equal(badReport.hasGoal, false);
+    assert.equal(badReport.hasHex, false);
+    assert.equal(badReport.hasBiomeLabel, false);
+
+    const readyLvl = createBlankCustomLevel('FASE PRONTA WORLD', 'forest', 120);
+    readyLvl.hexId = '012F';
+    readyLvl.biomeLabel = 'Floresta Lunar Magic';
+    readyLvl.flagX = 110 * 16;
+    readyLvl.tiles[12][110] = { type: 'pole', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    const goodReport = inspectLevelForWorldMode(readyLvl);
+    assert.equal(goodReport.isReady, true);
+    assert.equal(goodReport.issues.length, 0);
+    assert.equal(goodReport.hasGoal, true);
+    assert.equal(goodReport.hasHex, true);
+    assert.equal(goodReport.hasBiomeLabel, true);
+
+    // biomeLabel sobrevive ao JSON
+    const reimported = parseImportedLevelFile(serializeLevelToFileJson(readyLvl));
+    assert.equal(reimported.biomeLabel, 'Floresta Lunar Magic');
+
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    assert.ok(editorSrc.includes('inspectLevelForWorldMode'));
+    assert.ok(editorSrc.includes('handleExportWorldModeJson'));
+    assert.ok(editorSrc.includes('Exportar JSON p/ Modo World'));
+    assert.ok(editorSrc.includes('turn_bridge'));
+    assert.ok(editorSrc.includes('message_checkpoint'));
+    assert.ok(editorSrc.includes('smw_goal_castle'));
+
+    for (const uid of ['R1.30.U7.1', 'R1.30.FV.1', 'R1.30.TD.1', 'R1.24.MG.8']) {
+      assert.ok(GAME_UPDATES.some(u => u.uid === uid), `UID ausente em UpdatesModal: ${uid}`);
+    }
+  });
+}
+
 async function main() {
   console.log('=== Super Mario TypeScript — Suíte de Testes de Regressão (R0.15.6J.3 + R0.15.0.6L.4 + RW0.15.0.1DM.4 + RW0.15.0.PW.4 + R1.16.*) ===');
   await runPhysicsTests();
@@ -6971,6 +7182,7 @@ async function main() {
   await runR116FixesTests();
   await runWorldOnlineAndLunarMagicTests();
   await runR124Rv8AndR12622m0Tests();
+  await runR130AndR124Mg8Tests();
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

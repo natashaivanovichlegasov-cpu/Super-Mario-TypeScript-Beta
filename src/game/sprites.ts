@@ -500,6 +500,7 @@ export class SpriteAtlas {
   public tileNoteBlock!: HTMLCanvasElement;
   public tileTurnBlock!: HTMLCanvasElement;
   public tileTurnBlockSpinFrames: HTMLCanvasElement[] = [];
+  public tileMessageBlock!: HTMLCanvasElement;
   
   // Pipes
   public pipeTopLeft!: HTMLCanvasElement;
@@ -3636,6 +3637,41 @@ export class SpriteAtlas {
     );
 
     this.tileTurnBlockSpinFrames = [cTurn0, cTurn1, cTurn2, cTurn3];
+
+    // 2c. SMW Message Block (Caixa de Mensagem até 127 caracteres - R1.24.MG.8)
+    const msgPalette = {
+      'B': '#10141c',
+      'W': '#ffffff',
+      'C': '#f8f0d8',
+      'S': '#b0bcd0',
+      'D': '#687490',
+      'T': '#1c2c4c',
+      'G': '#f8c830',
+    };
+    const [cMsgBlock, ctxMsgBlock] = createOffscreen(16, 16);
+    drawPixelGrid(
+      ctxMsgBlock,
+      [
+        'BBBBBBBBBBBBBBBB',
+        'BWWWWWWWWWWWWWWB',
+        'BWCGGGGGGGGGGCWB',
+        'BWGCCCCCCCCCCGSB',
+        'BWGCTTTTTTTTCGSB',
+        'BWGCCCCCCCCCCCSB',
+        'BWGCTTTTTTTTCGSB',
+        'BWGCCCCCCCCCCCSB',
+        'BWGCTTTTTTCCCGSB',
+        'BWGCCCCCCCCCCCSB',
+        'BWGCCTTTTTTCCCDB',
+        'BWGCCCCCCCCCCCDB',
+        'BWGGGGGGGGGGGGDB',
+        'BWSSSSSSSSSSSSDB',
+        'BDDDDDDDDDDDDDDB',
+        'BBBBBBBBBBBBBBBB',
+      ],
+      msgPalette
+    );
+    this.tileMessageBlock = cMsgBlock;
 
     // 3. Question Blocks (4 animation frames)
     this.tileQuestionFrames = [];

@@ -74,9 +74,11 @@ import {
 import {
   BlockTile,
   CarryableKind,
+  EDITOR_MAX_LEVEL_WIDTH,
   EnemyType,
   ItemContent,
   LevelData,
+  MESSAGE_BLOCK_MAX_LEN,
   MarioPower,
   SmwSwitchColor,
   StageEntryConditionKind,
@@ -113,6 +115,7 @@ import {
   getCustomLevelEntityCounts,
   getExportLevelFilename,
   insertLevelColumnAt,
+  inspectLevelForWorldMode,
   isCastleStageForYoshi,
   isGhostOutsideExitDoorWarp,
   isSurfaceExitPipeWarp,
@@ -128,6 +131,7 @@ import {
   pruneKeyCavePipeWarps,
   replaceTileTypeInLevel,
   sanitizeCustomLevelEntities,
+  sanitizeMessageBlockText,
   serializeLevelToFileJson,
   shiftLevelTiles,
   normalizeHexLevelCode,
@@ -555,6 +559,10 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [selectedBrushId, setSelectedBrushId] = useState<string>('tile_brick');
   const [questionContent, setQuestionContent] = useState<ItemContent>('coin');
   const [invisibleBlock, setInvisibleBlock] = useState(false);
+  const [messageBlockDraft, setMessageBlockDraft] = useState<string>(
+    'BEM-VINDO AO SUPER MARIO WORLD! BOA SORTE NA FASE!'
+  );
+  const [selectedTileCoord, setSelectedTileCoord] = useState<{ tx: number; ty: number } | null>(null);
   const [doorTargetMapId, setDoorTargetMapId] = useState<string>('hex:00D2');
   const [doorTargetHex, setDoorTargetHex] = useState<string>('00D2');
   const [warpPipeTargetMapId, setWarpPipeTargetMapId] = useState<string>('hex:00D0');
@@ -975,6 +983,13 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         tab: 'blocks',
         brush: { kind: 'tile', tileType: 'turn_block', invisible: invisibleBlock },
         preview: () => atlas.tileTurnBlock,
+      },
+      {
+        id: 'tile_message_block',
+        label: 'Caixa Mensagem [127]',
+        tab: 'blocks',
+        brush: { kind: 'tile', tileType: 'message_block', invisible: invisibleBlock },
+        preview: () => atlas.tileMessageBlock,
       },
       {
         id: 'tile_brick',
@@ -1700,11 +1715,27 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             ? brush.content || 'leaf'
             : 'none';
         const desiredInvisible = brush.invisible ? true : undefined;
+        const desiredMessage =
+          brush.tileType === 'message_block'
+            ? sanitizeMessageBlockText(messageBlockDraft) ||
+              'BEM-VINDO AO SUPER MARIO WORLD! BOA SORTE NA FASE!'
+            : undefined;
+        if (
+          existingTile &&
+          existingTile.type === 'message_block' &&
+          brush.tileType === 'message_block'
+        ) {
+          setSelectedTileCoord({ tx, ty });
+          setMessageBlockDraft(existingTile.message || '');
+          notify(`Caixa de Mensagem (${tx}, ${ty}) selecionada para edição.`);
+          return;
+        }
         if (
           existingTile &&
           existingTile.type === brush.tileType &&
           existingTile.content === desiredContent &&
-          existingTile.invisible === desiredInvisible
+          existingTile.invisible === desiredInvisible &&
+          (brush.tileType !== 'message_block' || existingTile.message === desiredMessage)
         ) {
           return;
         }
@@ -1946,6 +1977,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         }
 
         if (brush.kind === 'tile') {
+          const cleanMsg =
+            brush.tileType === 'message_block'
+              ? sanitizeMessageBlockText(messageBlockDraft) ||
+                'BEM-VINDO AO SUPER MARIO WORLD! BOA SORTE NA FASE!'
+              : undefined;
           draft.tiles[ty][tx] = {
             type: brush.tileType,
             content:
@@ -1965,6 +2001,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             bumpOffset: 0,
             bumpVel: 0,
             invisible: brush.invisible ? true : undefined,
+            ...(cleanMsg !== undefined ? { message: cleanMsg } : {}),
           };
           pruneKeyCavePipeWarps(draft);
           if (brush.tileType === 'axe') {
@@ -2003,7 +2040,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             ? targetCustom.id
             : warpPipeTargetMapId || 'secret-vault';
           const targetPos = {
-            x: Math.max(0, Math.min(240, warpPipeDestX)) * 16,
+            x: Math.max(0, Math.min(EDITOR_MAX_LEVEL_WIDTH, warpPipeDestX)) * 16,
             y: Math.max(0, Math.min(14, warpPipeDestY)) * 16,
           };
           placeWarpPipeInLevel(draft, tx, ty, {
@@ -2044,7 +2081,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               : doorTargetMapId || 'secret-vault';
             const targetPos = isHexDoor
               ? {
-                  x: Math.max(0, Math.min(240, warpPipeDestX)) * 16,
+                  x: Math.max(0, Math.min(EDITOR_MAX_LEVEL_WIDTH, warpPipeDestX)) * 16,
                   y: Math.max(0, Math.min(14, warpPipeDestY)) * 16,
                 }
               : targetCustom
@@ -2180,6 +2217,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       warpPipeDestDir,
       warpPipeDestX,
       warpPipeDestY,
+      messageBlockDraft,
+      notify,
     ]
   );
 
@@ -2237,6 +2276,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 draft.coins.push({ x: x * 16 + 8, y: y * 16 });
               }
             } else if (brush.kind === 'tile') {
+              const cleanMsg =
+                brush.tileType === 'message_block'
+                  ? sanitizeMessageBlockText(messageBlockDraft) ||
+                    'BEM-VINDO AO SUPER MARIO WORLD! BOA SORTE NA FASE!'
+                  : undefined;
               draft.tiles[y][x] = {
                 type: brush.tileType,
                 content:
@@ -2256,6 +2300,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 bumpOffset: 0,
                 bumpVel: 0,
                 invisible: brush.invisible ? true : undefined,
+                message: cleanMsg,
               };
             }
           }
@@ -2266,7 +2311,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         return draft;
       }, { recordUndo: true });
     },
-    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel]
+    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
   );
 
   // Lunar Magic Tool: Bresenham Straight Line Draw / Erase
@@ -2308,6 +2353,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               draft.coins.push({ x: x * 16 + 8, y: y * 16 });
             }
           } else if (brush.kind === 'tile') {
+            const cleanMsg =
+              brush.tileType === 'message_block'
+                ? sanitizeMessageBlockText(messageBlockDraft) ||
+                  'BEM-VINDO AO SUPER MARIO WORLD! BOA SORTE NA FASE!'
+                : undefined;
             draft.tiles[y][x] = {
               type: brush.tileType,
               content:
@@ -2327,6 +2377,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               bumpOffset: 0,
               bumpVel: 0,
               invisible: brush.invisible ? true : undefined,
+              message: cleanMsg,
             };
           }
         }
@@ -2334,14 +2385,24 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         return draft;
       }, { recordUndo: true });
     },
-    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel]
+    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
   );
 
   // Lunar Magic Stamps (Prefabs rápidos)
   const applyLunarMagicStamp = useCallback(
-    (stampId: 'stairs_4x4' | 'coin_arc_5' | 'exclam_brick_combo' | 'note_bridge' | 'key_keyhole_pair') => {
+    (
+      stampId:
+        | 'stairs_4x4'
+        | 'coin_arc_5'
+        | 'exclam_brick_combo'
+        | 'note_bridge'
+        | 'turn_bridge'
+        | 'message_checkpoint'
+        | 'smw_goal_castle'
+        | 'key_keyhole_pair'
+    ) => {
       if (!currentLevel) return;
-      const baseTx = Math.max(2, Math.min(currentLevel.width - 8, activeScreenIdx * 16 + 4));
+      const baseTx = Math.max(2, Math.min(currentLevel.width - 10, activeScreenIdx * 16 + 3));
       updateCurrentLevel(draft => {
         if (stampId === 'stairs_4x4') {
           for (let step = 0; step < 4; step++) {
@@ -2389,6 +2450,56 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               draft.tiles[10][x] = { type: 'note_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
             }
           }
+        } else if (stampId === 'turn_bridge') {
+          for (let dx = 0; dx < 6; dx++) {
+            const x = baseTx + dx;
+            if (x < draft.width) {
+              draft.tiles[10][x] = { type: 'turn_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            }
+          }
+        } else if (stampId === 'message_checkpoint') {
+          placeMidwayCheckpointInLevel(draft, baseTx, 12);
+          const msgTx = Math.min(draft.width - 2, baseTx + 3);
+          draft.tiles[9][msgTx] = {
+            type: 'message_block',
+            content: 'none',
+            bumpOffset: 0,
+            bumpVel: 0,
+            message:
+              sanitizeMessageBlockText(messageBlockDraft) ||
+              'PONTO DE CONTROLE ATIVADO! PULE PARA CONTINUAR A JORNADA!',
+          };
+        } else if (stampId === 'smw_goal_castle') {
+          for (let py = 0; py < draft.height; py++) {
+            for (let px = 0; px < draft.width; px++) {
+              const t = draft.tiles[py][px];
+              if (t && (t.type === 'pole' || t.type === 'pole_top')) {
+                draft.tiles[py][px] = null;
+              }
+            }
+          }
+          const flagTile = Math.max(4, Math.min(draft.width - 9, baseTx));
+          draft.tiles[12][flagTile] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+          for (let y = 3; y <= 11; y++) {
+            draft.tiles[y][flagTile] = { type: 'pole', content: 'none', bumpOffset: 0, bumpVel: 0 };
+          }
+          draft.tiles[2][flagTile] = { type: 'pole_top', content: 'none', bumpOffset: 0, bumpVel: 0 };
+          draft.flagX = flagTile * 16;
+
+          const cStart = Math.min(draft.width - 6, flagTile + 3);
+          for (let cx = cStart; cx <= cStart + 4 && cx < draft.width - 1; cx++) {
+            for (let cy = 8; cy <= 12; cy++) {
+              draft.tiles[cy][cx] = { type: 'castle_brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            }
+            if ((cx - cStart) % 2 === 0) {
+              draft.tiles[7][cx] = { type: 'castle_crenel', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            }
+          }
+          if (cStart + 2 < draft.width - 1) {
+            draft.tiles[11][cStart + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            draft.tiles[12][cStart + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            draft.castleX = (cStart + 2) * 16;
+          }
         } else if (stampId === 'key_keyhole_pair') {
           if (!draft.carryables) draft.carryables = [];
           if (!draft.keyholes) draft.keyholes = [];
@@ -2403,7 +2514,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       }, { recordUndo: true });
       notify(`Carimbo Lunar Magic aplicado na Tela T${String(activeScreenIdx).padStart(2, '0')}!`);
     },
-    [currentLevel, activeScreenIdx, updateCurrentLevel, notify]
+    [currentLevel, activeScreenIdx, updateCurrentLevel, notify, messageBlockDraft]
   );
 
   // Lunar Magic Tool 2: Flood Fill (Balde de Tinta)
@@ -2439,6 +2550,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           if (brush.kind === 'erase') {
             draft.tiles[cy][cx] = null;
           } else {
+            const cleanMsg =
+              brush.tileType === 'message_block'
+                ? sanitizeMessageBlockText(messageBlockDraft) ||
+                  'BEM-VINDO AO SUPER MARIO WORLD! BOA SORTE NA FASE!'
+                : undefined;
             draft.tiles[cy][cx] = {
               type: brush.tileType,
               content:
@@ -2458,6 +2574,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               bumpOffset: 0,
               bumpVel: 0,
               invisible: brush.invisible ? true : undefined,
+              message: cleanMsg,
             };
           }
           filled++;
@@ -2467,7 +2584,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         return draft;
       }, { recordUndo: true });
     },
-    [currentLevel, activeOption, applyBrushAtCell, updateCurrentLevel]
+    [currentLevel, activeOption, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
   );
 
   // Lunar Magic Tool 3: Eyedropper (Alt+Click or Pipette tool)
@@ -2518,11 +2635,22 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             notify('Conta-gotas: Bloco ?');
             return;
           }
+          if (tile.type === 'message_block') {
+            setInvisibleBlock(Boolean(tile.invisible));
+            setMessageBlockDraft(tile.message || '');
+            setSelectedTileCoord({ tx, ty });
+            setSelectedBrushId('tile_message_block');
+            setActiveTab('blocks');
+            setToolMode('pencil');
+            notify('Conta-gotas: Caixa Mensagem');
+            return;
+          }
           const tileMatch = paletteOptions.find(
             o => o.brush.kind === 'tile' && o.brush.tileType === tile.type
           );
           if (tileMatch) {
             setInvisibleBlock(Boolean(tile.invisible));
+            setSelectedTileCoord({ tx, ty });
             setSelectedBrushId(tileMatch.id);
             setActiveTab(tileMatch.tab);
             setToolMode('pencil');
@@ -2853,6 +2981,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             break;
           case 'turn_block':
             sprite = atlas.tileTurnBlock;
+            break;
+          case 'message_block':
+            sprite = atlas.tileMessageBlock;
             break;
         }
 
@@ -3486,6 +3617,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       return;
     }
 
+    setSelectedTileCoord(cell);
     isDrawingRef.current = true;
     dragEraseModeRef.current = isRightErase;
     strokeSnapshotRef.current = cloneLevelData(currentLevel);
@@ -3748,7 +3880,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
 
   const handleWidthChange = (newWidth: number) => {
     if (!currentLevel) return;
-    const clampedTarget = Math.max(40, Math.min(240, newWidth));
+    const clampedTarget = Math.max(40, Math.min(EDITOR_MAX_LEVEL_WIDTH, newWidth));
     if (clampedTarget === currentLevel.width) return;
     updateCurrentLevel(
       draft => {
@@ -3832,6 +3964,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const nearEntityLimit = entityCounts.total >= Math.floor(EDITOR_MAX_TOTAL_ENTITIES * 0.85);
   const atEntityLimit = entityCounts.total >= EDITOR_MAX_TOTAL_ENTITIES;
 
+  const worldReadiness = inspectLevelForWorldMode(currentLevel);
+
   const handleToggleImmortality = () => {
     const next = !localImmortality;
     setLocalImmortality(next);
@@ -3839,10 +3973,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     notify(next ? 'Imortalidade ativada para testes!' : 'Imortalidade desativada.');
   };
 
-  const handleExportLevelFile = () => {
-    const json = serializeLevelToFileJson(currentLevel);
-    const filename = getWorldStageFilename(currentLevel) || getExportLevelFilename(currentLevel.name);
-    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+  const triggerDownloadJson = (jsonText: string, filename: string) => {
+    const blob = new Blob([jsonText], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -3851,7 +3983,29 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     anchor.click();
     document.body.removeChild(anchor);
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportLevelFile = () => {
+    const json = serializeLevelToFileJson(currentLevel);
+    const filename = getWorldStageFilename(currentLevel) || getExportLevelFilename(currentLevel.name);
+    triggerDownloadJson(json, filename);
     notify(`Fase exportada: ${filename}`);
+  };
+
+  const handleExportWorldModeJson = () => {
+    const worldReady = cloneLevelData(currentLevel);
+    if (!worldReady.hexId || !normalizeHexLevelCode(worldReady.hexId)) {
+      worldReady.hexId = '0105';
+    } else {
+      worldReady.hexId = normalizeHexLevelCode(worldReady.hexId) || worldReady.hexId;
+    }
+    if (!worldReady.biomeLabel || !worldReady.biomeLabel.trim()) {
+      worldReady.biomeLabel = worldReady.name || 'FASE MODO WORLD';
+    }
+    const json = serializeLevelToFileJson(worldReady);
+    const filename = getWorldStageFilename(worldReady) || `world-${worldReady.hexId}-${getExportLevelFilename(worldReady.name)}`;
+    triggerDownloadJson(json, filename);
+    notify(`JSON Modo World exportado: ${filename} (HEX ${worldReady.hexId})`);
   };
 
   const handleUploadLevelFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -4292,14 +4446,19 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               onChange={e => handleWidthChange(Number(e.target.value))}
               className="bg-stone-900 border border-stone-700 rounded px-2 py-1.5 font-mono text-xs text-stone-200"
             >
-              {![60, 100, 140, 180, 220].includes(currentLevel.width) && (
+              {![60, 100, 140, 180, 220, 240, 320, 480, 660, 720].includes(currentLevel.width) && (
                 <option value={currentLevel.width}>Atual ({currentLevel.width})</option>
               )}
               <option value={60}>Curta (60)</option>
               <option value={100}>Média (100)</option>
               <option value={140}>Longa (140)</option>
               <option value={180}>Épica (180)</option>
-              <option value={220}>Máx (220)</option>
+              <option value={220}>Gigante (220)</option>
+              <option value={240}>Grande (240)</option>
+              <option value={320}>Super Longa (320)</option>
+              <option value={480}>Dupla 2× (480)</option>
+              <option value={660}>Mega (660)</option>
+              <option value={720}>Tripla 3× (720 Máx)</option>
             </select>
 
             <div className="flex flex-wrap items-center gap-1.5 ml-auto">
@@ -4373,6 +4532,19 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               >
                 <FileDown className="w-3.5 h-3.5 text-sky-400" />
                 <span>Exportar</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportWorldModeJson}
+                title="Exportar JSON pronto para importar/usar no Modo World (com HEX e Bioma)"
+                className={`px-2.5 py-1.5 rounded border font-mono text-xs flex items-center gap-1 cursor-pointer transition ${
+                  worldReadiness.isReady
+                    ? 'bg-emerald-950/90 hover:bg-emerald-900 border-emerald-400/70 text-emerald-200'
+                    : 'bg-amber-950/80 hover:bg-amber-900 border-amber-500/60 text-amber-200'
+                }`}
+              >
+                <Globe className="w-3.5 h-3.5" />
+                <span>Exportar JSON p/ Modo World</span>
               </button>
 
               <button
@@ -4619,6 +4791,27 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   }}
                   placeholder="0105"
                   className="w-16 bg-stone-900 border border-stone-700 rounded px-2 py-1 text-purple-200 uppercase"
+                />
+              </label>
+
+              <label className="flex items-center gap-1.5 text-stone-300">
+                <span className="text-stone-400">Bioma (World):</span>
+                <input
+                  type="text"
+                  maxLength={48}
+                  value={currentLevel.biomeLabel || ''}
+                  onChange={e => {
+                    const nextLabel = e.target.value.slice(0, 48);
+                    updateCurrentLevel(
+                      draft => {
+                        draft.biomeLabel = nextLabel || undefined;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                  }}
+                  placeholder="Ex: PLANÍCIE YOSHI"
+                  className="w-36 bg-stone-900 border border-stone-700 rounded px-2 py-1 text-amber-200"
                 />
               </label>
 
@@ -4876,6 +5069,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       | 'coin_arc_5'
                       | 'exclam_brick_combo'
                       | 'note_bridge'
+                      | 'turn_bridge'
+                      | 'message_checkpoint'
+                      | 'smw_goal_castle'
                       | 'key_keyhole_pair'
                       | '';
                     if (val) applyLunarMagicStamp(val);
@@ -4888,6 +5084,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="coin_arc_5">Arco 5 Moedas</option>
                   <option value="exclam_brick_combo">Conjunto [!] + Tijolos</option>
                   <option value="note_bridge">Ponte Musical (5 Notas)</option>
+                  <option value="turn_bridge">Ponte Giratória SMW (6 Blocos)</option>
+                  <option value="message_checkpoint">Checkpoint + Caixa Mensagem</option>
+                  <option value="smw_goal_castle">Portal Meta + Castelo SMW</option>
                   <option value="key_keyhole_pair">Chave + Fechadura</option>
                 </select>
               </div>
@@ -4914,6 +5113,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="obsidian_brick">Rocha Vulcânica</option>
                   <option value="note_block">Bloco Musical</option>
                   <option value="turn_block">Bloco Giratório [SMW]</option>
+                  <option value="message_block">Caixa Mensagem [127]</option>
                   <option value="hard_block">Bloco Duro</option>
                   <option value="question_empty">Bloco Usado</option>
                   <option value="question">Bloco ?</option>
@@ -4938,6 +5138,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="obsidian_brick">Rocha Vulcânica</option>
                   <option value="note_block">Bloco Musical</option>
                   <option value="turn_block">Bloco Giratório [SMW]</option>
+                  <option value="message_block">Caixa Mensagem [127]</option>
                   <option value="brick">Tijolo</option>
                   <option value="ground">Chão</option>
                   <option value="question_empty">Bloco Usado</option>
@@ -5072,6 +5273,49 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   Usar Hex Atual ({currentLevel.hexId})
                 </button>
               )}
+            </div>
+
+            {/* R1.30.U7.1: World-Mode JSON Readiness Checklist (Lunar Magic -> World Mode) */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-stone-800/80 text-[10px]">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`px-1.5 py-0.5 rounded font-bold border ${
+                    worldReadiness.isReady
+                      ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
+                      : 'bg-amber-950/90 border-amber-500/60 text-amber-200'
+                  }`}
+                >
+                  {worldReadiness.isReady ? 'MODO WORLD: JSON PRONTO' : 'MODO WORLD: CHECKLIST'}
+                </span>
+                {[
+                  { id: 'goal', ok: worldReadiness.hasGoal, label: 'Meta/Saída' },
+                  { id: 'hex', ok: worldReadiness.hasHex, label: 'Hex' },
+                  { id: 'biome', ok: worldReadiness.hasBiomeLabel, label: 'Bioma' },
+                  { id: 'powerups', ok: worldReadiness.hasNoDisallowedPowerUps, label: 'Blocos [!]' },
+                  { id: 'yoshi', ok: worldReadiness.hasNoCastleYoshi, label: 'Yoshi/Castelo' },
+                ].map(chk => (
+                  <span
+                    key={chk.id}
+                    className={`px-1.5 py-0.5 rounded border ${
+                      chk.ok
+                        ? 'bg-stone-900 border-emerald-700/50 text-emerald-300'
+                        : 'bg-stone-900 border-amber-600/50 text-amber-300'
+                    }`}
+                  >
+                    {chk.ok ? '✓' : '!'} {chk.label}
+                  </span>
+                ))}
+                <span className="text-stone-400">
+                  Largura: {currentLevel.width}/{EDITOR_MAX_LEVEL_WIDTH} cols ({Math.ceil(currentLevel.width / 16)} telas)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportWorldModeJson}
+                className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer"
+              >
+                Exportar JSON p/ Modo World
+              </button>
             </div>
 
             {/* R1.26.22M.0: Condições de Entrada na Fase e Efeitos Condicionais */}
@@ -5517,7 +5761,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                           maxLength={4}
                           value={formatHexCoord(destTx)}
                           onChange={e => {
-                            const parsed = parseHexCoord(e.target.value, 240);
+                            const parsed = parseHexCoord(e.target.value, EDITOR_MAX_LEVEL_WIDTH);
                             if (parsed === null) return;
                             updateCurrentLevel(
                               draft => {
@@ -6022,6 +6266,59 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <EyeOff className="w-3.5 h-3.5 text-amber-400" />
               Bloco Invisível (Tijolo / ?)
             </label>
+            {(() => {
+              const selTile =
+                selectedTileCoord &&
+                currentLevel.tiles[selectedTileCoord.ty]?.[selectedTileCoord.tx];
+              const isEditingPlacedMsg = Boolean(selTile && selTile.type === 'message_block');
+              const showMsgInput = selectedBrushId === 'tile_message_block' || isEditingPlacedMsg;
+              if (!showMsgInput) return null;
+              const currentMsgText = isEditingPlacedMsg
+                ? selTile?.message || ''
+                : messageBlockDraft;
+              return (
+                <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 rounded bg-stone-900/95 border border-amber-500/50">
+                  <span className="text-amber-300 font-bold">
+                    {isEditingPlacedMsg && selectedTileCoord
+                      ? `Caixa (${selectedTileCoord.tx},${selectedTileCoord.ty}):`
+                      : 'Mensagem Nova Caixa:'}
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={MESSAGE_BLOCK_MAX_LEN}
+                    value={currentMsgText}
+                    onChange={e => {
+                      const nextMsg = e.target.value.slice(0, MESSAGE_BLOCK_MAX_LEN);
+                      if (isEditingPlacedMsg && selectedTileCoord) {
+                        updateCurrentLevel(
+                          draft => {
+                            const t = draft.tiles[selectedTileCoord.ty]?.[selectedTileCoord.tx];
+                            if (t && t.type === 'message_block') {
+                              t.message = nextMsg;
+                            }
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        );
+                      } else {
+                        setMessageBlockDraft(nextMsg);
+                      }
+                    }}
+                    placeholder="Digite até 127 caracteres para a Caixa de Mensagem..."
+                    className="w-64 sm:w-80 bg-stone-950 border border-stone-700 rounded px-2 py-0.5 text-stone-100"
+                  />
+                  <span
+                    className={`text-[10px] font-bold ${
+                      currentMsgText.length >= MESSAGE_BLOCK_MAX_LEN
+                        ? 'text-red-400'
+                        : 'text-emerald-300'
+                    }`}
+                  >
+                    {currentMsgText.length}/{MESSAGE_BLOCK_MAX_LEN}
+                  </span>
+                </div>
+              );
+            })()}
             {activeTab === 'items' &&
               (selectedBrushId === 'pipe_warp_map' ||
                 selectedBrushId === 'pipe_warp_horiz' ||
@@ -6131,7 +6428,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         maxLength={4}
                         value={formatHexCoord(warpPipeDestX)}
                         onChange={e => {
-                          const parsed = parseHexCoord(e.target.value, 240);
+                          const parsed = parseHexCoord(e.target.value, EDITOR_MAX_LEVEL_WIDTH);
                           if (parsed !== null) setWarpPipeDestX(parsed);
                         }}
                         className="w-9 bg-stone-900 border border-stone-700 rounded px-1 py-1 text-amber-200 uppercase text-center"
@@ -6409,9 +6706,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           </div>
 
           {/* Lunar Magic Screen Navigator + Test From Screen + Interactive Minimap Strip */}
-          <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 rounded bg-stone-950/90 border border-stone-800 shrink-0 text-[10px] font-mono">
-            <span className="text-sky-300 font-bold shrink-0">TELAS:</span>
-            <div className="flex flex-wrap items-center gap-1">
+          <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-stone-950/90 border border-stone-800 shrink-0 text-[10px] font-mono">
+            <span className="text-sky-300 font-bold shrink-0">TELAS ({Math.ceil(currentLevel.width / 16)}):</span>
+            <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto flex-nowrap py-0.5">
               {Array.from({ length: Math.ceil(currentLevel.width / 16) }, (_, scr) => (
                 <button
                   key={scr}
@@ -6426,7 +6723,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       });
                     }
                   }}
-                  className={`px-1.5 py-0.5 rounded border cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded border shrink-0 cursor-pointer ${
                     activeScreenIdx === scr
                       ? 'bg-sky-500/30 border-sky-400 text-sky-100 font-bold'
                       : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-300'
@@ -6440,7 +6737,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               type="button"
               onClick={() => launchPlayFromScreen(activeScreenIdx)}
               title={`Testar fase começando diretamente na Tela T${String(activeScreenIdx).padStart(2, '0')}`}
-              className="ml-auto px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/60 text-white font-bold flex items-center gap-1 cursor-pointer"
+              className="shrink-0 px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/60 text-white font-bold flex items-center gap-1 cursor-pointer"
             >
               <Play className="w-3 h-3 fill-white" />
               <span>Testar Desta Tela (T{String(activeScreenIdx).padStart(2, '0')})</span>

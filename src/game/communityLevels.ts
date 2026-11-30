@@ -24,14 +24,17 @@ import {
   hasValidStageGoal,
   parseImportedLevelFile,
   sanitizeCustomLevelEntities,
+  sanitizeMessageBlockText,
 } from './levels.ts';
 import {
   BlockTile,
   CarryableKind,
+  EDITOR_MAX_LEVEL_WIDTH,
   EnemyType,
   FloatingPlatformSpec,
   ItemContent,
   LevelData,
+  StageEntryConditionRule,
   TileType,
 } from './types.ts';
 
@@ -40,7 +43,7 @@ export const COMMUNITY_TITLE_MAX_LEN = 32;
 export const COMMUNITY_DESC_MAX_LEN = 160;
 export const COMMUNITY_AUTHOR_MAX_LEN = 50;
 export const COMMUNITY_PHOTO_MAX_LEN = 300;
-export const COMMUNITY_MAX_BLOCKS = 3600;
+export const COMMUNITY_MAX_BLOCKS = 6400;
 export const COMMUNITY_MAX_ENEMIES = 200;
 export const COMMUNITY_MAX_COINS = 300;
 export const COMMUNITY_MAX_WCOINS = 8;
@@ -74,6 +77,7 @@ export interface CommunityLevelBlock {
   content: ItemContent;
   coinsLeft?: number;
   invisible?: boolean;
+  message?: string;
 }
 
 export interface CommunityLevelPayload {
@@ -122,6 +126,8 @@ export interface CommunityLevelDocument {
   playsCount: number;
   clearsCount: number;
   published: boolean;
+  biomeLabel?: string;
+  entryConditions?: StageEntryConditionRule[];
   levelPayload: CommunityLevelPayload;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -170,7 +176,7 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
   for (let y = 0; y < sanitized.height && y < 15; y++) {
     const row = sanitized.tiles[y];
     if (!row) continue;
-    for (let x = 0; x < sanitized.width && x < 240; x++) {
+    for (let x = 0; x < sanitized.width && x < EDITOR_MAX_LEVEL_WIDTH; x++) {
       const tile = row[x];
       if (!tile || tile.type === 'empty') continue;
       if (blocks.length >= COMMUNITY_MAX_BLOCKS) break;
@@ -185,6 +191,12 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
       }
       if (tile.invisible === true) {
         block.invisible = true;
+      }
+      if (tile.type === 'message_block' && typeof tile.message === 'string') {
+        const cleanMsg = sanitizeMessageBlockText(tile.message);
+        if (cleanMsg) {
+          block.message = cleanMsg;
+        }
       }
       blocks.push(block);
     }
@@ -316,7 +328,7 @@ export function buildCommunityLevelDocument(
       ? sanitized.theme
       : 'overworld';
 
-  const width = Math.floor(clampNum(sanitized.width, 20, 240, 100));
+  const width = Math.floor(clampNum(sanitized.width, 20, EDITOR_MAX_LEVEL_WIDTH, 100));
   const title = (sanitized.name || 'FASE DA COMUNIDADE')
     .trim()
     .slice(0, COMMUNITY_TITLE_MAX_LEN) || 'FASE DA COMUNIDADE';
@@ -342,18 +354,19 @@ export function buildCommunityLevelDocument(
       ? sanitized.entryPipeDir
       : 'up';
 
+  const maxPixelX = EDITOR_MAX_LEVEL_WIDTH * 16;
   const marioStart = {
-    x: clampNum(sanitized.marioStart?.x ?? 48, 0, 4000, 48),
+    x: clampNum(sanitized.marioStart?.x ?? 48, 0, maxPixelX, 48),
     y: clampNum(sanitized.marioStart?.y ?? 192, 0, 240, 192),
   };
   const flagX = clampNum(sanitized.flagX ?? 999999, 0, 999999, 999999);
   const castleX = clampNum(sanitized.castleX ?? Math.max(64, (width - 6) * 16), 0, 999999, 999999);
   const dryFinishStartX =
     typeof sanitized.dryFinishStartX === 'number' && Number.isFinite(sanitized.dryFinishStartX)
-      ? clampNum(sanitized.dryFinishStartX, 0, 4000, -1)
+      ? clampNum(sanitized.dryFinishStartX, 0, maxPixelX, -1)
       : -1;
 
-  return {
+  const docObj: CommunityLevelDocument = {
     levelId: options.levelId,
     authorUid: author.uid,
     authorName,
@@ -380,6 +393,13 @@ export function buildCommunityLevelDocument(
     published: true,
     levelPayload: levelDataToFirestorePayload(sanitized),
   };
+  if (typeof sanitized.biomeLabel === 'string' && sanitized.biomeLabel.trim()) {
+    docObj.biomeLabel = sanitized.biomeLabel.trim().slice(0, 48);
+  }
+  if (Array.isArray(sanitized.entryConditions) && sanitized.entryConditions.length > 0) {
+    docObj.entryConditions = sanitized.entryConditions.map(rule => ({ ...rule, effects: [...rule.effects] }));
+  }
+  return docObj;
 }
 
 export function firestoreDocToCommunityLevel(
@@ -402,7 +422,7 @@ export function firestoreDocToCommunityLevel(
     rawTheme === 'star_world'
       ? rawTheme
       : 'overworld';
-  const width = Math.floor(clampNum(Number(raw.width || 100), 20, 240, 100));
+  const width = Math.floor(clampNum(Number(raw.width || 100), 20, EDITOR_MAX_LEVEL_WIDTH, 100));
   const height = 15;
   const tiles: (BlockTile | null)[][] = Array.from({ length: height }, () =>
     Array.from({ length: width }, () => null)
@@ -433,6 +453,12 @@ export function firestoreDocToCommunityLevel(
       }
       if (b.invisible === true) {
         tile.invisible = true;
+      }
+      if (type === 'message_block' && typeof b.message === 'string') {
+        const cleanMsg = sanitizeMessageBlockText(b.message);
+        if (cleanMsg) {
+          tile.message = cleanMsg;
+        }
       }
       tiles[by][bx] = tile;
     }
@@ -565,7 +591,16 @@ export function firestoreDocToCommunityLevel(
       raw.entryPipeDir === 'down' || raw.entryPipeDir === 'left' || raw.entryPipeDir === 'right'
         ? raw.entryPipeDir
         : 'up',
-    biomeLabel: `COMUNIDADE · ${authorName.toUpperCase().slice(0, 14)}`,
+    biomeLabel:
+      typeof raw.biomeLabel === 'string' && raw.biomeLabel.trim()
+        ? raw.biomeLabel.trim().slice(0, 48)
+        : `COMUNIDADE · ${authorName.toUpperCase().slice(0, 14)}`,
+    entryConditions: Array.isArray(raw.entryConditions)
+      ? (raw.entryConditions as StageEntryConditionRule[]).map(rule => ({
+          ...rule,
+          effects: Array.isArray(rule.effects) ? [...rule.effects] : [],
+        }))
+      : undefined,
     isCustom: true,
   };
 

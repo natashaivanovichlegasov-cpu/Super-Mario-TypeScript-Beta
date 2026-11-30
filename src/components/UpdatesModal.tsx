@@ -25,6 +25,52 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.30.U7.1',
+    version: 'R1.30.U7.1',
+    label: 'Correção · Editor Lunar Magic Enriquecido para o Modo World',
+    title: 'Editor Estilo Lunar Magic Aprimorado com Diagnóstico, Bioma Editável e Exportação JSON Direta para o Modo World',
+    isFix: true,
+    items: [
+      'Adicionado painel de diagnóstico ao vivo para o Modo World (inspectLevelForWorldMode) validando Meta/Machado, Código Hexadecimal, Rótulo de Bioma e ponto inicial do jogador diretamente no Editor.',
+      'Novo botão dedicado "Exportar JSON p/ Modo World" no cabeçalho do Editor e campo editável de Rótulo de Bioma (biomeLabel) preservado em JSON e Firebase.',
+      'Incluídos 3 novos carimbos rápidos Lunar Magic (Ponte Giratória, Checkpoint + Caixa de Mensagem e Meta + Castelo SMW) e edição direta de caixas de mensagem já posicionadas no mapa.',
+    ],
+  },
+  {
+    uid: 'R1.30.FV.1',
+    version: 'R1.30.FV.1',
+    label: 'Correção · Estandarte da Penúltima Fase (7-4)',
+    title: 'Corrigida a Exibição do Estandarte de Finalização na Penúltima Fase do Mundo 7 (7-4 — Trono Sombrio)',
+    isFix: true,
+    items: [
+      'Corrigida a verificação do poste de chegada no motor do jogo: fases com temática de castelo que não possuem machado (como 7-4 / w7-4-trono) agora exibem normalmente o portal SMW com estandarte móvel e contagem de pontos.',
+      'Castelos de chefe com machado (axe) continuam preservando o comportamento clássico da ponte e do chefe.',
+    ],
+  },
+  {
+    uid: 'R1.30.TD.1',
+    version: 'R1.30.TD.1',
+    label: 'Correção · Mapas 3x Maiores no Editor (Até 720 Colunas)',
+    title: 'Largura Máxima de Mapas Triplicada no Editor de Fases, JSON e Nuvem (De 240 para 720 Colunas / 45 Telas)',
+    isFix: true,
+    items: [
+      'O Editor de Fases, importação/exportação JSON e validação de mapas na nuvem agora aceitam fases de até 720 colunas (11.520px — 45 telas horizontais), o triplo do limite anterior.',
+      'Adicionadas predefinições rápidas de largura (incluindo 480, 660 e 720 colunas), parsing de coordenadas hexadecimais X expandido até 720 e barra de navegação de telas (T00..T44) com rolagem horizontal.',
+    ],
+  },
+  {
+    uid: 'R1.24.MG.8',
+    version: 'R1.24.MG.8',
+    label: 'Correção · Caixa de Mensagens SMW (Até 127 Caracteres)',
+    title: 'Novo Bloco Caixa de Mensagens (message_block) Editável até 127 Caracteres no Editor e Interativo no Jogo',
+    isFix: true,
+    items: [
+      'Adicionada a Caixa de Mensagens de Super Mario World (message_block) no Editor de Fases, no Modo Debug e no motor do jogo, permitindo gravar mensagens de até 127 caracteres por bloco.',
+      'Ao bater por baixo na Caixa de Mensagens durante a fase, a ação pausa temporariamente exibindo a caixa de diálogo retrô no estilo SMW com quebra automática de linhas.',
+      'No Editor, é possível definir a mensagem antes de posicionar ou clicar diretamente em uma caixa existente no mapa para editar seu texto com contador em tempo real (xx/127).',
+    ],
+  },
+  {
     uid: 'R1.26.22M.0',
     version: 'R1.26.22M.0',
     label: 'Correção · Condições de Entrada e Regras Dinâmicas de Fase',

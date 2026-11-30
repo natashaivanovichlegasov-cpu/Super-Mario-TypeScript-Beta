@@ -20,6 +20,8 @@ import {
   StageEntryConditionRule,
   StageEntryContext,
   StageEntryEffectKind,
+  EDITOR_MAX_LEVEL_WIDTH,
+  MESSAGE_BLOCK_MAX_LEN,
 } from './types.ts';
 import { EnemySpawnManager } from './enemySpawnManager.ts';
 
@@ -2985,13 +2987,14 @@ export function normalizeHexLevelCode(raw: string | null | undefined): string | 
 }
 
 export function formatHexCoord(val: number): string {
-  const clamped = Math.max(0, Math.min(255, Math.floor(val)));
-  return clamped.toString(16).toUpperCase().padStart(2, '0');
+  const clamped = Math.max(0, Math.min(EDITOR_MAX_LEVEL_WIDTH, Math.floor(val)));
+  const minDigits = clamped > 255 ? 3 : 2;
+  return clamped.toString(16).toUpperCase().padStart(minDigits, '0');
 }
 
 export function parseHexCoord(raw: string, max: number): number | null {
   const cleaned = raw.trim().replace(/^0x/i, '').replace(/^[$#]/, '').toUpperCase();
-  if (!/^[0-9A-F]{1,3}$/.test(cleaned)) return null;
+  if (!/^[0-9A-F]{1,4}$/.test(cleaned)) return null;
   const num = parseInt(cleaned, 16);
   if (!Number.isFinite(num) || num < 0 || num > max) return null;
   return num;
@@ -3500,7 +3503,7 @@ export function placeMidwayCheckpointInLevel(level: LevelData, tx: number, ty: n
 }
 
 export function insertLevelColumnAt(level: LevelData, atTx: number): boolean {
-  if (level.width >= 240) return false;
+  if (level.width >= EDITOR_MAX_LEVEL_WIDTH) return false;
   const tx = Math.max(0, Math.min(level.width, Math.floor(atTx)));
   const groundType: TileType =
     level.theme === 'underground'
@@ -4024,6 +4027,9 @@ export function cloneLevelData(level: LevelData): LevelData {
               bumpVel: 0,
               ...(tile.coinsLeft !== undefined ? { coinsLeft: tile.coinsLeft } : {}),
               ...(tile.invisible ? { invisible: true } : {}),
+              ...(typeof tile.message === 'string' && tile.message.length > 0
+                ? { message: tile.message.slice(0, MESSAGE_BLOCK_MAX_LEN) }
+                : {}),
             }
           : null
       )
@@ -4067,7 +4073,7 @@ export function createBlankCustomLevel(
   widthTiles: number = 100,
   id?: string
 ): LevelData {
-  const width = Math.max(40, Math.min(240, Math.floor(widthTiles)));
+  const width = Math.max(40, Math.min(EDITOR_MAX_LEVEL_WIDTH, Math.floor(widthTiles)));
   const height = 15;
   const grid = createEmptyGrid(width, height);
   const groundType: TileType =
@@ -4269,7 +4275,13 @@ const VALID_TILE_TYPES = new Set<TileType>([
   'obsidian_brick',
   'note_block',
   'turn_block',
+  'message_block',
 ]);
+
+export function sanitizeMessageBlockText(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\r\n]+/g, ' ').slice(0, MESSAGE_BLOCK_MAX_LEN);
+}
 
 const VALID_ITEM_CONTENTS = new Set<ItemContent>([
   'coin',
@@ -4747,7 +4759,7 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       : Array.isArray(candidateObj.tiles[0])
       ? candidateObj.tiles[0].length
       : 100;
-  const width = Math.max(20, Math.min(240, Math.floor(rawWidth)));
+  const width = Math.max(20, Math.min(EDITOR_MAX_LEVEL_WIDTH, Math.floor(rawWidth)));
 
   const tiles: (BlockTile | null)[][] = [];
   for (let y = 0; y < height; y++) {
@@ -4778,6 +4790,12 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       }
       if (c.invisible === true) {
         tile.invisible = true;
+      }
+      if (typeof c.message === 'string') {
+        const cleanMsg = sanitizeMessageBlockText(c.message);
+        if (cleanMsg.length > 0) {
+          tile.message = cleanMsg;
+        }
       }
       row.push(tile);
     }
@@ -4988,7 +5006,7 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
         toLevel: toLevel || `hex:${targetHex}`,
         ...(targetHex ? { targetHex } : {}),
         toPos: {
-          x: Math.max(0, Math.min(240 * 16, toPosObj.x)),
+          x: Math.max(0, Math.min(EDITOR_MAX_LEVEL_WIDTH * 16, toPosObj.x)),
           y: Math.max(0, Math.min(height * 16 - 16, toPosObj.y)),
         },
         type: warpType,
@@ -5251,6 +5269,50 @@ export function hasValidStageGoal(level: LevelData): boolean {
     return true;
   }
   return false;
+}
+
+export interface WorldModeReadinessReport {
+  hasGoal: boolean;
+  hasHex: boolean;
+  hasBiomeLabel: boolean;
+  hasNoDisallowedPowerUps: boolean;
+  hasNoCastleYoshi: boolean;
+  isReady: boolean;
+  issues: string[];
+}
+
+export function inspectLevelForWorldMode(level: LevelData): WorldModeReadinessReport {
+  const hasGoal = hasValidStageGoal(level);
+  const cleanHex = (level.hexId || '').trim().toUpperCase();
+  const hasHex = /^[0-9A-F]{3,6}$/.test(cleanHex);
+  const hasBiomeLabel = Boolean(level.biomeLabel && level.biomeLabel.trim().length > 0);
+  let hasDisallowedPowerUp = false;
+  for (const row of level.tiles) {
+    for (const tile of row) {
+      if (!tile) continue;
+      if (!isSmwExclamTileType(tile.type) && isPowerUpBoxContent(tile.content)) {
+        hasDisallowedPowerUp = true;
+        break;
+      }
+    }
+    if (hasDisallowedPowerUp) break;
+  }
+  const hasNoDisallowedPowerUps = !hasDisallowedPowerUp;
+  const hasNoCastleYoshi = !(isCastleStageForYoshi(level) && (level.yoshis?.length ?? 0) > 0);
+  const issues: string[] = [];
+  if (!hasGoal) issues.push('Adicione um Poste SMW, Machado, Fechadura ou Interruptor [!] para concluir a fase.');
+  if (!hasHex) issues.push('Defina um código HEX de fase (ex: 0105 ou 0250) para vinculação no Modo World.');
+  if (!hasNoDisallowedPowerUps) issues.push('Power-Ups só são liberados por blocos [!] no Modo World (serão filtrados automaticamente).');
+  if (!hasNoCastleYoshi) issues.push('Yoshis não podem entrar em fases de Castelo.');
+  return {
+    hasGoal,
+    hasHex,
+    hasBiomeLabel,
+    hasNoDisallowedPowerUps,
+    hasNoCastleYoshi,
+    isReady: hasGoal && hasHex && hasNoCastleYoshi,
+    issues,
+  };
 }
 
 function getExclamBlockContent(type: TileType): ItemContent {
