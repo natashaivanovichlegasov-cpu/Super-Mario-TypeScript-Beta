@@ -320,6 +320,8 @@ export class GameEngine {
   public singleplayerWorld: number = 1;
   public singleplayerStage: number = 1;
   public isCampaignVictory: boolean = false;
+  public isEndingCreditsActive: boolean = false;
+  public endingCreditsSource: 'singleplayer' | 'smw_world_map' | null = null;
   public lastClearWasSecretExit: boolean = false;
   public onSmwStageCompleted?: (nodeId: string, meta?: { secretExit?: boolean }) => void;
   public isWorldOnlineMode: boolean = false;
@@ -667,6 +669,8 @@ export class GameEngine {
     this.smwCastleTargetX = 0;
     if (!isRespawn) {
       this.isCampaignVictory = false;
+      this.isEndingCreditsActive = false;
+      this.endingCreditsSource = null;
       this.collectedWCoinIndices.clear();
       this.wCoinLifeAwardedThisStage = false;
     }
@@ -1413,6 +1417,7 @@ export class GameEngine {
     this.evaluateMultiplayerMatchEnd();
     if (this.isMultiplayerMatchOver) return;
     if (this.isGameOver) return;
+    if (this.isEndingCreditsActive || this.isCampaignVictory) return;
 
     // Check pause button pressed (edge-triggered)
     if (this.controls.pause && !this.prevControls.pause) {
@@ -8255,11 +8260,40 @@ export class GameEngine {
     }
   }
 
+  public startEndingCredits(source: 'singleplayer' | 'smw_world_map') {
+    this.isStageClear = false;
+    this.isCampaignVictory = false;
+    this.bonusStageIrisProgress = 0;
+    this.isEndingCreditsActive = true;
+    this.endingCreditsSource = source;
+    this.syncHighScore(true);
+    this.persistRunScoreToRanking();
+    this.sound.stopMusic();
+    this.sound.playMusic('credits');
+  }
+
+  public finishEndingCredits() {
+    if (!this.isEndingCreditsActive) return;
+    const source = this.endingCreditsSource;
+    this.isEndingCreditsActive = false;
+    this.endingCreditsSource = null;
+    this.sound.stopMusic();
+    if (source === 'singleplayer') {
+      this.isCampaignVictory = true;
+      this.sound.playStageClear();
+    } else if (source === 'smw_world_map') {
+      this.returnToSmwOverworldState();
+    }
+  }
+
   public advanceToNextLevel() {
     if (this.gameMode === 'smw_world_map') {
       const clearedNodeId = this.getActiveSmwNodeId();
       if (clearedNodeId) {
         const wasSecretExit = this.lastClearWasSecretExit;
+        const isFinalPrincessCastle = Boolean(
+          this.level.isFinalCastle || clearedNodeId === 'w7-5-castelo'
+        );
         this.lastClearWasSecretExit = false;
         this.isStageClear = false;
         this.localStageCleared = false;
@@ -8283,6 +8317,11 @@ export class GameEngine {
         this.syncHighScore(true);
         this.persistRunScoreToRanking();
         this.sound.stopMusic();
+        if (isFinalPrincessCastle) {
+          this.isEndingCreditsActive = true;
+          this.endingCreditsSource = 'smw_world_map';
+          this.sound.playMusic('credits');
+        }
         this.onSmwStageCompleted?.(clearedNodeId, { secretExit: wasSecretExit });
         return;
       }
@@ -8331,13 +8370,7 @@ export class GameEngine {
       return;
     }
     if (this.level.isFinalCastle) {
-      this.isCampaignVictory = true;
-      this.isStageClear = false;
-      this.bonusStageIrisProgress = 0;
-      this.syncHighScore(true);
-      this.persistRunScoreToRanking();
-      this.sound.stopMusic();
-      this.sound.playStageClear();
+      this.startEndingCredits('singleplayer');
       return;
     }
     if (
@@ -8352,11 +8385,7 @@ export class GameEngine {
       } else if (currW < SINGLEPLAYER_WORLD_COUNT) {
         this.loadLevel(createSingleplayerLevel(currW + 1, 1), true, false);
       } else {
-        this.isCampaignVictory = true;
-        this.isStageClear = false;
-        this.bonusStageIrisProgress = 0;
-        this.syncHighScore(true);
-        this.persistRunScoreToRanking();
+        this.startEndingCredits('singleplayer');
       }
       return;
     }
@@ -8533,6 +8562,8 @@ export class GameEngine {
     };
 
     this.isCampaignVictory = false;
+    this.isEndingCreditsActive = false;
+    this.endingCreditsSource = null;
     this.isGameOver = false;
     this.isStageClear = false;
     this.isPaused = false;
@@ -8637,6 +8668,8 @@ export class GameEngine {
     };
 
     this.isCampaignVictory = false;
+    this.isEndingCreditsActive = false;
+    this.endingCreditsSource = null;
     this.isGameOver = false;
     this.isStageClear = false;
     this.isPaused = false;
@@ -8670,6 +8703,8 @@ export class GameEngine {
     this.singleplayerWorld = Math.max(1, Math.min(SINGLEPLAYER_WORLD_COUNT, Math.floor(world)));
     this.singleplayerStage = Math.max(1, Math.min(SINGLEPLAYER_STAGES_PER_WORLD, Math.floor(stage)));
     this.isCampaignVictory = false;
+    this.isEndingCreditsActive = false;
+    this.endingCreditsSource = null;
 
     this.isEditorImmortality = false;
     this.infiniteLives = this.isCheatActive;
@@ -8733,6 +8768,8 @@ export class GameEngine {
     this.smwActiveNodeId = level.smwNodeId ?? null;
     this.smwActiveWorldName = level.smwWorldName ?? null;
     this.isCampaignVictory = false;
+    this.isEndingCreditsActive = false;
+    this.endingCreditsSource = null;
     this.isEditorImmortality = false;
     this.infiniteLives = this.isCheatActive;
 
@@ -8896,6 +8933,8 @@ export class GameEngine {
     }
 
     this.isCampaignVictory = false;
+    this.isEndingCreditsActive = false;
+    this.endingCreditsSource = null;
     this.isEditorImmortality = false;
     this.infiniteLives = this.isCheatActive;
 
@@ -8982,6 +9021,8 @@ export class GameEngine {
     this.reservePowerUp = null;
     this.stats.reservePowerUp = null;
     this.isCampaignVictory = false;
+    this.isEndingCreditsActive = false;
+    this.endingCreditsSource = null;
     this.castleToodleActive = false;
     this.castlePrincessActive = false;
     this.isEditorImmortality = false;

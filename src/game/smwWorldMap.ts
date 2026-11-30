@@ -1654,6 +1654,7 @@ export function resolveWorldStageForNode(
     smwNodeId: node.id,
     smwWorldName: worldName,
     bossName: node.bossName ?? stage.bossName,
+    isFinalCastle: Boolean(stage.isFinalCastle || node.id === 'w7-5-castelo'),
     isCustom: false,
   };
 }

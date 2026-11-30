@@ -633,6 +633,68 @@ export class SpriteAtlas {
     return variants[idx];
   }
 
+  private recoloredMarioCache: WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>> = new WeakMap();
+
+  public getRecoloredMarioSprite(
+    baseSprite: HTMLCanvasElement,
+    capOverallsRgb: [number, number, number],
+    shirtBootsRgb: [number, number, number]
+  ): HTMLCanvasElement {
+    const key = `${capOverallsRgb.join(',')}|${shirtBootsRgb.join(',')}`;
+    let byColor = this.recoloredMarioCache.get(baseSprite);
+    if (!byColor) {
+      byColor = new Map();
+      this.recoloredMarioCache.set(baseSprite, byColor);
+    }
+    const existing = byColor.get(key);
+    if (existing) return existing;
+
+    const w = baseSprite.width;
+    const h = baseSprite.height;
+    const baseCtx = baseSprite.getContext('2d');
+    const baseData = baseCtx ? baseCtx.getImageData(0, 0, w, h) : null;
+    if (!baseData) return baseSprite;
+
+    const [canvas, ctx] = createOffscreen(w, h);
+    const out = ctx.createImageData(w, h);
+    const src = baseData.data;
+    const dst = out.data;
+    let hasVisiblePixels = false;
+
+    for (let i = 0; i < src.length; i += 4) {
+      const a = src[i + 3];
+      if (a === 0) continue;
+      hasVisiblePixels = true;
+      const r = src[i];
+      const g = src[i + 1];
+      const b = src[i + 2];
+
+      // Replace Mario red (#b83400) -> capOverallsRgb
+      if (r >= 150 && g <= 80 && b <= 40) {
+        dst[i] = capOverallsRgb[0];
+        dst[i + 1] = capOverallsRgb[1];
+        dst[i + 2] = capOverallsRgb[2];
+        dst[i + 3] = a;
+      } else if (r >= 80 && r <= 130 && g >= 45 && g <= 95 && b <= 30) {
+        // Replace Mario brown (#6a4600) -> shirtBootsRgb
+        dst[i] = shirtBootsRgb[0];
+        dst[i + 1] = shirtBootsRgb[1];
+        dst[i + 2] = shirtBootsRgb[2];
+        dst[i + 3] = a;
+      } else {
+        dst[i] = r;
+        dst[i + 1] = g;
+        dst[i + 2] = b;
+        dst[i + 3] = a;
+      }
+    }
+
+    if (!hasVisiblePixels) return baseSprite;
+    ctx.putImageData(out, 0, 0);
+    byColor.set(key, canvas);
+    return canvas;
+  }
+
   private constructor() {
     this.generateAllSprites();
   }

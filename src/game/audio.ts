@@ -27,7 +27,7 @@ export class SoundEngine {
   private isMuted: boolean = false;
   private volume: number = 0.6;
   private musicEnabled: boolean = true;
-  private currentTrack: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman' | 'none' = 'none';
+  private currentTrack: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman' | 'credits' | 'none' = 'none';
 
   // Music sequence playback state
   private musicTimer: number | null = null;
@@ -959,7 +959,7 @@ export class SoundEngine {
     osc.stop(now + 0.22);
   }
 
-  public playMusic(track: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman') {
+  public playMusic(track: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman' | 'credits') {
     this.currentTrack = track;
     this.musicPaused = false;
     if (!this.musicEnabled || this.commercialSuspended) return;
@@ -996,6 +996,8 @@ export class SoundEngine {
       this.initBonusMusic();
     } else if (track === 'starman') {
       this.initStarmanMusic();
+    } else if (track === 'credits') {
+      this.initCreditsMusic();
     }
   }
 
@@ -1403,6 +1405,35 @@ export class SoundEngine {
       [N.F3, E], [N.C4, E], [N.C3, Q], [N.F3, Q],
       [N.G2, E], [N.D3, E], [N.G3, E], [N.B2, E], [N.C3, Q],
       [N.C3, Q], [N.G3, E], [N.E3, E], [N.C3, Q],
+    ];
+    this.musicStep = 0;
+    this.playNextMusicSlice();
+  }
+
+  private initCreditsMusic() {
+    // Celebratory Super Mario World inspired ending credits theme
+    const E = 0.16;
+    const Q = 0.32;
+    const H = 0.64;
+    this.currentScore = [
+      [N.C5, Q], [N.E5, E], [N.G5, E], [N.C6, Q], [N.B5, E], [N.A5, E],
+      [N.G5, H], [N.E5, Q], [N.C5, Q],
+      [N.F5, Q], [N.A5, E], [N.G5, E], [N.F5, Q], [N.E5, E], [N.D5, E],
+      [N.E5, H], [N.G5, Q], [N.REST, Q],
+      [N.A5, Q], [N.G5, E], [N.F5, E], [N.E5, Q], [N.F5, E], [N.G5, E],
+      [N.A5, Q], [N.B5, Q], [N.C6, H],
+      [N.G5, Q], [N.E5, E], [N.C5, E], [N.D5, Q], [N.B4, Q],
+      [N.C5, H], [N.REST, Q],
+    ];
+    this.currentBass = [
+      [N.C3, Q], [N.G3, Q], [N.E3, Q], [N.C4, Q],
+      [N.G2, Q], [N.D3, Q], [N.G3, Q], [N.C3, Q],
+      [N.F2, Q], [N.C3, Q], [N.G2, Q], [N.D3, Q],
+      [N.C3, Q], [N.G3, Q], [N.C3, Q], [N.G3, Q],
+      [N.F2, Q], [N.C3, Q], [N.E3, Q], [N.G3, Q],
+      [N.F3, Q], [N.G3, Q], [N.C3, H],
+      [N.E3, Q], [N.C3, Q], [N.G2, Q], [N.G3, Q],
+      [N.C3, H], [N.G3, Q],
     ];
     this.musicStep = 0;
     this.playNextMusicSlice();
