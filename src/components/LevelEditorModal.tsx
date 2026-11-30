@@ -71,7 +71,20 @@ import {
   uploadWorldOnlineStageFromJsonText,
   uploadWorldOnlineWorld,
 } from '../game/worldOnline.ts';
-import { BlockTile, CarryableKind, EnemyType, ItemContent, LevelData, TileType } from '../game/types.ts';
+import {
+  BlockTile,
+  CarryableKind,
+  EnemyType,
+  ItemContent,
+  LevelData,
+  MarioPower,
+  SmwSwitchColor,
+  StageEntryConditionKind,
+  StageEntryConditionRule,
+  StageEntryContext,
+  StageEntryEffectKind,
+  TileType,
+} from '../game/types.ts';
 import {
   EDITOR_MAX_CARRYABLES,
   EDITOR_MAX_COINS,
@@ -95,6 +108,8 @@ import {
   createWorld2_2,
   createWorldGhostHouse,
   deleteLevelColumnAt,
+  describeStageEntryEffect,
+  describeStageEntryRule,
   getCustomLevelEntityCounts,
   getExportLevelFilename,
   insertLevelColumnAt,
@@ -145,7 +160,10 @@ interface LevelEditorModalProps {
   customLevels: LevelData[];
   activeCustomLevelId: string | null;
   onUpdateCustomLevels: (levels: LevelData[], activeId: string | null) => void;
-  onPlayLevel: (level: LevelData, options?: { immortality?: boolean }) => void;
+  onPlayLevel: (
+    level: LevelData,
+    options?: { immortality?: boolean; entryOverrides?: Partial<StageEntryContext> }
+  ) => void;
   customCampaignIds?: string[];
   onUpdateCustomCampaignIds?: (ids: string[]) => void;
   onPlayCampaign?: (levels: LevelData[], options?: { immortality?: boolean }) => void;
@@ -579,6 +597,16 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [smb3AssignIslandId, setSmb3AssignIslandId] = useState<string>('wikiworld');
   const [smb3AssignNodeId, setSmb3AssignNodeId] = useState<string>('wiki-1-overworld');
   const [smb3AssignHex, setSmb3AssignHex] = useState<string>('0105');
+  const [entryCondKind, setEntryCondKind] = useState<StageEntryConditionKind>('with_yoshi');
+  const [entryCondPower, setEntryCondPower] = useState<MarioPower>('fire');
+  const [entryCondSwitchColor, setEntryCondSwitchColor] = useState<SmwSwitchColor>('yellow');
+  const [entryCondCoins, setEntryCondCoins] = useState<number>(20);
+  const [entryCondEffects, setEntryCondEffects] = useState<StageEntryEffectKind[]>(['no_coins']);
+  const [entryCondBlockType, setEntryCondBlockType] = useState<'brick' | 'hard_block' | 'turn_block'>('brick');
+  const [testEntryOnYoshi, setTestEntryOnYoshi] = useState<boolean>(false);
+  const [testEntryPower, setTestEntryPower] = useState<'auto' | MarioPower>('auto');
+  const [testEntryCoins, setTestEntryCoins] = useState<number>(0);
+  const [testEntryYellowSwitch, setTestEntryYellowSwitch] = useState<'auto' | 'on' | 'off'>('auto');
   const worldUndoRef = useRef<SmwWorldMapJson[]>([]);
   const worldRedoRef = useRef<SmwWorldMapJson[]>([]);
   const [worldHistoryRev, setWorldHistoryRev] = useState(0);
@@ -940,6 +968,13 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         tab: 'blocks',
         brush: { kind: 'tile', tileType: 'note_block', content: 'coin' },
         preview: () => atlas.tileNoteBlock,
+      },
+      {
+        id: 'tile_turn_block',
+        label: 'Bloco Giratório [SMW]',
+        tab: 'blocks',
+        brush: { kind: 'tile', tileType: 'turn_block', invisible: invisibleBlock },
+        preview: () => atlas.tileTurnBlock,
       },
       {
         id: 'tile_brick',
@@ -2816,6 +2851,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           case 'note_block':
             sprite = atlas.tileNoteBlock;
             break;
+          case 'turn_block':
+            sprite = atlas.tileTurnBlock;
+            break;
         }
 
         ctx.save();
@@ -3840,10 +3878,30 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     }
   };
 
+  const buildTestEntryOverrides = (): Partial<StageEntryContext> | undefined => {
+    const hasCustom =
+      testEntryOnYoshi ||
+      testEntryPower !== 'auto' ||
+      testEntryCoins > 0 ||
+      testEntryYellowSwitch !== 'auto';
+    if (!hasCustom) return undefined;
+    const overrides: Partial<StageEntryContext> = {};
+    if (testEntryOnYoshi) overrides.onYoshi = true;
+    if (testEntryPower !== 'auto') overrides.power = testEntryPower;
+    if (testEntryCoins > 0) overrides.coins = testEntryCoins;
+    if (testEntryYellowSwitch !== 'auto') {
+      overrides.yellowSwitchUnlocked = testEntryYellowSwitch === 'on';
+    }
+    return overrides;
+  };
+
   const launchPlayCurrentLevel = () => {
     setShowMissingGoalAlert(false);
     setPendingCampaignStart(false);
-    onPlayLevel(cloneLevelData(currentLevel), { immortality: localImmortality });
+    onPlayLevel(cloneLevelData(currentLevel), {
+      immortality: localImmortality,
+      entryOverrides: buildTestEntryOverrides(),
+    });
     onClose();
   };
 
@@ -3860,7 +3918,10 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     testCopy.marioStart = { x: spawnTx * 16, y: safeTy * 16 };
     setShowMissingGoalAlert(false);
     setPendingCampaignStart(false);
-    onPlayLevel(testCopy, { immortality: localImmortality });
+    onPlayLevel(testCopy, {
+      immortality: localImmortality,
+      entryOverrides: buildTestEntryOverrides(),
+    });
     onClose();
   };
 
@@ -4852,6 +4913,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="cloud_block">Nuvem Sólida</option>
                   <option value="obsidian_brick">Rocha Vulcânica</option>
                   <option value="note_block">Bloco Musical</option>
+                  <option value="turn_block">Bloco Giratório [SMW]</option>
                   <option value="hard_block">Bloco Duro</option>
                   <option value="question_empty">Bloco Usado</option>
                   <option value="question">Bloco ?</option>
@@ -4875,6 +4937,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="cloud_block">Nuvem Sólida</option>
                   <option value="obsidian_brick">Rocha Vulcânica</option>
                   <option value="note_block">Bloco Musical</option>
+                  <option value="turn_block">Bloco Giratório [SMW]</option>
                   <option value="brick">Tijolo</option>
                   <option value="ground">Chão</option>
                   <option value="question_empty">Bloco Usado</option>
@@ -5008,6 +5071,237 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 >
                   Usar Hex Atual ({currentLevel.hexId})
                 </button>
+              )}
+            </div>
+
+            {/* R1.26.22M.0: Condições de Entrada na Fase e Efeitos Condicionais */}
+            <div className="flex flex-col gap-2 pt-2 border-t border-stone-800/80">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[10px] font-bold text-amber-300">
+                  CONDIÇÕES DE ENTRADA DA FASE (R1.26.22M.0) — ({currentLevel.entryConditions?.length ?? 0} regra(s))
+                </span>
+                <div className="flex flex-wrap items-center gap-2 text-[10px] text-stone-300">
+                  <span className="text-stone-400">Simular no Teste:</span>
+                  <label className="flex items-center gap-1 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={testEntryOnYoshi}
+                      onChange={e => setTestEntryOnYoshi(e.target.checked)}
+                      className="accent-emerald-400"
+                    />
+                    <span>Com Yoshi</span>
+                  </label>
+                  <select
+                    value={testEntryPower}
+                    onChange={e => setTestEntryPower(e.target.value as 'auto' | MarioPower)}
+                    className="bg-stone-900 border border-stone-700 rounded px-1.5 py-0.5 text-amber-200"
+                  >
+                    <option value="auto">Power: Padrão</option>
+                    <option value="small">Pequeno</option>
+                    <option value="super">Super</option>
+                    <option value="fire">Fogo</option>
+                    <option value="tanooki">Tanooki</option>
+                    <option value="cape">Capa</option>
+                    <option value="femboy">Femboy</option>
+                  </select>
+                  <label className="flex items-center gap-1">
+                    <span>Moedas:</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={99}
+                      value={testEntryCoins}
+                      onChange={e => setTestEntryCoins(Math.max(0, Math.min(99, Number(e.target.value) || 0)))}
+                      className="w-12 bg-stone-900 border border-stone-700 rounded px-1 py-0.5 text-yellow-200 text-center"
+                    />
+                  </label>
+                  <select
+                    value={testEntryYellowSwitch}
+                    onChange={e => setTestEntryYellowSwitch(e.target.value as 'auto' | 'on' | 'off')}
+                    className="bg-stone-900 border border-stone-700 rounded px-1.5 py-0.5 text-yellow-200"
+                  >
+                    <option value="auto">[!] Amarelo: Atual</option>
+                    <option value="off">[!] Amarelo: Desligado</option>
+                    <option value="on">[!] Amarelo: Ligado</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1 text-stone-300">
+                  <span className="text-stone-400">Se entrar:</span>
+                  <select
+                    value={entryCondKind}
+                    onChange={e => setEntryCondKind(e.target.value as StageEntryConditionKind)}
+                    className="bg-stone-900 border border-stone-700 rounded px-1.5 py-1 text-amber-200"
+                  >
+                    <option value="with_yoshi">Com Yoshi</option>
+                    <option value="without_yoshi">Sem Yoshi</option>
+                    <option value="power_is">Com Power-Up específico</option>
+                    <option value="without_yellow_switch">Sem [!] Amarelo acionado</option>
+                    <option value="with_yellow_switch">Com [!] Amarelo acionado</option>
+                    <option value="without_switch_color">Sem botão [!] de cor</option>
+                    <option value="with_switch_color">Com botão [!] de cor</option>
+                    <option value="coins_at_least">Com moedas &gt;= X</option>
+                    <option value="coins_at_most">Com moedas &lt;= X</option>
+                  </select>
+                </label>
+
+                {entryCondKind === 'power_is' && (
+                  <select
+                    value={entryCondPower}
+                    onChange={e => setEntryCondPower(e.target.value as MarioPower)}
+                    className="bg-stone-900 border border-stone-700 rounded px-1.5 py-1 text-emerald-200"
+                  >
+                    <option value="small">Pequeno</option>
+                    <option value="super">Super Cogumelo</option>
+                    <option value="fire">Flor de Fogo</option>
+                    <option value="tanooki">Folha Tanooki</option>
+                    <option value="cape">Capa / Pena</option>
+                    <option value="femboy">Laço Femboy</option>
+                  </select>
+                )}
+
+                {(entryCondKind === 'without_switch_color' || entryCondKind === 'with_switch_color') && (
+                  <select
+                    value={entryCondSwitchColor}
+                    onChange={e => setEntryCondSwitchColor(e.target.value as SmwSwitchColor)}
+                    className="bg-stone-900 border border-stone-700 rounded px-1.5 py-1 text-yellow-200"
+                  >
+                    <option value="yellow">Amarelo</option>
+                    <option value="green">Verde</option>
+                    <option value="red">Vermelho</option>
+                    <option value="pink">Rosa</option>
+                    <option value="blue">Azul</option>
+                  </select>
+                )}
+
+                {(entryCondKind === 'coins_at_least' || entryCondKind === 'coins_at_most') && (
+                  <input
+                    type="number"
+                    min={0}
+                    max={999}
+                    value={entryCondCoins}
+                    onChange={e => setEntryCondCoins(Math.max(0, Math.min(999, Number(e.target.value) || 0)))}
+                    className="w-16 bg-stone-900 border border-stone-700 rounded px-1.5 py-1 text-yellow-200 text-center"
+                  />
+                )}
+
+                <span className="text-stone-400">Efeitos:</span>
+                <div className="flex flex-wrap items-center gap-1">
+                  {(
+                    [
+                      'no_coins',
+                      'coins_to_blocks',
+                      'no_powerups',
+                      'blocks_to_coins',
+                      'remove_yoshis',
+                      'enemies_faster',
+                      'low_gravity',
+                      'time_halved',
+                    ] as StageEntryEffectKind[]
+                  ).map(eff => {
+                    const active = entryCondEffects.includes(eff);
+                    return (
+                      <button
+                        key={eff}
+                        type="button"
+                        onClick={() => {
+                          setEntryCondEffects(prev =>
+                            prev.includes(eff) ? prev.filter(x => x !== eff) : [...prev, eff]
+                          );
+                        }}
+                        className={`px-1.5 py-0.5 rounded border text-[10px] cursor-pointer ${
+                          active
+                            ? 'bg-amber-600/90 border-amber-400 text-stone-950 font-bold'
+                            : 'bg-stone-900 border-stone-700 text-stone-300 hover:border-stone-500'
+                        }`}
+                      >
+                        {describeStageEntryEffect(eff)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {entryCondEffects.includes('coins_to_blocks') && (
+                  <select
+                    value={entryCondBlockType}
+                    onChange={e =>
+                      setEntryCondBlockType(e.target.value as 'brick' | 'hard_block' | 'turn_block')
+                    }
+                    className="bg-stone-900 border border-stone-700 rounded px-1.5 py-1 text-amber-200"
+                  >
+                    <option value="brick">Viram Tijolos</option>
+                    <option value="turn_block">Viram Blocos Giratórios</option>
+                    <option value="hard_block">Viram Blocos Duros</option>
+                  </select>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (entryCondEffects.length === 0) {
+                      notifyError('Selecione pelo menos um efeito para a condição de entrada.');
+                      return;
+                    }
+                    const newRule: StageEntryConditionRule = {
+                      id: `cond-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+                      condition: entryCondKind,
+                      ...(entryCondKind === 'power_is' ? { power: entryCondPower } : {}),
+                      ...(entryCondKind === 'without_switch_color' || entryCondKind === 'with_switch_color'
+                        ? { switchColor: entryCondSwitchColor }
+                        : {}),
+                      ...(entryCondKind === 'coins_at_least' || entryCondKind === 'coins_at_most'
+                        ? { coinThreshold: entryCondCoins }
+                        : {}),
+                      effects: [...entryCondEffects],
+                      ...(entryCondEffects.includes('coins_to_blocks')
+                        ? { blockTypeForCoins: entryCondBlockType }
+                        : {}),
+                    };
+                    updateCurrentLevel(
+                      draft => {
+                        draft.entryConditions = [...(draft.entryConditions ?? []), newRule];
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify('Regra de entrada adicionada à fase!');
+                  }}
+                  className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold cursor-pointer"
+                >
+                  + Adicionar Condição
+                </button>
+              </div>
+
+              {currentLevel.entryConditions && currentLevel.entryConditions.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {currentLevel.entryConditions.map(rule => (
+                    <div
+                      key={rule.id}
+                      className="flex items-center gap-1.5 px-2 py-1 rounded bg-stone-900/95 border border-amber-500/40 text-[10px] text-amber-200"
+                    >
+                      <span>{describeStageEntryRule(rule)}</span>
+                      <button
+                        type="button"
+                        title="Remover condição"
+                        onClick={() =>
+                          updateCurrentLevel(
+                            draft => {
+                              const nextRules = (draft.entryConditions ?? []).filter(r => r.id !== rule.id);
+                              draft.entryConditions = nextRules.length > 0 ? nextRules : undefined;
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          )
+                        }
+                        className="text-red-400 hover:text-red-300 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
           </div>

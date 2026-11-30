@@ -26,7 +26,7 @@ import {
 import { multiplayerClient } from '../game/multiplayer.ts';
 import { SpriteAtlas } from '../game/sprites.ts';
 import { SoundEngine } from '../game/audio.ts';
-import { BlockTile, Enemy, GamepadControls, GameStats, ItemContent, LevelData, MarioPower, MarioState, Rect, TileType, GameDifficulty, ResolutionScale, MultiplayerMatchResult, MultiplayerLogoffEvent, SmwSwitchColor } from '../game/types.ts';
+import { BlockTile, Enemy, GamepadControls, GameStats, ItemContent, LevelData, MarioPower, MarioState, Rect, TileType, GameDifficulty, ResolutionScale, MultiplayerMatchResult, MultiplayerLogoffEvent, SmwSwitchColor, StageEntryContext } from '../game/types.ts';
 import {
   AchievementManager,
   AchievementProgressView,
@@ -4350,7 +4350,10 @@ export const GameCanvas: React.FC = () => {
   }, [hasStarted, getModePolicyInput]);
 
   const handlePlayCustomLevel = useCallback(
-    (level: LevelData, options?: { immortality?: boolean }) => {
+    (
+      level: LevelData,
+      options?: { immortality?: boolean; entryOverrides?: Partial<StageEntryContext> }
+    ) => {
       if (multiplayerStatus.connected) {
         setCheatToast('Saia da sala multiplayer para testar fases personalizadas!');
         setTimeout(() => setCheatToast(''), 3500);
@@ -4373,7 +4376,7 @@ export const GameCanvas: React.FC = () => {
       setIsSmwModeActive(false);
       if (engineRef.current) {
         engineRef.current.registerCustomLevels(customLevels);
-        engineRef.current.playCustomLevel(sanitizedLevel, immortal);
+        engineRef.current.playCustomLevel(sanitizedLevel, immortal, options?.entryOverrides);
         setIsPaused(false);
         setIsGameOver(false);
         setIsStageClear(false);

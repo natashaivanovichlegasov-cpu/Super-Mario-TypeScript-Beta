@@ -97,7 +97,8 @@ export type TileType =
   | 'moss_stone'
   | 'cloud_block'
   | 'obsidian_brick'
-  | 'note_block';
+  | 'note_block'
+  | 'turn_block';
 
 export type ItemContent = 'coin' | 'mushroom' | 'fireflower' | 'leaf' | 'feather' | 'femboy' | 'star' | '1up' | 'none';
 
@@ -108,6 +109,8 @@ export interface BlockTile {
   bumpVel: number;
   coinsLeft?: number;
   invisible?: boolean;
+  spinTimer?: number; // frames remaining while turn_block spins in the air (non-solid)
+  spinMaxTimer?: number;
 }
 
 export type EnemyType =
@@ -358,6 +361,51 @@ export interface LevelData {
   isFinalCastle?: boolean;
   smwNodeId?: string;
   smwWorldName?: string;
+  entryConditions?: StageEntryConditionRule[];
+  disablePowerUps?: boolean;
+}
+
+export type StageEntryConditionKind =
+  | 'with_yoshi'
+  | 'without_yoshi'
+  | 'power_is'
+  | 'without_yellow_switch'
+  | 'with_yellow_switch'
+  | 'without_switch_color'
+  | 'with_switch_color'
+  | 'coins_at_least'
+  | 'coins_at_most';
+
+export type StageEntryEffectKind =
+  | 'no_coins'
+  | 'coins_to_blocks'
+  | 'no_powerups'
+  | 'blocks_to_coins'
+  | 'remove_yoshis'
+  | 'enemies_faster'
+  | 'low_gravity'
+  | 'time_halved';
+
+export interface StageEntryConditionRule {
+  id: string;
+  condition: StageEntryConditionKind;
+  power?: MarioPower;
+  switchColor?: SmwSwitchColor;
+  coinThreshold?: number;
+  effects: StageEntryEffectKind[];
+  blockTypeForCoins?: 'brick' | 'hard_block' | 'turn_block';
+  label?: string;
+}
+
+export interface StageEntryContext {
+  onYoshi: boolean;
+  power: MarioPower;
+  coins: number;
+  yellowSwitchUnlocked: boolean;
+  greenSwitchUnlocked?: boolean;
+  redSwitchUnlocked?: boolean;
+  pinkSwitchUnlocked?: boolean;
+  blueSwitchUnlocked?: boolean;
 }
 
 export type GameMode = 'classic' | 'singleplayer' | 'smw_world_map' | 'community';
@@ -380,6 +428,7 @@ export type DebugPlaceableId =
   | 'exclam_pink'
   | 'exclam_blue'
   | 'brick'
+  | 'turn_block'
   | 'hard_block'
   | 'goomba'
   | 'koopa'

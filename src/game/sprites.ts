@@ -498,6 +498,8 @@ export class SpriteAtlas {
   public tileCloudBlock!: HTMLCanvasElement;
   public tileObsidianBrick!: HTMLCanvasElement;
   public tileNoteBlock!: HTMLCanvasElement;
+  public tileTurnBlock!: HTMLCanvasElement;
+  public tileTurnBlockSpinFrames: HTMLCanvasElement[] = [];
   
   // Pipes
   public pipeTopLeft!: HTMLCanvasElement;
@@ -3527,6 +3529,113 @@ export class SpriteAtlas {
       M: '#d83878',
     });
     this.tileNoteBlock = cNote;
+
+    // 2m. Bloco Giratório SMW (Turn Block — R1.24.RV.8)
+    const turnPalette = {
+      B: '#000000',
+      W: '#fff8b8',
+      '.': '#f0b838',
+      D: '#a86018',
+      E: '#381800',
+    };
+    const [cTurn0, ctxTurn0] = createOffscreen(16, 16);
+    drawPixelGrid(
+      ctxTurn0,
+      [
+        'BBBBBBBBBBBBBBBB',
+        'BWWWWWWWWWWWWWWB',
+        'BW............DB',
+        'BW..EE....EE..DB',
+        'BW..EW....EW..DB',
+        'BW..EW....EW..DB',
+        'BW..EE....EE..DB',
+        'BW............DB',
+        'BW............DB',
+        'BW............DB',
+        'BW..WWWWWWWW..DB',
+        'BW............DB',
+        'BW............DB',
+        'BWDDDDDDDDDDDDDB',
+        'BDDDDDDDDDDDDDDB',
+        'BBBBBBBBBBBBBBBB',
+      ],
+      turnPalette
+    );
+    this.tileTurnBlock = cTurn0;
+
+    const [cTurn1, ctxTurn1] = createOffscreen(16, 16);
+    drawPixelGrid(
+      ctxTurn1,
+      [
+        '...BBBBBBBBBB...',
+        '...BWWWWWWWWB...',
+        '...BW......DB...',
+        '...BW.EE.EE.B...',
+        '...BW.EW.EW.B...',
+        '...BW.EW.EW.B...',
+        '...BW.EE.EE.B...',
+        '...BW......DB...',
+        '...BW......DB...',
+        '...BW......DB...',
+        '...BW.WWWW.DB...',
+        '...BW......DB...',
+        '...BW......DB...',
+        '...BWDDDDDDDB...',
+        '...BDDDDDDDDB...',
+        '...BBBBBBBBBB...',
+      ],
+      turnPalette
+    );
+
+    const [cTurn2, ctxTurn2] = createOffscreen(16, 16);
+    drawPixelGrid(
+      ctxTurn2,
+      [
+        '......BBBB......',
+        '......BWWB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BWDB......',
+        '......BDDB......',
+        '......BBBB......',
+      ],
+      turnPalette
+    );
+
+    const [cTurn3, ctxTurn3] = createOffscreen(16, 16);
+    drawPixelGrid(
+      ctxTurn3,
+      [
+        '...BBBBBBBBBB...',
+        '...BWWWWWWWWB...',
+        '...BD......WB...',
+        '...BD.EE.EE.B...',
+        '...BD.WE.WE.B...',
+        '...BD.WE.WE.B...',
+        '...BD.EE.EE.B...',
+        '...BD......WB...',
+        '...BD......WB...',
+        '...BD......WB...',
+        '...BD.WWWW.WB...',
+        '...BD......WB...',
+        '...BD......WB...',
+        '...BDDDDDDWWB...',
+        '...BDDDDDDDDB...',
+        '...BBBBBBBBBB...',
+      ],
+      turnPalette
+    );
+
+    this.tileTurnBlockSpinFrames = [cTurn0, cTurn1, cTurn2, cTurn3];
 
     // 3. Question Blocks (4 animation frames)
     this.tileQuestionFrames = [];

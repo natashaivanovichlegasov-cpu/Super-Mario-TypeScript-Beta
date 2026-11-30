@@ -25,6 +25,30 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.26.22M.0',
+    version: 'R1.26.22M.0',
+    label: 'Correção · Condições de Entrada e Regras Dinâmicas de Fase',
+    title: 'Condições de Entrada nas Fases (Yoshi, Power-Up, Interruptor [!] e Moedas) com Efeitos Dinâmicos',
+    isFix: true,
+    items: [
+      'Adicionado sistema de regras condicionais na entrada de fases (entryConditions): verifique se o jogador entrou com/sem Yoshi, com certo Power-Up, com ou sem o Interruptor [!] (Amarelo/Verde/Vermelho/Rosa/Azul) acionado, ou com uma quantidade mínima/máxima de moedas.',
+      'Quando as condições são atendidas, efeitos automáticos alteram a fase na hora: Sem Moedas (no_coins), Todas as Moedas Viram Blocos (coins_to_blocks — Tijolo, Bloco Sólido ou Bloco Giratório), Sem Power-Ups (no_powerups), Blocos Viram Moedas, Remover Yoshis, Inimigos Mais Rápidos, Gravidade Lunar e Tempo pela Metade.',
+      'Editor de Fases atualizado com painel "Condições de Entrada da Fase (R1.26.22M.0)" para criar regras combinadas, simular entrada (Yoshi / Power-Up / Moedas / [!] Amarelo) ao testar a fase e aviso no HUD quando as condições são ativadas.',
+    ],
+  },
+  {
+    uid: 'R1.24.RV.8',
+    version: 'R1.24.RV.8',
+    label: 'Correção · Blocos Giratórios no Ar (SMW Turn Block)',
+    title: 'Blocos que Alternam/Giram no Ar Temporariamente e Quebram com o Pulo Carpado (Spin Jump)',
+    isFix: true,
+    items: [
+      'Adicionado o Bloco Giratório SMW (turn_block) ao motor do jogo, ao Editor de Fases e ao Modo Debug.',
+      'Ao ser atingido por baixo, o Bloco Giratório alterna e gira no ar por 4 segundos (240 frames) ficando atravessável durante a rotação, com proteção anti-aprisionamento caso o jogador esteja dentro do bloco ao término do giro.',
+      'Ao cair sobre o Bloco Giratório sólido usando o Pulo Carpado (Spin Jump / tecla S ou A), o bloco se estilhaça em fragmentos com efeito sonoro e quique acrobático contínuo.',
+    ],
+  },
+  {
     uid: 'R1.26.2LH.0',
     version: 'R1.26.2LH.0',
     label: 'Correção · Super Mario TypeScript World Online (Testes)',

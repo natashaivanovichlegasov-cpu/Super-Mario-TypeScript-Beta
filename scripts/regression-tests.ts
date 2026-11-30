@@ -130,6 +130,8 @@ import {
   createWorldNightStage,
   createWorldSunsetStage,
   createWorldStarWorldStage,
+  applyStageEntryConditionsToLevel,
+  evaluateStageEntryCondition,
 } from '../src/game/levels.ts';
 import {
   normalizeWorldOnlineKey,
@@ -225,7 +227,7 @@ import {
   COMMUNITY_TITLE_MAX_LEN,
   COMMUNITY_DESC_MAX_LEN,
 } from '../src/game/communityLevels.ts';
-import type { Enemy, Item, LevelData, LevelTheme, TileType } from '../src/game/types.ts';
+import type { Enemy, Item, LevelData, LevelTheme, StageEntryContext, TileType } from '../src/game/types.ts';
 import { SpriteAtlas } from '../src/game/sprites.ts';
 
 function stepEngine(engine: GameEngine, frames: number, deltaMs = 16.67) {
@@ -6751,6 +6753,211 @@ async function runWorldOnlineAndLunarMagicTests() {
   });
 }
 
+async function runR124Rv8AndR12622m0Tests() {
+  console.log('\n[11] Blocos Giratórios SMW (R1.24.RV.8) & Condições de Entrada de Fases (R1.26.22M.0)...');
+
+  await test('R1.24.RV.8: turn_block é sólido inicialmente, gira no ar ao ser batido por baixo (com proteção anti-prisão) e quebra com Pulo Carpado', async () => {
+    const lvl = createBlankCustomLevel('TURN BLOCK TEST', 'overworld', 40);
+    lvl.enemies = [];
+    // Coloca bloco giratório em tx=10, ty=10 (x=160, y=160)
+    lvl.tiles[10][10] = { type: 'turn_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+
+    const eng = createFreshEngine();
+    eng.playCustomLevel(lvl, false);
+    eng.intermissionTimer = 0;
+
+    // 1. Pousar em cima normalmente (sem spinJump) -> sólido, sustenta Mario
+    eng.marioX = 160;
+    eng.marioY = 144;
+    eng.marioVy = 2.0;
+    eng.marioGrounded = false;
+    eng.isSpinJumping = false;
+    stepEngine(eng, 2);
+    assert.equal(eng.marioGrounded, true, 'turn_block deve ser sólido quando não está girando');
+    assert.equal(eng.level.tiles[10][10]?.type, 'turn_block');
+
+    // 2. Bater por baixo -> ativa spinTimer = 240 e fica atravessável enquanto gira
+    eng.marioX = 160;
+    eng.marioY = 177;
+    eng.marioVy = -4.0;
+    eng.marioGrounded = false;
+    stepEngine(eng, 2);
+    const spinningTile = eng.level.tiles[10][10];
+    assert.ok(spinningTile && (spinningTile.spinTimer ?? 0) > 200, 'Bater por baixo deve iniciar giro do turn_block');
+
+    // Enquanto gira, Mario passando pela célula do bloco NÃO colide verticalmente (atravessável)
+    eng.marioX = 160;
+    eng.marioY = 160;
+    eng.marioVy = 2.0;
+    eng.marioGrounded = false;
+    stepEngine(eng, 1);
+    assert.equal(eng.marioGrounded, false, 'turn_block girando deve ser atravessável');
+
+    // Se spinTimer chegar a 1 enquanto Mario ainda sobrepõe a célula (160,160), o bloco continua girando (spinTimer=4) sem prender Mario
+    eng.level.tiles[10][10]!.spinTimer = 1;
+    eng.marioX = 160;
+    eng.marioY = 160;
+    stepEngine(eng, 1);
+    assert.ok((eng.level.tiles[10][10]?.spinTimer ?? 0) > 0, 'Não deve re-solidificar enquanto Mario sobrepõe o bloco');
+
+    // Quando Mario sai da célula, o bloco volta a ficar sólido após terminar o giro
+    eng.marioX = 64;
+    eng.marioY = 192;
+    stepEngine(eng, 10);
+    assert.equal(eng.level.tiles[10][10]?.spinTimer ?? 0, 0, 'turn_block deve voltar a ficar sólido após Mario sair');
+
+    // 3. Pulo Carpado (isSpinJumping = true) em cima do turn_block sólido -> quebra o bloco e quica mantendo Spin Jump
+    eng.marioX = 160;
+    eng.marioY = 143;
+    eng.marioVy = 3.0;
+    eng.marioGrounded = false;
+    eng.isSpinJumping = true;
+    eng.spinJumpTimer = 30;
+    const scoreBeforeBreak = eng.stats.score;
+    stepEngine(eng, 2);
+    assert.equal(eng.level.tiles[10][10], null, 'Pulo Carpado em cima do turn_block deve quebrar o bloco');
+    assert.ok(eng.marioVy < 0, 'Quebrar turn_block com Pulo Carpado deve rebater Mario para cima');
+    assert.equal(eng.isSpinJumping, true, 'Mario deve permanecer em Pulo Carpado após quebrar turn_block');
+    assert.ok(eng.stats.score >= scoreBeforeBreak + 50, 'Quebrar turn_block deve conceder 50 pontos');
+
+    // 4. Serialização JSON preserva turn_block sem estado transitório spinTimer
+    const serialized = serializeLevelToFileJson(lvl);
+    const reimported = parseImportedLevelFile(serialized);
+    assert.equal(reimported.tiles[10]?.[10]?.type, 'turn_block');
+    assert.equal(reimported.tiles[10]?.[10]?.spinTimer, undefined);
+  });
+
+  await test('R1.26.22M.0: Avaliação de condições de entrada e transformação pura de fases (Yoshi, Power-Up, [!] Amarelo e Moedas)', async () => {
+    const baseCtx: StageEntryContext = {
+      onYoshi: false,
+      power: 'small',
+      coins: 0,
+      yellowSwitchUnlocked: false,
+    };
+
+    // Regra 1: Se entrar com Yoshi -> sem moedas
+    const yoshiLvl = createBlankCustomLevel('COND YOSHI', 'overworld', 35);
+    yoshiLvl.coins = [
+      { x: 96, y: 160 },
+      { x: 112, y: 160 },
+    ];
+    yoshiLvl.tiles[9][8] = { type: 'question', content: 'coin', bumpOffset: 0, bumpVel: 0 };
+    yoshiLvl.tiles[9][9] = { type: 'brick', content: 'coin', coinsLeft: 5, bumpOffset: 0, bumpVel: 0 };
+    yoshiLvl.entryConditions = [
+      { id: 'r-yoshi', condition: 'with_yoshi', effects: ['no_coins'] },
+    ];
+
+    const noYoshiRes = applyStageEntryConditionsToLevel(yoshiLvl, baseCtx);
+    assert.equal(noYoshiRes.matchedRules.length, 0);
+    assert.equal(noYoshiRes.level.coins.length, 2);
+    assert.equal(noYoshiRes.level.tiles[9][8]?.content, 'coin');
+
+    const withYoshiRes = applyStageEntryConditionsToLevel(yoshiLvl, { ...baseCtx, onYoshi: true });
+    assert.equal(withYoshiRes.matchedRules.length, 1);
+    assert.equal(withYoshiRes.level.coins.length, 0, 'with_yoshi -> no_coins deve remover todas as moedas soltas');
+    assert.equal(withYoshiRes.level.tiles[9][8]?.content, 'none', 'with_yoshi -> no_coins deve limpar blocos de moeda');
+    assert.equal(withYoshiRes.level.tiles[9][9]?.coinsLeft, undefined, 'with_yoshi -> no_coins deve zerar multi-moedas');
+
+    // Regra 2: Se entrar com Fire -> todas as moedas viram Turn Blocks
+    const fireLvl = createBlankCustomLevel('COND FIRE', 'overworld', 35);
+    fireLvl.coins = [{ x: 128, y: 144 }, { x: 144, y: 144 }];
+    fireLvl.entryConditions = [
+      {
+        id: 'r-fire',
+        condition: 'power_is',
+        power: 'fire',
+        effects: ['coins_to_blocks'],
+        blockTypeForCoins: 'turn_block',
+      },
+    ];
+    const fireApplied = applyStageEntryConditionsToLevel(fireLvl, { ...baseCtx, power: 'fire' });
+    assert.equal(fireApplied.level.coins.length, 0);
+    assert.equal(fireApplied.level.tiles[9][8]?.type, 'turn_block');
+    assert.equal(fireApplied.level.tiles[9][9]?.type, 'turn_block');
+
+    // Regra 3: Se entrar sem o [!] Amarelo acionado -> sem presença de power-up (inclusive blocos [!])
+    const switchLvl = createBlankCustomLevel('COND SWITCH', 'overworld', 35);
+    switchLvl.tiles[9][6] = { type: 'question', content: 'mushroom', bumpOffset: 0, bumpVel: 0 };
+    switchLvl.tiles[9][7] = { type: 'exclam_yellow', content: 'mushroom', bumpOffset: 0, bumpVel: 0 };
+    switchLvl.entryConditions = [
+      { id: 'r-sw', condition: 'without_yellow_switch', effects: ['no_powerups'] },
+    ];
+    const withoutSwitchRes = applyStageEntryConditionsToLevel(switchLvl, { ...baseCtx, yellowSwitchUnlocked: false });
+    assert.equal(withoutSwitchRes.level.disablePowerUps, true);
+    assert.equal(withoutSwitchRes.level.tiles[9][6]?.content, 'coin', 'Bloco ? de power-up cai para moeda quando no_powerups está ativo');
+    assert.equal(withoutSwitchRes.level.tiles[9][7]?.type, 'question_empty', 'Bloco [!] deve ser desativado quando no_powerups está ativo');
+
+    const withSwitchRes = applyStageEntryConditionsToLevel(switchLvl, { ...baseCtx, yellowSwitchUnlocked: true });
+    assert.equal(withSwitchRes.matchedRules.length, 0);
+    assert.equal(withSwitchRes.level.tiles[9][6]?.content, 'mushroom');
+    assert.equal(withSwitchRes.level.tiles[9][7]?.type, 'exclam_yellow');
+
+    // Regra 4: Com >= 20 moedas -> inimigos mais rápidos + gravidade lunar
+    const coinsRule = { id: 'r-coins', condition: 'coins_at_least' as const, coinThreshold: 20, effects: ['enemies_faster' as const, 'low_gravity' as const] };
+    assert.equal(evaluateStageEntryCondition(coinsRule, { ...baseCtx, coins: 19 }), false);
+    assert.equal(evaluateStageEntryCondition(coinsRule, { ...baseCtx, coins: 20 }), true);
+    const coinsLvl = createBlankCustomLevel('COND COINS', 'overworld', 35);
+    coinsLvl.entryConditions = [coinsRule];
+    const coinsApplied = applyStageEntryConditionsToLevel(coinsLvl, { ...baseCtx, coins: 25 });
+    assert.equal(coinsApplied.level.lowGravity, true);
+    assert.ok((coinsApplied.level.enemySpeedMultiplier ?? 1) >= 1.45);
+  });
+
+  await test('R1.26.22M.0: GameEngine aplica condições na entrada, preserva snapshot em respawn e UI/JSON preservam regras', async () => {
+    const lvl = createBlankCustomLevel('ENGINE ENTRY COND', 'overworld', 40);
+    lvl.enemies = [];
+    lvl.coins = [
+      { x: 160, y: 160 },
+      { x: 176, y: 160 },
+    ];
+    lvl.entryConditions = [
+      {
+        id: 'eng-rule-1',
+        condition: 'with_yoshi',
+        effects: ['coins_to_blocks', 'no_powerups'],
+        blockTypeForCoins: 'hard_block',
+      },
+    ];
+
+    // Round-trip JSON deve preservar entryConditions
+    const exported = serializeLevelToFileJson(lvl);
+    const imported = parseImportedLevelFile(exported);
+    assert.equal(imported.entryConditions?.length, 1);
+    assert.equal(imported.entryConditions?.[0].condition, 'with_yoshi');
+    assert.equal(imported.entryConditions?.[0].blockTypeForCoins, 'hard_block');
+
+    // Entrada sem Yoshi -> moedas continuam como itens coletáveis
+    const engNormal = createFreshEngine();
+    engNormal.playCustomLevel(imported, false, { onYoshi: false });
+    engNormal.intermissionTimer = 0;
+    assert.equal(engNormal.items.filter(it => it.type === 'coin').length, 2);
+    assert.equal(engNormal.activeEntryConditionNotices.length, 0);
+
+    // Entrada COM Yoshi -> moedas viram hard_block e snapshot persiste após respawn
+    const engYoshi = createFreshEngine();
+    engYoshi.playCustomLevel(imported, false, { onYoshi: true });
+    engYoshi.intermissionTimer = 0;
+    assert.equal(engYoshi.items.filter(it => it.type === 'coin').length, 0);
+    assert.equal(engYoshi.level.tiles[10]?.[10]?.type, 'hard_block');
+    assert.equal(engYoshi.level.tiles[10]?.[11]?.type, 'hard_block');
+    assert.ok(engYoshi.activeEntryConditionNotices.length > 0);
+    assert.equal(engYoshi.level.disablePowerUps, true);
+
+    // Simular respawn na mesma fase (marioOnYoshi passa a false no respawn, mas efeito de entrada deve permanecer!)
+    engYoshi.marioOnYoshi = false;
+    engYoshi.loadLevel(imported, true, true);
+    assert.equal(engYoshi.items.filter(it => it.type === 'coin').length, 0, 'Respawn na fase deve preservar efeito condicional da entrada');
+    assert.equal(engYoshi.level.tiles[10]?.[10]?.type, 'hard_block');
+
+    // Verificação de presença na UI do Editor e Changelog
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    assert.ok(editorSrc.includes('tile_turn_block'));
+    assert.ok(editorSrc.includes('CONDIÇÕES DE ENTRADA DA FASE (R1.26.22M.0)'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.24.RV.8'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.26.22M.0'));
+  });
+}
+
 async function main() {
   console.log('=== Super Mario TypeScript — Suíte de Testes de Regressão (R0.15.6J.3 + R0.15.0.6L.4 + RW0.15.0.1DM.4 + RW0.15.0.PW.4 + R1.16.*) ===');
   await runPhysicsTests();
@@ -6763,6 +6970,7 @@ async function main() {
   await runYellowSwitchPalaceTests();
   await runR116FixesTests();
   await runWorldOnlineAndLunarMagicTests();
+  await runR124Rv8AndR12622m0Tests();
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

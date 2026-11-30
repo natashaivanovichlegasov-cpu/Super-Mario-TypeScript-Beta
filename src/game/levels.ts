@@ -14,6 +14,12 @@ import {
   CarryableKind,
   CarryablePlacement,
   KeyholePlacement,
+  MarioPower,
+  SmwSwitchColor,
+  StageEntryConditionKind,
+  StageEntryConditionRule,
+  StageEntryContext,
+  StageEntryEffectKind,
 } from './types.ts';
 import { EnemySpawnManager } from './enemySpawnManager.ts';
 
@@ -4008,7 +4014,20 @@ export function applyTerrainPresetToLevel(level: LevelData, preset: TerrainPrese
 export function cloneLevelData(level: LevelData): LevelData {
   return {
     ...level,
-    tiles: level.tiles.map(row => row.map(tile => (tile ? { ...tile } : null))),
+    tiles: level.tiles.map(row =>
+      row.map(tile =>
+        tile
+          ? {
+              type: tile.type,
+              content: tile.content,
+              bumpOffset: 0,
+              bumpVel: 0,
+              ...(tile.coinsLeft !== undefined ? { coinsLeft: tile.coinsLeft } : {}),
+              ...(tile.invisible ? { invisible: true } : {}),
+            }
+          : null
+      )
+    ),
     enemies: level.enemies.map(e => ({ ...e })),
     coins: level.coins.map(c => ({ ...c })),
     wCoins: level.wCoins ? level.wCoins.map(c => ({ ...c })) : undefined,
@@ -4031,6 +4050,12 @@ export function cloneLevelData(level: LevelData): LevelData {
           ...pw,
           from: { ...pw.from },
           toPos: { ...pw.toPos },
+        }))
+      : undefined,
+    entryConditions: level.entryConditions
+      ? level.entryConditions.map(rule => ({
+          ...rule,
+          effects: [...rule.effects],
         }))
       : undefined,
   };
@@ -4243,6 +4268,7 @@ const VALID_TILE_TYPES = new Set<TileType>([
   'cloud_block',
   'obsidian_brick',
   'note_block',
+  'turn_block',
 ]);
 
 const VALID_ITEM_CONTENTS = new Set<ItemContent>([
@@ -4296,6 +4322,346 @@ export function stripNonSmwPowerUpBoxes(level: LevelData): LevelData {
     }
   }
   return level;
+}
+
+const VALID_ENTRY_CONDITIONS = new Set<StageEntryConditionKind>([
+  'with_yoshi',
+  'without_yoshi',
+  'power_is',
+  'without_yellow_switch',
+  'with_yellow_switch',
+  'without_switch_color',
+  'with_switch_color',
+  'coins_at_least',
+  'coins_at_most',
+]);
+
+const VALID_ENTRY_EFFECTS = new Set<StageEntryEffectKind>([
+  'no_coins',
+  'coins_to_blocks',
+  'no_powerups',
+  'blocks_to_coins',
+  'remove_yoshis',
+  'enemies_faster',
+  'low_gravity',
+  'time_halved',
+]);
+
+const VALID_MARIO_POWERS = new Set<MarioPower>([
+  'small',
+  'super',
+  'fire',
+  'tanooki',
+  'femboy',
+  'cape',
+]);
+
+const VALID_SWITCH_COLORS = new Set<SmwSwitchColor>([
+  'yellow',
+  'green',
+  'red',
+  'pink',
+  'blue',
+]);
+
+export function normalizeEntryConditions(raw: unknown): StageEntryConditionRule[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const normalized: StageEntryConditionRule[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Partial<StageEntryConditionRule>;
+    if (!obj.condition || !VALID_ENTRY_CONDITIONS.has(obj.condition)) continue;
+    const rawEffects = Array.isArray(obj.effects)
+      ? obj.effects.filter((ef): ef is StageEntryEffectKind => VALID_ENTRY_EFFECTS.has(ef))
+      : [];
+    const effects = Array.from(new Set(rawEffects));
+    if (effects.length === 0) continue;
+    const rule: StageEntryConditionRule = {
+      id:
+        typeof obj.id === 'string' && obj.id.trim()
+          ? obj.id.trim()
+          : `rule-${i + 1}`,
+      condition: obj.condition,
+      effects,
+    };
+    if (obj.condition === 'power_is') {
+      rule.power = obj.power && VALID_MARIO_POWERS.has(obj.power) ? obj.power : 'super';
+    }
+    if (obj.condition === 'without_switch_color' || obj.condition === 'with_switch_color') {
+      rule.switchColor =
+        obj.switchColor && VALID_SWITCH_COLORS.has(obj.switchColor) ? obj.switchColor : 'yellow';
+    }
+    if (obj.condition === 'coins_at_least' || obj.condition === 'coins_at_most') {
+      const thresh =
+        typeof obj.coinThreshold === 'number' && Number.isFinite(obj.coinThreshold)
+          ? Math.max(0, Math.min(999, Math.floor(obj.coinThreshold)))
+          : 10;
+      rule.coinThreshold = thresh;
+    }
+    if (
+      obj.blockTypeForCoins === 'brick' ||
+      obj.blockTypeForCoins === 'hard_block' ||
+      obj.blockTypeForCoins === 'turn_block'
+    ) {
+      rule.blockTypeForCoins = obj.blockTypeForCoins;
+    }
+    if (typeof obj.label === 'string' && obj.label.trim()) {
+      rule.label = obj.label.trim().slice(0, 64);
+    }
+    normalized.push(rule);
+  }
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+function isSwitchUnlockedInContext(color: SmwSwitchColor, ctx: StageEntryContext): boolean {
+  switch (color) {
+    case 'yellow':
+      return Boolean(ctx.yellowSwitchUnlocked);
+    case 'green':
+      return Boolean(ctx.greenSwitchUnlocked);
+    case 'red':
+      return Boolean(ctx.redSwitchUnlocked);
+    case 'pink':
+      return Boolean(ctx.pinkSwitchUnlocked);
+    case 'blue':
+      return Boolean(ctx.blueSwitchUnlocked);
+  }
+}
+
+export function evaluateStageEntryCondition(
+  rule: StageEntryConditionRule,
+  ctx: StageEntryContext
+): boolean {
+  switch (rule.condition) {
+    case 'with_yoshi':
+      return ctx.onYoshi === true;
+    case 'without_yoshi':
+      return ctx.onYoshi === false;
+    case 'power_is':
+      return ctx.power === (rule.power ?? 'super');
+    case 'without_yellow_switch':
+      return !ctx.yellowSwitchUnlocked;
+    case 'with_yellow_switch':
+      return Boolean(ctx.yellowSwitchUnlocked);
+    case 'without_switch_color':
+      return !isSwitchUnlockedInContext(rule.switchColor ?? 'yellow', ctx);
+    case 'with_switch_color':
+      return isSwitchUnlockedInContext(rule.switchColor ?? 'yellow', ctx);
+    case 'coins_at_least':
+      return ctx.coins >= Math.max(0, Math.floor(rule.coinThreshold ?? 10));
+    case 'coins_at_most':
+      return ctx.coins <= Math.max(0, Math.floor(rule.coinThreshold ?? 0));
+    default:
+      return false;
+  }
+}
+
+const POWER_LABEL_PT: Record<MarioPower, string> = {
+  small: 'Pequeno',
+  super: 'Super Cogumelo',
+  fire: 'Flor de Fogo',
+  tanooki: 'Folha Tanooki',
+  cape: 'Capa / Pena',
+  femboy: 'Laço Femboy',
+};
+
+const SWITCH_LABEL_PT: Record<SmwSwitchColor, string> = {
+  yellow: 'Amarelo',
+  green: 'Verde',
+  red: 'Vermelho',
+  pink: 'Rosa',
+  blue: 'Azul',
+};
+
+export function describeStageEntryCondition(rule: StageEntryConditionRule): string {
+  switch (rule.condition) {
+    case 'with_yoshi':
+      return 'Entrar com Yoshi';
+    case 'without_yoshi':
+      return 'Entrar sem Yoshi';
+    case 'power_is':
+      return `Power-Up = ${POWER_LABEL_PT[rule.power ?? 'super']}`;
+    case 'without_yellow_switch':
+      return 'Sem [!] Amarelo acionado';
+    case 'with_yellow_switch':
+      return 'Com [!] Amarelo acionado';
+    case 'without_switch_color':
+      return `Sem [!] ${SWITCH_LABEL_PT[rule.switchColor ?? 'yellow']} acionado`;
+    case 'with_switch_color':
+      return `Com [!] ${SWITCH_LABEL_PT[rule.switchColor ?? 'yellow']} acionado`;
+    case 'coins_at_least':
+      return `Moedas >= ${rule.coinThreshold ?? 10}`;
+    case 'coins_at_most':
+      return `Moedas <= ${rule.coinThreshold ?? 0}`;
+  }
+}
+
+export function describeStageEntryEffect(effect: StageEntryEffectKind): string {
+  switch (effect) {
+    case 'no_coins':
+      return 'SEM MOEDAS';
+    case 'coins_to_blocks':
+      return 'MOEDAS VIRAM BLOCOS';
+    case 'no_powerups':
+      return 'SEM POWER-UP';
+    case 'blocks_to_coins':
+      return 'BLOCOS VIRAM MOEDAS';
+    case 'remove_yoshis':
+      return 'SEM YOSHI NA FASE';
+    case 'enemies_faster':
+      return 'INIMIGOS ACELERADOS';
+    case 'low_gravity':
+      return 'GRAVIDADE LUNAR';
+    case 'time_halved':
+      return 'METADE DO TEMPO';
+  }
+}
+
+export function describeStageEntryRule(rule: StageEntryConditionRule): string {
+  if (rule.label && rule.label.trim()) return rule.label.trim();
+  const condText = describeStageEntryCondition(rule);
+  const effText = rule.effects.map(e => describeStageEntryEffect(e)).join(' + ');
+  return `${condText} → ${effText}`;
+}
+
+export function applyStageEntryConditionsToLevel(
+  level: LevelData,
+  ctx: StageEntryContext
+): {
+  level: LevelData;
+  matchedRules: StageEntryConditionRule[];
+  appliedEffects: StageEntryEffectKind[];
+  notices: string[];
+} {
+  const next = cloneLevelData(level);
+  const rules = next.entryConditions ?? [];
+  if (rules.length === 0) {
+    return { level: next, matchedRules: [], appliedEffects: [], notices: [] };
+  }
+
+  const matchedRules = rules.filter(r => evaluateStageEntryCondition(r, ctx));
+  if (matchedRules.length === 0) {
+    return { level: next, matchedRules: [], appliedEffects: [], notices: [] };
+  }
+
+  const appliedSet = new Set<StageEntryEffectKind>();
+  let coinBlockType: 'brick' | 'hard_block' | 'turn_block' = 'brick';
+  for (const rule of matchedRules) {
+    for (const eff of rule.effects) {
+      appliedSet.add(eff);
+    }
+    if (rule.effects.includes('coins_to_blocks') && rule.blockTypeForCoins) {
+      coinBlockType = rule.blockTypeForCoins;
+    }
+  }
+  const appliedEffects = Array.from(appliedSet);
+
+  // 1. Convert floating blocks into coins if requested (before coins_to_blocks / no_coins)
+  if (appliedSet.has('blocks_to_coins')) {
+    for (let ty = 2; ty < next.height - 2; ty++) {
+      const row = next.tiles[ty];
+      if (!row) continue;
+      for (let tx = 0; tx < next.width; tx++) {
+        const tile = row[tx];
+        if (!tile) continue;
+        if (
+          (tile.type === 'brick' ||
+            tile.type === 'underground_brick' ||
+            tile.type === 'ghost_brick' ||
+            tile.type === 'turn_block') &&
+          tile.content === 'none' &&
+          !tile.coinsLeft
+        ) {
+          row[tx] = null;
+          next.coins.push({ x: tx * 16, y: ty * 16 });
+        }
+      }
+    }
+  }
+
+  // 2. Turn all floating coins into solid blocks
+  if (appliedSet.has('coins_to_blocks')) {
+    for (const c of next.coins) {
+      const tx = Math.max(0, Math.min(next.width - 1, Math.floor((c.x + 8) / 16)));
+      const ty = Math.max(0, Math.min(next.height - 1, Math.floor((c.y + 8) / 16)));
+      if (next.tiles[ty] && !next.tiles[ty][tx]) {
+        next.tiles[ty][tx] = {
+          type: coinBlockType,
+          content: 'none',
+          bumpOffset: 0,
+          bumpVel: 0,
+        };
+      }
+    }
+    next.coins = [];
+  }
+
+  // 3. Remove all coins (including coin blocks / coinsLeft / W-coins)
+  if (appliedSet.has('no_coins')) {
+    next.coins = [];
+    next.wCoins = [];
+    for (let ty = 0; ty < next.height; ty++) {
+      const row = next.tiles[ty];
+      if (!row) continue;
+      for (let tx = 0; tx < next.width; tx++) {
+        const tile = row[tx];
+        if (!tile) continue;
+        if (tile.content === 'coin') {
+          tile.content = 'none';
+        }
+        if (tile.coinsLeft !== undefined) {
+          delete tile.coinsLeft;
+        }
+      }
+    }
+  }
+
+  // 4. Remove all power-ups (including SMW [!] exclam blocks & block contents)
+  if (appliedSet.has('no_powerups')) {
+    next.disablePowerUps = true;
+    const allowFallbackCoin = !appliedSet.has('no_coins');
+    for (let ty = 0; ty < next.height; ty++) {
+      const row = next.tiles[ty];
+      if (!row) continue;
+      for (let tx = 0; tx < next.width; tx++) {
+        const tile = row[tx];
+        if (!tile) continue;
+        if (isSmwExclamTileType(tile.type)) {
+          tile.type = 'question_empty';
+          tile.content = 'none';
+        } else if (isPowerUpBoxContent(tile.content)) {
+          tile.content = tile.type === 'question' && allowFallbackCoin ? 'coin' : 'none';
+        }
+      }
+    }
+  }
+
+  // 5. Remove Yoshis in the stage
+  if (appliedSet.has('remove_yoshis')) {
+    next.yoshis = [];
+  }
+
+  // 6. Accelerate enemies
+  if (appliedSet.has('enemies_faster')) {
+    next.enemySpeedMultiplier = Math.min(
+      2.5,
+      Number(((next.enemySpeedMultiplier ?? 1) * 1.45).toFixed(2))
+    );
+  }
+
+  // 7. Enable low gravity
+  if (appliedSet.has('low_gravity')) {
+    next.lowGravity = true;
+  }
+
+  // 8. Halve stage time limit
+  if (appliedSet.has('time_halved')) {
+    next.timeLimit = Math.max(90, Math.round(next.timeLimit * 0.5));
+  }
+
+  const notices = appliedEffects.map(eff => describeStageEntryEffect(eff));
+  return { level: next, matchedRules, appliedEffects, notices };
 }
 
 const VALID_ENEMY_TYPES = new Set<EnemyType>([
@@ -4760,6 +5126,8 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       ? Math.max(0.5, Math.min(2.5, Number(candidateObj.enemySpeedMultiplier.toFixed(2))))
       : undefined;
 
+  const entryConditions = normalizeEntryConditions(candidateObj.entryConditions);
+
   return stripNonSmwPowerUpBoxes(
     sanitizeCustomLevelEntities({
       id: generatedLevelId,
@@ -4786,6 +5154,7 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       entryType,
       entryPipeDir,
       enemySpeedMultiplier,
+      entryConditions,
       dryFinishStartX,
       bossName,
       smwNodeId,

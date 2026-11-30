@@ -34,6 +34,7 @@ import {
   CarryableKind,
   CarryableObject,
   KeyholeEntity,
+  StageEntryContext,
 } from './types.ts';
 import { SpriteAtlas, NES_COLORS } from './sprites.ts';
 import { SoundEngine } from './audio.ts';
@@ -61,6 +62,7 @@ import {
   stripNonSmwPowerUpBoxes,
   isCastleStageForYoshi,
   normalizeHexLevelCode,
+  applyStageEntryConditionsToLevel,
 } from './levels.ts';
 import {
   createSmwWikiWorldStage,
@@ -391,6 +393,10 @@ export class GameEngine {
   public customCampaignIndex: number = 0;
   private keyCavePipeLipKeys: Set<string> = new Set();
   private ceilingTileColumns: boolean[] = [];
+  private spinningTiles: Set<string> = new Set();
+  private stageEntrySnapshot: StageEntryContext | null = null;
+  public activeEntryConditionNotices: string[] = [];
+  private entryConditionBannerTimer: number = 0;
 
   public registerCustomLevels(levels: LevelData[]) {
     this.customLevelRegistry.clear();
@@ -425,6 +431,7 @@ export class GameEngine {
     { id: 'exclam_pink', label: 'BLOCO [!] ROSA', category: 'tile' },
     { id: 'exclam_blue', label: 'BLOCO [!] AZUL', category: 'tile' },
     { id: 'brick', label: 'TIJOLO', category: 'tile' },
+    { id: 'turn_block', label: 'BLOCO GIRATÓRIO', category: 'tile' },
     { id: 'hard_block', label: 'BLOCO DURO', category: 'tile' },
     { id: 'goomba', label: 'GOOMBA', category: 'enemy' },
     { id: 'koopa', label: 'KOOPA VERDE', category: 'enemy' },
@@ -532,8 +539,38 @@ export class GameEngine {
       resolvedLevel.biomeLabel = resolvedLevel.name || 'CAMPANHA PERSONALIZADA';
     }
     resolvedLevel = stripNonSmwPowerUpBoxes(resolvedLevel);
+    this.spinningTiles.clear();
     if (!isRespawn) {
       this.stageElapsedMs = 0;
+      this.stageEntrySnapshot = {
+        onYoshi: this.marioOnYoshi,
+        power: this.marioPower,
+        coins: this.stats.coins,
+        yellowSwitchUnlocked: this.yellowSwitchUnlocked,
+        greenSwitchUnlocked: this.greenSwitchUnlocked,
+        redSwitchUnlocked: this.redSwitchUnlocked,
+        pinkSwitchUnlocked: this.pinkSwitchUnlocked,
+        blueSwitchUnlocked: this.blueSwitchUnlocked,
+      };
+    }
+    const entryCtx: StageEntryContext = this.stageEntrySnapshot ?? {
+      onYoshi: this.marioOnYoshi,
+      power: this.marioPower,
+      coins: this.stats.coins,
+      yellowSwitchUnlocked: this.yellowSwitchUnlocked,
+      greenSwitchUnlocked: this.greenSwitchUnlocked,
+      redSwitchUnlocked: this.redSwitchUnlocked,
+      pinkSwitchUnlocked: this.pinkSwitchUnlocked,
+      blueSwitchUnlocked: this.blueSwitchUnlocked,
+    };
+    const entryCondResult = applyStageEntryConditionsToLevel(resolvedLevel, entryCtx);
+    resolvedLevel = entryCondResult.level;
+    if (!isRespawn) {
+      this.activeEntryConditionNotices = entryCondResult.notices;
+      this.entryConditionBannerTimer = entryCondResult.notices.length > 0 ? 240 : 0;
+    }
+    if (entryCondResult.appliedEffects.includes('remove_yoshis')) {
+      this.marioOnYoshi = false;
     }
     this.level = resolvedLevel;
     this.keyCavePipeLipKeys = new Set();
@@ -790,26 +827,26 @@ export class GameEngine {
         ? '1-4'
         : newLevel.name;
     const timeBonus = this.difficulty === 'easy' ? 80 : this.difficulty === 'hard' ? -80 : 0;
-    this.stats.time = Math.max(150, newLevel.timeLimit + timeBonus);
+    this.stats.time = Math.max(150, resolvedLevel.timeLimit + timeBonus);
     this.stats.difficulty = this.difficulty;
     this.flagY = 3 * GameEngine.TILE_SIZE;
 
-    const speedMult = newLevel.enemySpeedMultiplier ?? 1;
+    const speedMult = resolvedLevel.enemySpeedMultiplier ?? 1;
     const bowserHp =
-      newLevel.smwNodeId === 'wiki-5-castelo'
+      resolvedLevel.smwNodeId === 'wiki-5-castelo'
         ? 6
-        : newLevel.singleplayerWorld !== undefined
-        ? 3 + newLevel.singleplayerWorld
-        : 5 + Math.floor(((newLevel.endlessStage || 1) - 1) / 5) * 2;
-    this.enemySpawnManager.reset(newLevel.endlessStage ?? 0, newLevel.theme);
+        : resolvedLevel.singleplayerWorld !== undefined
+        ? 3 + resolvedLevel.singleplayerWorld
+        : 5 + Math.floor(((resolvedLevel.endlessStage || 1) - 1) / 5) * 2;
+    this.enemySpawnManager.reset(resolvedLevel.endlessStage ?? 0, resolvedLevel.theme);
 
     // Load enemies (avoid spawning enemies directly on top of Mario's respawn position)
-    this.enemies = newLevel.enemies
+    this.enemies = resolvedLevel.enemies
       .filter(e => {
         if (!isRespawn || !this.activeCheckpoint) return true;
         return Math.abs(e.x - this.activeCheckpoint.x) > 20;
       })
-      .map(e => this.buildEnemyFromPlacement(e, speedMult, bowserHp, newLevel.bossName));
+      .map(e => this.buildEnemyFromPlacement(e, speedMult, bowserHp, resolvedLevel.bossName));
 
     // R1.16.1RZ.4: Yoshi (only from custom editor/debug; NEVER spawns inside castles)
     this.yoshis = [];
@@ -855,7 +892,7 @@ export class GameEngine {
 
     // Place standalone coins as items
     this.items = [];
-    newLevel.coins.forEach(c => {
+    resolvedLevel.coins.forEach(c => {
       this.items.push({
         id: this.nextEntityId++,
         type: 'coin',
@@ -910,7 +947,7 @@ export class GameEngine {
 
     this.fireballs = [];
     this.ridingPlatformId = null;
-    this.floatingPlatforms = (newLevel.floatingPlatforms ?? []).map(fp => {
+    this.floatingPlatforms = (resolvedLevel.floatingPlatforms ?? []).map(fp => {
       const phase = fp.phase ?? 0;
       const offset = Math.sin(phase) * fp.range;
       const initX = fp.axis === 'horizontal' ? fp.x + offset : fp.x;
@@ -938,7 +975,7 @@ export class GameEngine {
 
     // Start background music only when gameplay has actually started
     if (this.isGameStarted) {
-      this.startLevelMusic(newLevel.theme);
+      this.startLevelMusic(resolvedLevel.theme);
     } else {
       this.sound.stopMusic();
     }
@@ -1438,7 +1475,7 @@ export class GameEngine {
         };
         let landed = false;
         for (const t of this.getTilesIntersecting(settleBox)) {
-          if (this.isSolidTile(t.tile.type) && this.marioVy >= 0) {
+          if (this.isBlockTileSolid(t.tile) && this.marioVy >= 0) {
             this.marioY = t.tileY * GameEngine.TILE_SIZE - settleHeight;
             this.marioVy = 0;
             this.marioGrounded = true;
@@ -1629,6 +1666,9 @@ export class GameEngine {
     }
     if (this.keyholeHintCooldown > 0) {
       this.keyholeHintCooldown--;
+    }
+    if (this.entryConditionBannerTimer > 0) {
+      this.entryConditionBannerTimer--;
     }
 
     // SMW SELECT button during active gameplay: release stored Reserve Box power-up ("Carteira")
@@ -1886,7 +1926,7 @@ export class GameEngine {
           const feetTy = Math.floor((this.marioY + this.getMarioHeight() + 1) / GameEngine.TILE_SIZE);
           const centerTx = Math.max(0, Math.min(this.level.width - 1, Math.floor((this.marioX + 8) / GameEngine.TILE_SIZE)));
           const belowTile = this.level.tiles[feetTy]?.[centerTx];
-          const hasFloor = Boolean(belowTile && this.isSolidTile(belowTile.type));
+          const hasFloor = this.isBlockTileSolid(belowTile);
           this.marioGrounded = hasFloor;
           this.marioState = hasFloor ? 'idle' : 'falling';
           this.pipeClipLipY = null;
@@ -1906,7 +1946,7 @@ export class GameEngine {
           const feetTy = Math.floor((this.marioY + this.getMarioHeight() + 1) / GameEngine.TILE_SIZE);
           const centerTx = Math.max(0, Math.min(this.level.width - 1, Math.floor((this.marioX + 8) / GameEngine.TILE_SIZE)));
           const belowTile = this.level.tiles[feetTy]?.[centerTx];
-          const hasFloor = Boolean(belowTile && this.isSolidTile(belowTile.type));
+          const hasFloor = this.isBlockTileSolid(belowTile);
           this.marioGrounded = hasFloor;
           this.marioState = hasFloor ? 'idle' : 'falling';
           this.pipeClipLipY = null;
@@ -2549,7 +2589,7 @@ export class GameEngine {
 
     const tilesH = this.getTilesIntersecting(marioBoxH);
     for (const t of tilesH) {
-      if (this.isSolidTile(t.tile.type)) {
+      if (this.isBlockTileSolid(t.tile)) {
         if (this.marioVx > 0) {
           this.marioX = t.tileX * GameEngine.TILE_SIZE - (width + 1);
         } else if (this.marioVx < 0) {
@@ -2605,13 +2645,35 @@ export class GameEngine {
 
     const tilesV = this.getTilesIntersecting(marioBoxV);
     for (const t of tilesV) {
-      if (this.isSolidTile(t.tile.type)) {
+      if (this.isBlockTileSolid(t.tile)) {
         if (this.marioVy > 0) {
           // Landing on floor
           const impactVy = this.marioVy;
           if ((t.tile.type as string) === 'spike' && this.isSpinJumping) {
             this.marioY = t.tileY * GameEngine.TILE_SIZE - height;
             this.triggerSpinBounce(t.tileX * GameEngine.TILE_SIZE + 8, t.tileY * GameEngine.TILE_SIZE);
+            break;
+          }
+          if (t.tile.type === 'turn_block' && this.isSpinJumping) {
+            const tilePxX = t.tileX * GameEngine.TILE_SIZE;
+            const tilePxY = t.tileY * GameEngine.TILE_SIZE;
+            if (t.tile.content === 'coin' || (t.tile.coinsLeft ?? 0) > 0) {
+              this.spawnCoin(tilePxX, tilePxY - 16);
+            }
+            this.level.tiles[t.tileY][t.tileX] = null;
+            this.spinningTiles.delete(`${t.tileX},${t.tileY}`);
+            this.sound.playBrickBreak();
+            this.createBrickDebris(tilePxX, tilePxY);
+            this.addScore(50, tilePxX, tilePxY);
+            this.triggerScreenShake(2.8, 7);
+            this.recordAchievementProgress('bricks_broken', 1);
+            this.marioY = tilePxY - height;
+            const holdBoost = Boolean(this.controls.spinJump || this.controls.jump);
+            this.marioVy = holdBoost ? -4.8 : -3.6;
+            this.marioGrounded = false;
+            this.isSpinJumping = true;
+            this.marioState = 'jumping';
+            this.stompComboCount = 0;
             break;
           }
           if (t.tile.type === 'note_block') {
@@ -2875,6 +2937,33 @@ export class GameEngine {
       return;
     }
 
+    if (block.type === 'turn_block') {
+      if ((block.spinTimer ?? 0) > 0) return;
+      if (block.coinsLeft && block.coinsLeft > 0) {
+        block.coinsLeft--;
+        this.spawnCoin(tx * GameEngine.TILE_SIZE, (ty - 1) * GameEngine.TILE_SIZE);
+        this.particleSystem.emitBrickBumpDust(tx * GameEngine.TILE_SIZE, ty * GameEngine.TILE_SIZE, this.level.theme);
+        if (block.coinsLeft > 0) {
+          return;
+        }
+      } else if (block.content === 'coin') {
+        this.spawnCoin(tx * GameEngine.TILE_SIZE, (ty - 1) * GameEngine.TILE_SIZE);
+        block.content = 'none';
+      } else if (block.content && block.content !== 'none') {
+        this.spawnBlockContent(tx, ty, block.content);
+        block.content = 'none';
+        block.type = 'question_empty';
+        return;
+      } else {
+        this.sound.playBump();
+        this.particleSystem.emitBrickBumpDust(tx * GameEngine.TILE_SIZE, ty * GameEngine.TILE_SIZE, this.level.theme);
+      }
+      block.spinTimer = 240;
+      block.spinMaxTimer = 240;
+      this.spinningTiles.add(`${tx},${ty}`);
+      return;
+    }
+
     if (block.type === 'brick' || block.type === 'underground_brick' || block.type === 'ghost_brick') {
       if (block.coinsLeft && block.coinsLeft > 0) {
         block.coinsLeft--;
@@ -3084,6 +3173,11 @@ export class GameEngine {
   private spawnBlockContent(tx: number, ty: number, content: string) {
     const x = tx * GameEngine.TILE_SIZE;
     const y = ty * GameEngine.TILE_SIZE;
+
+    if (this.level?.disablePowerUps && content !== 'coin') {
+      this.sound.playBump();
+      return;
+    }
 
     if (content === 'coin') {
       this.spawnCoin(x, y - 16);
@@ -3623,7 +3717,7 @@ export class GameEngine {
         const bowserBoxV: Rect = { x: e.x + 2, y: e.y, width: e.width - 4, height: e.height };
         const tilesV = this.getTilesIntersecting(bowserBoxV);
         for (const t of tilesV) {
-          if (this.isSolidTile(t.tile.type) && e.vy > 0) {
+          if (this.isBlockTileSolid(t.tile) && e.vy > 0) {
             const impactVy = e.vy;
             e.y = t.tileY * GameEngine.TILE_SIZE - e.height;
             e.vy = 0;
@@ -3692,7 +3786,7 @@ export class GameEngine {
           const thwompBoxV: Rect = { x: e.x + 2, y: e.y, width: e.width - 4, height: e.height };
           const tilesV = this.getTilesIntersecting(thwompBoxV);
           for (const t of tilesV) {
-            if (this.isSolidTile(t.tile.type) && e.vy > 0) {
+            if (this.isBlockTileSolid(t.tile) && e.vy > 0) {
               e.y = t.tileY * GameEngine.TILE_SIZE - e.height;
               e.vy = 0;
               e.thwompPhase = 'grounded';
@@ -3808,7 +3902,7 @@ export class GameEngine {
       const enemyBoxH: Rect = { x: e.x, y: e.y + 1, width: e.width, height: e.height - 3 };
       const tilesH = this.getTilesIntersecting(enemyBoxH);
       for (const t of tilesH) {
-        if (this.isSolidTile(t.tile.type)) {
+        if (this.isBlockTileSolid(t.tile)) {
           if (e.vx > 0) {
             e.x = t.tileX * GameEngine.TILE_SIZE - e.width;
           } else if (e.vx < 0) {
@@ -3838,7 +3932,7 @@ export class GameEngine {
       let enemyGrounded = false;
       let groundedFloatingPlatform: (typeof this.floatingPlatforms)[number] | null = null;
       for (const t of tilesV) {
-        if (this.isSolidTile(t.tile.type)) {
+        if (this.isBlockTileSolid(t.tile)) {
           if (e.vy > 0) {
             e.y = t.tileY * GameEngine.TILE_SIZE - e.height;
             if (e.type === 'paratroopa') {
@@ -3924,7 +4018,7 @@ export class GameEngine {
           const footTY = Math.floor((e.y + e.height + 2) / GameEngine.TILE_SIZE);
           if (probeTX >= 0 && probeTX < this.level.width && footTY >= 0 && footTY < this.level.height) {
             const groundAhead = this.level.tiles[footTY]?.[probeTX];
-            if (!groundAhead || !this.isSolidTile(groundAhead.type)) {
+            if (!this.isBlockTileSolid(groundAhead)) {
               e.vx = -e.vx;
               e.facing = e.vx > 0 ? 'right' : 'left';
             }
@@ -4017,12 +4111,12 @@ export class GameEngine {
             }
 
             // Ensure separation doesn't push either enemy into a solid pipe/wall
-            const eHitsWall = this.getTilesIntersecting({ x: e.x, y: e.y + 1, width: e.width, height: e.height - 3 }).some(t => this.isSolidTile(t.tile.type));
+            const eHitsWall = this.getTilesIntersecting({ x: e.x, y: e.y + 1, width: e.width, height: e.height - 3 }).some(t => this.isBlockTileSolid(t.tile));
             if (eHitsWall) {
               e.x = prevEX;
             }
             if (other.state === 'walk') {
-              const otherHitsWall = this.getTilesIntersecting({ x: other.x, y: other.y + 1, width: other.width, height: other.height - 3 }).some(t => this.isSolidTile(t.tile.type));
+              const otherHitsWall = this.getTilesIntersecting({ x: other.x, y: other.y + 1, width: other.width, height: other.height - 3 }).some(t => this.isBlockTileSolid(t.tile));
               if (otherHitsWall) {
                 other.x = prevOtherX;
               }
@@ -4613,7 +4707,7 @@ export class GameEngine {
           const itemBoxH: Rect = { x: item.x, y: item.y, width: item.width, height: item.height - 2 };
           const tilesH = this.getTilesIntersecting(itemBoxH);
           for (const t of tilesH) {
-            if (this.isSolidTile(t.tile.type)) {
+            if (this.isBlockTileSolid(t.tile)) {
               item.vx = -item.vx;
               item.x += item.vx;
               break;
@@ -4630,7 +4724,7 @@ export class GameEngine {
         const itemBoxV: Rect = { x: item.x, y: item.y, width: item.width, height: item.height };
         const tilesV = this.getTilesIntersecting(itemBoxV);
         for (const t of tilesV) {
-          if (this.isSolidTile(t.tile.type)) {
+          if (this.isBlockTileSolid(t.tile)) {
             if (item.vy > 0) {
               item.y = t.tileY * GameEngine.TILE_SIZE - item.height;
               if (item.type === 'star') {
@@ -4760,7 +4854,7 @@ export class GameEngine {
       // Shift up 16px so feet remain anchored on ground, while protecting against tight ceiling clipping
       const targetY = this.marioY - 16;
       const headTiles = this.getTilesIntersecting({ x: this.marioX + 1, y: targetY, width: 14, height: 14 }).filter(t =>
-        this.isSolidTile(t.tile.type)
+        this.isBlockTileSolid(t.tile)
       );
       if (headTiles.length === 0) {
         this.marioY = targetY;
@@ -4771,7 +4865,7 @@ export class GameEngine {
           y: ceilingBottom,
           width: 14,
           height: 30,
-        }).some(t => this.isSolidTile(t.tile.type));
+        }).some(t => this.isBlockTileSolid(t.tile));
         if (spaceBelowClear) {
           this.marioY = ceilingBottom;
         } else {
@@ -4930,7 +5024,7 @@ export class GameEngine {
       const fbBoxH: Rect = { x: fb.x, y: fb.y, width: 8, height: 8 };
       const tilesH = this.getTilesIntersecting(fbBoxH);
       for (const t of tilesH) {
-        if (this.isSolidTile(t.tile.type)) {
+        if (this.isBlockTileSolid(t.tile)) {
           fb.exploding = true;
           break;
         }
@@ -4943,7 +5037,7 @@ export class GameEngine {
       const fbBox: Rect = { x: fb.x, y: fb.y, width: 8, height: 8 };
       const tilesV = this.getTilesIntersecting(fbBox);
       for (const t of tilesV) {
-        if (this.isSolidTile(t.tile.type)) {
+        if (this.isBlockTileSolid(t.tile)) {
           if (fb.vy > 0) {
             fb.y = t.tileY * GameEngine.TILE_SIZE - 8;
             fb.vy = -3.8; // Bounce up
@@ -5795,6 +5889,8 @@ export class GameEngine {
         newTile = { type: 'exclam_blue', content: 'leaf', bumpOffset: 0, bumpVel: 0 };
       } else if (spec.id === 'brick') {
         newTile = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      } else if (spec.id === 'turn_block') {
+        newTile = { type: 'turn_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
       } else {
         newTile = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
       }
@@ -5990,7 +6086,7 @@ export class GameEngine {
     }
   }
 
-  // --- BLOCK BUMP ANIMATION ---
+  // --- BLOCK BUMP & SPINNING BLOCK ANIMATION ---
   private updateBlocks() {
     for (let y = 0; y < this.level.height; y++) {
       for (let x = 0; x < this.level.width; x++) {
@@ -6001,6 +6097,37 @@ export class GameEngine {
           if (block.bumpOffset >= 0) {
             block.bumpOffset = 0;
             block.bumpVel = 0;
+          }
+        }
+      }
+    }
+
+    if (this.spinningTiles.size > 0) {
+      const marioBox = this.getMarioHitbox();
+      for (const key of Array.from(this.spinningTiles)) {
+        const [txStr, tyStr] = key.split(',');
+        const tx = Number(txStr);
+        const ty = Number(tyStr);
+        const block = this.level.tiles[ty]?.[tx];
+        if (!block || block.type !== 'turn_block' || !block.spinTimer || block.spinTimer <= 0) {
+          this.spinningTiles.delete(key);
+          continue;
+        }
+        block.spinTimer--;
+        if (block.spinTimer <= 0) {
+          const tileRect: Rect = {
+            x: tx * GameEngine.TILE_SIZE,
+            y: ty * GameEngine.TILE_SIZE,
+            width: GameEngine.TILE_SIZE,
+            height: GameEngine.TILE_SIZE,
+          };
+          if (this.rectsIntersect(marioBox, tileRect)) {
+            // Keep spinning briefly until Mario exits the tile cell to avoid getting stuck inside
+            block.spinTimer = 4;
+          } else {
+            block.spinTimer = 0;
+            delete block.spinMaxTimer;
+            this.spinningTiles.delete(key);
           }
         }
       }
@@ -6720,6 +6847,7 @@ export class GameEngine {
           block.type === 'ghost_brick' ||
           block.type === 'question' ||
           block.type === 'note_block' ||
+          block.type === 'turn_block' ||
           (exclamCol !== null && this.isSwitchUnlocked(exclamCol)))
       ) {
         this.hitBlock(hitTileX, hitTileY, block);
@@ -6826,7 +6954,7 @@ export class GameEngine {
         const hBox: Rect = { x: yoshi.x, y: yoshi.y, width: yoshi.width, height: yoshi.height - 2 };
         const hTiles = this.getTilesIntersecting(hBox);
         for (const t of hTiles) {
-          if (this.isSolidTile(t.tile.type)) {
+          if (this.isBlockTileSolid(t.tile)) {
             if (yoshi.vx > 0) {
               yoshi.x = t.tileX * GameEngine.TILE_SIZE - yoshi.width;
               yoshi.vx = -Math.abs(yoshi.vx);
@@ -6847,7 +6975,7 @@ export class GameEngine {
       const vBox: Rect = { x: yoshi.x + 2, y: yoshi.y, width: yoshi.width - 4, height: yoshi.height };
       const vTiles = this.getTilesIntersecting(vBox);
       for (const t of vTiles) {
-        if (this.isSolidTile(t.tile.type) && yoshi.vy >= 0) {
+        if (this.isBlockTileSolid(t.tile) && yoshi.vy >= 0) {
           yoshi.y = t.tileY * GameEngine.TILE_SIZE - yoshi.height;
           yoshi.vy = 0;
           break;
@@ -7077,7 +7205,7 @@ export class GameEngine {
           height: obj.height - 4,
         });
         for (const t of hTiles) {
-          if (this.isSolidTile(t.tile.type)) {
+          if (this.isBlockTileSolid(t.tile)) {
             if (obj.vx > 0) {
               obj.x = t.tileX * GameEngine.TILE_SIZE - obj.width;
             } else if (obj.vx < 0) {
@@ -7099,7 +7227,7 @@ export class GameEngine {
           height: obj.height,
         });
         for (const t of vTiles) {
-          if (this.isSolidTile(t.tile.type)) {
+          if (this.isBlockTileSolid(t.tile)) {
             if (obj.vy >= 0) {
               obj.y = t.tileY * GameEngine.TILE_SIZE - obj.height;
               obj.vy = 0;
@@ -8270,7 +8398,11 @@ export class GameEngine {
     }
   }
 
-  public playCustomLevel(customLevel: LevelData, immortality: boolean = false) {
+  public playCustomLevel(
+    customLevel: LevelData,
+    immortality: boolean = false,
+    entryOverrides?: Partial<StageEntryContext>
+  ) {
     this.customSubAreaOrigin = null;
     this.customCampaignLevels = [];
     this.customCampaignIndex = 0;
@@ -8321,7 +8453,7 @@ export class GameEngine {
     this.reservePowerUp = null;
     this.stats = {
       score: 0,
-      coins: 0,
+      coins: entryOverrides?.coins ?? 0,
       world: customLevel.name || 'CUSTOM',
       time: customLevel.timeLimit || 400,
       lives: this.infiniteLives ? 99 : initialLives,
@@ -8343,7 +8475,11 @@ export class GameEngine {
     this.isPaused = false;
     this.isGameStarted = true;
     this.endlessStage = 0;
-    this.marioPower = this.difficulty === 'easy' ? 'super' : 'small';
+    this.marioPower = entryOverrides?.power ?? (this.difficulty === 'easy' ? 'super' : 'small');
+    this.marioOnYoshi = entryOverrides?.onYoshi ?? false;
+    if (entryOverrides?.yellowSwitchUnlocked !== undefined) {
+      this.yellowSwitchUnlocked = entryOverrides.yellowSwitchUnlocked;
+    }
     this.marioStarTimer = 0;
     const sanitized = sanitizeCustomLevelEntities(customLevel).level;
     const prepared: LevelData = { ...sanitized, isCustom: true };
@@ -8890,11 +9026,20 @@ export class GameEngine {
       type === 'cloud_block' ||
       type === 'obsidian_brick' ||
       type === 'note_block' ||
+      type === 'turn_block' ||
       this.isAnySwitchTile(type) ||
       type === 'bonus_block' ||
       (this.getExclamBlockColor(type) !== null &&
         this.isSwitchUnlocked(this.getExclamBlockColor(type)!))
     );
+  }
+
+  private isBlockTileSolid(tile: BlockTile | null | undefined): boolean {
+    if (!tile) return false;
+    if (tile.type === 'turn_block' && (tile.spinTimer ?? 0) > 0) {
+      return false;
+    }
+    return this.isSolidTile(tile.type);
   }
 
   private getTilesIntersecting(rect: Rect): { tileX: number; tileY: number; tile: BlockTile }[] {
@@ -8953,6 +9098,18 @@ export class GameEngine {
         ctx.fillStyle = '#58f898';
         ctx.font = '6px "Press Start 2P", monospace';
         ctx.fillText(`SEED: ${formatEndlessSeed(this.level.seed)}`, GameEngine.NES_WIDTH / 2, 152);
+        ctx.font = '8px "Press Start 2P", monospace';
+        ctx.fillStyle = '#ffffff';
+      }
+
+      if (this.activeEntryConditionNotices.length > 0) {
+        ctx.fillStyle = '#f8a838';
+        ctx.font = '5px "Press Start 2P", monospace';
+        ctx.fillText(
+          `CONDICAO: ${this.activeEntryConditionNotices.slice(0, 2).join(' + ')}`,
+          GameEngine.NES_WIDTH / 2,
+          174
+        );
         ctx.font = '8px "Press Start 2P", monospace';
         ctx.fillStyle = '#ffffff';
       }
@@ -9263,6 +9420,22 @@ export class GameEngine {
         const wColor = this.wCoinsCollected >= 4 ? '#58f898' : '#f8d838';
         drawShadowText(`W:${this.wCoinsCollected}/${this.wCoinsTotal}`, 216, 30, wColor);
       }
+    }
+
+    if (this.entryConditionBannerTimer > 0 && this.activeEntryConditionNotices.length > 0) {
+      const label = `REGRA: ${this.activeEntryConditionNotices.slice(0, 2).join(' · ')}`;
+      ctx.font = '5px "Press Start 2P", monospace';
+      const tw = Math.min(236, Math.max(80, label.length * 5 + 10));
+      const bx = Math.round((GameEngine.NES_WIDTH - tw) / 2);
+      const by = 45;
+      ctx.fillStyle = 'rgba(16, 12, 28, 0.86)';
+      ctx.fillRect(bx, by, tw, 12);
+      ctx.strokeStyle = '#f8b838';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, tw - 1, 11);
+      ctx.textAlign = 'center';
+      drawShadowText(label, GameEngine.NES_WIDTH / 2, by + 8, '#fce078');
+      ctx.textAlign = 'left';
     }
 
     ctx.restore();
@@ -10531,6 +10704,24 @@ export class GameEngine {
           case 'note_block':
             ctx.drawImage(this.atlas.tileNoteBlock, screenX, screenY);
             break;
+          case 'turn_block': {
+            const spinT = block.spinTimer ?? 0;
+            if (spinT > 0) {
+              const spinIdx = Math.floor(spinT / 3) % this.atlas.tileTurnBlockSpinFrames.length;
+              const isRecovering = spinT <= 45 && Math.floor(spinT / 4) % 2 === 0;
+              if (isRecovering) {
+                ctx.save();
+                ctx.globalAlpha = 0.6;
+                ctx.drawImage(this.atlas.tileTurnBlockSpinFrames[spinIdx], screenX, screenY);
+                ctx.restore();
+              } else {
+                ctx.drawImage(this.atlas.tileTurnBlockSpinFrames[spinIdx], screenX, screenY);
+              }
+            } else {
+              ctx.drawImage(this.atlas.tileTurnBlock, screenX, screenY);
+            }
+            break;
+          }
         }
       }
     }
@@ -11702,6 +11893,9 @@ export class GameEngine {
         break;
       case 'brick':
         sprite = this.atlas.tileBrick;
+        break;
+      case 'turn_block':
+        sprite = this.atlas.tileTurnBlock;
         break;
       case 'hard_block':
         sprite = this.atlas.tileHardBlock;
