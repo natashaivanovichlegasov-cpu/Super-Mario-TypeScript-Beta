@@ -5347,6 +5347,52 @@ async function runR116FixesTests() {
     assert.ok(settingsSrc.includes('endless-seed-input'));
     assert.ok(settingsSrc.includes('4 Mansão'));
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.19.35S.7'));
+
+    // 9. Modo das 7 Fases (Singleplayer 7 Mundos): usa o mesmo sistema Seed+PRNG nos 5 biomas e nunca repete mapas entre jogos/entradas
+    const spCallA = createSingleplayerLevel(1, 1);
+    const spCallB = createSingleplayerLevel(1, 1);
+    assert.notEqual(spCallA.seed, spCallB.seed, 'Entrar em um mapa do Modo 7 Fases sem seed fixa deve gerar seed diferente a cada vez');
+    let spTileDiffs = 0;
+    const minSpW = Math.min(spCallA.width, spCallB.width);
+    for (let tx = 0; tx < minSpW; tx++) {
+      for (let ty = 0; ty < 15; ty++) {
+        if (spCallA.tiles[ty][tx]?.type !== spCallB.tiles[ty][tx]?.type) spTileDiffs++;
+      }
+    }
+    assert.ok(spTileDiffs > 0 || spCallA.width !== spCallB.width, 'Nenhuma vez os mapas de createSingleplayerLevel serão iguais');
+
+    // Mesma seed explícita continua reproduzindo exatamente o mesmo mundo nos 5 biomas (Overworld, Caverna, Água, Mansão, Castelo)
+    const seededW2A = [1, 2, 3, 4, 5].map(st => createSingleplayerLevel(2, st, { seedOverride: 'W7-SEED-99' }));
+    const seededW2B = [1, 2, 3, 4, 5].map(st => createSingleplayerLevel(2, st, { seedOverride: 'W7-SEED-99' }));
+    assert.deepEqual(
+      seededW2A.map(l => l.theme),
+      ['overworld', 'underwater', 'underground', 'overworld', 'castle']
+    );
+    assert.equal(seededW2A[0].seed, seededW2B[0].seed);
+    assert.deepEqual(seededW2A[1].pipeWarps, seededW2B[1].pipeWarps);
+    assert.deepEqual(seededW2A[4].enemies, seededW2B[4].enemies);
+
+    // Mansão (1-4) e Água (2-2) do Modo 7 Fases herdam porta externa e cano de superfície do sistema R1.19.35S.7
+    const spGhost = createSingleplayerLevel(1, 4, { seedOverride: 'GHOST-77' });
+    assert.equal(spGhost.theme, 'ghost_house');
+    assert.ok(spGhost.dryFinishStartX !== undefined && spGhost.dryFinishStartX > 0);
+    assert.ok(spGhost.pipeWarps?.some(pw => pw.type === 'door'));
+    assert.equal(spGhost.wCoins?.length, 4);
+
+    // Iniciar um novo jogo ou reiniciar no Modo 7 Fases gera nova seed inicial que alimenta todo o mundo
+    const spGameEngine = createFreshEngine();
+    spGameEngine.startSingleplayerCampaign(1, 1);
+    const run1Seed = spGameEngine.singleplayerSeed;
+    assert.ok(run1Seed > 0);
+    assert.equal(spGameEngine.stats.endlessSeed, run1Seed);
+    spGameEngine.advanceToNextLevel(); // 1-2 Caverna
+    assert.equal(spGameEngine.singleplayerSeed, run1Seed);
+    assert.equal(spGameEngine.level.theme, 'underground');
+    assert.equal(spGameEngine.level.seed, run1Seed);
+
+    spGameEngine.restartGame(); // Novo jogo gera seed totalmente diferente
+    const run2Seed = spGameEngine.singleplayerSeed;
+    assert.notEqual(run2Seed, run1Seed, 'Novo jogo no Modo 7 Fases deve gerar nova Seed');
   });
 
   await test('R1.24.12X.8: Botões Azul e Ciano usados não reaparecem antes de morrer, exceto nos Palácios dos Botões', () => {
@@ -7338,6 +7384,80 @@ async function runEndingCreditsTests() {
     assert.ok(canvasSrc.includes('EndingCreditsOverlay'));
     assert.ok(canvasSrc.includes('handleCompleteEndingCredits'));
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.31.CR.1'));
+  });
+
+  await test('Fases do Modo World (Mundos 1-7, Submundos 1-7, Biomas 0115..011C e Palácios) são maiores e estruturalmente distintas entre si', () => {
+    const pack = getDefaultWorldMapJson();
+    const layoutFingerprints = new Map<string, string>();
+    let checkedWorldStages = 0;
+
+    const fingerprintStage = (lvl: LevelData) => {
+      const cols: string[] = [];
+      for (let x = 0; x < lvl.width; x++) {
+        let colBits = '';
+        for (let y = 0; y < lvl.height; y++) {
+          const t = lvl.tiles[y]?.[x];
+          colBits += t ? t.type[0] : '.';
+        }
+        cols.push(colBits);
+      }
+      const fpSig = (lvl.floatingPlatforms || []).map(f => `${f.x},${f.y},${f.axis}`).join(';');
+      return `${lvl.width}|${cols.join('')}|${fpSig}`;
+    };
+
+    for (const island of pack.islands) {
+      for (const node of island.nodes) {
+        if (isSmwPortalNode(node)) continue;
+        const stage = resolveWorldStageForNode(node, [], island.name);
+        if (node.isSwitchPalace) {
+          if (node.id !== 'wiki-switch-yellow') {
+            assert.ok(
+              stage.width >= 124,
+              `${island.id}/${node.code}: palácio de botão deve ser expandido (${stage.width} >= 124)`
+            );
+          }
+        } else {
+          assert.ok(
+            stage.width >= 164,
+            `${island.id}/${node.code}: fase do Modo World deve ter largura >= 164 (atual: ${stage.width})`
+          );
+        }
+        assert.equal(hasValidStageGoal(stage) || node.id === 'wiki-2-caverna', true);
+
+        const fp = fingerprintStage(stage);
+        const collision = layoutFingerprints.get(fp);
+        assert.equal(
+          collision,
+          undefined,
+          `${island.id}/${node.code} não pode repetir o mesmo layout de ${collision}`
+        );
+        layoutFingerprints.set(fp, `${island.id}/${node.code}`);
+        checkedWorldStages++;
+      }
+    }
+    assert.ok(checkedWorldStages >= 50, `Esperado >= 50 nós jogáveis no Modo World (encontrados: ${checkedWorldStages})`);
+
+    // Todos os 8 biomas (0115..011C) devem ser grandes (>= 168) e únicos entre si
+    const biomeFactories = [
+      createWorldDesertStage,
+      createWorldSnowStage,
+      createWorldSkyStage,
+      createWorldForestStage,
+      createWorldVolcanoStage,
+      createWorldNightStage,
+      createWorldSunsetStage,
+      createWorldStarWorldStage,
+    ];
+    const biomeFps = new Set<string>();
+    for (const factory of biomeFactories) {
+      const bStage = factory();
+      assert.ok(bStage.width >= 168, `${bStage.hexId} deve ter largura >= 168 (atual: ${bStage.width})`);
+      const bFp = fingerprintStage(bStage);
+      assert.equal(biomeFps.has(bFp), false, `${bStage.hexId} não pode compartilhar layout idêntico com outro bioma`);
+      biomeFps.add(bFp);
+    }
+
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.31.MW.1'));
   });
 }
 

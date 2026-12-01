@@ -25,6 +25,18 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.31.MW.1',
+    version: 'R1.31.MW.1',
+    label: 'Correção · Fases Maiores e Únicas em Todo o Modo World',
+    title: 'Todas as Fases dos Mundos 2–7, Submundos 1–7, Biomas (0115..011C) e Palácios Reconstruídas com Tamanho Expandido e Layouts Exclusivos',
+    isFix: true,
+    items: [
+      'Todas as 42 fases dos Mundos 2–7 e Submundos 1–7 foram expandidas de 76–88 colunas para 164–222 colunas (alcançando o porte completo das fases do Mundo 1), com 5 atos distintos por fase, checkpoints centrais, moedas W, plataformas móveis, blocos giratórios e caixas de mensagem.',
+      'As 8 fases de bioma (Deserto 0115, Neve 0116, Céu 0117, Floresta 0118, Vulcão 0119, Noite 011A, Pôr-do-Sol 011B e Star World 011C) agora possuem arquiteturas totalmente independentes e únicas entre si (170–196 colunas).',
+      'Os Palácios de Botão Verde, Vermelho, Rosa e Azul (128–146 colunas) também ganharam circuitos de obstáculos distintos e progressivos.',
+    ],
+  },
+  {
     uid: 'R1.31.CR.1',
     version: 'R1.31.CR.1',
     label: 'Novidade · Créditos Finais após Resgatar a Princesa Femboy',
@@ -226,14 +238,14 @@ export const GAME_UPDATES: UpdateEntry[] = [
   {
     uid: 'R1.19.35S.7',
     version: 'R1.19.35S.7',
-    label: 'Correção · Seed & Chunks no Modo Infinito',
-    title: 'Sistema de Seed Repetível e Geração Sob Demanda por Chunks nos 5 Biomas do Modo Infinito',
+    label: 'Correção · Seed & Chunks (Infinito e 7 Fases)',
+    title: 'Sistema de Seed Repetível e PRNG nos 5 Biomas (Modo Infinito e Modo 7 Fases)',
     isFix: true,
     items: [
       'Ciclo do Modo Infinito ampliado para os 5 biomas completos: 1 Overworld → 2 Caverna → 3 Água → 4 Mansão dos Fantasmas (com Boo, Dry Bones e Porta de saída externa) → 5 Castelo com Bowser.',
-      'Implementado sistema de Seed determinístico compartilhado entre todos os biomas e ciclos: a mesma seed gera exatamente o mesmo mundo repetível, mantendo a semente ao avançar de fase.',
-      'Streaming sob demanda por Chunks (16 colunas por pedaço): em vez de pré-gerar o mapa inteiro na memória, o jogo calcula cada chunk dinamicamente conforme o jogador se aproxima, escalando velocidade, abismos, plataformas móveis, recifes, lava e densidade de inimigos.',
-      'Adicionado seletor/campo de Seed (numérica ou texto) e botão de seed aleatória na aba de Modo Sem Fim em Configurações, além da exibição da Seed na tela de apresentação da fase.',
+      'Modo das 7 Fases (Singleplayer 7 Mundos × 5 fases): Overworld, Caverna, Água, Mansão dos Fantasmas e Castelo agora utilizam o mesmo sistema de Seed + algoritmo PRNG (Mulberry32) para gerar mundos inteiros inéditos a cada novo jogo ou entrada em mapa.',
+      'Nenhuma vez os mapas serão iguais: cada nova partida ou chamada direta gera uma nova Seed exclusiva que alimenta todos os blocos, abismos, plataformas, canos, portas e inimigos dos 5 biomas.',
+      'Streaming sob demanda por Chunks (16 colunas por pedaço) no Modo Infinito e geração completa por chunks no Modo 7 Fases, mantendo seletor/campo de Seed em Configurações e exibição da Seed na tela de apresentação da fase.',
     ],
   },
   {

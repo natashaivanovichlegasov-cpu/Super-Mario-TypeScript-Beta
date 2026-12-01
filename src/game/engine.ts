@@ -53,6 +53,7 @@ import {
   materializeEndlessChunk,
   normalizeEndlessSeed,
   formatEndlessSeed,
+  generateUniqueRunSeed,
   ENDLESS_CHUNK_WIDTH,
   createSingleplayerLevel,
   SINGLEPLAYER_WORLD_COUNT,
@@ -244,6 +245,7 @@ export class GameEngine {
   public intermissionTimer: number = 0;
   public endlessStage: number = 0;
   public endlessSeed: number = 0;
+  public singleplayerSeed: number = 0;
   public onLevelChanged?: (level: LevelData) => void;
 
   // Checkpoint State
@@ -686,9 +688,12 @@ export class GameEngine {
       this.singleplayerWorld = resolvedLevel.singleplayerWorld;
       this.singleplayerStage = resolvedLevel.singleplayerStage;
       this.endlessStage = 0;
+      if (resolvedLevel.seed !== undefined) {
+        this.singleplayerSeed = normalizeEndlessSeed(resolvedLevel.seed);
+      }
     } else if (resolvedLevel.endlessStage !== undefined) {
       this.endlessStage = resolvedLevel.endlessStage;
-      this.endlessSeed = normalizeEndlessSeed(resolvedLevel.seed ?? (this.endlessSeed || Date.now()));
+      this.endlessSeed = normalizeEndlessSeed(resolvedLevel.seed ?? (this.endlessSeed || generateUniqueRunSeed()));
     } else if (
       resolvedLevel.id === 'world-1-1' ||
       resolvedLevel.id === 'world-1-2' ||
@@ -702,6 +707,16 @@ export class GameEngine {
     if (resolvedLevel.endlessStage !== undefined && resolvedLevel.endlessStage > 0) {
       this.stats.endlessSeed = this.endlessSeed;
       this.stats.endlessSeedCode = formatEndlessSeed(this.endlessSeed);
+      this.stats.endlessBiome = resolvedLevel.biomeLabel;
+      this.stats.endlessChunksGenerated = resolvedLevel.generatedChunkIndices?.length ?? 0;
+      this.stats.endlessTotalChunks = resolvedLevel.totalChunks;
+    } else if (
+      resolvedLevel.singleplayerWorld !== undefined &&
+      resolvedLevel.seed !== undefined
+    ) {
+      const spSeed = normalizeEndlessSeed(resolvedLevel.seed);
+      this.stats.endlessSeed = spSeed;
+      this.stats.endlessSeedCode = formatEndlessSeed(spSeed);
       this.stats.endlessBiome = resolvedLevel.biomeLabel;
       this.stats.endlessChunksGenerated = resolvedLevel.generatedChunkIndices?.length ?? 0;
       this.stats.endlessTotalChunks = resolvedLevel.totalChunks;
@@ -1006,6 +1021,10 @@ export class GameEngine {
 
   public setEndlessSeed(seedInput: number | string) {
     this.endlessSeed = normalizeEndlessSeed(seedInput);
+  }
+
+  public setSingleplayerSeed(seedInput: number | string) {
+    this.singleplayerSeed = normalizeEndlessSeed(seedInput);
   }
 
   private buildEnemyFromPlacement(
@@ -8380,10 +8399,21 @@ export class GameEngine {
     ) {
       const currW = this.level.singleplayerWorld;
       const currS = this.level.singleplayerStage;
+      const campaignSeed =
+        this.singleplayerSeed > 0 ? this.singleplayerSeed : generateUniqueRunSeed();
+      this.singleplayerSeed = campaignSeed;
       if (currS < SINGLEPLAYER_STAGES_PER_WORLD) {
-        this.loadLevel(createSingleplayerLevel(currW, currS + 1), true, false);
+        this.loadLevel(
+          createSingleplayerLevel(currW, currS + 1, { seedOverride: campaignSeed }),
+          true,
+          false
+        );
       } else if (currW < SINGLEPLAYER_WORLD_COUNT) {
-        this.loadLevel(createSingleplayerLevel(currW + 1, 1), true, false);
+        this.loadLevel(
+          createSingleplayerLevel(currW + 1, 1, { seedOverride: campaignSeed }),
+          true,
+          false
+        );
       } else {
         this.startEndingCredits('singleplayer');
       }
@@ -8399,7 +8429,7 @@ export class GameEngine {
       this.loadLevel(createWorld1_4(), true, false);
     } else if (this.level.id === 'world-1-4') {
       // After beating Castle 1-4, continue infinitely through Cycle 2+ (5-biome seeded cycle)
-      const seed = this.endlessSeed > 0 ? this.endlessSeed : normalizeEndlessSeed(Date.now());
+      const seed = this.endlessSeed > 0 ? this.endlessSeed : generateUniqueRunSeed();
       this.endlessSeed = seed;
       this.loadLevel(createEndlessLevel(seed, 6), true, false);
     } else {
@@ -8407,7 +8437,7 @@ export class GameEngine {
       const seed =
         this.endlessSeed > 0
           ? this.endlessSeed
-          : normalizeEndlessSeed(this.level.seed ?? Date.now());
+          : normalizeEndlessSeed(this.level.seed ?? generateUniqueRunSeed());
       this.endlessSeed = seed;
       this.loadLevel(createEndlessLevel(seed, nextStage), true, false);
     }
@@ -8692,7 +8722,11 @@ export class GameEngine {
     };
   }
 
-  public startSingleplayerCampaign(world: number = 1, stage: number = 1) {
+  public startSingleplayerCampaign(
+    world: number = 1,
+    stage: number = 1,
+    seedInput?: number | string
+  ) {
     this.customCampaignLevels = [];
     this.customCampaignIndex = 0;
     this.communityLevelId = null;
@@ -8702,6 +8736,8 @@ export class GameEngine {
     this.gameMode = 'singleplayer';
     this.singleplayerWorld = Math.max(1, Math.min(SINGLEPLAYER_WORLD_COUNT, Math.floor(world)));
     this.singleplayerStage = Math.max(1, Math.min(SINGLEPLAYER_STAGES_PER_WORLD, Math.floor(stage)));
+    this.singleplayerSeed =
+      seedInput !== undefined ? normalizeEndlessSeed(seedInput) : generateUniqueRunSeed();
     this.isCampaignVictory = false;
     this.isEndingCreditsActive = false;
     this.endingCreditsSource = null;
@@ -8734,7 +8770,9 @@ export class GameEngine {
     this.pendingBonusStage = false;
     this.isBonusStageActive = false;
     this.reservePowerUp = null;
-    const firstLevel = createSingleplayerLevel(this.singleplayerWorld, this.singleplayerStage);
+    const firstLevel = createSingleplayerLevel(this.singleplayerWorld, this.singleplayerStage, {
+      seedOverride: this.singleplayerSeed,
+    });
     this.stats = {
       score: 0,
       coins: 0,
@@ -8751,6 +8789,9 @@ export class GameEngine {
       reservePowerUp: null,
       wCoinsCollected: 0,
       wCoinsTotal: 0,
+      endlessSeed: this.singleplayerSeed,
+      endlessSeedCode: formatEndlessSeed(this.singleplayerSeed),
+      endlessBiome: firstLevel.biomeLabel,
     };
 
     this.isPaused = false;
@@ -8931,6 +8972,7 @@ export class GameEngine {
       this.startSingleplayerCampaign(1, 1);
       return;
     }
+    this.endlessSeed = 0;
 
     this.isCampaignVictory = false;
     this.isEndingCreditsActive = false;
@@ -9199,7 +9241,10 @@ export class GameEngine {
       ctx.drawImage(this.atlas.marioSmallIdle, iconX, iconY);
       ctx.fillText(`x  ${this.stats.lives}`, iconX + 36, iconY + 12);
 
-      if (this.level.endlessStage && this.level.seed !== undefined) {
+      if (
+        (this.level.endlessStage || this.level.singleplayerWorld !== undefined) &&
+        this.level.seed !== undefined
+      ) {
         ctx.fillStyle = '#58f898';
         ctx.font = '6px "Press Start 2P", monospace';
         ctx.fillText(`SEED: ${formatEndlessSeed(this.level.seed)}`, GameEngine.NES_WIDTH / 2, 152);

@@ -301,7 +301,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Crown className="w-4 h-4 text-pink-300 shrink-0" />
                     <div>
                       <span className="block font-bold text-pink-300">Modo Singleplayer (7 Mundos · 35 Fases)</span>
-                      <span className="text-[10px] text-pink-100/75">7 Mundos × 5 Fases · Resgate a Princesa Femboy no Castelo 7-5</span>
+                      <span className="text-[10px] text-pink-100/75">
+                        Overworld, Caverna, Água, Mansão e Castelo com Seed PRNG única a cada novo jogo
+                      </span>
                     </div>
                   </div>
                   <span className="text-[9px] font-['Press_Start_2P',monospace] text-pink-200 shrink-0 inline-flex items-center gap-1">

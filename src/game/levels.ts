@@ -1114,6 +1114,22 @@ export function formatEndlessSeed(seed: number): string {
   return String(normalizeEndlessSeed(seed)).padStart(7, '0');
 }
 
+let __proceduralSeedCounter = 0;
+let __lastUniqueRunSeed = 0;
+
+export function generateUniqueRunSeed(): number {
+  __proceduralSeedCounter = (__proceduralSeedCounter + 1) >>> 0;
+  const timeMix = Math.imul(Date.now() ^ __proceduralSeedCounter, 0x9e3779b1) >>> 0;
+  const randMix = Math.floor(Math.random() * 0xffffffff) >>> 0;
+  const combined = (timeMix ^ randMix ^ Math.imul(__proceduralSeedCounter, 0x85ebca6b)) >>> 0;
+  let candidate = normalizeEndlessSeed(combined);
+  if (candidate === __lastUniqueRunSeed) {
+    candidate = normalizeEndlessSeed(candidate + 1 + (__proceduralSeedCounter % 97));
+  }
+  __lastUniqueRunSeed = candidate;
+  return candidate;
+}
+
 export function hashEndlessChunkSeed(
   seed: number | string,
   endlessStage: number,
@@ -1158,16 +1174,24 @@ interface EndlessLayoutSpec {
   wCoinChunks: number[];
 }
 
+interface EndlessLayoutOptions {
+  themeOverride?: (typeof ENDLESS_BIOME_CYCLE)[number];
+  levelIdOverride?: string;
+  biomeLabelOverride?: string;
+  chunkCountOverride?: number;
+}
+
 function getEndlessLayoutSpec(
   seedInput: number | string,
-  endlessStage: number
+  endlessStage: number,
+  options?: EndlessLayoutOptions
 ): EndlessLayoutSpec {
   const stage = Math.max(1, Math.floor(endlessStage));
   const normalizedSeed = normalizeEndlessSeed(seedInput);
   const seedCode = formatEndlessSeed(normalizedSeed);
   const cycleIndex = (stage - 1) % ENDLESS_BIOME_CYCLE.length;
   const cycleNumber = Math.floor((stage - 1) / ENDLESS_BIOME_CYCLE.length) + 1;
-  const theme = ENDLESS_BIOME_CYCLE[cycleIndex];
+  const theme = options?.themeOverride ?? ENDLESS_BIOME_CYCLE[cycleIndex];
 
   const biomeLabelMap: Record<(typeof ENDLESS_BIOME_CYCLE)[number], string> = {
     overworld: 'OVERWORLD',
@@ -1177,11 +1201,11 @@ function getEndlessLayoutSpec(
     castle: 'CASTELO',
   };
 
-  const totalChunks = Math.min(22, 13 + Math.floor((stage - 1) * 0.65));
+  const totalChunks = options?.chunkCountOverride ?? Math.min(22, 13 + Math.floor((stage - 1) * 0.65));
   const width = totalChunks * ENDLESS_CHUNK_WIDTH;
   const finishChunkCount = theme === 'underwater' || theme === 'ghost_house' ? 3 : 2;
   const finishStartChunk = totalChunks - finishChunkCount;
-  const levelId = `endless-${stage}-${normalizedSeed}`;
+  const levelId = options?.levelIdOverride ?? `endless-${stage}-${normalizedSeed}`;
 
   let flagXTile = (finishStartChunk + 1) * ENDLESS_CHUNK_WIDTH - 2;
   let castleXTile = (finishStartChunk + 1) * ENDLESS_CHUNK_WIDTH + 5;
@@ -1229,7 +1253,7 @@ function getEndlessLayoutSpec(
     cycleIndex,
     cycleNumber,
     theme,
-    biomeLabel: `CICLO ${cycleNumber} - ${biomeLabelMap[theme]}`,
+    biomeLabel: options?.biomeLabelOverride ?? `CICLO ${cycleNumber} - ${biomeLabelMap[theme]}`,
     totalChunks,
     width,
     finishChunkCount,
@@ -1247,10 +1271,25 @@ export function materializeEndlessChunk(
   level: LevelData,
   chunkIndex: number
 ): EndlessChunkPayload | null {
-  const stage = level.endlessStage ?? 1;
+  const isSingleplayer =
+    level.singleplayerWorld !== undefined && level.singleplayerStage !== undefined;
+  const stage = isSingleplayer
+    ? (level.singleplayerWorld! - 1) * SINGLEPLAYER_STAGES_PER_WORLD + level.singleplayerStage!
+    : level.endlessStage ?? 1;
   const seed = level.seed ?? 1001;
   const chunkWidth = level.chunkWidth ?? ENDLESS_CHUNK_WIDTH;
-  const layout = getEndlessLayoutSpec(seed, stage);
+  const layout = getEndlessLayoutSpec(
+    seed,
+    stage,
+    isSingleplayer
+      ? {
+          themeOverride: level.theme as (typeof ENDLESS_BIOME_CYCLE)[number],
+          levelIdOverride: level.id,
+          biomeLabelOverride: level.biomeLabel,
+          chunkCountOverride: level.totalChunks,
+        }
+      : undefined
+  );
 
   if (chunkIndex < 0 || chunkIndex >= layout.totalChunks) {
     return null;
@@ -1269,7 +1308,9 @@ export function materializeEndlessChunk(
   const theme = layout.theme;
 
   const rand = createEndlessPrng(hashEndlessChunkSeed(layout.normalizedSeed, stage, chunkIndex));
-  const stageDiff = Math.min(1, (stage - 1) / 14);
+  const stageDiff = isSingleplayer
+    ? Math.min(1, (stage - 1) / 34)
+    : Math.min(1, (stage - 1) / 14);
   const chunkProgress =
     layout.finishStartChunk > 2
       ? Math.max(0, Math.min(1, (chunkIndex - 1) / (layout.finishStartChunk - 2)))
@@ -1986,7 +2027,7 @@ export function materializeAllEndlessChunks(level: LevelData): EndlessChunkPaylo
 
 // Procedural Endless Level Generator with 5 Cyclic Biomes + World Seed + On-Demand Chunk Streaming
 export function createEndlessLevel(
-  seed: number | string = Date.now(),
+  seed: number | string = generateUniqueRunSeed(),
   endlessStage: number = 1,
   options: CreateEndlessLevelOptions = {}
 ): LevelData {
@@ -2079,7 +2120,7 @@ const SINGLEPLAYER_WORLD_NAMES: Record<number, string> = {
 };
 
 export interface SingleplayerLevelOverrides {
-  seedOverride?: number;
+  seedOverride?: number | string;
   id?: string;
   name?: string;
   biomeLabel?: string;
@@ -2088,7 +2129,7 @@ export interface SingleplayerLevelOverrides {
   isFinalCastle?: boolean;
 }
 
-// Build a deterministic stage for Singleplayer 7-World x 5-Stage Campaign
+// Build a procedural stage for Singleplayer 7-World x 5-Stage Campaign using the R1.19.35S.7 Seed + PRNG engine
 export function createSingleplayerLevel(
   world: number = 1,
   stage: number = 1,
@@ -2097,36 +2138,24 @@ export function createSingleplayerLevel(
   const w = Math.max(1, Math.min(SINGLEPLAYER_WORLD_COUNT, Math.floor(world)));
   const st = Math.max(1, Math.min(SINGLEPLAYER_STAGES_PER_WORLD, Math.floor(stage)));
   const overallIndex = (w - 1) * SINGLEPLAYER_STAGES_PER_WORLD + st; // 1..35
-  const diffRatio = Math.min(1, (overallIndex - 1) / 34);
 
   const worldThemes = SINGLEPLAYER_WORLD_THEMES[w] || SINGLEPLAYER_WORLD_THEMES[1];
-  const theme = worldThemes[st - 1] || 'overworld';
+  const theme = (worldThemes[st - 1] || 'overworld') as (typeof ENDLESS_BIOME_CYCLE)[number];
   const isFinalCastle =
     overrides?.isFinalCastle ?? (w === SINGLEPLAYER_WORLD_COUNT && st === SINGLEPLAYER_STAGES_PER_WORLD);
 
-  // Deterministic Mulberry32 PRNG per (world, stage) or explicit seedOverride
-  let s = (overrides?.seedOverride ?? (77000 + w * 1009 + st * 137)) >>> 0;
-  const rand = () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  // Use explicit seedOverride when provided, or generate a brand-new unique seed every time a map is entered
+  const normalizedSeed =
+    overrides?.seedOverride !== undefined
+      ? normalizeEndlessSeed(overrides.seedOverride)
+      : generateUniqueRunSeed();
 
-  const biomeLabelMap: Record<LevelData['theme'], string> = {
+  const biomeLabelMap: Record<(typeof ENDLESS_BIOME_CYCLE)[number], string> = {
     overworld: 'SUPERFÍCIE',
     underground: 'CAVERNA',
     underwater: 'OCEANO',
     ghost_house: 'MANSÃO FANTASMA',
     castle: isFinalCastle ? 'CASTELO FINAL' : `CASTELO ${w}`,
-    desert: 'DESERTO',
-    snow: 'NEVE',
-    sky: 'CÉU',
-    forest: 'FLORESTA',
-    volcano: 'VULCÃO',
-    night: 'NOITE ESTRELADA',
-    sunset: 'PÔR DO SOL',
-    star_world: 'STAR WORLD',
   };
 
   const bgColor =
@@ -2140,471 +2169,58 @@ export function createSingleplayerLevel(
       ? '#120822'
       : '#140406';
 
-  const groundTileType: TileType =
-    theme === 'underground'
-      ? 'underground_ground'
-      : theme === 'castle'
-      ? 'castle_stone'
-      : theme === 'underwater'
-      ? 'sea_ground'
-      : theme === 'ghost_house'
-      ? 'ghost_floor'
-      : 'ground';
-
-  const brickTileType: TileType =
-    theme === 'underground'
-      ? 'underground_brick'
-      : theme === 'castle'
-      ? 'hard_block'
-      : theme === 'underwater'
-      ? 'coral'
-      : theme === 'ghost_house'
-      ? 'ghost_brick'
-      : 'brick';
-
-  const width = Math.min(240, 155 + Math.floor(diffRatio * 80));
-  const height = 15;
-  const grid = createEmptyGrid(width, height);
-  const enemies: { type: EnemyType; x: number; y: number }[] = [];
-  const coins: Point[] = [];
-  const floatingPlatforms: FloatingPlatformSpec[] = [];
-
-  const placeGroundSpan = (startX: number, spanLen: number) => {
-    for (let i = 0; i < spanLen && startX + i < width; i++) {
-      grid[13][startX + i] = { type: groundTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-      grid[14][startX + i] = { type: groundTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-      if (theme === 'underground' || theme === 'castle' || theme === 'ghost_house') {
-        const ceilType: TileType =
-          theme === 'castle' ? 'castle_stone' : theme === 'ghost_house' ? 'ghost_brick' : 'underground_brick';
-        grid[0][startX + i] = { type: ceilType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-        grid[1][startX + i] = { type: ceilType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-    }
-  };
-
-  const placePit = (startX: number, gapLen: number) => {
-    for (let i = 0; i < gapLen && startX + i < width; i++) {
-      if (theme === 'castle') {
-        grid[0][startX + i] = { type: 'castle_stone', content: 'none', bumpOffset: 0, bumpVel: 0 };
-        grid[1][startX + i] = { type: 'castle_stone', content: 'none', bumpOffset: 0, bumpVel: 0 };
-        grid[13][startX + i] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
-        grid[14][startX + i] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      } else if (theme === 'underground' || theme === 'ghost_house') {
-        const ceilType: TileType = theme === 'ghost_house' ? 'ghost_brick' : 'underground_brick';
-        grid[0][startX + i] = { type: ceilType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-        grid[1][startX + i] = { type: ceilType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-    }
-    if (theme === 'castle' && gapLen >= 2 && rand() < 0.55 + diffRatio * 0.35) {
-      const bubbleX = startX + Math.floor(gapLen / 2);
-      enemies.push({ type: 'lava_bubble', x: bubbleX * 16 + 8, y: 13 * 16 });
-    }
-  };
-
-  const pickPowerUp = (): 'coin' => {
-    return 'coin';
-  };
-
-  const spawnProfile = EnemySpawnManager.getProfile(Math.max(1, Math.ceil(overallIndex / 2)), theme);
-
-  const spawnEnemy = (tx: number, tyTile: number, forceType?: EnemyType) => {
-    const type =
-      forceType ?? EnemySpawnManager.pickEnemyType(Math.max(1, Math.ceil(overallIndex / 2)), theme, rand, { allowAerial: true });
-    enemies.push(EnemySpawnManager.createSpawnSpec(type, tx, tyTile, rand));
-  };
-
-  let x = 0;
-  placeGroundSpan(0, 15);
-  // Decorative wall for ghost_house / castle entrance
-  if (theme === 'ghost_house' || theme === 'castle') {
-    for (let y = 2; y <= 12; y++) {
-      grid[y][0] = { type: brickTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-  }
-  x = 15;
-
-  const finishZoneStart =
-    theme === 'castle' ? width - 30 : theme === 'underwater' ? width - 42 : width - 25;
-
-  while (x < finishZoneStart) {
-    const remaining = finishZoneStart - x;
-    if (remaining < 10) {
-      placeGroundSpan(x, remaining);
-      x += remaining;
-      break;
-    }
-
-    const r = rand();
-    let chunkType: number;
-    if (theme === 'ghost_house' && r > 0.45 && r < 0.72) {
-      chunkType = 7; // Floating Ghost House platform bridge over abyss
-    } else if (r < 0.25) chunkType = 0;
-    else if (r < 0.42) chunkType = 1;
-    else if (r < 0.58) chunkType = 2;
-    else if (r < 0.72) chunkType = 3;
-    else if (r < 0.85) chunkType = 4;
-    else chunkType = 5;
-
-    if (chunkType === 7 && remaining >= 12) {
-      const gap = Math.min(remaining - 4, 8 + Math.floor(rand() * 3));
-      placePit(x, gap);
-      floatingPlatforms.push({
-        x: (x + 2) * 16,
-        y: (9 + Math.floor(rand() * 2)) * 16,
-        width: 48,
-        axis: rand() > 0.5 ? 'horizontal' : 'vertical',
-        range: 24,
-        speed: 0.033 + diffRatio * 0.01,
-        phase: rand() * Math.PI,
-      });
-      if (gap >= 9) {
-        floatingPlatforms.push({
-          x: (x + gap - 4) * 16,
-          y: 9 * 16,
-          width: 48,
-          axis: 'bob',
-          range: 14,
-          speed: 0.04,
-          phase: 1.1,
-        });
-      }
-      coins.push({ x: (x + Math.floor(gap / 2)) * 16 + 8, y: 6 * 16 });
-      enemies.push({ type: 'boo', x: (x + Math.floor(gap / 2)) * 16, y: 6 * 16 });
-      x += gap;
-      const landLen = Math.min(remaining - gap, 4);
-      placeGroundSpan(x, landLen);
-      x += landLen;
-    } else if (chunkType === 0) {
-      const len = Math.min(remaining, 8 + Math.floor(rand() * 5));
-      placeGroundSpan(x, len);
-      const mid = x + Math.floor(len / 2);
-      if (len >= 7) {
-        grid[9][mid - 1] = { type: brickTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-        grid[9][mid] = { type: 'question', content: pickPowerUp(), bumpOffset: 0, bumpVel: 0 };
-        grid[9][mid + 1] = { type: brickTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-      if (rand() > 0.76) {
-        grid[5][x + 2] = {
-          type: 'question',
-          content: 'coin',
-          bumpOffset: 0,
-          bumpVel: 0,
-          invisible: true,
-        };
-      }
-      spawnEnemy(x + 2, 12);
-      if (len >= 10 && rand() < 0.6 + diffRatio * 0.3) {
-        spawnEnemy(x + len - 3, 12);
-      }
-      x += len;
-    } else if (chunkType === 1) {
-      const pLen = 8;
-      placeGroundSpan(x, pLen);
-      if (theme === 'castle' || theme === 'ghost_house') {
-        const h1 = 2 + Math.floor(rand() * 2);
-        for (let py = 13 - h1; py <= 12; py++) {
-          grid[py][x + 2] = { type: brickTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-          grid[py][x + 3] = { type: brickTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-        }
-        spawnEnemy(x + 5, 12);
-      } else {
-        const pipeH = 2 + Math.floor(rand() * 2);
-        placePipe(grid, x + 2, 12, pipeH);
-        if (theme !== 'underwater' && rand() < spawnProfile.piranhaChance) {
-          enemies.push({
-            type: 'piranha',
-            x: (x + 2) * 16 + 8,
-            y: (13 - pipeH) * 16,
-          });
-        } else {
-          spawnEnemy(x + 5, theme === 'underwater' ? 9 : 12);
-        }
-      }
-      x += pLen;
-    } else if (chunkType === 2) {
-      const maxGap = w >= 4 ? 4 : 3;
-      const gap = Math.min(remaining - 4, 2 + Math.floor(rand() * (maxGap - 1)));
-      if (gap >= 2) {
-        placePit(x, gap);
-        for (let c = 0; c < gap; c++) {
-          coins.push({ x: (x + c) * 16 + 8, y: 9 * 16 });
-        }
-        if (theme === 'ghost_house' && gap >= 4) {
-          floatingPlatforms.push({
-            x: (x + 1) * 16,
-            y: 11 * 16,
-            width: 36,
-            axis: 'bob',
-            range: 10,
-            speed: 0.04,
-            phase: 0.5,
-          });
-        }
-        x += gap;
-        const landLen = Math.min(remaining - gap, 3);
-        placeGroundSpan(x, landLen);
-        if (rand() < 0.65) {
-          spawnEnemy(x + 1, 12);
-        }
-        x += landLen;
-      } else {
-        placeGroundSpan(x, 4);
-        x += 4;
-      }
-    } else if (chunkType === 3) {
-      const pillarCount = Math.min(3, Math.floor(remaining / 5));
-      if (pillarCount >= 2) {
-        for (let p = 0; p < pillarCount; p++) {
-          const gap = 2 + (w >= 5 && rand() > 0.5 ? 1 : 0);
-          placePit(x, gap);
-          x += gap;
-          const pillarW = 2;
-          const pillarY = 10 + Math.floor(rand() * 2);
-          placePit(x, pillarW);
-          for (let px = 0; px < pillarW && x + px < finishZoneStart; px++) {
-            for (let py = pillarY; py <= 14; py++) {
-              grid[py][x + px] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-            }
-          }
-          coins.push({ x: x * 16 + 8, y: (pillarY - 2) * 16 });
-          x += pillarW;
-        }
-        const safeSpan = Math.min(4, finishZoneStart - x);
-        if (safeSpan > 0) {
-          placeGroundSpan(x, safeSpan);
-          x += safeSpan;
-        }
-      } else {
-        placeGroundSpan(x, 4);
-        x += 4;
-      }
-    } else if (chunkType === 4) {
-      const stSize = Math.min(4, Math.floor((remaining - 3) / 2));
-      if (stSize >= 2) {
-        placeGroundSpan(x, stSize + 2);
-        for (let step = 1; step <= stSize; step++) {
-          for (let py = 13 - step; py <= 12; py++) {
-            grid[py][x + step - 1] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-          }
-        }
-        spawnEnemy(x + stSize, 12);
-        x += stSize + 2;
-      } else {
-        placeGroundSpan(x, remaining);
-        x += remaining;
-      }
-    } else {
-      const bLen = Math.min(remaining, 9 + Math.floor(rand() * 3));
-      placeGroundSpan(x, bLen);
-      for (let i = 1; i < bLen - 1; i++) {
-        const isQ = i === Math.floor(bLen / 2);
-        grid[8][x + i] = {
-          type: isQ ? 'question' : brickTileType,
-          content: isQ ? pickPowerUp() : 'none',
-          bumpOffset: 0,
-          bumpVel: 0,
-        };
-        coins.push({ x: (x + i) * 16 + 8, y: 6 * 16 });
-      }
-      spawnEnemy(x + 2, 12);
-      if (diffRatio > 0.25) {
-        spawnEnemy(x + Math.floor(bLen / 2), 7);
-      }
-      x += bLen;
-    }
-  }
-
-  let flagXTile = width - 17;
-  let castleXTile = width - 11;
-  const levelId = overrides?.id ?? `sp-${w}-${st}`;
-  let pipeWarps: LevelData['pipeWarps'] = undefined;
-  let dryFinishStartX: number | undefined = undefined;
-
-  if (theme === 'castle') {
-    const approachEnd = Math.min(width - 25, Math.max(x + 2, finishZoneStart + 3));
-    placeGroundSpan(x, approachEnd - x + 1);
-    for (let sx = Math.max(x, approachEnd - 2); sx <= approachEnd; sx++) {
-      grid[12][sx] = { type: 'castle_stone', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-
-    const bridgeStart = approachEnd + 1;
-    const axeTile = width - 11;
-    for (let bx = bridgeStart; bx < axeTile; bx++) {
-      grid[0][bx] = { type: 'castle_stone', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      grid[1][bx] = { type: 'castle_stone', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      grid[12][bx] = { type: 'bridge', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      grid[13][bx] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      grid[14][bx] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-
-    const platMid = Math.floor((bridgeStart + axeTile) / 2);
-    for (let ox = platMid - 2; ox <= platMid + 2; ox++) {
-      grid[7][ox] = { type: 'castle_stone', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-    for (let wy = 0; wy <= 8; wy++) {
-      grid[wy][axeTile] = { type: 'castle_stone', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-    grid[12][axeTile] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    grid[11][axeTile] = { type: 'axe', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    grid[13][axeTile] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    grid[14][axeTile] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
-
-    const bowserXTile = Math.max(bridgeStart + 5, axeTile - 6);
-    enemies.push({ type: 'bowser', x: bowserXTile * 16, y: 12 * 16 - 24 });
-
-    placeGroundSpan(axeTile + 1, width - (axeTile + 1));
-    castleXTile = width - 7;
-    for (let cx = castleXTile; cx <= Math.min(width - 2, castleXTile + 4); cx++) {
-      for (let cy = 8; cy <= 12; cy++) {
-        grid[cy][cx] = { type: 'castle_brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-      if (cx % 2 === 0) {
-        grid[7][cx] = { type: 'castle_crenel', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-    }
-    grid[11][castleXTile + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    grid[12][castleXTile + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    for (let y = 2; y <= 12; y++) {
-      grid[y][width - 1] = { type: 'castle_stone', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-    flagXTile = 99999;
-  } else if (theme === 'underwater') {
-    const warpPipeTile = width - 38;
-    const barrierStartTile = width - 33;
-    const dryShoreStartTile = width - 30;
-    const emergePipeTile = width - 25;
-    const stairsStartTile = width - 21;
-    flagXTile = width - 14;
-    castleXTile = width - 10;
-    dryFinishStartX = dryShoreStartTile * 16;
-
-    for (let cx = Math.min(x, warpPipeTile - 1); cx < width; cx++) {
-      for (let cy = 0; cy <= 12; cy++) {
-        grid[cy][cx] = null;
-      }
-    }
-    for (let sx = x; sx < dryShoreStartTile; sx++) {
-      grid[13][sx] = { type: 'sea_ground', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      grid[14][sx] = { type: 'sea_ground', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-    placePipe(grid, warpPipeTile, 12, 3, true);
-    coins.push({ x: warpPipeTile * 16 + 16, y: 8 * 16 });
-    for (let bx = barrierStartTile; bx < dryShoreStartTile; bx++) {
-      for (let by = 0; by <= 12; by++) {
-        grid[by][bx] = { type: 'coral', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-    }
-    for (let gx = dryShoreStartTile; gx < width; gx++) {
-      grid[13][gx] = { type: 'ground', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      grid[14][gx] = { type: 'ground', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-    placePipe(grid, emergePipeTile, 12, 2);
-    for (let step = 1; step <= 4; step++) {
-      const sx = stairsStartTile + (step - 1);
-      for (let sy = 13 - step; sy <= 12; sy++) {
-        grid[sy][sx] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-    }
-    grid[12][flagXTile] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    for (let y = 3; y <= 11; y++) {
-      grid[y][flagXTile] = { type: 'pole', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-    grid[2][flagXTile] = { type: 'pole_top', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    for (let cx = castleXTile; cx <= Math.min(width - 2, castleXTile + 5); cx++) {
-      for (let cy = 8; cy <= 12; cy++) {
-        grid[cy][cx] = { type: 'castle_brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-      if (cx % 2 === 0) {
-        grid[7][cx] = { type: 'castle_crenel', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-    }
-    grid[11][castleXTile + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    grid[12][castleXTile + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    pipeWarps = [
-      {
-        from: { x: warpPipeTile * 16, y: 9 * 16, width: 32, height: 16 },
-        toLevel: levelId,
-        toPos: { x: emergePipeTile * 16 + 8, y: 11 * 16 - 16 },
-        type: 'down',
-      },
-    ];
-  } else {
-    // Open sky near flagpole & exit castle
-    for (; x < width; x++) {
-      grid[13][x] = { type: groundTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-      grid[14][x] = { type: groundTileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-    flagXTile = width - 17;
-    grid[12][flagXTile] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    for (let y = 3; y <= 11; y++) {
-      grid[y][flagXTile] = { type: 'pole', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    }
-    grid[2][flagXTile] = { type: 'pole_top', content: 'none', bumpOffset: 0, bumpVel: 0 };
-
-    castleXTile = width - 11;
-    for (let cx = castleXTile; cx <= castleXTile + 5; cx++) {
-      for (let cy = 8; cy <= 12; cy++) {
-        grid[cy][cx] = { type: 'castle_brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-      if (cx % 2 === 0) {
-        grid[7][cx] = { type: 'castle_crenel', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-    }
-    grid[11][castleXTile + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
-    grid[12][castleXTile + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
-  }
-
-  const findSafeCheckpointX = (targetTile: number): number => {
-    for (let offset = 0; offset < 25; offset++) {
-      const tx = Math.min(finishZoneStart - 4, targetTile + offset);
-      const curr = grid[13][tx];
-      const next = grid[13][tx + 1];
-      if (curr && curr.type !== 'lava' && next && next.type !== 'lava' && !grid[12][tx]) {
-        return tx;
-      }
-    }
-    return 4;
-  };
-
-  const cp1 = findSafeCheckpointX(Math.floor(width * 0.36));
-  const cp2 = findSafeCheckpointX(Math.floor(width * 0.68));
-  const timeLimit = Math.max(240, 420 - w * 15);
-  const enemySpeedMultiplier = 1 + diffRatio * 0.35;
-
-  const defaultId = `sp-${w}-${st}`;
+  const seedChunkJitter = hashEndlessChunkSeed(normalizedSeed, overallIndex, 999) % 3;
+  const totalChunks = Math.min(20, 11 + Math.floor((overallIndex - 1) * 0.25) + seedChunkJitter);
+  const defaultId = `sp-${w}-${st}-${normalizedSeed}`;
   const defaultName = `${w}-${st}`;
   const defaultBiomeLabel = `MUNDO ${w} (${SINGLEPLAYER_WORLD_NAMES[w]}) · ${biomeLabelMap[theme]}`;
 
-  return {
-    id: overrides?.id ?? defaultId,
+  const layout = getEndlessLayoutSpec(normalizedSeed, overallIndex, {
+    themeOverride: theme,
+    levelIdOverride: overrides?.id ?? defaultId,
+    biomeLabelOverride: overrides?.biomeLabel ?? defaultBiomeLabel,
+    chunkCountOverride: totalChunks,
+  });
+
+  const spawnProfile = EnemySpawnManager.getProfile(overallIndex, theme);
+  const timeLimit = Math.max(240, 420 - w * 15);
+  const grid = createEmptyGrid(layout.width, 15);
+
+  const level: LevelData = {
+    id: layout.levelId,
     name: overrides?.name ?? defaultName,
     theme,
-    biomeLabel: overrides?.biomeLabel ?? defaultBiomeLabel,
-    width,
-    height,
+    biomeLabel: layout.biomeLabel,
+    width: layout.width,
+    height: 15,
     tiles: grid,
-    enemies,
-    coins,
-    floatingPlatforms: floatingPlatforms.length > 0 ? floatingPlatforms : undefined,
+    enemies: [],
+    coins: [],
+    wCoins: [],
+    floatingPlatforms: [],
+    checkpoints: [],
     marioStart: { x: 40, y: theme === 'underwater' ? 144 : 192 },
-    flagX: flagXTile * 16,
-    castleX: (castleXTile + 2) * 16,
-    dryFinishStartX,
-    pipeWarps,
+    flagX: layout.flagXTile * 16,
+    castleX: (layout.castleXTile + 2) * 16,
+    dryFinishStartX: layout.dryFinishStartX,
     bgColor,
     timeLimit,
-    seed: s,
-    enemySpeedMultiplier,
+    seed: normalizedSeed,
+    seedCode: layout.seedCode,
+    chunkWidth: ENDLESS_CHUNK_WIDTH,
+    totalChunks: layout.totalChunks,
+    generatedChunkIndices: [],
+    isChunkStreamed: false,
+    enemySpeedMultiplier: spawnProfile.speedMultiplier,
     singleplayerWorld: w,
     singleplayerStage: st,
     isFinalCastle,
     smwNodeId: overrides?.smwNodeId,
     smwWorldName: overrides?.smwWorldName,
-    checkpoints: [
-      { x: cp1 * 16, respawnPos: { x: cp1 * 16, y: theme === 'underwater' ? 160 : 192 } },
-      { x: cp2 * 16, respawnPos: { x: cp2 * 16, y: theme === 'underwater' ? 160 : 192 } },
-    ],
   };
+
+  materializeAllEndlessChunks(level);
+  return level;
 }
 
 export const EDITOR_MAX_ENEMIES = 60;
@@ -5331,296 +4947,735 @@ function getExclamBlockContent(type: TileType): ItemContent {
   }
 }
 
-function buildWorldBiomeStageTemplate(opts: {
+interface BiomeStageHelpers {
+  setTile: (tx: number, ty: number, type: TileType, content?: ItemContent, extra?: Partial<BlockTile>) => void;
+  clearGround: (x1: number, x2: number, lava?: boolean) => void;
+  fillGroundSpan: (x1: number, x2: number, top: TileType, sub: TileType, topRow?: number) => void;
+  addRow: (x1: number, x2: number, y: number, type: TileType, content?: ItemContent) => void;
+  addTurnRow: (x1: number, x2: number, y: number) => void;
+  addCoinArc: (xStart: number, yBase: number, count: number, peakOffset?: number) => void;
+  addMessage: (tx: number, ty: number, message: string) => void;
+  finishGoal: (platformTile: TileType, topTile: TileType, subTile: TileType) => void;
+}
+
+function createBiomeStageBuilder(opts: {
   id: string;
   hexId: string;
   name: string;
   theme: LevelData['theme'];
   biomeLabel: string;
-  topTile: TileType;
-  subTile: TileType;
-  platformTile: TileType;
-  accentTile: TileType;
-  useLavaPits?: boolean;
+  width: number;
+  timeLimit?: number;
   lowGravity?: boolean;
-  exclamTiles?: [TileType, TileType];
-  extraExclamTiles?: { tx: number; ty: number; type: TileType }[];
-  enemyTypes: EnemyType[];
-}): LevelData {
-  const level = createBlankCustomLevel(opts.name, opts.theme, 128, opts.id);
+}): { level: LevelData } & BiomeStageHelpers {
+  const level = createBlankCustomLevel(opts.name, opts.theme, opts.width, opts.id);
   level.isCustom = false;
   level.hexId = opts.hexId;
   level.biomeLabel = opts.biomeLabel;
   level.musicTrack = opts.theme;
+  level.timeLimit = opts.timeLimit ?? 400;
   if (opts.lowGravity) {
     level.lowGravity = true;
   }
+  level.floatingPlatforms = [];
+  level.coins = [];
+  level.wCoins = [];
+  level.enemies = [];
 
-  const pits: [number, number][] = [
-    [28, 30],
-    [58, 60],
-    [88, 91],
-  ];
+  const setTile = (
+    tx: number,
+    ty: number,
+    type: TileType,
+    content: ItemContent = 'none',
+    extra?: Partial<BlockTile>
+  ) => {
+    if (ty < 0 || ty >= level.height || tx < 0 || tx >= level.width) return;
+    level.tiles[ty][tx] = {
+      type,
+      content,
+      bumpOffset: 0,
+      bumpVel: 0,
+      ...(extra || {}),
+    };
+  };
 
-  for (let x = 0; x < level.width; x++) {
-    const isPit = pits.some(([a, b]) => x >= a && x <= b);
-    if (isPit) {
-      if (opts.useLavaPits) {
-        level.tiles[13][x] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
-        level.tiles[14][x] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
+  const clearGround = (x1: number, x2: number, lava = false) => {
+    for (let x = Math.max(0, x1); x <= Math.min(level.width - 1, x2); x++) {
+      if (lava) {
+        setTile(x, 13, 'lava');
+        setTile(x, 14, 'lava');
       } else {
         level.tiles[13][x] = null;
         level.tiles[14][x] = null;
       }
-    } else {
-      level.tiles[13][x] = { type: opts.topTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-      level.tiles[14][x] = { type: opts.subTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
     }
-  }
+  };
 
-  // Stepped terrain hills with grass/dirt/snow/sand/obsidian
-  for (let x = 14; x <= 21; x++) {
-    level.tiles[11][x] = { type: opts.topTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-    level.tiles[12][x] = { type: opts.subTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  }
-  for (let x = 35; x <= 44; x++) {
-    level.tiles[10][x] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  }
-  for (let x = 66; x <= 74; x++) {
-    level.tiles[11][x] = { type: opts.topTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-    level.tiles[12][x] = { type: opts.subTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  }
-
-  const [ex1, ex2] = opts.exclamTiles ?? ['exclam_yellow', 'exclam_yellow'];
-
-  // Bridges / platforms & Note Block jumps
-  level.tiles[9][18] = { type: ex1, content: getExclamBlockContent(ex1), bumpOffset: 0, bumpVel: 0 };
-  level.tiles[9][24] = { type: 'note_block', content: 'coin', bumpOffset: 0, bumpVel: 0, coinsLeft: 3 };
-  level.tiles[9][25] = { type: opts.accentTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  level.tiles[9][26] = { type: 'question', content: 'coin', bumpOffset: 0, bumpVel: 0 };
-  level.tiles[10][29] = { type: 'note_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-
-  level.tiles[7][39] = { type: 'question', content: 'coin', bumpOffset: 0, bumpVel: 0 };
-  level.tiles[7][40] = { type: opts.accentTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  level.tiles[7][41] = { type: 'question', content: 'coin', bumpOffset: 0, bumpVel: 0 };
-
-  for (let x = 58; x <= 60; x++) {
-    level.tiles[10][x] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  }
-  level.tiles[10][62] = { type: 'note_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-  level.tiles[6][69] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  level.tiles[6][70] = { type: ex2, content: getExclamBlockContent(ex2), bumpOffset: 0, bumpVel: 0 };
-  level.tiles[6][71] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-
-  if (opts.extraExclamTiles) {
-    for (const extra of opts.extraExclamTiles) {
-      if (level.tiles[extra.ty] && extra.tx >= 0 && extra.tx < level.width) {
-        level.tiles[extra.ty][extra.tx] = {
-          type: extra.type,
-          content: getExclamBlockContent(extra.type),
-          bumpOffset: 0,
-          bumpVel: 0,
-        };
+  const fillGroundSpan = (
+    x1: number,
+    x2: number,
+    top: TileType,
+    sub: TileType,
+    topRow = 13
+  ) => {
+    for (let x = Math.max(0, x1); x <= Math.min(level.width - 1, x2); x++) {
+      setTile(x, topRow, top);
+      for (let y = topRow + 1; y < level.height; y++) {
+        setTile(x, y, sub);
       }
     }
-  }
+  };
 
-  for (let x = 88; x <= 91; x++) {
-    level.tiles[9][x] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
-  }
-  level.tiles[12][86] = { type: 'note_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-
-  // Staircase before goal
-  for (let s = 1; s <= 4; s++) {
-    const sx = 104 + s;
-    for (let sy = 13 - s; sy <= 12; sy++) {
-      level.tiles[sy][sx] = { type: opts.platformTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
+  const addRow = (x1: number, x2: number, y: number, type: TileType, content: ItemContent = 'none') => {
+    for (let x = Math.max(0, x1); x <= Math.min(level.width - 1, x2); x++) {
+      setTile(x, y, type, content);
     }
-  }
+  };
 
-  // Pipes & enemies
-  placePipe(level.tiles, 48, 12, 3);
-  placePipe(level.tiles, 78, 12, 2);
+  const addTurnRow = (x1: number, x2: number, y: number) => {
+    addRow(x1, x2, y, 'turn_block', 'none');
+  };
 
-  const slots: { x: number; y: number }[] = [
-    { x: 17 * 16, y: 10 * 16 - 4 },
-    { x: 38 * 16, y: 9 * 16 - 4 },
-    { x: 52 * 16, y: 12 * 16 },
-    { x: 69 * 16, y: 10 * 16 - 4 },
-    { x: 82 * 16, y: 11 * 16 },
-    { x: 96 * 16, y: 12 * 16 },
-  ];
-  const pool = opts.enemyTypes.length > 0 ? opts.enemyTypes : (['koopa'] as EnemyType[]);
-  level.enemies = slots.map((slot, idx) => {
-    const type = pool[idx % pool.length];
-    return {
-      type,
-      x: slot.x,
-      y: type === 'thwomp' ? 6 * 16 : type === 'rex' ? slot.y - 8 : slot.y,
-    };
+  const addCoinArc = (xStart: number, yBase: number, count: number, peakOffset = 2) => {
+    for (let i = 0; i < count; i++) {
+      const t = count > 1 ? i / (count - 1) : 0.5;
+      const arc = Math.round(Math.sin(t * Math.PI) * peakOffset);
+      level.coins.push({ x: (xStart + i) * 16 + 4, y: (yBase - arc) * 16 });
+    }
+  };
+
+  const addMessage = (tx: number, ty: number, message: string) => {
+    const clean = sanitizeMessageBlockText(message);
+    setTile(tx, ty, 'message_block', 'none', { message: clean });
+  };
+
+  const finishGoal = (platformTile: TileType, topTile: TileType, subTile: TileType) => {
+    const endStart = level.width - 22;
+    fillGroundSpan(endStart, level.width - 1, topTile, subTile, 13);
+    // Staircase up to goal run-up
+    for (let s = 1; s <= 4; s++) {
+      const sx = level.width - 20 + s;
+      for (let sy = 13 - s; sy <= 12; sy++) {
+        setTile(sx, sy, platformTile);
+      }
+    }
+    const flagTx = level.width - 11;
+    level.flagX = flagTx * 16;
+    level.castleX = (level.width - 6) * 16;
+    setTile(flagTx, 12, 'hard_block');
+    for (let py = 3; py <= 11; py++) {
+      setTile(flagTx, py, 'pole');
+    }
+    setTile(flagTx, 2, 'pole_top');
+    // Decorative mini-castle
+    const cLeft = level.width - 8;
+    for (let cx = cLeft; cx <= cLeft + 4; cx++) {
+      for (let cy = 8; cy <= 12; cy++) {
+        setTile(cx, cy, 'castle_brick');
+      }
+    }
+    setTile(cLeft, 7, 'castle_crenel');
+    setTile(cLeft + 2, 7, 'castle_crenel');
+    setTile(cLeft + 4, 7, 'castle_crenel');
+  };
+
+  return {
+    level,
+    setTile,
+    clearGround,
+    fillGroundSpan,
+    addRow,
+    addTurnRow,
+    addCoinArc,
+    addMessage,
+    finishGoal,
+  };
+}
+
+export function createWorldDesertStage(): LevelData {
+  // Hex 0115 · Mundo 2-1: Dunas de Chronus — Piramides em degraus, ponte de blocos giratorios e plataformas moveis
+  const b = createBiomeStageBuilder({
+    id: 'world-desert',
+    hexId: '0115',
+    name: 'DESERTO DOURADO',
+    theme: 'desert',
+    biomeLabel: 'DUNAS DE CHRONUS · PIRAMIDES & ARENITO',
+    width: 172,
+    timeLimit: 400,
   });
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
-  level.coins = [
-    { x: 24 * 16 + 4, y: 6 * 16 },
-    { x: 25 * 16 + 4, y: 6 * 16 },
-    { x: 39 * 16 + 4, y: 5 * 16 },
-    { x: 40 * 16 + 4, y: 5 * 16 },
-    { x: 59 * 16 + 4, y: 8 * 16 },
-    { x: 89 * 16 + 4, y: 7 * 16 },
-    { x: 90 * 16 + 4, y: 7 * 16 },
-  ];
+  fillGroundSpan(0, 171, 'sand_ground', 'sandstone_brick', 13);
+  addMessage(8, 9, 'Dunas de Chronus! Use o Pulo Carpado nos blocos giratorios e suba nas piramides!');
+
+  // Piramide 1 (colunas 16..28)
+  fillGroundSpan(16, 28, 'sand_ground', 'sandstone_brick', 11);
+  fillGroundSpan(19, 25, 'sand_ground', 'sandstone_brick', 9);
+  fillGroundSpan(21, 23, 'sand_ground', 'sandstone_brick', 7);
+  setTile(22, 4, 'exclam_yellow', getExclamBlockContent('exclam_yellow'));
+  addCoinArc(19, 6, 7, 1);
+
+  // Primeiro desfiladeiro de areia com ponte de turn_block + plataforma movel (32..42)
+  clearGround(32, 42);
+  addTurnRow(34, 38, 10);
+  level.floatingPlatforms!.push({ x: 39 * 16, y: 11 * 16, width: 48, axis: 'horizontal', range: 40, speed: 1.2 });
+
+  // Oásis de canos e arenito alto (46..72)
+  placePipe(level.tiles, 48, 12, 2);
+  placePipe(level.tiles, 58, 12, 3);
+  addRow(51, 55, 8, 'sandstone_brick');
+  setTile(53, 8, 'question', 'coin');
+  placePipe(level.tiles, 68, 12, 4);
+  addCoinArc(60, 7, 6, 2);
+
+  // Checkpoint central
+  level.checkpoints = [{ x: 78 * 16, respawnPos: { x: 78 * 16, y: 12 * 16 }, visible: true }];
+
+  // Grande Pirâmide Escalonada com túnel inferior e topo [!] Verde (82..108)
+  fillGroundSpan(84, 104, 'sand_ground', 'sandstone_brick', 11);
+  addRow(88, 100, 8, 'sandstone_brick');
+  setTile(94, 5, 'exclam_green', getExclamBlockContent('exclam_green'));
+  setTile(90, 8, 'question', 'coin');
+  setTile(98, 8, 'question', 'coin');
+
+  // Cânion Duplo com blocos musicais e plataforma vertical (110..128)
+  clearGround(112, 125);
+  addRow(113, 114, 10, 'note_block', 'none');
+  addRow(117, 120, 8, 'sandstone_brick');
+  level.floatingPlatforms!.push({ x: 122 * 16, y: 9 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.1 });
+
+  // Bastião final do deserto (128..148)
+  fillGroundSpan(132, 142, 'sand_ground', 'sandstone_brick', 10);
+  addTurnRow(135, 139, 7);
+  addCoinArc(134, 5, 6, 1);
+
+  finishGoal('sandstone_brick', 'sand_ground', 'sandstone_brick');
 
   level.wCoins = [
-    { x: 29 * 16 + 2, y: 6 * 16 },
-    { x: 40 * 16 + 2, y: 4 * 16 },
-    { x: 70 * 16 + 2, y: 3 * 16 },
-    { x: 90 * 16 + 2, y: 6 * 16 },
+    { x: 22 * 16 + 2, y: 3 * 16 },
+    { x: 53 * 16 + 2, y: 5 * 16 },
+    { x: 94 * 16 + 2, y: 3 * 16 },
+    { x: 137 * 16 + 2, y: 4 * 16 },
   ];
 
-  level.checkpoints = [
-    { x: 64 * 16, respawnPos: { x: 64 * 16, y: 12 * 16 }, visible: true },
+  level.enemies = [
+    { type: 'koopa', x: 17 * 16, y: 10 * 16 },
+    { type: 'spiny', x: 26 * 16, y: 10 * 16 },
+    { type: 'monty_mole', x: 52 * 16, y: 12 * 16 },
+    { type: 'red_koopa', x: 63 * 16, y: 12 * 16 },
+    { type: 'hammer_bro', x: 92 * 16, y: 10 * 16 },
+    { type: 'spiny', x: 100 * 16, y: 10 * 16 },
+    { type: 'chargin_chuck', x: 134 * 16, y: 9 * 16 },
+    { type: 'monty_mole', x: 146 * 16, y: 12 * 16 },
   ];
 
   return level;
 }
 
-export function createWorldDesertStage(): LevelData {
-  return buildWorldBiomeStageTemplate({
-    id: 'world-desert',
-    hexId: '0115',
-    name: 'DESERTO DOURADO',
-    theme: 'desert',
-    biomeLabel: 'DUNAS DO DESERTO · AREIA & ARENITO',
-    topTile: 'sand_ground',
-    subTile: 'sandstone_brick',
-    platformTile: 'sandstone_brick',
-    accentTile: 'hard_block',
-    exclamTiles: ['exclam_yellow', 'exclam_green'],
-    enemyTypes: ['koopa', 'spiny', 'red_koopa', 'monty_mole', 'hammer_bro', 'spiny'],
-  });
-}
-
 export function createWorldSnowStage(): LevelData {
-  return buildWorldBiomeStageTemplate({
+  // Hex 0116 · Submundo S5-1: Trilha Glacial — Lagos congelados, torres de neve, plataformas verticais e penhascos
+  const b = createBiomeStageBuilder({
     id: 'world-snow',
     hexId: '0116',
     name: 'GELEIRA ALVA',
     theme: 'snow',
-    biomeLabel: 'VALE DE NEVE & BLOCOS DE GELO',
-    topTile: 'snow_ground',
-    subTile: 'ice_block',
-    platformTile: 'ice_block',
-    accentTile: 'snow_ground',
-    exclamTiles: ['exclam_pink', 'exclam_blue'],
-    enemyTypes: ['koopa', 'paratroopa', 'rex', 'chargin_chuck', 'spiny', 'rex'],
+    biomeLabel: 'TRILHA GLACIAL · NEVE & GELO ESCORREGADIO',
+    width: 178,
+    timeLimit: 400,
   });
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
+
+  fillGroundSpan(0, 177, 'snow_ground', 'ice_block', 13);
+  addMessage(7, 9, 'Cuidado com o gelo escorregadio! Controle seus saltos sobre os abismos glaciais.');
+
+  // Pista inicial de gelo (14..32)
+  addRow(16, 28, 13, 'ice_block');
+  addRow(20, 24, 9, 'ice_block');
+  setTile(22, 6, 'exclam_pink', getExclamBlockContent('exclam_pink'));
+  addCoinArc(18, 7, 8, 1);
+
+  // Abismo 1: ilhas estreitas de gelo (33..52)
+  clearGround(33, 51);
+  fillGroundSpan(36, 39, 'ice_block', 'ice_block', 12);
+  addRow(42, 45, 10, 'snow_ground');
+  addTurnRow(47, 50, 9);
+
+  // Montanha Nevada Alta (54..78)
+  fillGroundSpan(56, 74, 'snow_ground', 'ice_block', 10);
+  fillGroundSpan(61, 69, 'snow_ground', 'ice_block', 8);
+  setTile(65, 5, 'question', 'coin');
+  addRow(63, 67, 5, 'ice_block');
+  placePipe(level.tiles, 77, 12, 3);
+
+  level.checkpoints = [{ x: 84 * 16, respawnPos: { x: 84 * 16, y: 12 * 16 }, visible: true }];
+
+  // Grande Abismo com elevadores verticais e note blocks (88..116)
+  clearGround(90, 114);
+  level.floatingPlatforms!.push(
+    { x: 92 * 16, y: 11 * 16, width: 48, axis: 'vertical', range: 48, speed: 1.0 },
+    { x: 99 * 16, y: 9 * 16, width: 48, axis: 'horizontal', range: 48, speed: 1.3 },
+    { x: 108 * 16, y: 10 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.15 }
+  );
+  setTile(102, 5, 'exclam_blue', getExclamBlockContent('exclam_blue'));
+  addCoinArc(96, 6, 9, 2);
+
+  // Patinação Final de Gelo com Chargin' Chuck e Rex (118..154)
+  addRow(120, 146, 13, 'ice_block');
+  addTurnRow(126, 134, 9);
+  addRow(140, 145, 9, 'snow_ground');
+  setTile(142, 6, 'question', 'coin');
+  setTile(143, 6, 'question', 'coin');
+
+  finishGoal('ice_block', 'snow_ground', 'ice_block');
+
+  level.wCoins = [
+    { x: 22 * 16 + 2, y: 4 * 16 },
+    { x: 65 * 16 + 2, y: 3 * 16 },
+    { x: 102 * 16 + 2, y: 3 * 16 },
+    { x: 130 * 16 + 2, y: 6 * 16 },
+  ];
+
+  level.enemies = [
+    { type: 'koopa', x: 19 * 16, y: 12 * 16 },
+    { type: 'paratroopa', x: 43 * 16, y: 7 * 16 },
+    { type: 'rex', x: 64 * 16, y: 6 * 16 },
+    { type: 'spiny', x: 72 * 16, y: 9 * 16 },
+    { type: 'chargin_chuck', x: 126 * 16, y: 12 * 16 },
+    { type: 'spiny', x: 136 * 16, y: 12 * 16 },
+    { type: 'rex', x: 149 * 16, y: 11 * 16 },
+  ];
+
+  return level;
 }
 
 export function createWorldSkyStage(): LevelData {
-  return buildWorldBiomeStageTemplate({
+  // Hex 0117 · Mundo 5-1: Mirante das Nuvens — Arquipelago aereo, trampolins musicais e gravidade lunar
+  const b = createBiomeStageBuilder({
     id: 'world-sky',
     hexId: '0117',
     name: 'NUVENS NOTA',
     theme: 'sky',
-    biomeLabel: 'CEU DAS NUVENS & BLOCOS MUSICAIS',
-    topTile: 'cloud_block',
-    subTile: 'cloud_block',
-    platformTile: 'note_block',
-    accentTile: 'cloud_block',
+    biomeLabel: 'MIRANTE DAS NUVENS · TRAMPOLINS & GRAVIDADE SUAVE',
+    width: 182,
+    timeLimit: 400,
     lowGravity: true,
-    exclamTiles: ['exclam_pink', 'exclam_blue'],
-    enemyTypes: ['paratroopa', 'red_koopa', 'rex', 'paratroopa', 'chargin_chuck', 'spiny'],
   });
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
+
+  fillGroundSpan(0, 16, 'cloud_block', 'cloud_block', 13);
+  addMessage(8, 9, 'Bem-vindo ao Reino das Nuvens! Gravidade leve ativa — use os Blocos Musicais!');
+
+  // Arquipélago de ilhas flutuantes sem chão contínuo (18..78)
+  clearGround(17, 158);
+  addRow(19, 25, 11, 'cloud_block');
+  setTile(22, 11, 'note_block', 'coin', { coinsLeft: 4 });
+  addRow(28, 34, 8, 'cloud_block');
+  setTile(31, 5, 'exclam_pink', getExclamBlockContent('exclam_pink'));
+  addCoinArc(28, 5, 6, 2);
+
+  addRow(38, 43, 10, 'note_block');
+  addTurnRow(46, 53, 8);
+  addRow(56, 62, 11, 'cloud_block');
+  level.floatingPlatforms!.push(
+    { x: 65 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.25 },
+    { x: 74 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.1 }
+  );
+
+  // Plataforma do Checkpoint no Céu (80..94)
+  fillGroundSpan(80, 93, 'cloud_block', 'cloud_block', 12);
+  level.checkpoints = [{ x: 86 * 16, respawnPos: { x: 86 * 16, y: 11 * 16 }, visible: true }];
+  addRow(84, 89, 8, 'note_block');
+
+  // Rota dupla nas alturas (96..132)
+  addRow(96, 105, 11, 'cloud_block');
+  addRow(99, 108, 6, 'note_block');
+  setTile(103, 3, 'exclam_blue', getExclamBlockContent('exclam_blue'));
+
+  level.floatingPlatforms!.push(
+    { x: 111 * 16, y: 9 * 16, width: 48, axis: 'horizontal', range: 48, speed: 1.4 }
+  );
+  addTurnRow(119, 128, 8);
+  addRow(131, 140, 10, 'cloud_block');
+  addRow(143, 148, 7, 'note_block');
+  addRow(151, 157, 11, 'cloud_block');
+  addCoinArc(133, 6, 8, 2);
+
+  finishGoal('cloud_block', 'cloud_block', 'cloud_block');
+
+  level.wCoins = [
+    { x: 31 * 16 + 2, y: 3 * 16 },
+    { x: 68 * 16 + 2, y: 5 * 16 },
+    { x: 103 * 16 + 2, y: 2 * 16 },
+    { x: 145 * 16 + 2, y: 4 * 16 },
+  ];
+
+  level.enemies = [
+    { type: 'paratroopa', x: 24 * 16, y: 7 * 16 },
+    { type: 'red_koopa', x: 40 * 16, y: 9 * 16 },
+    { type: 'paratroopa', x: 59 * 16, y: 8 * 16 },
+    { type: 'rex', x: 88 * 16, y: 10 * 16 },
+    { type: 'paratroopa', x: 102 * 16, y: 8 * 16 },
+    { type: 'chargin_chuck', x: 135 * 16, y: 9 * 16 },
+    { type: 'spiny', x: 154 * 16, y: 10 * 16 },
+  ];
+
+  return level;
 }
 
 export function createWorldForestStage(): LevelData {
-  return buildWorldBiomeStageTemplate({
+  // Hex 0118 · Mundo 4-1: Vale Verdejante — Copa das arvores em madeira vs trilhas de musgo e tocas
+  const b = createBiomeStageBuilder({
     id: 'world-forest',
     hexId: '0118',
     name: 'BOSQUE VERDE',
     theme: 'forest',
-    biomeLabel: 'FLORESTA DE GRAMA, TERRA & MADEIRA',
-    topTile: 'grass_ground',
-    subTile: 'dirt',
-    platformTile: 'wood_plank',
-    accentTile: 'moss_stone',
-    exclamTiles: ['exclam_red', 'exclam_pink'],
-    enemyTypes: ['goomba', 'rex', 'monty_mole', 'chargin_chuck', 'koopa', 'rex'],
+    biomeLabel: 'VALE VERDEJANTE · COPAS DE MADEIRA & MUSGO',
+    width: 176,
+    timeLimit: 400,
   });
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
+
+  fillGroundSpan(0, 175, 'grass_ground', 'dirt', 13);
+  addMessage(7, 9, 'Vale Verdejante! Suba pelas copas de madeira para encontrar rotas altas e blocos [!].');
+
+  // Árvore 1 e copa dupla (15..40)
+  for (let y = 8; y <= 12; y++) {
+    setTile(18, y, 'moss_stone');
+    setTile(19, y, 'moss_stone');
+  }
+  addRow(15, 25, 7, 'wood_plank');
+  addRow(28, 36, 5, 'wood_plank');
+  setTile(32, 2, 'exclam_red', getExclamBlockContent('exclam_red'));
+  addCoinArc(29, 3, 7, 1);
+
+  // Lago de musgo com ponte de madeira e blocos giratórios (42..58)
+  clearGround(43, 55);
+  addRow(43, 47, 11, 'wood_plank');
+  addTurnRow(49, 53, 10);
+  level.floatingPlatforms!.push({ x: 54 * 16, y: 11 * 16, width: 48, axis: 'vertical', range: 36, speed: 1.0 });
+
+  // Clareira de canos e colina de terra (60..84)
+  placePipe(level.tiles, 63, 12, 3);
+  fillGroundSpan(68, 79, 'grass_ground', 'dirt', 11);
+  placePipe(level.tiles, 73, 10, 2);
+
+  level.checkpoints = [{ x: 85 * 16, respawnPos: { x: 85 * 16, y: 12 * 16 }, visible: true }];
+
+  // Grande Floresta Suspensa com rota superior de madeira e inferior com Monty Moles (89..136)
+  for (let x = 92; x <= 128; x += 12) {
+    for (let y = 7; y <= 12; y++) {
+      setTile(x, y, 'moss_stone');
+    }
+    addRow(x - 4, x + 4, 6, 'wood_plank');
+  }
+  setTile(104, 3, 'exclam_pink', getExclamBlockContent('exclam_pink'));
+  setTile(116, 9, 'question', 'coin');
+  addTurnRow(124, 130, 9);
+  clearGround(134, 144);
+  addRow(136, 142, 10, 'bridge');
+
+  finishGoal('wood_plank', 'grass_ground', 'dirt');
+
+  level.wCoins = [
+    { x: 32 * 16 + 2, y: 4 * 16 },
+    { x: 51 * 16 + 2, y: 7 * 16 },
+    { x: 104 * 16 + 2, y: 4 * 16 },
+    { x: 139 * 16 + 2, y: 7 * 16 },
+  ];
+
+  level.enemies = [
+    { type: 'goomba', x: 22 * 16, y: 12 * 16 },
+    { type: 'monty_mole', x: 34 * 16, y: 12 * 16 },
+    { type: 'rex', x: 70 * 16, y: 9 * 16 },
+    { type: 'chargin_chuck', x: 96 * 16, y: 12 * 16 },
+    { type: 'monty_mole', x: 110 * 16, y: 12 * 16 },
+    { type: 'paratroopa', x: 120 * 16, y: 4 * 16 },
+    { type: 'rex', x: 147 * 16, y: 11 * 16 },
+  ];
+
+  return level;
 }
 
 export function createWorldVolcanoStage(): LevelData {
-  return buildWorldBiomeStageTemplate({
+  // Hex 0119 · Mundo 7-1: Muralha de Magma — Lagos de lava, pontes suspensas, Thwomps e erupcoes
+  const b = createBiomeStageBuilder({
     id: 'world-volcano',
     hexId: '0119',
     name: 'CRATERA VULCAO',
     theme: 'volcano',
-    biomeLabel: 'CRATERA VULCANICA · ROCHA & LAVA',
-    topTile: 'obsidian_brick',
-    subTile: 'obsidian_brick',
-    platformTile: 'bridge',
-    accentTile: 'moss_stone',
-    useLavaPits: true,
-    exclamTiles: ['exclam_red', 'exclam_blue'],
-    extraExclamTiles: [
-      { tx: 54, ty: 9, type: 'exclam_yellow' },
-      { tx: 95, ty: 9, type: 'exclam_green' },
-      { tx: 97, ty: 9, type: 'exclam_pink' },
-    ],
-    enemyTypes: ['dry_bones', 'spiny', 'rex', 'chargin_chuck', 'thwomp', 'hammer_bro'],
+    biomeLabel: 'MURALHA DE MAGMA · OBSIDIANA & LAVA',
+    width: 192,
+    timeLimit: 420,
   });
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
+
+  fillGroundSpan(0, 191, 'obsidian_brick', 'obsidian_brick', 13);
+  addMessage(7, 9, 'Mundo 7: Império Vulcânico! Atravesse os lagos de magma e desvie dos Thwomps!');
+
+  // Muralha inicial + 1º lago de magma com ponte estreita (16..42)
+  fillGroundSpan(14, 21, 'obsidian_brick', 'obsidian_brick', 11);
+  clearGround(22, 40, true);
+  addRow(24, 30, 11, 'bridge');
+  addTurnRow(33, 38, 9);
+  setTile(27, 7, 'exclam_red', getExclamBlockContent('exclam_red'));
+
+  // Fortaleza de Rocha com Thwomp e rota dupla (42..76)
+  fillGroundSpan(42, 74, 'obsidian_brick', 'obsidian_brick', 12);
+  addRow(48, 58, 7, 'obsidian_brick');
+  setTile(54, 4, 'exclam_yellow', getExclamBlockContent('exclam_yellow'));
+  clearGround(60, 68, true);
+  addRow(61, 67, 10, 'bridge');
+
+  level.checkpoints = [{ x: 82 * 16, respawnPos: { x: 82 * 16, y: 11 * 16 }, visible: true }];
+
+  // Grande Caldeira de Lava com plataformas móveis horizontais e verticais (88..134)
+  clearGround(88, 130, true);
+  addRow(90, 94, 11, 'obsidian_brick');
+  setTile(95, 9, 'exclam_green', getExclamBlockContent('exclam_green'));
+  setTile(97, 9, 'exclam_pink', getExclamBlockContent('exclam_pink'));
+  level.floatingPlatforms!.push(
+    { x: 99 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 56, speed: 1.45 },
+    { x: 110 * 16, y: 9 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.25 },
+    { x: 120 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.5 }
+  );
+  addRow(114, 118, 7, 'bridge');
+  addCoinArc(113, 5, 7, 1);
+
+  // Corredor Final de Obsidiana e Ponte de Boss-guardas (132..169)
+  fillGroundSpan(131, 149, 'obsidian_brick', 'obsidian_brick', 12);
+  setTile(140, 8, 'exclam_blue', getExclamBlockContent('exclam_blue'));
+  clearGround(150, 162, true);
+  addRow(151, 161, 11, 'bridge');
+  addRow(154, 158, 7, 'moss_stone');
+
+  finishGoal('moss_stone', 'obsidian_brick', 'obsidian_brick');
+
+  level.wCoins = [
+    { x: 35 * 16 + 2, y: 6 * 16 },
+    { x: 54 * 16 + 2, y: 2 * 16 },
+    { x: 116 * 16 + 2, y: 4 * 16 },
+    { x: 156 * 16 + 2, y: 5 * 16 },
+  ];
+
+  level.enemies = [
+    { type: 'dry_bones', x: 18 * 16, y: 10 * 16 },
+    { type: 'lava_bubble', x: 26 * 16, y: 12 * 16 },
+    { type: 'spiny', x: 46 * 16, y: 11 * 16 },
+    { type: 'thwomp', x: 53 * 16, y: 5 * 16 },
+    { type: 'lava_bubble', x: 64 * 16, y: 12 * 16 },
+    { type: 'chargin_chuck', x: 92 * 16, y: 10 * 16 },
+    { type: 'rex', x: 138 * 16, y: 10 * 16 },
+    { type: 'hammer_bro', x: 156 * 16, y: 10 * 16 },
+  ];
+
+  return level;
 }
 
 export function createWorldNightStage(): LevelData {
-  return buildWorldBiomeStageTemplate({
+  // Hex 011A · Vale Noturno — Aquedutos estrelados, cofres com blocos giratorios e Buzzy Beetles
+  const b = createBiomeStageBuilder({
     id: 'world-night',
     hexId: '011A',
     name: 'VALE NOTURNO',
     theme: 'night',
-    biomeLabel: 'PLANICIE NOTURNA · LUAR & ESTRELAS',
-    topTile: 'grass_ground',
-    subTile: 'dirt',
-    platformTile: 'hard_block',
-    accentTile: 'note_block',
-    exclamTiles: ['exclam_green', 'exclam_blue'],
-    enemyTypes: ['buzzy_beetle', 'spiny', 'rex', 'thwomp', 'monty_mole', 'chargin_chuck'],
+    biomeLabel: 'PLANICIE NOTURNA · AQUEDUTOS & LUAR',
+    width: 170,
+    timeLimit: 400,
   });
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
+
+  fillGroundSpan(0, 169, 'grass_ground', 'dirt', 13);
+  addMessage(7, 9, 'Vale Noturno! Thwomps guardam os arcos de pedra sob o luar.');
+
+  // Aqueduto superior com arcos de tijolo duro (16..48)
+  addRow(18, 38, 8, 'hard_block');
+  for (let px = 18; px <= 38; px += 10) {
+    for (let py = 9; py <= 12; py++) {
+      setTile(px, py, 'hard_block');
+    }
+  }
+  setTile(28, 5, 'exclam_green', getExclamBlockContent('exclam_green'));
+  addCoinArc(22, 6, 6, 1);
+
+  // Fosso da meia-noite com blocos musicais e turn_blocks (44..68)
+  clearGround(44, 58);
+  addRow(46, 48, 10, 'note_block');
+  addTurnRow(51, 56, 9);
+
+  level.checkpoints = [{ x: 74 * 16, respawnPos: { x: 74 * 16, y: 12 * 16 }, visible: true }];
+
+  // Ruínas noturnas com torres de Thwomp e plataformas (78..126)
+  fillGroundSpan(80, 96, 'grass_ground', 'dirt', 11);
+  addRow(84, 92, 7, 'note_block');
+  setTile(88, 4, 'exclam_blue', getExclamBlockContent('exclam_blue'));
+
+  clearGround(100, 118);
+  level.floatingPlatforms!.push(
+    { x: 102 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.3 },
+    { x: 112 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 40, speed: 1.2 }
+  );
+
+  // Planície final estrelada (120..146)
+  addRow(124, 136, 9, 'hard_block');
+  addCoinArc(126, 6, 8, 2);
+
+  finishGoal('hard_block', 'grass_ground', 'dirt');
+
+  level.wCoins = [
+    { x: 28 * 16 + 2, y: 3 * 16 },
+    { x: 53 * 16 + 2, y: 6 * 16 },
+    { x: 88 * 16 + 2, y: 2 * 16 },
+    { x: 129 * 16 + 2, y: 5 * 16 },
+  ];
+
+  level.enemies = [
+    { type: 'buzzy_beetle', x: 23 * 16, y: 12 * 16 },
+    { type: 'spiny', x: 33 * 16, y: 7 * 16 },
+    { type: 'thwomp', x: 65 * 16, y: 5 * 16 },
+    { type: 'rex', x: 86 * 16, y: 10 * 16 },
+    { type: 'monty_mole', x: 94 * 16, y: 10 * 16 },
+    { type: 'chargin_chuck', x: 128 * 16, y: 12 * 16 },
+    { type: 'buzzy_beetle', x: 140 * 16, y: 12 * 16 },
+  ];
+
+  return level;
 }
 
 export function createWorldSunsetStage(): LevelData {
-  return buildWorldBiomeStageTemplate({
+  // Hex 011B · Colina Crepúsculo — Mesas escalonadas, longas pontes suspensas e combos aéreos
+  const b = createBiomeStageBuilder({
     id: 'world-sunset',
     hexId: '011B',
     name: 'COLINA CREPUSCULO',
     theme: 'sunset',
-    biomeLabel: 'POR DO SOL · REX & MONTY MOLE',
-    topTile: 'grass_ground',
-    subTile: 'dirt',
-    platformTile: 'wood_plank',
-    accentTile: 'brick',
-    exclamTiles: ['exclam_red', 'exclam_pink'],
-    enemyTypes: ['monty_mole', 'rex', 'chargin_chuck', 'paratroopa', 'spiny', 'rex'],
+    biomeLabel: 'POR DO SOL · PONTES SUSPENSAS & MESAS',
+    width: 174,
+    timeLimit: 400,
   });
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
+
+  fillGroundSpan(0, 173, 'grass_ground', 'dirt', 13);
+  addMessage(7, 9, 'Colina Crepúsculo! Atravesse as grandes pontes pensis antes do anoitecer.');
+
+  // Longa ponte suspensa 1 (18..36)
+  clearGround(18, 35);
+  addRow(18, 35, 11, 'bridge');
+  addRow(24, 29, 7, 'wood_plank');
+  setTile(26, 4, 'exclam_red', getExclamBlockContent('exclam_red'));
+
+  // Mesas elevadas com canos (40..68)
+  fillGroundSpan(42, 54, 'grass_ground', 'dirt', 10);
+  placePipe(level.tiles, 47, 9, 2);
+  fillGroundSpan(58, 68, 'grass_ground', 'dirt', 8);
+  addCoinArc(59, 5, 7, 1);
+
+  level.checkpoints = [{ x: 76 * 16, respawnPos: { x: 76 * 16, y: 12 * 16 }, visible: true }];
+
+  // Garganta dupla com ponte partida por turn_blocks + plataforma movel (82..116)
+  clearGround(84, 112);
+  addRow(84, 92, 10, 'bridge');
+  addTurnRow(94, 99, 9);
+  level.floatingPlatforms!.push({ x: 102 * 16, y: 9 * 16, width: 56, axis: 'horizontal', range: 52, speed: 1.35 });
+  setTile(96, 5, 'exclam_pink', getExclamBlockContent('exclam_pink'));
+
+  // Colinas finais com blocos de tijolo e Rex (118..149)
+  fillGroundSpan(120, 134, 'grass_ground', 'dirt', 11);
+  addRow(124, 130, 7, 'brick', 'coin');
+  addRow(138, 145, 9, 'wood_plank');
+
+  finishGoal('wood_plank', 'grass_ground', 'dirt');
+
+  level.wCoins = [
+    { x: 26 * 16 + 2, y: 2 * 16 },
+    { x: 62 * 16 + 2, y: 4 * 16 },
+    { x: 96 * 16 + 2, y: 3 * 16 },
+    { x: 141 * 16 + 2, y: 6 * 16 },
+  ];
+
+  level.enemies = [
+    { type: 'monty_mole', x: 22 * 16, y: 10 * 16 },
+    { type: 'paratroopa', x: 31 * 16, y: 7 * 16 },
+    { type: 'rex', x: 50 * 16, y: 8 * 16 },
+    { type: 'chargin_chuck', x: 88 * 16, y: 9 * 16 },
+    { type: 'spiny', x: 123 * 16, y: 10 * 16 },
+    { type: 'rex', x: 131 * 16, y: 9 * 16 },
+    { type: 'paratroopa', x: 142 * 16, y: 6 * 16 },
+  ];
+
+  return level;
 }
 
 export function createWorldStarWorldStage(): LevelData {
-  return buildWorldBiomeStageTemplate({
+  // Hex 011C · Mundo Estelar: Ilhas cosmicas, todos os 5 blocos [!] e desafios no espaco
+  const b = createBiomeStageBuilder({
     id: 'world-star-world',
     hexId: '011C',
     name: 'MUNDO ESTELAR',
     theme: 'star_world',
-    biomeLabel: 'STAR WORLD · NUVENS COSMICAS',
-    topTile: 'cloud_block',
-    subTile: 'cloud_block',
-    platformTile: 'note_block',
-    accentTile: 'bonus_block',
+    biomeLabel: 'STAR WORLD · COSMOS & TODOS OS BLOCOS [!]',
+    width: 196,
+    timeLimit: 420,
     lowGravity: true,
-    exclamTiles: ['exclam_yellow', 'exclam_blue'],
-    extraExclamTiles: [
-      { tx: 54, ty: 9, type: 'exclam_green' },
-      { tx: 56, ty: 9, type: 'exclam_red' },
-      { tx: 95, ty: 9, type: 'exclam_pink' },
-    ],
-    enemyTypes: ['rex', 'spiny', 'paratroopa', 'chargin_chuck', 'buzzy_beetle', 'rex'],
   });
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
+
+  fillGroundSpan(0, 15, 'cloud_block', 'cloud_block', 13);
+  addMessage(7, 9, 'Star World! Todos os interruptores [!] brilham nas constelações celestes.');
+
+  clearGround(16, 173);
+
+  // Constelação 1: Ilhas de Nuvens + [!] Amarelo e Verde
+  addRow(18, 26, 11, 'cloud_block');
+  setTile(22, 7, 'exclam_yellow', getExclamBlockContent('exclam_yellow'));
+  addRow(30, 36, 9, 'note_block');
+  setTile(33, 5, 'exclam_green', getExclamBlockContent('exclam_green'));
+  addTurnRow(40, 48, 8);
+  addCoinArc(41, 5, 7, 2);
+
+  // Constelação 2: Passarela móvel + [!] Vermelho
+  level.floatingPlatforms!.push(
+    { x: 52 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.35 },
+    { x: 63 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 48, speed: 1.2 }
+  );
+  addRow(70, 78, 10, 'cloud_block');
+  setTile(74, 6, 'exclam_red', getExclamBlockContent('exclam_red'));
+
+  // Plataforma estelar do Checkpoint (84..96)
+  fillGroundSpan(84, 96, 'cloud_block', 'cloud_block', 12);
+  level.checkpoints = [{ x: 90 * 16, respawnPos: { x: 90 * 16, y: 11 * 16 }, visible: true }];
+
+  // Constelação 3: Escadaria musical + [!] Rosa e Azul
+  addRow(100, 107, 10, 'note_block');
+  addRow(110, 118, 7, 'cloud_block');
+  setTile(114, 4, 'exclam_pink', getExclamBlockContent('exclam_pink'));
+  addTurnRow(122, 131, 9);
+  level.floatingPlatforms!.push(
+    { x: 135 * 16, y: 9 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.45 }
+  );
+  addRow(145, 155, 11, 'cloud_block');
+  setTile(150, 7, 'exclam_blue', getExclamBlockContent('exclam_blue'));
+  addRow(159, 168, 8, 'note_block');
+  addCoinArc(160, 5, 7, 2);
+
+  finishGoal('bonus_block', 'cloud_block', 'cloud_block');
+
+  level.wCoins = [
+    { x: 22 * 16 + 2, y: 4 * 16 },
+    { x: 74 * 16 + 2, y: 3 * 16 },
+    { x: 114 * 16 + 2, y: 2 * 16 },
+    { x: 163 * 16 + 2, y: 3 * 16 },
+  ];
+
+  level.enemies = [
+    { type: 'rex', x: 24 * 16, y: 9 * 16 },
+    { type: 'paratroopa', x: 43 * 16, y: 5 * 16 },
+    { type: 'spiny', x: 72 * 16, y: 9 * 16 },
+    { type: 'chargin_chuck', x: 93 * 16, y: 11 * 16 },
+    { type: 'buzzy_beetle', x: 112 * 16, y: 6 * 16 },
+    { type: 'paratroopa', x: 126 * 16, y: 6 * 16 },
+    { type: 'rex', x: 149 * 16, y: 9 * 16 },
+    { type: 'chargin_chuck', x: 164 * 16, y: 7 * 16 },
+  ];
+
+  return level;
 }
