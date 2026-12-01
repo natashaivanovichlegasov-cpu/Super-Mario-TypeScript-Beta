@@ -135,6 +135,7 @@ import {
   sanitizeMessageBlockText,
   inspectLevelForWorldMode,
 } from '../src/game/levels.ts';
+import { FieldValue, serverTimestamp, Timestamp } from 'firebase/firestore';
 import {
   normalizeWorldOnlineKey,
   resolveWorldOnlineStageRef,
@@ -144,6 +145,7 @@ import {
   getCanonicalWorldOnlineStageChoices,
   buildWorldOnlineWorldDocData,
   findNestedArrayPath,
+  stripUndefinedDeep,
 } from '../src/game/worldOnline.ts';
 import { levelDataToFirestorePayload } from '../src/game/communityLevels.ts';
 import { CameraSystem } from '../src/game/camera.ts';
@@ -6629,18 +6631,51 @@ async function runWorldOnlineAndLunarMagicTests() {
     assert.equal(worldOnlineSrc.includes('getDocsFromServer'), false);
     assert.ok(worldOnlineSrc.includes('getDocFromServer(doc(db, WORLD_ONLINE_WORLDS_COLLECTION, reg.id))'));
 
-    // Verificação anti-nested-arrays no Firestore: todos os 14 mundos e submundos + todas as fases canônicas
+    // Preservação de sentinels Firestore (serverTimestamp / FieldValue) e Timestamp em stripUndefinedDeep
+    const stSentinel = serverTimestamp();
+    const tsNow = Timestamp.now();
+    const strippedObj = stripUndefinedDeep({
+      createdAt: stSentinel,
+      updatedAt: tsNow,
+      optionalDropped: undefined,
+      nested: [{ a: 1, b: undefined }],
+    });
+    assert.equal(strippedObj.createdAt, stSentinel, 'stripUndefinedDeep deve preservar serverTimestamp() sem converter em mapa');
+    assert.ok(strippedObj.createdAt instanceof FieldValue, 'createdAt deve permanecer FieldValue');
+    assert.equal(strippedObj.updatedAt, tsNow, 'stripUndefinedDeep deve preservar instância Timestamp');
+    assert.ok(strippedObj.updatedAt instanceof Timestamp, 'updatedAt deve permanecer Timestamp');
+    assert.equal('optionalDropped' in strippedObj, false);
+    assert.equal('b' in strippedObj.nested[0], false);
+
+    // Verificação anti-nested-arrays + contrato completo de firestore.rules para todos os 14 mundos e submundos
     assert.ok(findNestedArrayPath({ a: [[1, 2]] }) !== null, 'findNestedArrayPath deve detectar array aninhado');
     assert.equal(findNestedArrayPath({ a: [{ x: 1, y: 2 }] }), null);
 
+    const validPalettes = new Set(['grass', 'desert', 'ocean', 'haunted', 'volcano', 'snow', 'sky', 'forest', 'night', 'star']);
+    const idRegex = /^[a-zA-Z0-9_-]+$/;
     for (const reg of WORLD_JSON_FILES_REGISTRY) {
       const tpl = getLocalRepositoryWorldTemplate(reg.id);
       assert.ok(tpl, `Template ausente para mundo ${reg.id}`);
       const docPayload = buildWorldOnlineWorldDocData(reg.id, tpl!, {
         uploadedByUid: 'test-bureaucrat-uid',
-        createdAt: 'ts',
-        updatedAt: 'ts',
+        createdAt: stSentinel,
+        updatedAt: stSentinel,
       });
+      assert.equal(docPayload.createdAt, stSentinel, `Mundo ${reg.id}: createdAt deve preservar FieldValue`);
+      assert.equal(docPayload.updatedAt, stSentinel, `Mundo ${reg.id}: updatedAt deve preservar FieldValue`);
+      assert.ok(idRegex.test(docPayload.worldKey) && docPayload.worldKey.length <= 128);
+      assert.ok(idRegex.test(docPayload.id) && docPayload.id.length <= 128);
+      assert.ok(Number.isInteger(docPayload.number) && docPayload.number >= 1 && docPayload.number <= 99);
+      assert.ok(docPayload.worldType === 'main' || docPayload.worldType === 'subworld');
+      assert.ok(docPayload.parentWorldId.length <= 64);
+      assert.ok(docPayload.subworldId.length <= 64);
+      assert.ok(Number.isInteger(docPayload.overworldGrid.cols) && docPayload.overworldGrid.cols >= 10 && docPayload.overworldGrid.cols <= 60);
+      assert.ok(Number.isInteger(docPayload.overworldGrid.rows) && docPayload.overworldGrid.rows >= 10 && docPayload.overworldGrid.rows <= 60);
+      assert.ok(docPayload.name.length >= 1 && docPayload.name.length <= 64);
+      assert.ok(docPayload.subtitle.length <= 120);
+      assert.ok(validPalettes.has(docPayload.boardPalette));
+      assert.ok(docPayload.introStory.length <= 400);
+      assert.ok(docPayload.sourceFilename.length >= 1 && docPayload.sourceFilename.length <= 96);
       const nestedAt = findNestedArrayPath(docPayload);
       assert.equal(nestedAt, null, `Mundo ${reg.id} não pode conter array aninhado no Firestore (${nestedAt})`);
       assert.ok(docPayload.nodes.length <= 64);
@@ -6671,6 +6706,8 @@ async function runWorldOnlineAndLunarMagicTests() {
     assert.ok(rulesSrc.includes("'entryConditions'"));
     assert.ok(rulesSrc.includes('data.width <= 720'));
     assert.ok(rulesSrc.includes('payload.blocks.size() <= 6400'));
+    assert.ok(worldOnlineSrc.includes('isPlainObject'));
+    assert.ok(worldOnlineSrc.includes('instanceof Timestamp'));
 
     // Alternância entre Desenvolvedor e Jogador para contas de burocratas no menu de Opções
     const devEng = createFreshEngine();

@@ -120,16 +120,23 @@ function timestampToMs(val: unknown): number {
   return 0;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
 /**
- * Recursively removes undefined fields from plain objects/arrays before writing to Firestore.
+ * Recursively removes undefined fields from plain objects/arrays before writing to Firestore
+ * while preserving Firestore sentinel values (serverTimestamp / FieldValue) and Timestamp instances.
  */
-function stripUndefinedDeep<T>(value: T): T {
+export function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
     return value.map(item => stripUndefinedDeep(item)) as unknown as T;
   }
-  if (value && typeof value === 'object') {
+  if (isPlainObject(value)) {
     const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    for (const [k, v] of Object.entries(value)) {
       if (v !== undefined) {
         out[k] = stripUndefinedDeep(v);
       }
@@ -651,8 +658,9 @@ export async function uploadWorldOnlineStage(
   let existingCreatedAt: unknown = serverTimestamp();
   try {
     const existingSnap = await getDocFromServer(docRef);
-    if (existingSnap.exists() && existingSnap.data()?.createdAt) {
-      existingCreatedAt = existingSnap.data().createdAt;
+    const existingCreated = existingSnap.exists() ? existingSnap.data()?.createdAt : undefined;
+    if (existingCreated instanceof Timestamp) {
+      existingCreatedAt = existingCreated;
     }
   } catch {
     // ignore read failure; rules check will run on write
@@ -852,10 +860,13 @@ export async function uploadWorldOnlineWorld(
     const existingSnap = await getDocFromServer(docRef);
     if (existingSnap.exists()) {
       const existingData = existingSnap.data();
-      if (typeof existingData?.id === 'string' && existingData.id.trim()) {
+      if (
+        typeof existingData?.id === 'string' &&
+        /^[a-zA-Z0-9_-]{1,128}$/.test(existingData.id.trim())
+      ) {
         existingId = existingData.id.trim();
       }
-      if (existingData?.createdAt) {
+      if (existingData?.createdAt instanceof Timestamp) {
         existingCreatedAt = existingData.createdAt;
       }
     }

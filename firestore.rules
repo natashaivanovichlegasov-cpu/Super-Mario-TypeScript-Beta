@@ -491,18 +491,28 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isBureaucrat() && isValidId(mapKey)
         && isValidWorldOnlineStage(incoming())
-        && incoming().mapKey == existing().mapKey
-        && incoming().createdAt == existing().createdAt
+        && incoming().mapKey == mapKey
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'sourceFilename', 'title', 'theme', 'width', 'height',
-          'bgColor', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
-          'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
-          'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
-          'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
-          'biomeLabel', 'entryConditions',
-          'isFinalCastle', 'uploadedByUid', 'levelPayload', 'updatedAt'
-        ]);
+        && (!('mapKey' in existing()) || incoming().mapKey == existing().mapKey)
+        && (
+          ('createdAt' in existing() && existing().createdAt is timestamp)
+            ? incoming().createdAt == existing().createdAt
+            : incoming().createdAt == request.time
+        )
+        && (
+          !('mapKey' in existing())
+          || !('createdAt' in existing())
+          || !(existing().createdAt is timestamp)
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'sourceFilename', 'title', 'theme', 'width', 'height',
+            'bgColor', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
+            'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
+            'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
+            'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
+            'biomeLabel', 'entryConditions',
+            'isFinalCastle', 'uploadedByUid', 'levelPayload', 'updatedAt'
+          ])
+        );
       allow delete: if isBureaucrat() && isValidId(mapKey);
     }
 
@@ -517,15 +527,25 @@ service cloud.firestore {
         && incoming().updatedAt == request.time;
       allow update: if isBureaucrat() && isValidId(worldKey)
         && isValidWorldOnlineWorld(incoming())
-        && incoming().worldKey == existing().worldKey
-        && incoming().id == existing().id
-        && incoming().createdAt == existing().createdAt
+        && incoming().worldKey == worldKey
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'number', 'worldType', 'parentWorldId', 'subworldId',
-          'overworldGrid', 'name', 'subtitle', 'playable', 'boardPalette', 'introStory',
-          'nodes', 'paths', 'decorations', 'sourceFilename', 'uploadedByUid', 'updatedAt'
-        ]);
+        && (!('worldKey' in existing()) || incoming().worldKey == existing().worldKey)
+        && (!('id' in existing()) || incoming().id == existing().id)
+        && (
+          ('createdAt' in existing() && existing().createdAt is timestamp)
+            ? incoming().createdAt == existing().createdAt
+            : incoming().createdAt == request.time
+        )
+        && (
+          !('worldKey' in existing())
+          || !('createdAt' in existing())
+          || !(existing().createdAt is timestamp)
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'number', 'worldType', 'parentWorldId', 'subworldId',
+            'overworldGrid', 'name', 'subtitle', 'playable', 'boardPalette', 'introStory',
+            'nodes', 'paths', 'decorations', 'sourceFilename', 'uploadedByUid', 'updatedAt'
+          ])
+        );
       allow delete: if isBureaucrat() && isValidId(worldKey);
     }
 
