@@ -329,8 +329,16 @@ export function isSmwPortalNode(node: Pick<SmwMapNode, 'nodeKind' | 'targetIslan
 }
 
 function normalizePoint(raw: unknown, fallback: [number, number]): [number, number] {
-  if (!Array.isArray(raw) || raw.length < 2) return [fallback[0], fallback[1]];
-  return [clampPercent(raw[0], fallback[0]), clampPercent(raw[1], fallback[1])];
+  if (Array.isArray(raw) && raw.length >= 2) {
+    return [clampPercent(raw[0], fallback[0]), clampPercent(raw[1], fallback[1])];
+  }
+  if (raw && typeof raw === 'object') {
+    const obj = raw as { x?: unknown; y?: unknown };
+    if (typeof obj.x === 'number' || typeof obj.y === 'number') {
+      return [clampPercent(obj.x, fallback[0]), clampPercent(obj.y, fallback[1])];
+    }
+  }
+  return [fallback[0], fallback[1]];
 }
 
 export function buildOrthogonalWaypoints(

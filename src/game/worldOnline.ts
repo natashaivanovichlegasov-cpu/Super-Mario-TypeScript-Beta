@@ -139,6 +139,152 @@ function stripUndefinedDeep<T>(value: T): T {
   return value;
 }
 
+export interface FirestorePointMap {
+  x: number;
+  y: number;
+}
+
+export interface FirestoreWorldPathSegment {
+  fromId: string;
+  toId: string;
+  fromOrder: number;
+  toOrder: number;
+  p0: FirestorePointMap;
+  c1: FirestorePointMap;
+  c2: FirestorePointMap;
+  p1: FirestorePointMap;
+  waypoints?: FirestorePointMap[];
+  lineStyle?: 'straight' | 'orthogonal';
+  isSecretRoute?: boolean;
+  eventId?: number;
+}
+
+function toFirestorePointMap(pt: [number, number]): FirestorePointMap {
+  return {
+    x: Number.isFinite(pt[0]) ? pt[0] : 50,
+    y: Number.isFinite(pt[1]) ? pt[1] : 50,
+  };
+}
+
+export function serializeWorldPathsForFirestore(
+  paths: SmwPathSegment[]
+): FirestoreWorldPathSegment[] {
+  return paths.slice(0, 128).map(seg => ({
+    fromId: seg.fromId,
+    toId: seg.toId,
+    fromOrder: seg.fromOrder,
+    toOrder: seg.toOrder,
+    p0: toFirestorePointMap(seg.p0),
+    c1: toFirestorePointMap(seg.c1),
+    c2: toFirestorePointMap(seg.c2),
+    p1: toFirestorePointMap(seg.p1),
+    ...(Array.isArray(seg.waypoints) && seg.waypoints.length >= 2
+      ? { waypoints: seg.waypoints.map(pt => toFirestorePointMap(pt)) }
+      : {}),
+    ...(seg.lineStyle ? { lineStyle: seg.lineStyle } : {}),
+    ...(seg.isSecretRoute ? { isSecretRoute: true } : {}),
+    ...(typeof seg.eventId === 'number' && Number.isFinite(seg.eventId)
+      ? { eventId: seg.eventId }
+      : {}),
+  }));
+}
+
+/**
+ * Detects any direct nested array (Array inside Array) which Firestore rejects on write.
+ */
+export function findNestedArrayPath(
+  value: unknown,
+  currentPath: string = 'root',
+  insideArray: boolean = false
+): string | null {
+  if (Array.isArray(value)) {
+    if (insideArray) return currentPath;
+    for (let i = 0; i < value.length; i++) {
+      const nested = findNestedArrayPath(value[i], `${currentPath}[${i}]`, true);
+      if (nested) return nested;
+    }
+    return null;
+  }
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const nested = findNestedArrayPath(v, `${currentPath}.${k}`, false);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
+export function buildWorldOnlineWorldDocData(
+  worldKey: string,
+  islandInput: SmwWorldIslandConfig,
+  options: {
+    id?: string;
+    sourceFilename?: string;
+    uploadedByUid: string;
+    createdAt: unknown;
+    updatedAt: unknown;
+  }
+) {
+  const sanitizedIsland = parseSingleWorldJson({
+    ...islandInput,
+    id: worldKey,
+  });
+
+  const resolvedFilename =
+    (options.sourceFilename || getWorldSuggestedFilename(worldKey)).trim().slice(0, 96) ||
+    `worlds/${worldKey}.json`;
+
+  const validPalettes = new Set<SmwBoardPalette>([
+    'grass',
+    'desert',
+    'ocean',
+    'haunted',
+    'volcano',
+    'snow',
+    'sky',
+    'forest',
+    'night',
+    'star',
+  ]);
+  const boardPalette: SmwBoardPalette =
+    sanitizedIsland.boardPalette && validPalettes.has(sanitizedIsland.boardPalette)
+      ? sanitizedIsland.boardPalette
+      : 'grass';
+
+  const nodes: SmwMapNode[] = sanitizedIsland.nodes.slice(0, 64);
+  const paths = serializeWorldPathsForFirestore(sanitizedIsland.paths);
+  const decorations: SmwMapDecoration[] = (sanitizedIsland.decorations ?? []).slice(0, 128);
+
+  return stripUndefinedDeep({
+    worldKey,
+    id: options.id && options.id.trim() ? options.id.trim() : worldKey,
+    number: Math.floor(clampNum(sanitizedIsland.number || 1, 1, 99, 1)),
+    worldType: sanitizedIsland.worldType === 'subworld' ? 'subworld' : 'main',
+    parentWorldId: String(sanitizedIsland.parentWorldId || '').slice(0, 64),
+    subworldId: String(sanitizedIsland.subworldId || '').slice(0, 64),
+    overworldGrid: {
+      cols: Math.floor(
+        clampNum(sanitizedIsland.overworldGrid?.cols || LM_OVERWORLD_GRID_COLS, 10, 60, 25)
+      ),
+      rows: Math.floor(
+        clampNum(sanitizedIsland.overworldGrid?.rows || LM_OVERWORLD_GRID_ROWS, 10, 60, 20)
+      ),
+    },
+    name: (sanitizedIsland.name || worldKey).trim().slice(0, 64) || 'MUNDO ONLINE',
+    subtitle: (sanitizedIsland.subtitle || '').trim().slice(0, 120),
+    playable: Boolean(sanitizedIsland.playable),
+    boardPalette,
+    introStory: (sanitizedIsland.introStory || '').trim().slice(0, 400),
+    nodes,
+    paths,
+    decorations,
+    sourceFilename: resolvedFilename,
+    uploadedByUid: options.uploadedByUid,
+    createdAt: options.createdAt,
+    updatedAt: options.updatedAt,
+  });
+}
+
 export function normalizeWorldOnlineKey(raw: string): string {
   const cleaned = String(raw || '')
     .trim()
@@ -543,7 +689,14 @@ export async function uploadWorldOnlineStage(
       ? sanitized.biomeLabel.trim().slice(0, 48)
       : undefined,
     entryConditions: Array.isArray(sanitized.entryConditions) && sanitized.entryConditions.length > 0
-      ? sanitized.entryConditions
+      ? sanitized.entryConditions.slice(0, 16).map(rule => ({
+          ...rule,
+          id: String(rule.id || '').slice(0, 64),
+          effects: Array.isArray(rule.effects) ? rule.effects.slice(0, 8) : [],
+          ...(typeof rule.label === 'string' && rule.label.trim()
+            ? { label: rule.label.trim().slice(0, 80) }
+            : {}),
+        }))
       : undefined,
     isFinalCastle: Boolean(options?.isFinalCastle ?? sanitized.isFinalCastle),
     uploadedByUid: user.uid,
@@ -551,6 +704,11 @@ export async function uploadWorldOnlineStage(
     createdAt: existingCreatedAt,
     updatedAt: serverTimestamp(),
   });
+
+  const nestedArrayPath = findNestedArrayPath(docData);
+  if (nestedArrayPath) {
+    throw new Error(`Payload inválido para Firestore (array aninhado em ${nestedArrayPath}).`);
+  }
 
   try {
     await setDoc(docRef, docData);
@@ -687,36 +845,6 @@ export async function uploadWorldOnlineWorld(
   const worldKey = normalizeWorldOnlineKey(worldKeyRaw || islandInput.id);
   const path = `${WORLD_ONLINE_WORLDS_COLLECTION}/${worldKey}`;
 
-  const sanitizedIsland = parseSingleWorldJson({
-    ...islandInput,
-    id: worldKey,
-  });
-
-  const resolvedFilename =
-    (sourceFilename || getWorldSuggestedFilename(worldKey)).trim().slice(0, 96) ||
-    `worlds/${worldKey}.json`;
-
-  const validPalettes = new Set<SmwBoardPalette>([
-    'grass',
-    'desert',
-    'ocean',
-    'haunted',
-    'volcano',
-    'snow',
-    'sky',
-    'forest',
-    'night',
-    'star',
-  ]);
-  const boardPalette: SmwBoardPalette =
-    sanitizedIsland.boardPalette && validPalettes.has(sanitizedIsland.boardPalette)
-      ? sanitizedIsland.boardPalette
-      : 'grass';
-
-  const nodes: SmwMapNode[] = sanitizedIsland.nodes.slice(0, 64);
-  const paths: SmwPathSegment[] = sanitizedIsland.paths.slice(0, 128);
-  const decorations: SmwMapDecoration[] = (sanitizedIsland.decorations ?? []).slice(0, 128);
-
   const docRef = doc(db, WORLD_ONLINE_WORLDS_COLLECTION, worldKey);
   let existingId = worldKey;
   let existingCreatedAt: unknown = serverTimestamp();
@@ -735,41 +863,25 @@ export async function uploadWorldOnlineWorld(
     // ignore read failure
   }
 
-  const docData = stripUndefinedDeep({
-    worldKey,
+  const docData = buildWorldOnlineWorldDocData(worldKey, islandInput, {
     id: existingId,
-    number: Math.floor(clampNum(sanitizedIsland.number || 1, 1, 99, 1)),
-    worldType: sanitizedIsland.worldType === 'subworld' ? 'subworld' : 'main',
-    parentWorldId: String(sanitizedIsland.parentWorldId || '').slice(0, 64),
-    subworldId: String(sanitizedIsland.subworldId || '').slice(0, 64),
-    overworldGrid: {
-      cols: Math.floor(
-        clampNum(sanitizedIsland.overworldGrid?.cols || LM_OVERWORLD_GRID_COLS, 10, 60, 25)
-      ),
-      rows: Math.floor(
-        clampNum(sanitizedIsland.overworldGrid?.rows || LM_OVERWORLD_GRID_ROWS, 10, 60, 20)
-      ),
-    },
-    name: (sanitizedIsland.name || worldKey).trim().slice(0, 64) || 'MUNDO ONLINE',
-    subtitle: (sanitizedIsland.subtitle || '').trim().slice(0, 120),
-    playable: Boolean(sanitizedIsland.playable),
-    boardPalette,
-    introStory: (sanitizedIsland.introStory || '').trim().slice(0, 400),
-    nodes,
-    paths,
-    decorations,
-    sourceFilename: resolvedFilename,
+    sourceFilename,
     uploadedByUid: user.uid,
     createdAt: existingCreatedAt,
     updatedAt: serverTimestamp(),
   });
+
+  const nestedArrayPath = findNestedArrayPath(docData);
+  if (nestedArrayPath) {
+    throw new Error(`Payload inválido para Firestore (array aninhado em ${nestedArrayPath}).`);
+  }
 
   try {
     await setDoc(docRef, docData);
     return {
       worldKey,
       name: docData.name,
-      sourceFilename: resolvedFilename,
+      sourceFilename: docData.sourceFilename,
     };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);

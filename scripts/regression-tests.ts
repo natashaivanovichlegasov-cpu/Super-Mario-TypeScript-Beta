@@ -142,7 +142,10 @@ import {
   getLocalRepositoryStageTemplate,
   getLocalRepositoryWorldTemplate,
   getCanonicalWorldOnlineStageChoices,
+  buildWorldOnlineWorldDocData,
+  findNestedArrayPath,
 } from '../src/game/worldOnline.ts';
+import { levelDataToFirestorePayload } from '../src/game/communityLevels.ts';
 import { CameraSystem } from '../src/game/camera.ts';
 import { EnemySpawnManager } from '../src/game/enemySpawnManager.ts';
 import { AchievementManager } from '../src/game/achievements.ts';
@@ -6625,6 +6628,49 @@ async function runWorldOnlineAndLunarMagicTests() {
     const worldOnlineSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/game/worldOnline.ts'), 'utf8');
     assert.equal(worldOnlineSrc.includes('getDocsFromServer'), false);
     assert.ok(worldOnlineSrc.includes('getDocFromServer(doc(db, WORLD_ONLINE_WORLDS_COLLECTION, reg.id))'));
+
+    // Verificação anti-nested-arrays no Firestore: todos os 14 mundos e submundos + todas as fases canônicas
+    assert.ok(findNestedArrayPath({ a: [[1, 2]] }) !== null, 'findNestedArrayPath deve detectar array aninhado');
+    assert.equal(findNestedArrayPath({ a: [{ x: 1, y: 2 }] }), null);
+
+    for (const reg of WORLD_JSON_FILES_REGISTRY) {
+      const tpl = getLocalRepositoryWorldTemplate(reg.id);
+      assert.ok(tpl, `Template ausente para mundo ${reg.id}`);
+      const docPayload = buildWorldOnlineWorldDocData(reg.id, tpl!, {
+        uploadedByUid: 'test-bureaucrat-uid',
+        createdAt: 'ts',
+        updatedAt: 'ts',
+      });
+      const nestedAt = findNestedArrayPath(docPayload);
+      assert.equal(nestedAt, null, `Mundo ${reg.id} não pode conter array aninhado no Firestore (${nestedAt})`);
+      assert.ok(docPayload.nodes.length <= 64);
+      assert.ok(docPayload.paths.length <= 128);
+      assert.ok(docPayload.decorations.length <= 128);
+      // Round-trip de leitura do documento Firestore de volta para SmwWorldIslandConfig
+      const restored = parseSingleWorldJson(docPayload);
+      assert.equal(restored.id, tpl!.id);
+      assert.equal(restored.nodes.length, tpl!.nodes.length);
+      assert.equal(restored.paths.length, tpl!.paths.length);
+      for (let pi = 0; pi < tpl!.paths.length; pi++) {
+        assert.deepEqual(restored.paths[pi].waypoints, tpl!.paths[pi].waypoints);
+      }
+    }
+
+    for (const choice of getCanonicalWorldOnlineStageChoices()) {
+      const stageTpl = getLocalRepositoryStageTemplate(choice.mapKey);
+      if (!stageTpl) continue;
+      const stagePayload = levelDataToFirestorePayload(stageTpl);
+      const nestedStageAt = findNestedArrayPath(stagePayload);
+      assert.equal(nestedStageAt, null, `Fase ${choice.mapKey} não pode conter array aninhado no Firestore (${nestedStageAt})`);
+      assert.ok(stageTpl.width <= 720);
+      assert.ok(stagePayload.blocks.length <= 6400);
+    }
+
+    // Verifica regras sincronizadas com biomeLabel, entryConditions e largura triplicada
+    assert.ok(rulesSrc.includes("'biomeLabel'"));
+    assert.ok(rulesSrc.includes("'entryConditions'"));
+    assert.ok(rulesSrc.includes('data.width <= 720'));
+    assert.ok(rulesSrc.includes('payload.blocks.size() <= 6400'));
 
     // Auditoria estrita de privacidade: nenhum e-mail pessoal ou de burocrata deve existir em src/ ou scripts/
     const sensitiveDomains = ['@' + 'gmail.com', '@' + 'googlemail.com'];

@@ -425,7 +425,7 @@
         },
         "width": {
           "type": "integer",
-          "description": "Level width in 16px tiles (20..240)"
+          "description": "Level width in 16px tiles (20..720)"
         },
         "height": {
           "type": "integer",
@@ -498,6 +498,16 @@
         "published": {
           "type": "boolean",
           "description": "Whether the level is publicly listed in Community Mode"
+        },
+        "biomeLabel": {
+          "type": "string",
+          "description": "Optional biome subtitle label",
+          "minLength": 0,
+          "maxLength": 48
+        },
+        "entryConditions": {
+          "type": "array",
+          "description": "Optional conditional stage entry rules"
         },
         "levelPayload": {
           "type": "object",
@@ -575,7 +585,7 @@
         },
         "width": {
           "type": "integer",
-          "description": "Stage width in tiles (20..240)"
+          "description": "Stage width in tiles (20..720)"
         },
         "height": {
           "type": "integer",
@@ -666,6 +676,16 @@
         "isFinalCastle": {
           "type": "boolean",
           "description": "Final castle flag"
+        },
+        "biomeLabel": {
+          "type": "string",
+          "description": "Optional biome subtitle label",
+          "minLength": 0,
+          "maxLength": 48
+        },
+        "entryConditions": {
+          "type": "array",
+          "description": "Optional conditional stage entry rules"
         },
         "uploadedByUid": {
           "type": "string",
@@ -796,7 +816,7 @@
         },
         "paths": {
           "type": "array",
-          "description": "Native list of SMB3 straight-line paths"
+          "description": "Native list of SMB3 paths using { x, y } point maps without nested arrays"
         },
         "decorations": {
           "type": "array",

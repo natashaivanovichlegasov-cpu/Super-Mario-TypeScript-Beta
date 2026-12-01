@@ -397,7 +397,14 @@ export function buildCommunityLevelDocument(
     docObj.biomeLabel = sanitized.biomeLabel.trim().slice(0, 48);
   }
   if (Array.isArray(sanitized.entryConditions) && sanitized.entryConditions.length > 0) {
-    docObj.entryConditions = sanitized.entryConditions.map(rule => ({ ...rule, effects: [...rule.effects] }));
+    docObj.entryConditions = sanitized.entryConditions.slice(0, 16).map(rule => ({
+      ...rule,
+      id: String(rule.id || '').slice(0, 64),
+      effects: Array.isArray(rule.effects) ? rule.effects.slice(0, 8) : [],
+      ...(typeof rule.label === 'string' && rule.label.trim()
+        ? { label: rule.label.trim().slice(0, 80) }
+        : {}),
+    }));
   }
   return docObj;
 }

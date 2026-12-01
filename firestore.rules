@@ -171,7 +171,7 @@ service cloud.firestore {
           'blocks', 'enemies', 'coins', 'wCoins', 'floatingPlatforms',
           'checkpoints', 'pipeWarps', 'keyholes', 'carryables', 'yoshis'
         ])
-        && payload.blocks is list && payload.blocks.size() <= 3600 && (payload.blocks.size() == 0 || payload.blocks[0] is map)
+        && payload.blocks is list && payload.blocks.size() <= 6400 && (payload.blocks.size() == 0 || payload.blocks[0] is map)
         && payload.enemies is list && payload.enemies.size() <= 200 && (payload.enemies.size() == 0 || payload.enemies[0] is map)
         && payload.coins is list && payload.coins.size() <= 300 && (payload.coins.size() == 0 || payload.coins[0] is map)
         && payload.wCoins is list && payload.wCoins.size() <= 8 && (payload.wCoins.size() == 0 || payload.wCoins[0] is map)
@@ -196,7 +196,8 @@ service cloud.firestore {
           'theme', 'width', 'height', 'bgColor', 'musicTrack', 'timeLimit',
           'enemySpeedMultiplier', 'useBonusBackdrop', 'hexId', 'entryType', 'entryPipeDir',
           'marioStart', 'flagX', 'castleX', 'dryFinishStartX',
-          'playsCount', 'clearsCount', 'published', 'levelPayload', 'createdAt', 'updatedAt'
+          'playsCount', 'clearsCount', 'published', 'biomeLabel', 'entryConditions',
+          'levelPayload', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.levelId)
         && isValidId(data.authorUid)
@@ -205,7 +206,7 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 32
         && data.description is string && data.description.size() <= 160
         && data.theme in ['overworld', 'underground', 'underwater', 'castle', 'ghost_house', 'desert', 'snow', 'sky', 'forest', 'volcano', 'night', 'sunset', 'star_world']
-        && data.width is int && data.width >= 20 && data.width <= 240
+        && data.width is int && data.width >= 20 && data.width <= 720
         && data.height is int && data.height == 15
         && data.bgColor is string && data.bgColor.size() >= 1 && data.bgColor.size() <= 24
         && data.musicTrack is string && data.musicTrack.size() >= 1 && data.musicTrack.size() <= 24
@@ -218,14 +219,16 @@ service cloud.firestore {
         && data.marioStart is map
         && data.marioStart.keys().hasAll(['x', 'y'])
         && data.marioStart.keys().hasOnly(['x', 'y'])
-        && data.marioStart.x is number && data.marioStart.x >= 0 && data.marioStart.x <= 4000
+        && data.marioStart.x is number && data.marioStart.x >= 0 && data.marioStart.x <= 11520
         && data.marioStart.y is number && data.marioStart.y >= 0 && data.marioStart.y <= 240
         && data.flagX is number && data.flagX >= 0 && data.flagX <= 999999
         && data.castleX is number && data.castleX >= 0 && data.castleX <= 999999
-        && data.dryFinishStartX is number && data.dryFinishStartX >= -1 && data.dryFinishStartX <= 4000
+        && data.dryFinishStartX is number && data.dryFinishStartX >= -1 && data.dryFinishStartX <= 11520
         && data.playsCount is int && data.playsCount >= 0
         && data.clearsCount is int && data.clearsCount >= 0
         && data.published is bool
+        && (!('biomeLabel' in data) || (data.biomeLabel is string && data.biomeLabel.size() <= 48))
+        && (!('entryConditions' in data) || (data.entryConditions is list && data.entryConditions.size() <= 16 && (data.entryConditions.size() == 0 || data.entryConditions[0] is map)))
         && isValidCommunityLevelPayload(data.levelPayload)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -246,13 +249,14 @@ service cloud.firestore {
           'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
           'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
           'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
+          'biomeLabel', 'entryConditions',
           'isFinalCastle', 'uploadedByUid', 'levelPayload', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.mapKey)
         && data.sourceFilename is string && data.sourceFilename.size() >= 1 && data.sourceFilename.size() <= 96
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 32
         && data.theme in ['overworld', 'underground', 'underwater', 'castle', 'ghost_house', 'desert', 'snow', 'sky', 'forest', 'volcano', 'night', 'sunset', 'star_world']
-        && data.width is int && data.width >= 20 && data.width <= 240
+        && data.width is int && data.width >= 20 && data.width <= 720
         && data.height is int && data.height == 15
         && data.bgColor is string && data.bgColor.size() >= 1 && data.bgColor.size() <= 24
         && data.musicTrack is string && data.musicTrack.size() >= 1 && data.musicTrack.size() <= 24
@@ -267,14 +271,16 @@ service cloud.firestore {
         && data.marioStart is map
         && data.marioStart.keys().hasAll(['x', 'y'])
         && data.marioStart.keys().hasOnly(['x', 'y'])
-        && data.marioStart.x is number && data.marioStart.x >= 0 && data.marioStart.x <= 4000
+        && data.marioStart.x is number && data.marioStart.x >= 0 && data.marioStart.x <= 11520
         && data.marioStart.y is number && data.marioStart.y >= 0 && data.marioStart.y <= 240
         && data.flagX is number && data.flagX >= 0 && data.flagX <= 999999
         && data.castleX is number && data.castleX >= 0 && data.castleX <= 999999
-        && data.dryFinishStartX is number && data.dryFinishStartX >= -1 && data.dryFinishStartX <= 4000
+        && data.dryFinishStartX is number && data.dryFinishStartX >= -1 && data.dryFinishStartX <= 11520
         && data.smwNodeId is string && data.smwNodeId.size() <= 64
         && data.smwWorldName is string && data.smwWorldName.size() <= 64
         && data.bossName is string && data.bossName.size() <= 48
+        && (!('biomeLabel' in data) || (data.biomeLabel is string && data.biomeLabel.size() <= 48))
+        && (!('entryConditions' in data) || (data.entryConditions is list && data.entryConditions.size() <= 16 && (data.entryConditions.size() == 0 || data.entryConditions[0] is map)))
         && data.isFinalCastle is bool
         && isValidId(data.uploadedByUid)
         && data.uploadedByUid == request.auth.uid
@@ -454,7 +460,7 @@ service cloud.firestore {
               'theme', 'width', 'height', 'bgColor', 'musicTrack', 'timeLimit',
               'enemySpeedMultiplier', 'useBonusBackdrop', 'hexId', 'entryType', 'entryPipeDir',
               'marioStart', 'flagX', 'castleX', 'dryFinishStartX',
-              'published', 'levelPayload', 'updatedAt'
+              'published', 'biomeLabel', 'entryConditions', 'levelPayload', 'updatedAt'
             ])
           )
           ||
@@ -494,6 +500,7 @@ service cloud.firestore {
           'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
           'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
           'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
+          'biomeLabel', 'entryConditions',
           'isFinalCastle', 'uploadedByUid', 'levelPayload', 'updatedAt'
         ]);
       allow delete: if isBureaucrat() && isValidId(mapKey);
