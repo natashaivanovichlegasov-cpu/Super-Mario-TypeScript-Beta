@@ -203,6 +203,17 @@ import {
   getWorldCastleNode,
   type SmwBetaProgress,
 } from '../src/game/smwWorldMap.ts';
+import {
+  CREDITS_BANNER_TEXT,
+  CREDITS_CASTLE_NAME,
+  CREDITS_CELEBRATION_PLAYERS,
+  CREDITS_FINAL_WORD,
+  CREDITS_JOURNEY_BIOMES,
+  CREDITS_MONSTER_CAST,
+  CREDITS_SECTIONS,
+  CREDITS_TIMING,
+  resolveCreditsPhase,
+} from '../src/game/creditsData.ts';
 import { buildStraightPathSvgData } from '../src/components/Smb3WorldBoardSvg.tsx';
 import { GAME_UPDATES } from '../src/components/UpdatesModal.tsx';
 import {
@@ -7169,6 +7180,167 @@ async function runR130AndR124Mg8Tests() {
   });
 }
 
+async function runEndingCreditsTests() {
+  console.log('\n[13] Créditos Finais após Resgatar a Princesa Femboy (PDF Oficial)');
+
+  await test('Créditos contêm todas as 13 seções e nomes exatos do PDF oficial', () => {
+    assert.equal(CREDITS_SECTIONS.length, 13);
+    const flatText = CREDITS_SECTIONS.flatMap(s => [s.title, ...s.entries]).join('\n');
+
+    const requiredNames = [
+      'Diretor Geral',
+      'WazzimaGiygg',
+      'Natasha Ivanovich Legasov',
+      'Direção de Mapa e área',
+      'Collei "Grigory" Ludwig',
+      'Diretor de programação',
+      'Programador geral e sistemas',
+      'Ferramentas de programação',
+      'DeepSeek',
+      'Google AI Studio',
+      'Google DOCS',
+      'Equipe de programação de background',
+      '"Mafersão" Fantasma da Série 1100',
+      'Equipe de informação',
+      '"RTG"',
+      'Colaboração assistida',
+      'Ecossistema WazzimaGiygg',
+      'GESPAI (Gestão de Soluções e Projetos na Área da Informação)',
+      'MASPIA (Manager in Solution and Projects in Information area)',
+      'NukePhoenix Developer',
+      'Quatro dois mil e um',
+      'Parcerias',
+      'WikiWorldWeb',
+      'Testadores beta',
+      '99X',
+      'Corobeiniki',
+      'Homenagem e tributo à',
+      'Cida (2023)',
+      'Geraldina Maria (2012)',
+      'Hermelinda (2008)',
+      'Iracema (2013)',
+      'José Carlos (2009)',
+      'Luciano (2024)',
+      'Pedro (1987)',
+      'Roberto (2026)',
+      'Agradecimentos ao principal patrocinador',
+      'Pedro Henrique "WazzimaGiygg" Cardona Peres',
+      'Agradecimentos à',
+      'Você que jogou este jogo',
+    ];
+    for (const token of requiredNames) {
+      assert.ok(flatText.includes(token), `Crédito obrigatório ausente: ${token}`);
+    }
+
+    assert.equal(CREDITS_CASTLE_NAME, 'WikiWorldWeb');
+    assert.equal(CREDITS_BANNER_TEXT, 'OBRIGADO!');
+    assert.equal(CREDITS_FINAL_WORD, 'Fim');
+  });
+
+  await test('Cenas dos créditos cobrem todos os 13 biomas, jogadores variados, 20 monstros e tela Fim', () => {
+    assert.equal(CREDITS_JOURNEY_BIOMES.length, 13);
+    assert.equal(CREDITS_MONSTER_CAST.length, 20);
+    assert.ok(CREDITS_CELEBRATION_PLAYERS.length >= 6);
+
+    const uniqueSizes = new Set(CREDITS_CELEBRATION_PLAYERS.map(p => p.size));
+    const uniqueScales = new Set(CREDITS_CELEBRATION_PLAYERS.map(p => p.scale));
+    assert.ok(uniqueSizes.has('small') && uniqueSizes.has('super'), 'Jogadores comemorando devem variar em tamanho');
+    assert.ok(uniqueScales.size >= 4, 'Jogadores comemorando devem ter escalas variadas');
+
+    const p1 = resolveCreditsPhase(0);
+    assert.equal(p1.phase, 'journey');
+    assert.equal(p1.biomeIndex, 0);
+
+    const p2 = resolveCreditsPhase(CREDITS_TIMING.journeyDurationSec + 1);
+    assert.equal(p2.phase, 'castle_arrival');
+
+    const p3 = resolveCreditsPhase(
+      CREDITS_TIMING.journeyDurationSec + CREDITS_TIMING.castleArrivalDurationSec + 1.5
+    );
+    assert.equal(p3.phase, 'monsters');
+    assert.equal(p3.monsterIndex, 1);
+
+    const p4 = resolveCreditsPhase(
+      CREDITS_TIMING.journeyDurationSec +
+        CREDITS_TIMING.castleArrivalDurationSec +
+        CREDITS_TIMING.monstersDurationSec +
+        1
+    );
+    assert.equal(p4.phase, 'fim');
+  });
+
+  await test('Singleplayer (7-5) e Modo World (w7-5-castelo) ativam Créditos Finais após resgatar Princesa Femboy', () => {
+    // 1. Singleplayer 7-5
+    const spEngine = createFreshEngine();
+    spEngine.loadLevel(createSingleplayerLevel(7, 5), false, false, false);
+    spEngine.intermissionTimer = 0;
+    assert.equal(spEngine.isEndingCreditsActive, false);
+    assert.equal(spEngine.isCampaignVictory, false);
+
+    spEngine.advanceToNextLevel();
+    assert.equal(spEngine.isEndingCreditsActive, true);
+    assert.equal(spEngine.endingCreditsSource, 'singleplayer');
+    assert.equal(spEngine.isCampaignVictory, false);
+
+    // Enquanto créditos rodam, update não avança física de jogo
+    const prevElapsedMs = spEngine.stageElapsedMs;
+    spEngine.update(16.67);
+    assert.equal(spEngine.stageElapsedMs, prevElapsedMs);
+
+    // Finalizar créditos libera tela Campaign Victory
+    spEngine.finishEndingCredits();
+    assert.equal(spEngine.isEndingCreditsActive, false);
+    assert.equal(spEngine.endingCreditsSource, null);
+    assert.equal(spEngine.isCampaignVictory, true);
+
+    // 2. Modo World castelo final (w7-5-castelo)
+    const worldCfg = getDefaultWorldMapJson();
+    const w7Island = worldCfg.islands.find(i => i.nodes.some(n => n.id === 'w7-5-castelo'));
+    assert.ok(w7Island);
+    const w7BossNode = w7Island!.nodes.find(n => n.id === 'w7-5-castelo');
+    assert.ok(w7BossNode);
+    const resolvedFinalStage = resolveWorldStageForNode(w7BossNode!, []);
+    assert.equal(resolvedFinalStage.isFinalCastle, true);
+
+    const smwEngine = createFreshEngine();
+    let completedWorldNode = '';
+    smwEngine.onSmwStageCompleted = nodeId => {
+      completedWorldNode = nodeId;
+    };
+    smwEngine.startSmwStage(resolvedFinalStage, false);
+    smwEngine.intermissionTimer = 0;
+    smwEngine.advanceToNextLevel();
+
+    assert.equal(completedWorldNode, 'w7-5-castelo');
+    assert.equal(smwEngine.isEndingCreditsActive, true);
+    assert.equal(smwEngine.endingCreditsSource, 'smw_world_map');
+    assert.equal(smwEngine.isCampaignVictory, false);
+
+    smwEngine.finishEndingCredits();
+    assert.equal(smwEngine.isEndingCreditsActive, false);
+    assert.equal(smwEngine.endingCreditsSource, null);
+  });
+
+  await test('SpriteAtlas recoloriza jogadores e GameCanvas/Overlay integram os Créditos Finais', () => {
+    const atlas = SpriteAtlas.get();
+    const recoloredA = atlas.getRecoloredMarioSprite(atlas.marioSmallIdle, [0, 168, 0], [24, 96, 24]);
+    const recoloredB = atlas.getRecoloredMarioSprite(atlas.marioSmallIdle, [0, 168, 0], [24, 96, 24]);
+    assert.equal(recoloredA, recoloredB, 'Cache do recolor deve reaproveitar o mesmo canvas');
+
+    const overlaySrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EndingCreditsOverlay.tsx'), 'utf8');
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    assert.ok(overlaySrc.includes('CREDITS_SECTIONS'));
+    assert.ok(overlaySrc.includes('CREDITS_CASTLE_NAME'));
+    assert.ok(overlaySrc.includes('CREDITS_BANNER_TEXT'));
+    assert.ok(overlaySrc.includes('CREDITS_MONSTER_CAST'));
+    assert.ok(overlaySrc.includes('CREDITS_FINAL_WORD'));
+    assert.ok(overlaySrc.includes('getRecoloredMarioSprite'));
+    assert.ok(canvasSrc.includes('EndingCreditsOverlay'));
+    assert.ok(canvasSrc.includes('handleCompleteEndingCredits'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.31.CR.1'));
+  });
+}
+
 async function main() {
   console.log('=== Super Mario TypeScript — Suíte de Testes de Regressão (R0.15.6J.3 + R0.15.0.6L.4 + RW0.15.0.1DM.4 + RW0.15.0.PW.4 + R1.16.*) ===');
   await runPhysicsTests();
@@ -7183,6 +7355,7 @@ async function main() {
   await runWorldOnlineAndLunarMagicTests();
   await runR124Rv8AndR12622m0Tests();
   await runR130AndR124Mg8Tests();
+  await runEndingCreditsTests();
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

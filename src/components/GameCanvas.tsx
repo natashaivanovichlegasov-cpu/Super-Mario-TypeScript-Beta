@@ -16,6 +16,7 @@ import { UpdatesModal, UpdatesModalFilter } from './UpdatesModal.tsx';
 import { AchievementsModal } from './AchievementsModal.tsx';
 import { SmwOverworldMap } from './SmwOverworldMap.tsx';
 import { WazzimaCommercialOverlay } from './WazzimaCommercialOverlay.tsx';
+import { EndingCreditsOverlay } from './EndingCreditsOverlay.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { OfflineIndicator } from './OfflineIndicator.tsx';
 import {
@@ -2594,6 +2595,7 @@ export const GameCanvas: React.FC = () => {
   const [allPlayersClearedReady, setAllPlayersClearedReady] = useState(false);
   const [localStageCleared, setLocalStageCleared] = useState(false);
   const [isCampaignVictory, setIsCampaignVictory] = useState(false);
+  const [isEndingCreditsActive, setIsEndingCreditsActive] = useState(false);
   const [isMultiplayerMatchOver, setIsMultiplayerMatchOver] = useState(false);
   const [multiplayerMatchResult, setMultiplayerMatchResult] = useState<MultiplayerMatchResult | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -3008,7 +3010,9 @@ export const GameCanvas: React.FC = () => {
       setIsPaused(false);
       setIsGameOver(false);
       setIsSmwModeActive(true);
-      setIsSmwMapOpen(true);
+      const creditsStarted = engine.isEndingCreditsActive;
+      setIsEndingCreditsActive(creditsStarted);
+      setIsSmwMapOpen(!creditsStarted);
       manualRunHeldRef.current = false;
       setControls({
         left: false,
@@ -3548,7 +3552,7 @@ export const GameCanvas: React.FC = () => {
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isCommercialOpen) {
+      if (isCommercialOpen || isEndingCreditsActive) {
         return;
       }
       const target = e.target as HTMLElement | null;
@@ -3955,6 +3959,7 @@ export const GameCanvas: React.FC = () => {
     };
   }, [
     isCommercialOpen,
+    isEndingCreditsActive,
     hasStarted,
     isPaused,
     isGameOver,
@@ -4000,6 +4005,7 @@ export const GameCanvas: React.FC = () => {
 
     if (
       isCommercialOpen ||
+      isEndingCreditsActive ||
       !hasStarted ||
       !engine.isGameStarted ||
       isSmwMapOpen ||
@@ -4070,6 +4076,7 @@ export const GameCanvas: React.FC = () => {
     engine.controls.pause = btnStart;
   }, [
     isCommercialOpen,
+    isEndingCreditsActive,
     hasStarted,
     isSmwMapOpen,
     isGameOver,
@@ -4158,6 +4165,7 @@ export const GameCanvas: React.FC = () => {
             setAllPlayersClearedReady(engine.allPlayersClearedReady);
             setLocalStageCleared(engine.localStageCleared);
             setIsCampaignVictory(engine.isCampaignVictory);
+            setIsEndingCreditsActive(engine.isEndingCreditsActive);
             setIsSmwModeActive(engine.gameMode === 'smw_world_map');
             setActiveSmwNodeId(engine.getActiveSmwNodeId());
             setIsMultiplayerMatchOver(engine.isMultiplayerMatchOver);
@@ -4534,6 +4542,35 @@ export const GameCanvas: React.FC = () => {
     [customLevels, openLevelEditor]
   );
 
+  const handleCompleteEndingCredits = useCallback(() => {
+    const engine = engineRef.current;
+    const source = engine?.endingCreditsSource ?? null;
+    if (engine) {
+      engine.finishEndingCredits();
+      setIsEndingCreditsActive(false);
+      setIsCampaignVictory(engine.isCampaignVictory);
+      setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
+    } else {
+      setIsEndingCreditsActive(false);
+    }
+    if (source === 'smw_world_map') {
+      setIsSmwModeActive(true);
+      setIsSmwMapOpen(true);
+    }
+    manualRunHeldRef.current = false;
+    setControls({
+      left: false,
+      right: false,
+      up: false,
+      down: false,
+      jump: false,
+      spinJump: false,
+      run: false,
+      select: false,
+      pause: false,
+    });
+  }, []);
+
   const handleReturnToMainMenu = useCallback(() => {
     if (!canExitToMainMenu(getModePolicyInput())) {
       setCheatToast('Troca de modo bloqueada após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
@@ -4555,6 +4592,7 @@ export const GameCanvas: React.FC = () => {
     setIsGameOver(false);
     setIsStageClear(false);
     setIsCampaignVictory(false);
+    setIsEndingCreditsActive(false);
     setHasStarted(false);
     setIsCustomLevelActive(false);
     setActiveCommunityLevel(null);
@@ -5297,7 +5335,7 @@ export const GameCanvas: React.FC = () => {
           )}
 
           {/* Translucent On-Screen D-Pad & Action Buttons (A, B) Overlay on Canvas for Mobile Devices (hidden in Smart TV mode) */}
-          {!smartTvMode && isMobileDevice && touchOverlayOnCanvas && hasStarted && !isSmwMapOpen && !isPaused && !isGameOver && !isCampaignVictory && !isMultiplayerMatchOver && (
+          {!smartTvMode && isMobileDevice && touchOverlayOnCanvas && hasStarted && !isSmwMapOpen && !isPaused && !isGameOver && !isEndingCreditsActive && !isCampaignVictory && !isMultiplayerMatchOver && (
             <TouchControls
               variant="canvas-overlay"
               controls={controls}
@@ -6034,8 +6072,16 @@ export const GameCanvas: React.FC = () => {
             </div>
           )}
 
+          {/* Ending Credits Sequence after rescuing Princesa Femboy */}
+          <EndingCreditsOverlay
+            isOpen={isEndingCreditsActive && !isGameOver && !isMultiplayerMatchOver}
+            score={stats.score}
+            coins={stats.coins}
+            onComplete={handleCompleteEndingCredits}
+          />
+
           {/* Final Campaign Victory Overlay (7-World Singleplayer or Custom Editor Campaign) */}
-          {isCampaignVictory && !isGameOver && !isMultiplayerMatchOver && (
+          {isCampaignVictory && !isEndingCreditsActive && !isGameOver && !isMultiplayerMatchOver && (
             <div
               ref={victoryOverlayRef}
               className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/92 p-5 sm:p-6 text-center animate-in zoom-in-95 overflow-y-auto"
@@ -6120,6 +6166,7 @@ export const GameCanvas: React.FC = () => {
 
           {/* Stage Clear & Multiplayer Waiting Banner (kept clean during solo SMW Keyhole transition) */}
           {isStageClear &&
+            !isEndingCreditsActive &&
             !isCampaignVictory &&
             !isMultiplayerMatchOver &&
             (!isKeyholeTransition ||

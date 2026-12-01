@@ -25,6 +25,17 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.31.CR.1',
+    version: 'R1.31.CR.1',
+    label: 'Novidade · Créditos Finais após Resgatar a Princesa Femboy',
+    title: 'Sequência Completa de Créditos Finais com Jornada pelos Biomas, Castelo WikiWorldWeb e Elenco de Monstros',
+    items: [
+      'Após resgatar a Princesa Femboy (Campanha 7-5 ou Castelo Final do Modo World w7-5-castelo), WazzimaGiygg e Princesa Femboy montada no Yoshi atravessam todos os 13 biomas do jogo enquanto os créditos oficiais sobem na tela.',
+      'Chegada triunfal ao Castelo "WikiWorldWeb" com jogadores de cores e tamanhos variados comemorando e exibindo a faixa gigante "OBRIGADO!".',
+      'Desfile completo de todos os 20 monstros do jogo com sprites animados, nomes e tela final "Fim", com suporte a aceleração 4x (segurar Espaço) e atalho para continuar.',
+    ],
+  },
+  {
     uid: 'R1.30.U7.1',
     version: 'R1.30.U7.1',
     label: 'Correção · Editor Lunar Magic Enriquecido para o Modo World',
