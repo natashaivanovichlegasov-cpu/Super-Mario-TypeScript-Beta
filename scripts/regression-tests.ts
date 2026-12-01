@@ -6672,6 +6672,27 @@ async function runWorldOnlineAndLunarMagicTests() {
     assert.ok(rulesSrc.includes('data.width <= 720'));
     assert.ok(rulesSrc.includes('payload.blocks.size() <= 6400'));
 
+    // Alternância entre Desenvolvedor e Jogador para contas de burocratas no menu de Opções
+    const devEng = createFreshEngine();
+    devEng.loadLevel(createWorld1_1(), true, false);
+    devEng.activateCheatMode();
+    devEng.toggleDebugMode(true);
+    assert.equal(devEng.isCheatActive, true);
+    assert.equal(devEng.isDebugMode, true);
+    assert.equal(devEng.stats.lives, 99);
+    devEng.deactivateCheatMode();
+    assert.equal(devEng.isCheatActive, false);
+    assert.equal(devEng.isDebugMode, false);
+    assert.equal(devEng.infiniteLives, false);
+    assert.equal(devEng.stats.lives, 3);
+
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    assert.ok(settingsSrc.includes('isBureaucrat && onSetDeveloperMode'));
+    assert.ok(settingsSrc.includes('Não (Jogador)'));
+    assert.ok(settingsSrc.includes('Desenvolvedor'));
+    assert.ok(canvasSrc.includes('handleSetBureaucratDeveloperMode'));
+    assert.ok(canvasSrc.includes('isBureaucrat={Boolean(authUser && isBureaucrat)}'));
+
     // Auditoria estrita de privacidade: nenhum e-mail pessoal ou de burocrata deve existir em src/ ou scripts/
     const sensitiveDomains = ['@' + 'gmail.com', '@' + 'googlemail.com'];
     const walkFiles = (dir: string): string[] => {

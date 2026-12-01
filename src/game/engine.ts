@@ -5519,6 +5519,19 @@ export class GameEngine {
     });
   }
 
+  public deactivateCheatMode() {
+    this.isCheatActive = false;
+    this.infiniteLives = false;
+    if (!this.isEditorImmortality && this.stats.lives >= 99) {
+      this.stats.lives = 3;
+    }
+    if (this.isDebugMode || this.isDebugPlacementActive) {
+      this.toggleDebugMode(false);
+    }
+    this.isIllegalInstructionBug = false;
+    this.stats.isIllegalInstructionBug = false;
+  }
+
   public setPowerUp(power: MarioPower | 'star') {
     if (power === 'star') {
       this.marioStarTimer = 999999;

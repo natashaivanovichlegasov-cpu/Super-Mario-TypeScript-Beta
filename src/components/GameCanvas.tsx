@@ -120,7 +120,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { signInWithGoogle, subscribeAuth } from '../firebase.ts';
+import { signInWithGoogle, signOutGoogle, subscribeAuth } from '../firebase.ts';
 import {
   checkIsBureaucrat,
   fetchWorldOnlineStage,
@@ -3248,6 +3248,31 @@ export const GameCanvas: React.FC = () => {
     setCheatToast('PÁGINA DO DESENVOLVEDOR ATIVADA!');
     setTimeout(() => setCheatToast(''), 4500);
   }, []);
+
+  const handleSetBureaucratDeveloperMode = useCallback(
+    (enabled: boolean) => {
+      const engine = engineRef.current;
+      if (!engine || !authUser || !isBureaucrat) return;
+      if (enabled) {
+        engine.activateCheatMode();
+        setIsCheatActive(true);
+        setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
+        setCheatToast('Modo Desenvolvedor ativado pela conta Burocrata!');
+        setTimeout(() => setCheatToast(''), 3500);
+      } else {
+        engine.deactivateCheatMode();
+        setIsCheatActive(false);
+        setIsDebugMode(false);
+        setIsDebugPlacementActive(false);
+        setIsIllegalInstructionBug(false);
+        setIsCheatMenuOpen(false);
+        setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
+        setCheatToast('Modo Desenvolvedor desativado (Modo Jogador).');
+        setTimeout(() => setCheatToast(''), 3500);
+      }
+    },
+    [authUser, isBureaucrat]
+  );
 
   const handleDeveloperButtonClick = useCallback(() => {
     const engine = engineRef.current;
@@ -6540,6 +6565,25 @@ export const GameCanvas: React.FC = () => {
         isModeAndEditorLocked={isModeAndEditorLocked}
         currentEndlessSeedCode={stats.endlessSeedCode}
         onOpenCommunityMode={handleOpenCommunityMode}
+        isSignedIn={Boolean(authUser)}
+        authDisplayName={authUser?.displayName || authUser?.email?.split('@')[0] || null}
+        onSignInGoogle={async () => {
+          const user = await signInWithGoogle();
+          setAuthUser(user);
+          const ok = await checkIsBureaucrat();
+          setIsBureaucrat(ok);
+        }}
+        onSignOutGoogle={async () => {
+          await signOutGoogle();
+          setIsBureaucrat(false);
+        }}
+        isBureaucrat={Boolean(authUser && isBureaucrat)}
+        isDeveloperMode={isDeveloperModeActive}
+        onSetDeveloperMode={handleSetBureaucratDeveloperMode}
+        onOpenDeveloperPage={() => {
+          setIsSettingsOpen(false);
+          setIsCheatMenuOpen(true);
+        }}
       />
 
       {/* Leaderboard / Placar Modal */}

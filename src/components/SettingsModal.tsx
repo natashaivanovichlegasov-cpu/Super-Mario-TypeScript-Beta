@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe } from 'lucide-react';
+import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale } from '../game/types.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
 
@@ -45,6 +45,14 @@ interface SettingsModalProps {
   onToggleSmartTvAutoRun?: () => void;
   isModeAndEditorLocked?: boolean;
   currentEndlessSeedCode?: string;
+  isSignedIn?: boolean;
+  authDisplayName?: string | null;
+  onSignInGoogle?: () => Promise<void>;
+  onSignOutGoogle?: () => Promise<void>;
+  isBureaucrat?: boolean;
+  isDeveloperMode?: boolean;
+  onSetDeveloperMode?: (enabled: boolean) => void;
+  onOpenDeveloperPage?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -84,7 +92,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleSmartTvAutoRun,
   isModeAndEditorLocked = false,
   currentEndlessSeedCode,
+  isSignedIn = false,
+  authDisplayName = null,
+  onSignInGoogle,
+  onSignOutGoogle,
+  isBureaucrat = false,
+  isDeveloperMode = false,
+  onSetDeveloperMode,
+  onOpenDeveloperPage,
 }) => {
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authErr, setAuthErr] = useState('');
   const [endlessSeedInput, setEndlessSeedInput] = useState<string>(() =>
     currentEndlessSeedCode || formatEndlessSeed(Date.now())
   );
@@ -119,6 +137,134 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Content sections */}
         <div className="space-y-6 pt-4 text-xs sm:text-sm">
+          {/* Google Account & Bureaucrat Developer Mode Switcher */}
+          {(onSignInGoogle || isBureaucrat) && (
+            <div className="bg-stone-800/75 border border-stone-700 rounded-lg p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShieldCheck className={`w-4 h-4 shrink-0 ${isBureaucrat ? 'text-amber-400' : isSignedIn ? 'text-emerald-400' : 'text-stone-400'}`} />
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-stone-100 truncate">
+                      {isSignedIn
+                        ? `Conta Google: ${authDisplayName || 'Conectado'}`
+                        : 'Conta Google (Opcional)'}
+                    </div>
+                    <div className="text-[10px] text-stone-400">
+                      {isBureaucrat
+                        ? 'Conta de burocrata verificada'
+                        : isSignedIn
+                        ? 'Sessão autenticada'
+                        : 'Entre com uma conta de burocrata para alternar o Modo Desenvolvedor'}
+                    </div>
+                  </div>
+                </div>
+                {isSignedIn && onSignOutGoogle ? (
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      setAuthBusy(true);
+                      setAuthErr('');
+                      try {
+                        await onSignOutGoogle();
+                      } catch (err) {
+                        setAuthErr(err instanceof Error ? err.message : 'Falha ao sair');
+                      } finally {
+                        setAuthBusy(false);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded bg-stone-700 hover:bg-stone-600 text-stone-200 text-[11px] font-medium flex items-center gap-1 cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Sair</span>
+                  </button>
+                ) : onSignInGoogle ? (
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={async () => {
+                      setAuthBusy(true);
+                      setAuthErr('');
+                      try {
+                        await onSignInGoogle();
+                      } catch (err) {
+                        setAuthErr(err instanceof Error ? err.message : 'Falha no login Google');
+                      } finally {
+                        setAuthBusy(false);
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>{authBusy ? 'Entrando...' : 'Entrar com Google'}</span>
+                  </button>
+                ) : null}
+              </div>
+
+              {authErr && (
+                <div className="text-[10px] text-red-300 bg-red-950/60 border border-red-700/50 rounded px-2 py-1">
+                  {authErr}
+                </div>
+              )}
+
+              {isBureaucrat && onSetDeveloperMode && (
+                <div className="pt-2.5 border-t border-stone-700/70 space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <div className="font-['Press_Start_2P',monospace] text-[10px] text-amber-300 flex items-center gap-1.5">
+                        <Flame className={`w-3.5 h-3.5 shrink-0 ${isDeveloperMode ? 'text-red-400' : 'text-stone-400'}`} />
+                        <span>MODO DESENVOLVEDOR</span>
+                      </div>
+                      <div className="text-[10px] text-stone-400 mt-0.5">
+                        Alterne entre perfil de Jogador padrão ou Desenvolvedor
+                      </div>
+                    </div>
+
+                    <div className="inline-flex rounded-lg bg-stone-900 p-0.5 border border-stone-700 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onSetDeveloperMode(false)}
+                        aria-pressed={!isDeveloperMode}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                          !isDeveloperMode
+                            ? 'bg-emerald-600 text-white shadow'
+                            : 'text-stone-400 hover:text-stone-200'
+                        }`}
+                      >
+                        Não (Jogador)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSetDeveloperMode(true)}
+                        aria-pressed={isDeveloperMode}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                          isDeveloperMode
+                            ? 'bg-red-600 text-white shadow'
+                            : 'text-stone-400 hover:text-stone-200'
+                        }`}
+                      >
+                        Desenvolvedor
+                      </button>
+                    </div>
+                  </div>
+
+                  {isDeveloperMode && onOpenDeveloperPage && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={onOpenDeveloperPage}
+                        className="px-2.5 py-1 rounded bg-red-950/90 hover:bg-red-900 border border-red-500/70 text-red-200 text-[10px] font-['Press_Start_2P',monospace] flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Flame className="w-3 h-3 text-red-400" />
+                        <span>ABRIR PÁGINA DEV</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Level Selector */}
           <div>
             <div className="flex items-center gap-2 mb-3">
