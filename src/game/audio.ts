@@ -4,6 +4,7 @@
  */
 
 // Web Audio API Synthesizer for Authentic NES Chiptune Music & Sound Effects
+import { CustomMidiBgm, midiNoteToFreq } from './midiBgm.ts';
 
 type Note = [freq: number, duration: number];
 
@@ -27,7 +28,7 @@ export class SoundEngine {
   private isMuted: boolean = false;
   private volume: number = 0.6;
   private musicEnabled: boolean = true;
-  private currentTrack: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman' | 'credits' | 'none' = 'none';
+  private currentTrack: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman' | 'credits' | 'custom_midi' | 'none' = 'none';
 
   // Music sequence playback state
   private musicTimer: number | null = null;
@@ -36,6 +37,13 @@ export class SoundEngine {
   private commercialSuspended: boolean = false;
   private currentScore: Note[] = [];
   private currentBass: Note[] = [];
+
+  // Custom MIDI BGM playback state (Beta)
+  private activeCustomMidi: CustomMidiBgm | null = null;
+  private customMidiTimer: number | null = null;
+  private customMidiStartTime: number = 0;
+  private customMidiLoopNum: number = 0;
+  private customMidiNextIdx: number = 0;
 
   private constructor() {
     // Lazy init on first user touch/click
@@ -86,11 +94,14 @@ export class SoundEngine {
             this.musicEnabled &&
             this.currentTrack !== 'none' &&
             this.musicTimer === null &&
+            this.customMidiTimer === null &&
             this.ctx?.state === 'running'
           ) {
-            if (this.currentScore.length > 0) {
+            if (this.currentTrack === 'custom_midi' && this.activeCustomMidi) {
+              this.startCustomMidiScheduler();
+            } else if (this.currentScore.length > 0) {
               this.playNextMusicSlice();
-            } else {
+            } else if (this.currentTrack !== 'custom_midi') {
               this.playMusic(this.currentTrack);
             }
           }
@@ -150,10 +161,13 @@ export class SoundEngine {
       ) {
         return;
       }
-      if (this.currentScore.length > 0) {
+      if (this.currentTrack === 'custom_midi' && this.activeCustomMidi) {
+        this.stopMusicSequence();
+        this.startCustomMidiScheduler();
+      } else if (this.currentScore.length > 0) {
         this.stopMusicSequence();
         this.playNextMusicSlice();
-      } else {
+      } else if (this.currentTrack !== 'custom_midi') {
         this.playMusic(this.currentTrack);
       }
     };
@@ -178,7 +192,9 @@ export class SoundEngine {
     if (!this.musicEnabled) {
       this.stopMusic();
     } else if (!this.commercialSuspended) {
-      if (this.currentTrack !== 'none') {
+      if (this.currentTrack === 'custom_midi' && this.activeCustomMidi) {
+        this.playCustomMidi(this.activeCustomMidi);
+      } else if (this.currentTrack !== 'none' && this.currentTrack !== 'custom_midi') {
         this.playMusic(this.currentTrack);
       }
     }
@@ -934,7 +950,11 @@ export class SoundEngine {
     } else if (this.musicPaused) {
       this.musicPaused = false;
       if (!this.commercialSuspended && this.musicEnabled && this.currentTrack !== 'none') {
-        this.playNextMusicSlice();
+        if (this.currentTrack === 'custom_midi' && this.activeCustomMidi) {
+          this.startCustomMidiScheduler();
+        } else {
+          this.playNextMusicSlice();
+        }
       }
     }
   }
@@ -959,7 +979,19 @@ export class SoundEngine {
     osc.stop(now + 0.22);
   }
 
+  public playCustomMidi(bgm: CustomMidiBgm) {
+    if (!bgm || bgm.notes.length === 0) return;
+    this.activeCustomMidi = bgm;
+    this.currentTrack = 'custom_midi';
+    this.musicPaused = false;
+    if (!this.musicEnabled || this.commercialSuspended) return;
+    this.stopMusicSequence();
+    this.resume();
+    this.startCustomMidiScheduler();
+  }
+
   public playMusic(track: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman' | 'credits') {
+    this.activeCustomMidi = null;
     this.currentTrack = track;
     this.musicPaused = false;
     if (!this.musicEnabled || this.commercialSuspended) return;
@@ -1002,6 +1034,7 @@ export class SoundEngine {
   }
 
   public stopMusic() {
+    this.activeCustomMidi = null;
     this.currentTrack = 'none';
     this.musicPaused = false;
     this.stopMusicSequence();
@@ -1013,6 +1046,90 @@ export class SoundEngine {
       clearInterval(this.musicTimer);
       this.musicTimer = null;
     }
+    if (this.customMidiTimer !== null) {
+      clearInterval(this.customMidiTimer);
+      this.customMidiTimer = null;
+    }
+  }
+
+  private startCustomMidiScheduler() {
+    if (
+      this.commercialSuspended ||
+      this.musicPaused ||
+      !this.musicEnabled ||
+      !this.ctx ||
+      !this.musicGain ||
+      !this.activeCustomMidi ||
+      this.activeCustomMidi.notes.length === 0
+    ) {
+      return;
+    }
+    if (this.ctx.state !== 'running') {
+      this.resume();
+      return;
+    }
+
+    this.stopMusicSequence();
+    this.customMidiStartTime = this.ctx.currentTime + 0.04;
+    this.customMidiLoopNum = 0;
+    this.customMidiNextIdx = 0;
+
+    const scheduleSlice = () => {
+      if (
+        this.commercialSuspended ||
+        this.musicPaused ||
+        !this.musicEnabled ||
+        !this.ctx ||
+        !this.musicGain ||
+        this.currentTrack !== 'custom_midi' ||
+        !this.activeCustomMidi ||
+        this.activeCustomMidi.notes.length === 0
+      ) {
+        this.stopMusicSequence();
+        return;
+      }
+      if (this.ctx.state !== 'running') return;
+
+      const bgm = this.activeCustomMidi;
+      const loopDur = Math.max(0.5, bgm.durationSec);
+      const now = this.ctx.currentTime;
+      const horizon = now + 0.24;
+
+      let scheduled = 0;
+      while (scheduled < 24) {
+        const note = bgm.notes[this.customMidiNextIdx];
+        const when = this.customMidiStartTime + this.customMidiLoopNum * loopDur + note.t;
+        if (when > horizon) break;
+
+        if (when >= now - 0.03) {
+          const playAt = Math.max(now, when);
+          const dur = Math.max(0.04, Math.min(2.4, note.d));
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = note.r === 1 ? 'triangle' : 'square';
+          osc.frequency.setValueAtTime(midiNoteToFreq(note.m), playAt);
+
+          const peakGain = (note.r === 1 ? 0.22 : note.r === 2 ? 0.1 : 0.16) * note.v;
+          gain.gain.setValueAtTime(Math.max(0.015, peakGain), playAt);
+          gain.gain.exponentialRampToValueAtTime(0.008, playAt + dur * 0.92);
+
+          osc.connect(gain);
+          gain.connect(this.musicGain);
+          osc.start(playAt);
+          osc.stop(playAt + dur);
+          scheduled++;
+        }
+
+        this.customMidiNextIdx++;
+        if (this.customMidiNextIdx >= bgm.notes.length) {
+          this.customMidiNextIdx = 0;
+          this.customMidiLoopNum++;
+        }
+      }
+    };
+
+    scheduleSlice();
+    this.customMidiTimer = window.setInterval(scheduleSlice, 70);
   }
 
   private initOverworldMusic() {

@@ -27,9 +27,10 @@
         },
         "photoUrl": {
           "type": "string",
-          "description": "Avatar photo URL",
+          "description": "Avatar photo URL (https:// or empty)",
           "minLength": 0,
-          "maxLength": 300
+          "maxLength": 300,
+          "pattern": "^(|https://.*)$"
         },
         "preferredCharacter": {
           "type": "string",
@@ -155,9 +156,10 @@
         },
         "photoUrl": {
           "type": "string",
-          "description": "Google profile avatar URL",
+          "description": "Google profile avatar URL (https:// or empty)",
           "minLength": 0,
-          "maxLength": 300
+          "maxLength": 300,
+          "pattern": "^(|https://.*)$"
         },
         "character": {
           "type": "string",
@@ -402,9 +404,10 @@
         },
         "authorPhotoUrl": {
           "type": "string",
-          "description": "Creator avatar URL",
+          "description": "Creator avatar URL (https:// or empty)",
           "minLength": 0,
-          "maxLength": 300
+          "maxLength": 300,
+          "pattern": "^(|https://.*)$"
         },
         "title": {
           "type": "string",
@@ -434,8 +437,9 @@
         "bgColor": {
           "type": "string",
           "description": "Sky or background color hex",
-          "minLength": 1,
-          "maxLength": 24
+          "minLength": 4,
+          "maxLength": 9,
+          "pattern": "^#[0-9a-fA-F]{3,8}$"
         },
         "musicTrack": {
           "type": "string",
@@ -508,6 +512,10 @@
         "entryConditions": {
           "type": "array",
           "description": "Optional conditional stage entry rules"
+        },
+        "customMidiBgm": {
+          "type": "object",
+          "description": "Optional experimental parsed MIDI BGM note sequence (Beta)"
         },
         "levelPayload": {
           "type": "object",
@@ -594,8 +602,9 @@
         "bgColor": {
           "type": "string",
           "description": "Stage background color hex",
-          "minLength": 1,
-          "maxLength": 24
+          "minLength": 4,
+          "maxLength": 9,
+          "pattern": "^#[0-9a-fA-F]{3,8}$"
         },
         "musicTrack": {
           "type": "string",
@@ -686,6 +695,10 @@
         "entryConditions": {
           "type": "array",
           "description": "Optional conditional stage entry rules"
+        },
+        "customMidiBgm": {
+          "type": "object",
+          "description": "Optional experimental parsed MIDI BGM note sequence (Beta)"
         },
         "uploadedByUid": {
           "type": "string",

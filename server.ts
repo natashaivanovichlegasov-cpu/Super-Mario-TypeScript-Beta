@@ -12,7 +12,7 @@ const app = express();
 const server = http.createServer(app);
 const port = parseInt(process.env.PORT || '3000', 10);
 
-app.use(express.json());
+app.use(express.json({ limit: '16kb' }));
 
 // --- IN-MEMORY ROOMS STATE ---
 const MAX_ROOM_PLAYERS = 16;
@@ -258,21 +258,41 @@ wss.on('connection', (ws: WebSocket) => {
         if (roomId && String(roomId).trim().toUpperCase() !== clientInfo.roomId) return;
         const allowedEvents = new Set(['enemy_defeat', 'coin_collect', 'brick_break', 'level_change']);
         if (!allowedEvents.has(payload.eventType)) return;
+        const rawData = payload.data && typeof payload.data === 'object' ? payload.data : {};
+        const cleanData: { x: number; y: number; meta?: string } = {
+          x: typeof rawData.x === 'number' && Number.isFinite(rawData.x) ? Math.max(-100, Math.min(20000, rawData.x)) : 0,
+          y: typeof rawData.y === 'number' && Number.isFinite(rawData.y) ? Math.max(-200, Math.min(1000, rawData.y)) : 0,
+        };
+        if (typeof rawData.meta === 'string' && rawData.meta.length > 0) {
+          cleanData.meta = rawData.meta.slice(0, 64);
+        }
         touchWsRoomActivity(clientInfo.roomId);
         broadcastToRoom(clientInfo.roomId, clientInfo.id, {
           type: 'world_event',
           roomId: clientInfo.roomId,
           senderId: clientInfo.id,
           seq: typeof seq === 'number' && Number.isFinite(seq) ? Math.floor(seq) : undefined,
-          payload,
+          payload: { eventType: payload.eventType, data: cleanData },
         });
       } else if (type === 'world_events_batch' && clientInfo && Array.isArray(payload?.events)) {
         if (senderId && senderId !== clientInfo.id) return;
         if (roomId && String(roomId).trim().toUpperCase() !== clientInfo.roomId) return;
         const allowedEvents = new Set(['enemy_defeat', 'coin_collect', 'brick_break', 'level_change']);
-        const validEvents = payload.events
-          .slice(0, 20)
-          .filter((ev: any) => ev && allowedEvents.has(ev.eventType) && typeof ev.x === 'number' && typeof ev.y === 'number');
+        const validEvents: Array<{ eventType: string; x: number; y: number; meta?: string }> = [];
+        for (const ev of payload.events.slice(0, 20)) {
+          if (!ev || typeof ev !== 'object' || !allowedEvents.has(ev.eventType)) continue;
+          if (typeof ev.x !== 'number' || typeof ev.y !== 'number') continue;
+          if (!Number.isFinite(ev.x) || !Number.isFinite(ev.y)) continue;
+          const cleanEv: { eventType: string; x: number; y: number; meta?: string } = {
+            eventType: ev.eventType,
+            x: Math.max(-100, Math.min(20000, ev.x)),
+            y: Math.max(-200, Math.min(1000, ev.y)),
+          };
+          if (typeof ev.meta === 'string' && ev.meta.length > 0) {
+            cleanEv.meta = ev.meta.slice(0, 64);
+          }
+          validEvents.push(cleanEv);
+        }
         if (validEvents.length === 0) return;
         touchWsRoomActivity(clientInfo.roomId);
         broadcastToRoom(clientInfo.roomId, clientInfo.id, {
@@ -300,11 +320,12 @@ wss.on('connection', (ws: WebSocket) => {
           },
         }, true);
       } else if (type === 'ping_probe' && clientInfo) {
+        const probeTs = typeof payload?.t === 'number' && Number.isFinite(payload.t) ? payload.t : Date.now();
         ws.send(JSON.stringify({
           type: 'pong_probe',
           roomId: clientInfo.roomId,
           senderId: 'server',
-          payload: { t: typeof payload?.t === 'number' ? payload.t : Date.now() },
+          payload: { t: probeTs },
         }));
       }
     } catch (e) {

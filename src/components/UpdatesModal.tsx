@@ -25,6 +25,17 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.26.N9.0',
+    version: 'R1.26.N9.0',
+    label: 'Correção · Entrada no Mapa (Início Mário) e BGM .MIDI (Testes)',
+    title: 'Configuração de Entrada Normal ou Saída de Cano na Ferramenta Início (Mário) e Importador Experimental de BGM .MIDI',
+    isFix: true,
+    items: [
+      'A ferramenta Início (Mário) no Editor agora traz configuração direta de como o personagem entra no mapa: Normal (Padrão) ou Saída de Cano (↑ Sobe, ↓ Desce, → Direita, ← Esquerda), com marcador visual no canvas e botão "Criar Cano no Início".',
+      'Novo importador de arquivos .mid / .midi no Editor de Fases para usar trilhas MIDI convertidas como BGM do mapa (recurso em fase de testes), com botão de prévia sonora e salvamento completo em JSON e Firebase.',
+    ],
+  },
+  {
     uid: 'R1.31.MW.1',
     version: 'R1.31.MW.1',
     label: 'Correção · Fases Maiores e Únicas em Todo o Modo World',

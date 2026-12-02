@@ -54,6 +54,12 @@ import {
   Replace,
   Slash,
   Stamp,
+  ChevronLeft,
+  ChevronRight,
+  Crosshair,
+  List,
+  Palette,
+  Frame,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { signInWithGoogle, signOutGoogle, subscribeAuth } from '../firebase.ts';
@@ -99,8 +105,10 @@ import {
   KEY_CAVE_PIPE_TARGET,
   STAGE_W_COINS_COUNT,
   TerrainPresetId,
+  adaptLevelTilesToTheme,
   applyTerrainPresetToLevel,
   clearLevelScreenAt,
+  clearLevelSprites,
   cloneLevelData,
   createBlankCustomLevel,
   createSecretVault,
@@ -120,6 +128,7 @@ import {
   isGhostOutsideExitDoorWarp,
   isSurfaceExitPipeWarp,
   mirrorLevelHorizontally,
+  mirrorLevelScreenAt,
   parseImportedLevelFile,
   placeGhostDoorInLevel,
   placeKeyCavePipeInLevel,
@@ -152,6 +161,8 @@ import {
 } from '../game/smwWorldMap.ts';
 import { WorldEditorPanel } from './WorldEditorPanel.tsx';
 import { SpriteAtlas } from '../game/sprites.ts';
+import { SoundEngine } from '../game/audio.ts';
+import { MIDI_MAX_FILE_BYTES, parseMidiFileToCustomBgm } from '../game/midiBgm.ts';
 
 export const EDITOR_MAX_HISTORY = 35;
 const EDITOR_MAX_CANVAS_BACKING_WIDTH = 2048;
@@ -199,7 +210,16 @@ type EditorBrushKind =
   | { kind: 'floating_platform'; axis: 'horizontal' | 'vertical' | 'bob' }
   | { kind: 'enemy'; enemyType: EnemyType };
 
-type EditorToolMode = 'pencil' | 'rect' | 'line' | 'fill' | 'eyedropper' | 'copy' | 'paste';
+type EditorToolMode =
+  | 'pencil'
+  | 'rect'
+  | 'frame'
+  | 'line'
+  | 'fill'
+  | 'eyedropper'
+  | 'inspect'
+  | 'copy'
+  | 'paste';
 type EditorActiveLayer = 'all' | 'blocks' | 'entities';
 
 function getBresenhamCells(x0: number, y0: number, x1: number, y1: number): { tx: number; ty: number }[] {
@@ -535,6 +555,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [showCampaignPanel, setShowCampaignPanel] = useState(false);
   const [showHeaderPanel, setShowHeaderPanel] = useState(false);
   const [showExitsPanel, setShowExitsPanel] = useState(false);
+  const [showSpritesPanel, setShowSpritesPanel] = useState(false);
   const [terrainPreset, setTerrainPreset] = useState<TerrainPresetId>('flat');
   const [pendingCampaignStart, setPendingCampaignStart] = useState(false);
 
@@ -593,6 +614,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [cloudSuccess, setCloudSuccess] = useState('');
   const cloudFileInputRef = useRef<HTMLInputElement | null>(null);
   const worldOnlineFileInputRef = useRef<HTMLInputElement | null>(null);
+  const midiFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [isPreviewingMidi, setIsPreviewingMidi] = useState(false);
   const [worldOnlineTargetKey, setWorldOnlineTargetKey] = useState('wiki-1-overworld');
   const [editorSurface, setEditorSurface] = useState<'level' | 'world'>('level');
   const [enemyFacing, setEnemyFacing] = useState<'left' | 'right'>('left');
@@ -707,6 +730,28 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       setStatusError(prev => (prev === msg ? '' : prev));
     }, 4000);
   }, []);
+
+  const stopMidiPreview = useCallback(() => {
+    setIsPreviewingMidi(prev => {
+      if (prev) {
+        SoundEngine.get().stopMusic();
+      }
+      return false;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) {
+      stopMidiPreview();
+    }
+    return () => {
+      SoundEngine.get().stopMusic();
+    };
+  }, [isOpen, stopMidiPreview]);
+
+  useEffect(() => {
+    stopMidiPreview();
+  }, [currentLevelId, stopMidiPreview]);
 
   const pushUndoSnapshot = useCallback((snapshot: LevelData) => {
     const stack = undoStacksRef.current.get(snapshot.id) || [];
@@ -846,18 +891,36 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           setToolMode('pencil');
         } else if (lower === 'r') {
           setToolMode('rect');
+        } else if (lower === 'f') {
+          setToolMode('frame');
         } else if (lower === 'l') {
           setToolMode('line');
         } else if (lower === 'g') {
           setToolMode('fill');
         } else if (lower === 'i') {
           setToolMode('eyedropper');
+        } else if (lower === 's') {
+          setToolMode('inspect');
         } else if (lower === 'm') {
           setToolMode('copy');
         } else if (lower === 'v') {
           setToolMode('paste');
         } else if (lower === 'e') {
           setSelectedBrushId('erase');
+        } else if (e.key === 'PageUp' || e.key === 'PageDown') {
+          if (currentLevel) {
+            e.preventDefault();
+            const totalScreens = Math.max(1, Math.ceil(currentLevel.width / 16));
+            const nextScr = Math.max(
+              0,
+              Math.min(totalScreens - 1, activeScreenIdx + (e.key === 'PageDown' ? 1 : -1))
+            );
+            setActiveScreenIdx(nextScr);
+            const scrollEl = scrollContainerRef.current;
+            if (scrollEl) {
+              scrollEl.scrollTo({ left: Math.max(0, nextScr * 16 * cellSize), behavior: 'smooth' });
+            }
+          }
         } else if (e.key === '+' || e.key === '=') {
           setCellSize(s => (s === 16 ? 24 : 32));
         } else if (e.key === '-' || e.key === '_') {
@@ -867,7 +930,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [isOpen, editorSurface, toolMode, handleUndo, handleRedo, handleWorldUndo, handleWorldRedo]);
+  }, [isOpen, editorSurface, toolMode, currentLevel, activeScreenIdx, cellSize, handleUndo, handleRedo, handleWorldUndo, handleWorldRedo]);
 
   const updateCurrentLevel = useCallback(
     (updater: (draft: LevelData) => LevelData, options?: { recordUndo?: boolean }) => {
@@ -1446,7 +1509,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       // Special Tools: Spawn, Yoshi, Goals, Eraser
       {
         id: 'mario_start',
-        label: 'Início (Mario)',
+        label: 'Início (Mário)',
         tab: 'special',
         brush: { kind: 'mario_start' },
         preview: () => atlas.marioSmallIdle,
@@ -2388,6 +2451,88 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
   );
 
+  // Lunar Magic Tool: Hollow Frame / Border Draw & Erase
+  const applyFrameBrush = useCallback(
+    (startTx: number, startTy: number, endTx: number, endTy: number, forceErase: boolean) => {
+      if (!currentLevel) return;
+      const minX = Math.max(0, Math.min(startTx, endTx));
+      const maxX = Math.min(currentLevel.width - 1, Math.max(startTx, endTx));
+      const minY = Math.max(0, Math.min(startTy, endTy));
+      const maxY = Math.min(currentLevel.height - 1, Math.max(startTy, endTy));
+      const brush: EditorBrushKind = forceErase ? { kind: 'erase' } : activeOption.brush;
+
+      if (brush.kind !== 'erase' && brush.kind !== 'tile' && brush.kind !== 'coin') {
+        applyBrushAtCell(endTx, endTy, forceErase);
+        return;
+      }
+
+      updateCurrentLevel(draft => {
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            const onBorder = x === minX || x === maxX || y === minY || y === maxY;
+            if (!onBorder) continue;
+            const cMinX = x * 16;
+            const cMaxX = (x + 1) * 16;
+            const cMinY = y * 16;
+            const cMaxY = (y + 1) * 16;
+            if (brush.kind === 'erase') {
+              if (activeLayer !== 'entities') {
+                draft.tiles[y][x] = null;
+              }
+              if (activeLayer !== 'blocks') {
+                draft.coins = draft.coins.filter(
+                  c => !(c.x >= cMinX && c.x < cMaxX && c.y >= cMinY && c.y < cMaxY)
+                );
+                draft.enemies = draft.enemies.filter(
+                  e => !(e.x >= cMinX - 4 && e.x < cMaxX + 4 && e.y >= cMinY - 12 && e.y < cMaxY)
+                );
+              }
+            } else if (brush.kind === 'coin') {
+              if (draft.coins.length >= EDITOR_MAX_COINS) continue;
+              draft.tiles[y][x] = null;
+              const exists = draft.coins.some(
+                c => Math.floor(c.x / 16) === x && Math.floor(c.y / 16) === y
+              );
+              if (!exists) {
+                draft.coins.push({ x: x * 16 + 8, y: y * 16 });
+              }
+            } else if (brush.kind === 'tile') {
+              const cleanMsg =
+                brush.tileType === 'message_block'
+                  ? sanitizeMessageBlockText(messageBlockDraft) ||
+                    'BEM-VINDO AO SUPER MARIO WORLD! BOA SORTE NA FASE!'
+                  : undefined;
+              draft.tiles[y][x] = {
+                type: brush.tileType,
+                content:
+                  brush.tileType === 'question'
+                    ? brush.content || 'coin'
+                    : brush.tileType === 'exclam_yellow'
+                    ? brush.content || 'mushroom'
+                    : brush.tileType === 'exclam_green'
+                    ? brush.content || 'feather'
+                    : brush.tileType === 'exclam_red'
+                    ? brush.content || 'fireflower'
+                    : brush.tileType === 'exclam_pink'
+                    ? brush.content || 'femboy'
+                    : brush.tileType === 'exclam_blue'
+                    ? brush.content || 'leaf'
+                    : 'none',
+                bumpOffset: 0,
+                bumpVel: 0,
+                invisible: brush.invisible ? true : undefined,
+                message: cleanMsg,
+              };
+            }
+          }
+        }
+        pruneKeyCavePipeWarps(draft);
+        return draft;
+      }, { recordUndo: true });
+    },
+    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
+  );
+
   // Lunar Magic Stamps (Prefabs rápidos)
   const applyLunarMagicStamp = useCallback(
     (
@@ -2400,6 +2545,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         | 'message_checkpoint'
         | 'smw_goal_castle'
         | 'key_keyhole_pair'
+        | 'piranha_pipe'
+        | 'lava_bridge'
+        | 'platform_chasm'
+        | 'secret_key_alcove'
+        | 'switch_palace_altar'
     ) => {
       if (!currentLevel) return;
       const baseTx = Math.max(2, Math.min(currentLevel.width - 10, activeScreenIdx * 16 + 3));
@@ -2508,6 +2658,76 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           }
           if (draft.keyholes.length < EDITOR_MAX_KEYHOLES) {
             draft.keyholes.push({ x: (baseTx + 3) * 16, y: 11 * 16 + 8 });
+          }
+        } else if (stampId === 'piranha_pipe') {
+          if (baseTx + 1 < draft.width) {
+            draft.tiles[10][baseTx] = { type: 'pipe_top_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            draft.tiles[10][baseTx + 1] = { type: 'pipe_top_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            for (let py = 11; py <= 12; py++) {
+              draft.tiles[py][baseTx] = { type: 'pipe_body_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+              draft.tiles[py][baseTx + 1] = { type: 'pipe_body_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            }
+            if (draft.enemies.length < EDITOR_MAX_ENEMIES) {
+              draft.enemies = draft.enemies.filter(
+                e => !(e.type === 'piranha' && Math.abs(e.x - (baseTx * 16 + 8)) < 16)
+              );
+              draft.enemies.push({ type: 'piranha', x: baseTx * 16 + 8, y: 10 * 16 });
+            }
+          }
+        } else if (stampId === 'lava_bridge') {
+          for (let dx = 0; dx < 6; dx++) {
+            const x = baseTx + dx;
+            if (x >= draft.width) break;
+            draft.tiles[11][x] = { type: 'bridge', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            draft.tiles[13][x] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            draft.tiles[14][x] = { type: 'lava', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            draft.tiles[12][x] = null;
+          }
+        } else if (stampId === 'platform_chasm') {
+          for (let dx = 0; dx < 6; dx++) {
+            const x = baseTx + dx;
+            if (x >= draft.width) break;
+            draft.tiles[13][x] = null;
+            draft.tiles[14][x] = null;
+          }
+          if (!draft.floatingPlatforms) draft.floatingPlatforms = [];
+          if (draft.floatingPlatforms.length < EDITOR_MAX_FLOATING_PLATFORMS) {
+            draft.floatingPlatforms.push({
+              x: (baseTx + 1) * 16,
+              y: 11 * 16,
+              width: 48,
+              axis: 'horizontal',
+              range: 36,
+              speed: 0.035,
+              phase: 0,
+            });
+          }
+        } else if (stampId === 'secret_key_alcove') {
+          for (let dx = 0; dx < 6; dx++) {
+            const x = baseTx + dx;
+            if (x >= draft.width) break;
+            draft.tiles[8][x] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+          }
+          if (!draft.carryables) draft.carryables = [];
+          if (!draft.keyholes) draft.keyholes = [];
+          if (draft.carryables.length < EDITOR_MAX_CARRYABLES) {
+            draft.carryables.push({ kind: 'key', x: (baseTx + 1) * 16, y: 12 * 16 });
+          }
+          if (draft.keyholes.length < EDITOR_MAX_KEYHOLES) {
+            draft.keyholes.push({ x: (baseTx + 4) * 16, y: 11 * 16 + 8 });
+          }
+          placeWCoinInLevel(draft, baseTx + 2, 10);
+        } else if (stampId === 'switch_palace_altar') {
+          for (let dx = 0; dx < 5; dx++) {
+            const x = baseTx + dx;
+            if (x < draft.width) {
+              draft.tiles[12][x] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            }
+          }
+          if (baseTx + 2 < draft.width) {
+            draft.tiles[11][baseTx + 2] = { type: 'yellow_switch', content: 'none', bumpOffset: 0, bumpVel: 0 };
+            draft.tiles[8][baseTx + 1] = { type: 'exclam_yellow', content: 'mushroom', bumpOffset: 0, bumpVel: 0 };
+            draft.tiles[8][baseTx + 3] = { type: 'exclam_green', content: 'feather', bumpOffset: 0, bumpVel: 0 };
           }
         }
         return draft;
@@ -3402,6 +3622,34 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       ctx.strokeStyle = '#34d399';
       ctx.lineWidth = 2;
       ctx.strokeRect(mx, my, cellSize, cellSize);
+
+      if (currentLevel.entryType === 'pipe') {
+        const dirArrow =
+          currentLevel.entryPipeDir === 'down'
+            ? '↓'
+            : currentLevel.entryPipeDir === 'right'
+            ? '→'
+            : currentLevel.entryPipeDir === 'left'
+            ? '←'
+            : '↑';
+        const badgeText = `CANO ${dirArrow}`;
+        ctx.save();
+        ctx.font = `bold ${Math.max(9, Math.round(cellSize * 0.36))}px monospace`;
+        const bw = ctx.measureText(badgeText).width + 8;
+        const bh = Math.max(12, Math.round(cellSize * 0.48));
+        const bx = Math.max(2, Math.min(drawW - bw - 2, mx - 2));
+        const by = my >= bh + 4 ? my - bh - 3 : my + cellSize + 3;
+        ctx.fillStyle = 'rgba(6, 78, 59, 0.94)';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.fillStyle = '#a7f3d0';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, bx + 4, by + bh / 2);
+        ctx.restore();
+      }
     }
 
     // Draw grid lines (only visible columns)
@@ -3578,6 +3826,13 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       pickBrushAtCell(cell.tx, cell.ty);
       return;
     }
+    if (e.shiftKey || toolMode === 'inspect') {
+      setSelectedTileCoord(cell);
+      notify(
+        `Inspecionando (${cell.tx}, ${cell.ty}) [Hex 0x${formatHexCoord(cell.tx)}, 0x${formatHexCoord(cell.ty)}]`
+      );
+      return;
+    }
     if (toolMode === 'fill') {
       applyFloodFillAtCell(cell.tx, cell.ty, isRightErase);
       return;
@@ -3590,7 +3845,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       }
       return;
     }
-    if (toolMode === 'rect' || toolMode === 'copy') {
+    if (toolMode === 'rect' || toolMode === 'frame' || toolMode === 'copy') {
       isDrawingRef.current = true;
       dragEraseModeRef.current = isRightErase;
       rectDragStartRef.current = cell;
@@ -3631,7 +3886,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     const cell = getCellFromPointer(e.clientX, e.clientY);
     setHoverCell(cell);
     if (!isDrawingRef.current || !cell) return;
-    if ((toolMode === 'rect' || toolMode === 'copy') && rectDragStartRef.current) {
+    if ((toolMode === 'rect' || toolMode === 'frame' || toolMode === 'copy') && rectDragStartRef.current) {
       setRectSelection({
         startTx: rectDragStartRef.current.tx,
         startTy: rectDragStartRef.current.ty,
@@ -3659,13 +3914,21 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   };
 
   const handlePointerUp = () => {
-    if (isDrawingRef.current && (toolMode === 'rect' || toolMode === 'copy') && rectSelection) {
+    if (isDrawingRef.current && (toolMode === 'rect' || toolMode === 'frame' || toolMode === 'copy') && rectSelection) {
       if (toolMode === 'copy') {
         copyRegionToClipboard(
           rectSelection.startTx,
           rectSelection.startTy,
           rectSelection.endTx,
           rectSelection.endTy
+        );
+      } else if (toolMode === 'frame') {
+        applyFrameBrush(
+          rectSelection.startTx,
+          rectSelection.startTy,
+          rectSelection.endTx,
+          rectSelection.endTy,
+          rectSelection.erase
         );
       } else {
         applyRectBrush(
@@ -4250,6 +4513,19 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setShowSpritesPanel(v => !v)}
+                  title="Lista e Gerenciador de Sprites, Inimigos e Plataformas (Lunar Magic)"
+                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                    showSpritesPanel
+                      ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200'
+                      : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>SPRITES ({currentLevel.enemies.length + (currentLevel.floatingPlatforms?.length ?? 0)})</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setShowCampaignPanel(v => !v)}
                   title="Montar campanha personalizada em sequência com suas fases editadas"
                   className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
@@ -4461,6 +4737,24 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <option value={720}>Tripla 3× (720 Máx)</option>
             </select>
 
+            <label
+              title="Definir número exato de Telas Lunar Magic (16 cols/tela, máx 45 = 720 cols)"
+              className="flex items-center gap-1 bg-stone-900 border border-sky-700/50 rounded px-1.5 py-1 font-mono text-[11px] text-sky-200"
+            >
+              <span className="text-[10px] text-sky-400">Telas:</span>
+              <input
+                type="number"
+                min={3}
+                max={45}
+                value={Math.max(3, Math.min(45, Math.ceil(currentLevel.width / 16)))}
+                onChange={e => {
+                  const screens = Math.max(3, Math.min(45, Number(e.target.value) || 4));
+                  handleWidthChange(Math.max(40, Math.min(EDITOR_MAX_LEVEL_WIDTH, screens * 16)));
+                }}
+                className="w-11 bg-stone-950 border border-stone-700 rounded px-1 py-0.5 text-center text-sky-200"
+              />
+            </label>
+
             <div className="flex flex-wrap items-center gap-1.5 ml-auto">
               <div className="flex items-center gap-1 bg-stone-900 border border-purple-500/50 rounded px-1.5 py-0.5">
                 <span className="text-[10px] text-purple-300 font-bold">HEX:</span>
@@ -4571,11 +4865,59 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 <span>Publicar Nuvem</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => midiFileInputRef.current?.click()}
+                title="Importar arquivo .mid / .midi como música BGM desta fase (em fase de testes)"
+                className={`px-2.5 py-1.5 rounded border font-mono text-xs flex items-center gap-1 cursor-pointer transition ${
+                  currentLevel.customMidiBgm
+                    ? 'bg-fuchsia-950/90 hover:bg-fuchsia-900 border-fuchsia-400/80 text-fuchsia-200'
+                    : 'bg-stone-800 hover:bg-stone-700 border-fuchsia-500/50 text-fuchsia-200'
+                }`}
+              >
+                <Music className="w-3.5 h-3.5 text-fuchsia-400" />
+                <span>{currentLevel.customMidiBgm ? 'MIDI (Testes) ✓' : 'Importar .MIDI'}</span>
+              </button>
+
               <input
                 ref={fileInputRef}
                 type="file"
                 accept=".json,application/json"
                 onChange={handleUploadLevelFile}
+                className="hidden"
+              />
+              <input
+                ref={midiFileInputRef}
+                type="file"
+                accept=".mid,.midi,audio/midi,audio/x-midi"
+                onChange={async e => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    if (file.size > MIDI_MAX_FILE_BYTES) {
+                      throw new Error('Arquivo MIDI excede o limite de 512 KB.');
+                    }
+                    const buffer = await file.arrayBuffer();
+                    const parsedMidi = parseMidiFileToCustomBgm(buffer, file.name);
+                    stopMidiPreview();
+                    updateCurrentLevel(
+                      draft => {
+                        draft.customMidiBgm = parsedMidi;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(
+                      `MIDI "${parsedMidi.name}" importado (${parsedMidi.notes.length} notas • ${parsedMidi.bpm} BPM — Em fase de testes)!`
+                    );
+                  } catch (err) {
+                    notifyError(
+                      err instanceof Error ? err.message : 'Falha ao importar arquivo .midi.'
+                    );
+                  } finally {
+                    if (midiFileInputRef.current) midiFileInputRef.current.value = '';
+                  }
+                }}
                 className="hidden"
               />
             </div>
@@ -4863,6 +5205,67 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   </select>
                 </label>
               )}
+
+              {/* Experimental .MIDI BGM Importer */}
+              <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 rounded bg-fuchsia-950/35 border border-fuchsia-500/45 text-stone-200">
+                <Music className="w-3.5 h-3.5 text-fuchsia-400" />
+                <span className="text-fuchsia-200 font-bold">BGM .MIDI</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/50 text-amber-200">
+                  Em fase de testes
+                </span>
+                <button
+                  type="button"
+                  onClick={() => midiFileInputRef.current?.click()}
+                  className="px-2 py-0.5 rounded bg-fuchsia-900/80 hover:bg-fuchsia-800 border border-fuchsia-400/60 text-fuchsia-100 cursor-pointer"
+                >
+                  {currentLevel.customMidiBgm ? 'Trocar .MIDI' : 'Importar .mid / .midi'}
+                </button>
+                {currentLevel.customMidiBgm && (
+                  <>
+                    <span className="text-[11px] text-emerald-200 font-bold">
+                      {currentLevel.customMidiBgm.name} ({currentLevel.customMidiBgm.bpm} BPM • {currentLevel.customMidiBgm.notes.length} notas)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!currentLevel.customMidiBgm) return;
+                        if (isPreviewingMidi) {
+                          stopMidiPreview();
+                        } else {
+                          const sound = SoundEngine.get();
+                          sound.resume();
+                          sound.playCustomMidi(currentLevel.customMidiBgm);
+                          setIsPreviewingMidi(true);
+                        }
+                      }}
+                      className={`px-2 py-0.5 rounded border cursor-pointer ${
+                        isPreviewingMidi
+                          ? 'bg-amber-900/90 border-amber-400 text-amber-100'
+                          : 'bg-emerald-950 hover:bg-emerald-900 border-emerald-500/60 text-emerald-200'
+                      }`}
+                    >
+                      {isPreviewingMidi ? '⏹ Parar' : '▶ Prévia'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopMidiPreview();
+                        updateCurrentLevel(
+                          draft => {
+                            draft.customMidiBgm = undefined;
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        );
+                        notify('BGM MIDI removida; música do tema restaurada.');
+                      }}
+                      className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 border border-red-500/50 text-red-200 cursor-pointer"
+                    >
+                      Remover MIDI
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-stone-800/80">
@@ -5061,6 +5464,61 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 >
                   Copiar Tela T{String(activeScreenIdx).padStart(2, '0')}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCurrentLevel(
+                      draft => {
+                        mirrorLevelScreenAt(draft, activeScreenIdx);
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(`Tela T${String(activeScreenIdx).padStart(2, '0')} espelhada (Lunar Magic)!`);
+                  }}
+                  title="Espelhar apenas os blocos e sprites da tela atual"
+                  className="px-2 py-1 rounded bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-400/50 text-indigo-200 cursor-pointer flex items-center gap-1"
+                >
+                  <FlipHorizontal className="w-3 h-3" />
+                  <span>Espelhar T{String(activeScreenIdx).padStart(2, '0')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    let count = 0;
+                    updateCurrentLevel(
+                      draft => {
+                        count = adaptLevelTilesToTheme(draft, draft.theme);
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(`${count} bloco(s) adaptado(s) ao tema "${currentLevel.theme}" (Map16)!`);
+                  }}
+                  title="Converter blocos de terreno/tijolo existentes para o tileset do tema atual (Map16 Remap)"
+                  className="px-2 py-1 rounded bg-teal-950/90 hover:bg-teal-900 border border-teal-500/60 text-teal-200 cursor-pointer flex items-center gap-1"
+                >
+                  <Palette className="w-3 h-3" />
+                  <span>Adaptar Blocos p/ Tema</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    let removed = 0;
+                    updateCurrentLevel(
+                      draft => {
+                        removed = clearLevelSprites(draft);
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(`${removed} sprite(s)/moeda(s) removido(s) (terreno preservado)!`);
+                  }}
+                  title="Remover todos os inimigos, moedas, plataformas e itens soltos preservando os blocos"
+                  className="px-2 py-1 rounded bg-rose-950/90 hover:bg-rose-900 border border-rose-500/60 text-rose-200 cursor-pointer"
+                >
+                  Limpar Sprites
+                </button>
                 <select
                   value=""
                   onChange={e => {
@@ -5073,6 +5531,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       | 'message_checkpoint'
                       | 'smw_goal_castle'
                       | 'key_keyhole_pair'
+                      | 'piranha_pipe'
+                      | 'lava_bridge'
+                      | 'platform_chasm'
+                      | 'secret_key_alcove'
+                      | 'switch_palace_altar'
                       | '';
                     if (val) applyLunarMagicStamp(val);
                   }}
@@ -5085,6 +5548,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="exclam_brick_combo">Conjunto [!] + Tijolos</option>
                   <option value="note_bridge">Ponte Musical (5 Notas)</option>
                   <option value="turn_bridge">Ponte Giratória SMW (6 Blocos)</option>
+                  <option value="piranha_pipe">Cano + Planta Piranha</option>
+                  <option value="lava_bridge">Ponte sobre Lava</option>
+                  <option value="platform_chasm">Abismo + Plataforma Móvel</option>
+                  <option value="secret_key_alcove">Nicho Secreto (Chave + Moeda W)</option>
+                  <option value="switch_palace_altar">Altar Palácio Switch [!]</option>
                   <option value="message_checkpoint">Checkpoint + Caixa Mensagem</option>
                   <option value="smw_goal_castle">Portal Meta + Castelo SMW</option>
                   <option value="key_keyhole_pair">Chave + Fechadura</option>
@@ -5854,6 +6322,184 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           </div>
         )}
 
+        {/* Lunar Magic Sprites, Enemies & Moving Platforms List Manager */}
+        {showSpritesPanel && (
+          <div className="bg-stone-950/90 border border-emerald-500/50 rounded-lg p-2.5 shrink-0 flex flex-col gap-2 text-xs font-mono">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <List className="w-4 h-4 text-emerald-400" />
+                <span className="font-['Press_Start_2P',monospace] text-[10px] text-emerald-300">
+                  LISTA DE SPRITES & OBJETOS ({currentLevel.enemies.length} INIMIGOS • {currentLevel.floatingPlatforms?.length ?? 0} PLAT.)
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {currentLevel.enemies.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateCurrentLevel(
+                        draft => {
+                          draft.enemies = draft.enemies.map(en => ({
+                            ...en,
+                            facing: en.facing === 'right' ? 'left' : 'right',
+                          }));
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      );
+                      notify('Direção inicial de todos os inimigos invertida!');
+                    }}
+                    className="px-2 py-0.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-500/50 text-sky-200 cursor-pointer"
+                  >
+                    Inverter Direção Todos (◀/▶)
+                  </button>
+                )}
+                <span className="text-[10px] text-stone-400">
+                  Yoshis: {currentLevel.yoshis?.length ?? 0} • Moedas W: {currentLevel.wCoins?.length ?? 0} • Checkpoints: {currentLevel.checkpoints?.length ?? 0}
+                </span>
+              </div>
+            </div>
+
+            {currentLevel.enemies.length === 0 && (currentLevel.floatingPlatforms?.length ?? 0) === 0 ? (
+              <div className="text-[11px] text-stone-400 px-2 py-1.5 rounded bg-stone-900/70 border border-stone-800">
+                Nenhum inimigo ou plataforma flutuante colocada ainda.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-1 max-h-40 overflow-y-auto pr-1">
+                {currentLevel.enemies.map((en, idx) => {
+                  const tx = Math.floor(en.x / 16);
+                  const ty = Math.floor(en.y / 16);
+                  const scr = Math.floor(tx / 16);
+                  return (
+                    <div
+                      key={`spr-en-${idx}`}
+                      className="flex flex-wrap items-center gap-2 px-2 py-1 rounded bg-stone-900/90 border border-stone-800 text-[11px]"
+                    >
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 font-bold">
+                        T{String(scr).padStart(2, '0')}
+                      </span>
+                      <span className="text-amber-200 font-bold">{en.type}</span>
+                      <span className="text-stone-400">
+                        ({tx}, {ty}) • Hex ({formatHexCoord(tx)}, {formatHexCoord(ty)})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCurrentLevel(
+                            draft => {
+                              const item = draft.enemies[idx];
+                              if (item) {
+                                item.facing = item.facing === 'right' ? 'left' : 'right';
+                              }
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          )
+                        }
+                        className="px-1.5 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-sky-200 cursor-pointer"
+                      >
+                        {en.facing === 'right' ? '▶ Dir.' : '◀ Esq.'}
+                      </button>
+                      <div className="flex items-center gap-1 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTileCoord({ tx, ty });
+                            setActiveScreenIdx(scr);
+                            const scrollEl = scrollContainerRef.current;
+                            if (scrollEl) {
+                              scrollEl.scrollTo({
+                                left: Math.max(0, tx * cellSize - scrollEl.clientWidth / 2),
+                                behavior: 'smooth',
+                              });
+                            }
+                          }}
+                          className="px-2 py-0.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-500/60 text-sky-200 cursor-pointer"
+                        >
+                          Ir
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCurrentLevel(
+                              draft => {
+                                draft.enemies = draft.enemies.filter((_, i) => i !== idx);
+                                return draft;
+                              },
+                              { recordUndo: true }
+                            )
+                          }
+                          className="px-2 py-0.5 rounded bg-red-950 hover:bg-red-900 border border-red-500/60 text-red-200 cursor-pointer"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                {(currentLevel.floatingPlatforms ?? []).map((fp, idx) => {
+                  const tx = Math.floor(fp.x / 16);
+                  const ty = Math.floor(fp.y / 16);
+                  const scr = Math.floor(tx / 16);
+                  return (
+                    <div
+                      key={`spr-fp-${idx}`}
+                      className="flex flex-wrap items-center gap-2 px-2 py-1 rounded bg-stone-900/90 border border-purple-900/50 text-[11px]"
+                    >
+                      <span className="px-1.5 py-0.5 rounded bg-purple-950 text-purple-300 font-bold">
+                        PLAT T{String(scr).padStart(2, '0')}
+                      </span>
+                      <span className="text-purple-200 font-bold">
+                        {fp.axis === 'horizontal' ? '↔ Horiz.' : fp.axis === 'vertical' ? '↕ Vert.' : '~ Oscil.'}
+                      </span>
+                      <span className="text-stone-400">
+                        ({tx}, {ty}) • L:{fp.width}px • Alcance:{fp.range}
+                      </span>
+                      <div className="flex items-center gap-1 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedTileCoord({ tx, ty });
+                            setActiveScreenIdx(scr);
+                            const scrollEl = scrollContainerRef.current;
+                            if (scrollEl) {
+                              scrollEl.scrollTo({
+                                left: Math.max(0, tx * cellSize - scrollEl.clientWidth / 2),
+                                behavior: 'smooth',
+                              });
+                            }
+                          }}
+                          className="px-2 py-0.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-500/60 text-sky-200 cursor-pointer"
+                        >
+                          Inspecionar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateCurrentLevel(
+                              draft => {
+                                if (draft.floatingPlatforms) {
+                                  const next = draft.floatingPlatforms.filter((_, i) => i !== idx);
+                                  draft.floatingPlatforms = next.length > 0 ? next : undefined;
+                                }
+                                return draft;
+                              },
+                              { recordUndo: true }
+                            )
+                          }
+                          className="px-2 py-0.5 rounded bg-red-950 hover:bg-red-900 border border-red-500/60 text-red-200 cursor-pointer"
+                        >
+                          Remover
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Custom Multi-Map Campaign Builder Panel (R1.16.1B0.4) */}
         {showCampaignPanel && (
           <div className="bg-stone-950/90 border border-amber-500/50 rounded-lg p-2.5 shrink-0 flex flex-col gap-2 text-xs">
@@ -6018,7 +6664,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setToolMode('rect')}
-                title="Retângulo (R - Arraste para preencher ou apagar em área)"
+                title="Retângulo Preenchido (R - Arraste para preencher ou apagar em área)"
                 className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'rect'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
@@ -6027,6 +6673,19 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               >
                 <Square className="w-3.5 h-3.5" />
                 <span className="hidden xl:inline">Retângulo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setToolMode('frame')}
+                title="Moldura Oca (F - Arraste para desenhar ou apagar bordas/caixas vazias)"
+                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                  toolMode === 'frame'
+                    ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
+                    : 'text-stone-300 hover:bg-stone-800'
+                }`}
+              >
+                <Frame className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Moldura</span>
               </button>
               <button
                 type="button"
@@ -6044,7 +6703,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setToolMode('fill')}
-                title="Balde de Tinta (Flood Fill)"
+                title="Balde de Tinta (G - Flood Fill)"
                 className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'fill'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
@@ -6057,7 +6716,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setToolMode('eyedropper')}
-                title="Conta-gotas (ou Alt+Clique no mapa)"
+                title="Conta-gotas (I ou Alt+Clique no mapa)"
                 className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'eyedropper'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
@@ -6069,8 +6728,21 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               </button>
               <button
                 type="button"
+                onClick={() => setToolMode('inspect')}
+                title="Inspecionar Célula / Map16 (S ou Shift+Clique para editar moedas/invisível/plataforma/inimigo sem pintar)"
+                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                  toolMode === 'inspect'
+                    ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/60'
+                    : 'text-stone-300 hover:bg-stone-800'
+                }`}
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span className="hidden xl:inline">Inspecionar</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setToolMode('copy')}
-                title="Copiar Região (Arraste para capturar carimbo)"
+                title="Copiar Região (M - Arraste para capturar carimbo)"
                 className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'copy'
                     ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60'
@@ -6146,6 +6818,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             <button
               type="button"
               onClick={() => setSelectedBrushId('mario_start')}
+              title="Início (Mário) — Posicionar spawn e configurar entrada normal ou saída de cano"
               className={`px-2 py-1.5 rounded border flex items-center gap-1 cursor-pointer ${
                 selectedBrushId === 'mario_start'
                   ? 'bg-emerald-950 border-emerald-400 text-emerald-300'
@@ -6153,7 +6826,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Início</span>
+              <span className="hidden sm:inline">Início (Mário)</span>
             </button>
             <button
               type="button"
@@ -6235,6 +6908,176 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Contextual Tool Bar: Início (Mário) — Stage Entry Configuration */}
+        {selectedBrushId === 'mario_start' && (
+          <div className="flex flex-wrap items-center gap-2.5 px-3 py-2 bg-emerald-950/35 border border-emerald-500/60 rounded-lg text-[11px] font-mono shrink-0">
+            <div className="flex items-center gap-1.5 text-emerald-300 font-bold">
+              <UserCheck className="w-4 h-4" />
+              <span>Início (Mário) — Entrada no Mapa:</span>
+            </div>
+            <span className="text-stone-300">
+              Pos ({Math.floor(currentLevel.marioStart.x / 16)},{Math.floor(currentLevel.marioStart.y / 16)}) [
+              {formatHexCoord(Math.floor(currentLevel.marioStart.x / 16))},
+              {formatHexCoord(Math.floor(currentLevel.marioStart.y / 16))}]
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() =>
+                  updateCurrentLevel(
+                    draft => {
+                      draft.entryType = undefined;
+                      return draft;
+                    },
+                    { recordUndo: true }
+                  )
+                }
+                className={`px-2.5 py-1 rounded border cursor-pointer ${
+                  currentLevel.entryType !== 'pipe'
+                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 font-bold'
+                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                }`}
+              >
+                Normal (Padrão)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  updateCurrentLevel(
+                    draft => {
+                      draft.entryType = 'pipe';
+                      if (!draft.entryPipeDir) draft.entryPipeDir = 'up';
+                      return draft;
+                    },
+                    { recordUndo: true }
+                  )
+                }
+                className={`px-2.5 py-1 rounded border cursor-pointer ${
+                  currentLevel.entryType === 'pipe'
+                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 font-bold'
+                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                }`}
+              >
+                Saída de Cano
+              </button>
+            </div>
+
+            {currentLevel.entryType === 'pipe' && (
+              <>
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-stone-400">Direção:</span>
+                  {(
+                    [
+                      { dir: 'up', label: '↑ Sobe' },
+                      { dir: 'down', label: '↓ Desce' },
+                      { dir: 'right', label: '→ Direita' },
+                      { dir: 'left', label: '← Esquerda' },
+                    ] as const
+                  ).map(opt => (
+                    <button
+                      key={opt.dir}
+                      type="button"
+                      onClick={() =>
+                        updateCurrentLevel(
+                          draft => {
+                            draft.entryType = 'pipe';
+                            draft.entryPipeDir = opt.dir;
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        )
+                      }
+                      className={`px-2 py-1 rounded border cursor-pointer ${
+                        (currentLevel.entryPipeDir || 'up') === opt.dir
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200 font-bold'
+                          : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const dir = currentLevel.entryPipeDir || 'up';
+                    updateCurrentLevel(
+                      draft => {
+                        const sx = Math.max(0, Math.min(draft.width - 2, Math.floor(draft.marioStart.x / 16)));
+                        const sy = Math.max(0, Math.min(draft.height - 2, Math.floor(draft.marioStart.y / 16)));
+                        const makeTile = (type: TileType): BlockTile => ({
+                          type,
+                          content: 'none',
+                          bumpOffset: 0,
+                          bumpVel: 0,
+                        });
+                        if (dir === 'up') {
+                          const topY = Math.min(12, Math.max(2, sy + 1));
+                          draft.marioStart = { x: sx * 16, y: (topY - 1) * 16 };
+                          draft.tiles[topY - 1][sx] = null;
+                          draft.tiles[topY][sx] = makeTile('pipe_top_left');
+                          draft.tiles[topY][sx + 1] = makeTile('pipe_top_right');
+                          for (let py = topY + 1; py <= 12; py++) {
+                            draft.tiles[py][sx] = makeTile('pipe_body_left');
+                            draft.tiles[py][sx + 1] = makeTile('pipe_body_right');
+                          }
+                        } else if (dir === 'down') {
+                          const lipTy = Math.max(1, Math.min(11, sy - 1));
+                          draft.marioStart = { x: sx * 16, y: (lipTy + 1) * 16 };
+                          draft.tiles[lipTy + 1][sx] = null;
+                          draft.tiles[lipTy][sx] = makeTile('pipe_top_left');
+                          draft.tiles[lipTy][sx + 1] = makeTile('pipe_top_right');
+                          for (let py = 0; py < lipTy; py++) {
+                            draft.tiles[py][sx] = makeTile('pipe_body_left');
+                            draft.tiles[py][sx + 1] = makeTile('pipe_body_right');
+                          }
+                        } else if (dir === 'right') {
+                          const alignedSx = Math.max(2, Math.min(draft.width - 2, sx));
+                          const topTy = Math.max(1, Math.min(11, sy - 1));
+                          draft.marioStart = { x: alignedSx * 16, y: (topTy + 1) * 16 };
+                          draft.tiles[topTy + 1][alignedSx] = null;
+                          const mouthTx = alignedSx - 1;
+                          draft.tiles[topTy][mouthTx] = makeTile('pipe_horiz_right_top');
+                          draft.tiles[topTy + 1][mouthTx] = makeTile('pipe_horiz_right_bottom');
+                          if (mouthTx - 1 >= 0) {
+                            for (let py = Math.max(1, topTy - 1); py <= 12; py++) {
+                              if (!draft.tiles[py][mouthTx - 1]) {
+                                draft.tiles[py][mouthTx - 1] = makeTile('pipe_body_left');
+                              }
+                            }
+                          }
+                        } else {
+                          const alignedSx = Math.max(0, Math.min(draft.width - 3, sx));
+                          const topTy = Math.max(1, Math.min(11, sy - 1));
+                          draft.marioStart = { x: alignedSx * 16, y: (topTy + 1) * 16 };
+                          draft.tiles[topTy + 1][alignedSx] = null;
+                          const mouthTx = alignedSx + 1;
+                          draft.tiles[topTy][mouthTx] = makeTile('pipe_horiz_top');
+                          draft.tiles[topTy + 1][mouthTx] = makeTile('pipe_horiz_bottom');
+                          if (mouthTx + 1 < draft.width) {
+                            for (let py = Math.max(1, topTy - 1); py <= 12; py++) {
+                              if (!draft.tiles[py][mouthTx + 1]) {
+                                draft.tiles[py][mouthTx + 1] = makeTile('pipe_body_right');
+                              }
+                            }
+                          }
+                        }
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(`Cano de entrada (${dir.toUpperCase()}) criado na posição do Mário!`);
+                  }}
+                  title="Gera automaticamente os blocos do cano alinhados ao Início (Mário)"
+                  className="px-2.5 py-1 rounded bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-400/70 text-emerald-100 font-bold cursor-pointer ml-auto"
+                >
+                  Criar Cano no Início
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Sub-options for ? Block content & Invisible block flag */}
         {(activeTab === 'items' || activeTab === 'blocks') && (
@@ -6705,8 +7548,254 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             </div>
           </div>
 
+          {/* Lunar Magic Selected Cell / Map16 & Sprite Inspector Bar */}
+          {selectedTileCoord && (() => {
+            const { tx, ty } = selectedTileCoord;
+            if (tx < 0 || tx >= currentLevel.width || ty < 0 || ty >= currentLevel.height) return null;
+            const selTile = currentLevel.tiles[ty]?.[tx] ?? null;
+            const cMinX = tx * 16;
+            const cMaxX = (tx + 1) * 16;
+            const cMinY = ty * 16;
+            const cMaxY = (ty + 1) * 16;
+            const selEnemyIdx = currentLevel.enemies.findIndex(
+              e => e.x >= cMinX - 4 && e.x < cMaxX + 4 && e.y >= cMinY - 12 && e.y < cMaxY
+            );
+            const selEnemy = selEnemyIdx >= 0 ? currentLevel.enemies[selEnemyIdx] : null;
+            const selPlatIdx = (currentLevel.floatingPlatforms ?? []).findIndex(
+              fp => cMaxX > fp.x && cMinX < fp.x + fp.width && cMaxY > fp.y && cMinY < fp.y + 16
+            );
+            const selPlat =
+              selPlatIdx >= 0 && currentLevel.floatingPlatforms
+                ? currentLevel.floatingPlatforms[selPlatIdx]
+                : null;
+            if (!selTile && !selEnemy && !selPlat) return null;
+            const supportsMultiCoin = Boolean(
+              selTile &&
+                (selTile.type === 'brick' ||
+                  selTile.type === 'question' ||
+                  selTile.type === 'note_block' ||
+                  selTile.type === 'turn_block' ||
+                  selTile.type === 'underground_brick' ||
+                  selTile.type === 'ghost_brick')
+            );
+            return (
+              <div className="flex flex-wrap items-center gap-2 px-2.5 py-1 rounded bg-stone-950/95 border border-emerald-500/40 shrink-0 text-[10px] font-mono">
+                <span className="text-emerald-300 font-bold flex items-center gap-1">
+                  <Crosshair className="w-3 h-3" />
+                  INSPETOR ({tx},{ty}) [0x{formatHexCoord(tx)},0x{formatHexCoord(ty)}] · T{String(Math.floor(tx / 16)).padStart(2, '0')}
+                </span>
+                {selTile && (
+                  <>
+                    <span className="px-1.5 py-0.5 rounded bg-stone-900 border border-stone-700 text-amber-200">
+                      Bloco: {selTile.type}
+                    </span>
+                    <label className="flex items-center gap-1 text-stone-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selTile.invisible)}
+                        onChange={e =>
+                          updateCurrentLevel(
+                            draft => {
+                              const t = draft.tiles[ty]?.[tx];
+                              if (t) {
+                                t.invisible = e.target.checked ? true : undefined;
+                              }
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          )
+                        }
+                        className="accent-amber-400"
+                      />
+                      <span>Invisível</span>
+                    </label>
+                    {supportsMultiCoin && (
+                      <label className="flex items-center gap-1 text-yellow-200">
+                        <span>Multi-Moedas:</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={16}
+                          value={selTile.coinsLeft ?? 1}
+                          onChange={e => {
+                            const nextCoins = Math.max(1, Math.min(16, Number(e.target.value) || 1));
+                            updateCurrentLevel(
+                              draft => {
+                                const t = draft.tiles[ty]?.[tx];
+                                if (t) {
+                                  t.coinsLeft = nextCoins > 1 ? nextCoins : undefined;
+                                }
+                                return draft;
+                              },
+                              { recordUndo: true }
+                            );
+                          }}
+                          className="w-11 bg-stone-900 border border-stone-700 rounded px-1 py-0.5 text-center text-yellow-200"
+                        />
+                      </label>
+                    )}
+                  </>
+                )}
+                {selEnemy && (
+                  <div className="flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-stone-900 border border-stone-700">
+                    <span className="text-rose-300 font-bold">Sprite: {selEnemy.type}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCurrentLevel(
+                          draft => {
+                            const en = draft.enemies[selEnemyIdx];
+                            if (en) en.facing = en.facing === 'right' ? 'left' : 'right';
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        )
+                      }
+                      className="px-1.5 py-0.5 rounded bg-stone-800 hover:bg-stone-700 text-sky-200 cursor-pointer"
+                    >
+                      {selEnemy.facing === 'right' ? '▶ Dir.' : '◀ Esq.'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateCurrentLevel(
+                          draft => {
+                            draft.enemies = draft.enemies.filter((_, i) => i !== selEnemyIdx);
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        )
+                      }
+                      className="px-1.5 py-0.5 rounded bg-red-950 hover:bg-red-900 text-red-200 cursor-pointer"
+                    >
+                      Remover Sprite
+                    </button>
+                  </div>
+                )}
+                {selPlat && (
+                  <div className="flex flex-wrap items-center gap-1.5 px-1.5 py-0.5 rounded bg-stone-900 border border-purple-700/60">
+                    <span className="text-purple-300 font-bold">Plataforma:</span>
+                    <select
+                      value={selPlat.axis}
+                      onChange={e => {
+                        const axis = e.target.value as 'horizontal' | 'vertical' | 'bob';
+                        updateCurrentLevel(
+                          draft => {
+                            if (draft.floatingPlatforms?.[selPlatIdx]) {
+                              draft.floatingPlatforms[selPlatIdx].axis = axis;
+                            }
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        );
+                      }}
+                      className="bg-stone-950 border border-stone-700 rounded px-1 py-0.5 text-purple-200"
+                    >
+                      <option value="horizontal">↔ Horiz.</option>
+                      <option value="vertical">↕ Vert.</option>
+                      <option value="bob">~ Oscil.</option>
+                    </select>
+                    <label className="flex items-center gap-1 text-stone-300">
+                      <span>L:</span>
+                      <input
+                        type="number"
+                        min={24}
+                        max={128}
+                        step={8}
+                        value={selPlat.width}
+                        onChange={e => {
+                          const w = Math.max(24, Math.min(128, Number(e.target.value) || 48));
+                          updateCurrentLevel(
+                            draft => {
+                              if (draft.floatingPlatforms?.[selPlatIdx]) {
+                                draft.floatingPlatforms[selPlatIdx].width = w;
+                              }
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          );
+                        }}
+                        className="w-11 bg-stone-950 border border-stone-700 rounded px-1 py-0.5 text-center text-purple-200"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1 text-stone-300">
+                      <span>Alc:</span>
+                      <input
+                        type="number"
+                        min={8}
+                        max={96}
+                        step={4}
+                        value={selPlat.range}
+                        onChange={e => {
+                          const r = Math.max(8, Math.min(96, Number(e.target.value) || 28));
+                          updateCurrentLevel(
+                            draft => {
+                              if (draft.floatingPlatforms?.[selPlatIdx]) {
+                                draft.floatingPlatforms[selPlatIdx].range = r;
+                              }
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          );
+                        }}
+                        className="w-11 bg-stone-950 border border-stone-700 rounded px-1 py-0.5 text-center text-purple-200"
+                      />
+                    </label>
+                    <label className="flex items-center gap-1 text-stone-300">
+                      <span>Vel:</span>
+                      <input
+                        type="number"
+                        min={0.01}
+                        max={0.12}
+                        step={0.005}
+                        value={selPlat.speed}
+                        onChange={e => {
+                          const sp = Math.max(0.01, Math.min(0.12, Number(e.target.value) || 0.035));
+                          updateCurrentLevel(
+                            draft => {
+                              if (draft.floatingPlatforms?.[selPlatIdx]) {
+                                draft.floatingPlatforms[selPlatIdx].speed = sp;
+                              }
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          );
+                        }}
+                        className="w-14 bg-stone-950 border border-stone-700 rounded px-1 py-0.5 text-center text-purple-200"
+                      />
+                    </label>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedTileCoord(null)}
+                  className="ml-auto text-stone-400 hover:text-stone-200 cursor-pointer"
+                  title="Fechar inspetor"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            );
+          })()}
+
           {/* Lunar Magic Screen Navigator + Test From Screen + Interactive Minimap Strip */}
           <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-stone-950/90 border border-stone-800 shrink-0 text-[10px] font-mono">
+            <button
+              type="button"
+              disabled={activeScreenIdx <= 0}
+              onClick={() => {
+                const nextScr = Math.max(0, activeScreenIdx - 1);
+                setActiveScreenIdx(nextScr);
+                scrollContainerRef.current?.scrollTo({
+                  left: Math.max(0, nextScr * 16 * cellSize),
+                  behavior: 'smooth',
+                });
+              }}
+              title="Tela anterior (PageUp)"
+              className="p-0.5 rounded bg-stone-900 hover:bg-stone-800 disabled:opacity-35 border border-stone-700 text-sky-300 cursor-pointer shrink-0"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
             <span className="text-sky-300 font-bold shrink-0">TELAS ({Math.ceil(currentLevel.width / 16)}):</span>
             <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto flex-nowrap py-0.5">
               {Array.from({ length: Math.ceil(currentLevel.width / 16) }, (_, scr) => (
@@ -6733,6 +7822,23 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              disabled={activeScreenIdx >= Math.ceil(currentLevel.width / 16) - 1}
+              onClick={() => {
+                const maxScr = Math.max(0, Math.ceil(currentLevel.width / 16) - 1);
+                const nextScr = Math.min(maxScr, activeScreenIdx + 1);
+                setActiveScreenIdx(nextScr);
+                scrollContainerRef.current?.scrollTo({
+                  left: Math.max(0, nextScr * 16 * cellSize),
+                  behavior: 'smooth',
+                });
+              }}
+              title="Próxima tela (PageDown)"
+              className="p-0.5 rounded bg-stone-900 hover:bg-stone-800 disabled:opacity-35 border border-stone-700 text-sky-300 cursor-pointer shrink-0"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => launchPlayFromScreen(activeScreenIdx)}
@@ -6768,7 +7874,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 <Pencil className="w-3.5 h-3.5 text-amber-400" />
                 <span>
                   Ferramenta: <strong className="text-amber-300">{activeOption.label}</strong>
-                  {hoverCell ? ` • Célula (${hoverCell.tx}, ${hoverCell.ty})` : ' • Clique/arraste para editar • Botão direito apaga'}
+                  {hoverCell
+                    ? ` • Célula (${hoverCell.tx}, ${hoverCell.ty}) [0x${formatHexCoord(hoverCell.tx)}, 0x${formatHexCoord(hoverCell.ty)} • T${String(Math.floor(hoverCell.tx / 16)).padStart(2, '0')}]`
+                    : ' • Clique/arraste para editar • Shift+Clique inspeciona • Botão direito apaga'}
                 </span>
               </div>
               <span

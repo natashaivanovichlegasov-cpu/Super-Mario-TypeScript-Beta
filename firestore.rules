@@ -46,6 +46,14 @@ service cloud.firestore {
       return id is string && id.size() >= 2 && id.size() <= 32 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isSafePhotoUrl(url) {
+      return url is string && url.size() <= 300 && (url == '' || url.matches('^https://.*'));
+    }
+
+    function isValidHexColor(color) {
+      return color is string && color.size() >= 4 && color.size() <= 9 && color.matches('^#[0-9a-fA-F]{3,8}$');
+    }
+
     function roomExists(roomId) {
       return exists(/databases/$(database)/documents/rooms/$(roomId));
     }
@@ -76,7 +84,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
-        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 300))
+        && (!('photoUrl' in data) || isSafePhotoUrl(data.photoUrl))
         && data.preferredCharacter in ['mario', 'wazzima']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -90,7 +98,7 @@ service cloud.firestore {
         && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40
         && data.levelId is string && data.levelId.size() >= 1 && data.levelId.size() <= 64
         && data.endlessStage is int && data.endlessStage >= 0 && data.endlessStage <= 9999
-        && data.seed is int && data.seed >= 0
+        && data.seed is int && data.seed >= 0 && data.seed <= 2147483647
         && data.matchGeneration is int && data.matchGeneration >= 1 && data.matchGeneration <= 999999
         && data.status in ['open', 'playing', 'closed']
         && data.createdAt is timestamp
@@ -114,7 +122,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && isValidRoomId(data.roomId)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 32
-        && data.photoUrl is string && data.photoUrl.size() <= 300
+        && isSafePhotoUrl(data.photoUrl)
         && data.character in ['mario', 'wazzima']
         && data.x is number && data.x >= -100 && data.x <= 20000
         && data.y is number && data.y >= -200 && data.y <= 1000
@@ -128,7 +136,7 @@ service cloud.firestore {
         && data.tailWhipTimer is int && data.tailWhipTimer >= 0 && data.tailWhipTimer <= 100
         && data.isFluttering is bool
         && data.invulnerable is bool
-        && data.score is int && data.score >= 0
+        && data.score is int && data.score >= 0 && data.score <= 999999999
         && data.lives is int && data.lives >= 0 && data.lives <= 999
         && data.coins is int && data.coins >= 0 && data.coins <= 999
         && data.stageCleared is bool
@@ -155,10 +163,22 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && isValidRoomId(data.roomId)
         && data.eventType in ['enemy_defeat', 'coin_collect', 'brick_break', 'level_change']
-        && data.x is number
-        && data.y is number
+        && data.x is number && data.x >= -100 && data.x <= 20000
+        && data.y is number && data.y >= -200 && data.y <= 1000
         && data.meta is string && data.meta.size() <= 64
         && data.createdAt is timestamp;
+    }
+
+    function isValidCustomMidiBgm(bgm) {
+      return bgm is map
+        && bgm.keys().hasAll(['name', 'durationSec', 'bpm', 'notes', 'experimental'])
+        && bgm.keys().hasOnly(['name', 'durationSec', 'bpm', 'notes', 'experimental'])
+        && bgm.name is string && bgm.name.size() >= 1 && bgm.name.size() <= 64
+        && bgm.durationSec is number && bgm.durationSec >= 0.5 && bgm.durationSec <= 240
+        && bgm.bpm is int && bgm.bpm >= 20 && bgm.bpm <= 400
+        && bgm.experimental is bool
+        && bgm.notes is list && bgm.notes.size() >= 1 && bgm.notes.size() <= 1800
+        && bgm.notes[0] is map;
     }
 
     function isValidCommunityLevelPayload(payload) {
@@ -197,18 +217,18 @@ service cloud.firestore {
           'enemySpeedMultiplier', 'useBonusBackdrop', 'hexId', 'entryType', 'entryPipeDir',
           'marioStart', 'flagX', 'castleX', 'dryFinishStartX',
           'playsCount', 'clearsCount', 'published', 'biomeLabel', 'entryConditions',
-          'levelPayload', 'createdAt', 'updatedAt'
+          'customMidiBgm', 'levelPayload', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.levelId)
         && isValidId(data.authorUid)
         && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 50
-        && data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 300
+        && isSafePhotoUrl(data.authorPhotoUrl)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 32
         && data.description is string && data.description.size() <= 160
         && data.theme in ['overworld', 'underground', 'underwater', 'castle', 'ghost_house', 'desert', 'snow', 'sky', 'forest', 'volcano', 'night', 'sunset', 'star_world']
         && data.width is int && data.width >= 20 && data.width <= 720
         && data.height is int && data.height == 15
-        && data.bgColor is string && data.bgColor.size() >= 1 && data.bgColor.size() <= 24
+        && isValidHexColor(data.bgColor)
         && data.musicTrack is string && data.musicTrack.size() >= 1 && data.musicTrack.size() <= 24
         && data.timeLimit is int && data.timeLimit >= 60 && data.timeLimit <= 999
         && data.enemySpeedMultiplier is number && data.enemySpeedMultiplier >= 0.5 && data.enemySpeedMultiplier <= 3
@@ -224,11 +244,12 @@ service cloud.firestore {
         && data.flagX is number && data.flagX >= 0 && data.flagX <= 999999
         && data.castleX is number && data.castleX >= 0 && data.castleX <= 999999
         && data.dryFinishStartX is number && data.dryFinishStartX >= -1 && data.dryFinishStartX <= 11520
-        && data.playsCount is int && data.playsCount >= 0
-        && data.clearsCount is int && data.clearsCount >= 0
+        && data.playsCount is int && data.playsCount >= 0 && data.playsCount <= 10000000
+        && data.clearsCount is int && data.clearsCount >= 0 && data.clearsCount <= 10000000
         && data.published is bool
         && (!('biomeLabel' in data) || (data.biomeLabel is string && data.biomeLabel.size() <= 48))
         && (!('entryConditions' in data) || (data.entryConditions is list && data.entryConditions.size() <= 16 && (data.entryConditions.size() == 0 || data.entryConditions[0] is map)))
+        && (!('customMidiBgm' in data) || isValidCustomMidiBgm(data.customMidiBgm))
         && isValidCommunityLevelPayload(data.levelPayload)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -249,7 +270,7 @@ service cloud.firestore {
           'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
           'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
           'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
-          'biomeLabel', 'entryConditions',
+          'biomeLabel', 'entryConditions', 'customMidiBgm',
           'isFinalCastle', 'uploadedByUid', 'levelPayload', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.mapKey)
@@ -258,7 +279,7 @@ service cloud.firestore {
         && data.theme in ['overworld', 'underground', 'underwater', 'castle', 'ghost_house', 'desert', 'snow', 'sky', 'forest', 'volcano', 'night', 'sunset', 'star_world']
         && data.width is int && data.width >= 20 && data.width <= 720
         && data.height is int && data.height == 15
-        && data.bgColor is string && data.bgColor.size() >= 1 && data.bgColor.size() <= 24
+        && isValidHexColor(data.bgColor)
         && data.musicTrack is string && data.musicTrack.size() >= 1 && data.musicTrack.size() <= 24
         && data.timeLimit is int && data.timeLimit >= 60 && data.timeLimit <= 999
         && data.enemySpeedMultiplier is number && data.enemySpeedMultiplier >= 0.5 && data.enemySpeedMultiplier <= 3
@@ -281,6 +302,7 @@ service cloud.firestore {
         && data.bossName is string && data.bossName.size() <= 48
         && (!('biomeLabel' in data) || (data.biomeLabel is string && data.biomeLabel.size() <= 48))
         && (!('entryConditions' in data) || (data.entryConditions is list && data.entryConditions.size() <= 16 && (data.entryConditions.size() == 0 || data.entryConditions[0] is map)))
+        && (!('customMidiBgm' in data) || isValidCustomMidiBgm(data.customMidiBgm))
         && data.isFinalCastle is bool
         && isValidId(data.uploadedByUid)
         && data.uploadedByUid == request.auth.uid
@@ -328,11 +350,12 @@ service cloud.firestore {
 
     // --- Collection Rules ---
 
-    // Private User Profile (PII isolated strictly to owner)
+    // Private User Profile (PII isolated strictly to verified owner)
     match /users/{userId} {
-      allow get: if isOwner(userId) && isValidId(userId);
+      allow get: if isVerified() && isOwner(userId) && isValidId(userId);
       allow create: if isVerified() && isOwner(userId) && isValidId(userId)
         && isValidUserProfile(incoming())
+        && (!('email' in request.auth.token) || request.auth.token.email == null || incoming().email.lower() == request.auth.token.email.lower())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerified() && isOwner(userId) && isValidId(userId)
@@ -342,7 +365,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredCharacter', 'updatedAt']);
-      allow delete: if isOwner(userId) && isValidId(userId);
+      allow delete: if isVerified() && isOwner(userId) && isValidId(userId);
     }
 
     // Multiplayer Rooms
@@ -432,6 +455,7 @@ service cloud.firestore {
     // Community Custom Levels (Cloud Uploaded via Google Auth)
     match /community_levels/{levelId} {
       allow get: if isValidId(levelId)
+        && resource != null
         && (resource.data.published == true || isOwner(resource.data.authorUid));
       allow list: if resource.data.published == true
         || (isSignedIn() && resource.data.authorUid == request.auth.uid);
@@ -460,7 +484,7 @@ service cloud.firestore {
               'theme', 'width', 'height', 'bgColor', 'musicTrack', 'timeLimit',
               'enemySpeedMultiplier', 'useBonusBackdrop', 'hexId', 'entryType', 'entryPipeDir',
               'marioStart', 'flagX', 'castleX', 'dryFinishStartX',
-              'published', 'biomeLabel', 'entryConditions', 'levelPayload', 'updatedAt'
+              'published', 'biomeLabel', 'entryConditions', 'customMidiBgm', 'levelPayload', 'updatedAt'
             ])
           )
           ||
@@ -509,7 +533,7 @@ service cloud.firestore {
             'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
             'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
             'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
-            'biomeLabel', 'entryConditions',
+            'biomeLabel', 'entryConditions', 'customMidiBgm',
             'isFinalCastle', 'uploadedByUid', 'levelPayload', 'updatedAt'
           ])
         );
@@ -530,7 +554,7 @@ service cloud.firestore {
         && incoming().worldKey == worldKey
         && incoming().updatedAt == request.time
         && (!('worldKey' in existing()) || incoming().worldKey == existing().worldKey)
-        && (!('id' in existing()) || incoming().id == existing().id)
+        && (!('id' in existing()) ? incoming().id == worldKey : incoming().id == existing().id)
         && (
           ('createdAt' in existing() && existing().createdAt is timestamp)
             ? incoming().createdAt == existing().createdAt

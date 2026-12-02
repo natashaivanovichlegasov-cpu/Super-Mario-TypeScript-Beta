@@ -111,7 +111,8 @@ export async function upsertUserProfile(
   const ref = doc(db, 'users', user.uid);
   const displayName = (user.displayName || user.email?.split('@')[0] || 'Jogador').slice(0, 50);
   const email = (user.email || 'user@google.com').slice(0, 120);
-  const photoUrl = (user.photoURL || '').slice(0, 300);
+  const rawPhoto = (user.photoURL || '').trim().slice(0, 300);
+  const photoUrl = /^https:\/\/.+/i.test(rawPhoto) ? rawPhoto : '';
 
   try {
     const snap = await getDoc(ref);

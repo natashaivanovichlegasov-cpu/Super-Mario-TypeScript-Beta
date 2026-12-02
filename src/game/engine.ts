@@ -6153,6 +6153,14 @@ export class GameEngine {
       this.sound.playMusic('bonus');
       return;
     }
+    if (
+      this.level?.customMidiBgm &&
+      this.level.customMidiBgm.notes &&
+      this.level.customMidiBgm.notes.length > 0
+    ) {
+      this.sound.playCustomMidi(this.level.customMidiBgm);
+      return;
+    }
     if (this.level?.musicTrack) {
       this.sound.playMusic(this.level.musicTrack);
       return;

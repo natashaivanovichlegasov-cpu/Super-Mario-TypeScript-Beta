@@ -56,6 +56,7 @@ import {
   type SmwWorldMapJson,
 } from './smwWorldMap.ts';
 import { EDITOR_MAX_LEVEL_WIDTH, LevelData } from './types.ts';
+import { sanitizeCustomMidiBgm } from './midiBgm.ts';
 
 export const WORLD_ONLINE_STAGES_COLLECTION = 'world_online_stages';
 export const WORLD_ONLINE_WORLDS_COLLECTION = 'world_online_worlds';
@@ -622,7 +623,8 @@ export async function uploadWorldOnlineStage(
     (sanitized.name || mapKey.toUpperCase()).trim().slice(0, 32) || 'WORLD ONLINE STAGE';
   const sourceFilename =
     (options?.sourceFilename || `${mapKey}.json`).trim().slice(0, 96) || `${mapKey}.json`;
-  const bgColor = (sanitized.bgColor || THEME_DEFAULT_BG[theme] || '#5c94fc').trim().slice(0, 24);
+  const rawBg = (sanitized.bgColor || THEME_DEFAULT_BG[theme] || '#5c94fc').trim().slice(0, 24);
+  const bgColor = /^#[0-9a-fA-F]{3,8}$/.test(rawBg) ? rawBg : (THEME_DEFAULT_BG[theme] || '#5c94fc');
   const musicTrack = (sanitized.musicTrack || 'auto').trim().slice(0, 24);
   const timeLimit = Math.floor(clampNum(sanitized.timeLimit, 60, 999, 400));
   const enemySpeedMultiplier = Number(
@@ -706,6 +708,7 @@ export async function uploadWorldOnlineStage(
             : {}),
         }))
       : undefined,
+    customMidiBgm: sanitizeCustomMidiBgm(sanitized.customMidiBgm),
     isFinalCastle: Boolean(options?.isFinalCastle ?? sanitized.isFinalCastle),
     uploadedByUid: user.uid,
     levelPayload: payload,

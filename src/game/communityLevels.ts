@@ -37,6 +37,7 @@ import {
   StageEntryConditionRule,
   TileType,
 } from './types.ts';
+import { CustomMidiBgm, sanitizeCustomMidiBgm } from './midiBgm.ts';
 
 export const COMMUNITY_LEVELS_COLLECTION = 'community_levels';
 export const COMMUNITY_TITLE_MAX_LEN = 32;
@@ -128,6 +129,7 @@ export interface CommunityLevelDocument {
   published: boolean;
   biomeLabel?: string;
   entryConditions?: StageEntryConditionRule[];
+  customMidiBgm?: CustomMidiBgm;
   levelPayload: CommunityLevelPayload;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -338,8 +340,10 @@ export function buildCommunityLevelDocument(
   const authorName = (author.displayName || 'Jogador')
     .trim()
     .slice(0, COMMUNITY_AUTHOR_MAX_LEN) || 'Jogador';
-  const authorPhotoUrl = (author.photoUrl || '').slice(0, COMMUNITY_PHOTO_MAX_LEN);
-  const bgColor = (sanitized.bgColor || THEME_DEFAULT_BG[theme]).trim().slice(0, 24);
+  const rawAuthorPhoto = (author.photoUrl || '').trim().slice(0, COMMUNITY_PHOTO_MAX_LEN);
+  const authorPhotoUrl = /^https:\/\/.+/i.test(rawAuthorPhoto) ? rawAuthorPhoto : '';
+  const rawBg = (sanitized.bgColor || THEME_DEFAULT_BG[theme]).trim().slice(0, 24);
+  const bgColor = /^#[0-9a-fA-F]{3,8}$/.test(rawBg) ? rawBg : THEME_DEFAULT_BG[theme];
   const musicTrack = (sanitized.musicTrack || 'auto').trim().slice(0, 24);
   const timeLimit = Math.floor(clampNum(sanitized.timeLimit, 60, 999, 400));
   const enemySpeedMultiplier = Number(
@@ -405,6 +409,10 @@ export function buildCommunityLevelDocument(
         ? { label: rule.label.trim().slice(0, 80) }
         : {}),
     }));
+  }
+  const cleanMidi = sanitizeCustomMidiBgm(sanitized.customMidiBgm);
+  if (cleanMidi) {
+    docObj.customMidiBgm = cleanMidi;
   }
   return docObj;
 }
@@ -608,6 +616,7 @@ export function firestoreDocToCommunityLevel(
           effects: Array.isArray(rule.effects) ? [...rule.effects] : [],
         }))
       : undefined,
+    customMidiBgm: sanitizeCustomMidiBgm(raw.customMidiBgm),
     isCustom: true,
   };
 

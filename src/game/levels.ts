@@ -24,6 +24,7 @@ import {
   MESSAGE_BLOCK_MAX_LEN,
 } from './types.ts';
 import { EnemySpawnManager } from './enemySpawnManager.ts';
+import { sanitizeCustomMidiBgm } from './midiBgm.ts';
 
 // Helper to create empty grid
 function createEmptyGrid(width: number, height: number): (BlockTile | null)[][] {
@@ -3500,6 +3501,207 @@ export function clearLevelScreenAt(
   }
 }
 
+/**
+ * Lunar Magic tool: mirrors tiles and sprites within a single 16-column screen (Txx).
+ */
+export function mirrorLevelScreenAt(level: LevelData, screenIndex: number): void {
+  const startTx = Math.max(0, Math.floor(screenIndex) * 16);
+  const endTx = Math.min(level.width, startTx + 16);
+  const spanCols = endTx - startTx;
+  if (spanCols <= 1) return;
+
+  const mirrorTilePair = (type: TileType): TileType => {
+    switch (type) {
+      case 'pipe_top_left':
+        return 'pipe_top_right';
+      case 'pipe_top_right':
+        return 'pipe_top_left';
+      case 'pipe_body_left':
+        return 'pipe_body_right';
+      case 'pipe_body_right':
+        return 'pipe_body_left';
+      case 'pipe_warp_top_left':
+        return 'pipe_warp_top_right';
+      case 'pipe_warp_top_right':
+        return 'pipe_warp_top_left';
+      default:
+        return type;
+    }
+  };
+
+  for (let y = 0; y < level.height; y++) {
+    const row = level.tiles[y];
+    if (!row) continue;
+    const slice = row.slice(startTx, endTx);
+    for (let i = 0; i < spanCols; i++) {
+      const src = slice[spanCols - 1 - i];
+      row[startTx + i] = src ? { ...src, type: mirrorTilePair(src.type) } : null;
+    }
+  }
+
+  const minPx = startTx * 16;
+  const maxPx = endTx * 16;
+  const inside = (x: number) => x >= minPx && x < maxPx;
+  const mirrorScreenX = (x: number, itemW: number = 16) =>
+    Math.max(minPx, Math.min(maxPx - Math.min(itemW, maxPx - minPx), minPx + maxPx - itemW - x));
+
+  level.enemies = level.enemies.map(e =>
+    inside(e.x)
+      ? {
+          ...e,
+          x: mirrorScreenX(e.x, e.type === 'bowser' || e.type === 'thwomp' ? 24 : 16),
+          facing: e.facing === 'right' ? 'left' : e.facing === 'left' ? 'right' : undefined,
+        }
+      : e
+  );
+  level.coins = level.coins.map(c => (inside(c.x) ? { ...c, x: mirrorScreenX(c.x, 16) } : c));
+  if (level.wCoins) {
+    level.wCoins = level.wCoins.map(c => (inside(c.x) ? { ...c, x: mirrorScreenX(c.x, 16) } : c));
+  }
+  if (level.yoshis) {
+    level.yoshis = level.yoshis.map(y => (inside(y.x) ? { ...y, x: mirrorScreenX(y.x, 20) } : y));
+  }
+  if (level.carryables) {
+    level.carryables = level.carryables.map(c =>
+      inside(c.x) ? { ...c, x: mirrorScreenX(c.x, 16) } : c
+    );
+  }
+  if (level.keyholes) {
+    level.keyholes = level.keyholes.map(k =>
+      inside(k.x) ? { ...k, x: mirrorScreenX(k.x, 16) } : k
+    );
+  }
+  if (level.floatingPlatforms) {
+    level.floatingPlatforms = level.floatingPlatforms.map(fp =>
+      inside(fp.x) ? { ...fp, x: mirrorScreenX(fp.x, fp.width) } : fp
+    );
+  }
+  if (level.pipeWarps) {
+    level.pipeWarps = level.pipeWarps.map(pw =>
+      inside(pw.from.x)
+        ? { ...pw, from: { ...pw.from, x: mirrorScreenX(pw.from.x, pw.from.width) } }
+        : pw
+    );
+  }
+}
+
+/**
+ * Lunar Magic Map16 Tileset Remapper: converts standard terrain/brick tiles to match the active biome theme.
+ */
+export function adaptLevelTilesToTheme(
+  level: LevelData,
+  targetTheme?: LevelData['theme']
+): number {
+  const theme = targetTheme ?? level.theme;
+  level.theme = theme;
+  level.bgColor = THEME_DEFAULT_BG[theme] ?? level.bgColor;
+
+  const groundTarget: TileType =
+    theme === 'underground'
+      ? 'underground_ground'
+      : theme === 'underwater'
+      ? 'sea_ground'
+      : theme === 'castle'
+      ? 'castle_stone'
+      : theme === 'ghost_house'
+      ? 'ghost_floor'
+      : theme === 'desert'
+      ? 'sand_ground'
+      : theme === 'snow'
+      ? 'snow_ground'
+      : theme === 'sky' || theme === 'star_world'
+      ? 'cloud_block'
+      : theme === 'forest' || theme === 'night' || theme === 'sunset'
+      ? 'grass_ground'
+      : theme === 'volcano'
+      ? 'obsidian_brick'
+      : 'ground';
+
+  const brickTarget: TileType =
+    theme === 'underground'
+      ? 'underground_brick'
+      : theme === 'castle'
+      ? 'castle_brick'
+      : theme === 'ghost_house'
+      ? 'ghost_brick'
+      : theme === 'desert'
+      ? 'sandstone_brick'
+      : theme === 'snow'
+      ? 'ice_block'
+      : theme === 'forest'
+      ? 'wood_plank'
+      : theme === 'underwater'
+      ? 'coral'
+      : theme === 'volcano'
+      ? 'obsidian_brick'
+      : 'brick';
+
+  const groundSet = new Set<TileType>([
+    'ground',
+    'grass_ground',
+    'dirt',
+    'underground_ground',
+    'sea_ground',
+    'sand_ground',
+    'snow_ground',
+    'ghost_floor',
+    'castle_stone',
+    'obsidian_brick',
+    'cloud_block',
+  ]);
+  const brickSet = new Set<TileType>([
+    'brick',
+    'underground_brick',
+    'ghost_brick',
+    'sandstone_brick',
+    'ice_block',
+    'wood_plank',
+    'moss_stone',
+    'castle_brick',
+  ]);
+
+  let converted = 0;
+  for (let y = 0; y < level.height; y++) {
+    const row = level.tiles[y];
+    if (!row) continue;
+    for (let x = 0; x < level.width; x++) {
+      const tile = row[x];
+      if (!tile) continue;
+      if (groundSet.has(tile.type) && tile.type !== groundTarget) {
+        row[x] = { ...tile, type: groundTarget };
+        converted++;
+      } else if (brickSet.has(tile.type) && tile.type !== brickTarget) {
+        row[x] = { ...tile, type: brickTarget };
+        converted++;
+      }
+    }
+  }
+  return converted;
+}
+
+/**
+ * Lunar Magic Sprite Clear: removes all enemies, loose coins, platforms, carryables, keyholes, and Yoshis while preserving blocks.
+ */
+export function clearLevelSprites(level: LevelData): number {
+  const removed =
+    level.enemies.length +
+    level.coins.length +
+    (level.wCoins?.length ?? 0) +
+    (level.floatingPlatforms?.length ?? 0) +
+    (level.carryables?.length ?? 0) +
+    (level.keyholes?.length ?? 0) +
+    (level.yoshis?.length ?? 0);
+  level.enemies = [];
+  level.coins = [];
+  level.wCoins = undefined;
+  level.floatingPlatforms = undefined;
+  level.carryables = undefined;
+  level.keyholes = undefined;
+  level.yoshis = undefined;
+  return removed;
+}
+
+
 export type TerrainPresetId =
   | 'flat'
   | 'hills_pits'
@@ -3679,6 +3881,12 @@ export function cloneLevelData(level: LevelData): LevelData {
           ...rule,
           effects: [...rule.effects],
         }))
+      : undefined,
+    customMidiBgm: level.customMidiBgm
+      ? {
+          ...level.customMidiBgm,
+          notes: level.customMidiBgm.notes.map(n => ({ ...n })),
+        }
       : undefined,
   };
 }
@@ -4761,6 +4969,7 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       : undefined;
 
   const entryConditions = normalizeEntryConditions(candidateObj.entryConditions);
+  const customMidiBgm = sanitizeCustomMidiBgm(candidateObj.customMidiBgm);
 
   return stripNonSmwPowerUpBoxes(
     sanitizeCustomLevelEntities({
@@ -4781,6 +4990,7 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       pipeWarps: remappedPipeWarps,
       checkpoints,
       musicTrack,
+      customMidiBgm,
       useBonusBackdrop,
       lowGravity,
       lockLeftScroll,

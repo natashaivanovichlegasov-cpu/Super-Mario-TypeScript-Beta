@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import type { CustomMidiBgm } from './midiBgm.ts';
+
 export type MarioPower = 'small' | 'super' | 'fire' | 'tanooki' | 'femboy' | 'cape';
 
 export type SmwSwitchColor = 'yellow' | 'green' | 'red' | 'pink' | 'blue';
@@ -339,6 +341,7 @@ export interface LevelData {
   }[];
   bgColor: string;
   musicTrack?: LevelTheme | 'bonus';
+  customMidiBgm?: CustomMidiBgm;
   useBonusBackdrop?: boolean;
   lowGravity?: boolean;
   lockLeftScroll?: boolean;

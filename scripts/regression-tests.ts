@@ -134,6 +134,9 @@ import {
   evaluateStageEntryCondition,
   sanitizeMessageBlockText,
   inspectLevelForWorldMode,
+  mirrorLevelScreenAt,
+  adaptLevelTilesToTheme,
+  clearLevelSprites,
 } from '../src/game/levels.ts';
 import { FieldValue, serverTimestamp, Timestamp } from 'firebase/firestore';
 import {
@@ -148,6 +151,11 @@ import {
   stripUndefinedDeep,
 } from '../src/game/worldOnline.ts';
 import { levelDataToFirestorePayload } from '../src/game/communityLevels.ts';
+import {
+  buildTestStandardMidiBytes,
+  parseMidiFileToCustomBgm,
+  sanitizeCustomMidiBgm,
+} from '../src/game/midiBgm.ts';
 import { CameraSystem } from '../src/game/camera.ts';
 import { EnemySpawnManager } from '../src/game/enemySpawnManager.ts';
 import { AchievementManager } from '../src/game/achievements.ts';
@@ -7565,6 +7573,205 @@ async function runEndingCreditsTests() {
   });
 }
 
+async function runLunarMagicEnrichmentAndSecurityTests() {
+  console.log('\n[13/13] Enriquecimento Lunar Magic no Editor e Endurecimento de Regras/Servidor');
+
+  await test('mirrorLevelScreenAt, adaptLevelTilesToTheme e clearLevelSprites funcionam com integridade', () => {
+    const lvl = createBlankCustomLevel('LM ENRICH', 'overworld', 48);
+    // Colocar bloco em T00 (tx=2) para garantir isolamento de tela
+    lvl.tiles[10][2] = { type: 'ground', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    // Em T01 (tx=16..31), colocar cano em tx=18..19 e tijolo em tx=17
+    lvl.tiles[10][17] = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    lvl.tiles[11][18] = { type: 'pipe_top_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    lvl.tiles[11][19] = { type: 'pipe_top_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    lvl.enemies.push({ x: 18 * 16, y: 10 * 16, type: 'goomba', facing: 'left' });
+    lvl.coins.push({ x: 20 * 16, y: 8 * 16 });
+    lvl.floatingPlatforms = [{ x: 22 * 16, y: 9 * 16, width: 48, height: 10, axis: 'horizontal', range: 24, speed: 0.035 }];
+
+    mirrorLevelScreenAt(lvl, 1);
+    assert.equal(lvl.tiles[10][2]?.type, 'ground', 'Tela T00 não deve ser alterada ao espelhar T01');
+    // tx=17 -> 16 + (15 - 1) = 30
+    assert.equal(lvl.tiles[10][30]?.type, 'brick');
+    // tx=18 (pipe_top_left) -> tx=29 (pipe_top_right), tx=19 (pipe_top_right) -> tx=28 (pipe_top_left)
+    assert.equal(lvl.tiles[11][28]?.type, 'pipe_top_left');
+    assert.equal(lvl.tiles[11][29]?.type, 'pipe_top_right');
+    assert.equal(lvl.enemies[0].facing, 'right');
+
+    const converted = adaptLevelTilesToTheme(lvl, 'castle');
+    assert.ok(converted >= 2, 'adaptLevelTilesToTheme deve converter ground/brick para castle_stone/castle_brick');
+    assert.equal(lvl.tiles[10][2]?.type, 'castle_stone');
+    assert.equal(lvl.tiles[10][30]?.type, 'castle_brick');
+    assert.equal(lvl.theme, 'castle');
+    assert.equal(lvl.bgColor, THEME_DEFAULT_BG.castle);
+
+    const removed = clearLevelSprites(lvl);
+    assert.equal(removed, 3);
+    assert.equal(lvl.enemies.length, 0);
+    assert.equal(lvl.coins.length, 0);
+    assert.equal(lvl.floatingPlatforms, undefined);
+    assert.equal(lvl.tiles[10][2]?.type, 'castle_stone', 'Blocos devem ser preservados após limpar sprites');
+  });
+
+  await test('LevelEditorModal expõe novas ferramentas do Lunar Magic (Moldura, Inspecionar, Sprites, Carimbos e Map16)', () => {
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    for (const token of [
+      'applyFrameBrush',
+      'mirrorLevelScreenAt',
+      'adaptLevelTilesToTheme',
+      'clearLevelSprites',
+      'showSpritesPanel',
+      'coinsLeft',
+      'piranha_pipe',
+      'lava_bridge',
+      'platform_chasm',
+      'secret_key_alcove',
+      'switch_palace_altar',
+      'Telas:',
+    ]) {
+      assert.ok(editorSrc.includes(token), `LevelEditorModal.tsx deve conter ${token}`);
+    }
+  });
+
+  await test('firestore.rules, firebase-blueprint.json e server.ts aplicam validação endurecida', () => {
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf8');
+    const blueprint = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8'));
+
+    assert.ok(rulesSrc.includes('function isSafePhotoUrl(url)'));
+    assert.ok(rulesSrc.includes('function isValidHexColor(color)'));
+    assert.ok(rulesSrc.includes('data.x is number && data.x >= -100 && data.x <= 20000'));
+    assert.ok(rulesSrc.includes('data.y is number && data.y >= -200 && data.y <= 1000'));
+    assert.ok(rulesSrc.includes('data.seed is int && data.seed >= 0 && data.seed <= 2147483647'));
+    assert.ok(rulesSrc.includes('data.score is int && data.score >= 0 && data.score <= 999999999'));
+    assert.ok(rulesSrc.includes('data.playsCount is int && data.playsCount >= 0 && data.playsCount <= 10000000'));
+    assert.ok(rulesSrc.includes('incoming().email.lower() == request.auth.token.email.lower()'));
+    assert.ok(rulesSrc.includes('resource != null'));
+
+    assert.ok(serverSrc.includes("express.json({ limit: '16kb' })"));
+    assert.ok(serverSrc.includes('Number.isFinite(rawData.x)'));
+    assert.ok(serverSrc.includes('Number.isFinite(ev.x)'));
+    assert.ok(serverSrc.includes('Number.isFinite(payload.t)'));
+
+    assert.equal(blueprint.entities.CommunityLevel.properties.bgColor.pattern, '^#[0-9a-fA-F]{3,8}$');
+    assert.equal(blueprint.entities.UserProfile.properties.photoUrl.pattern, '^(|https://.*)$');
+    assert.equal(fs.existsSync(path.resolve(process.cwd(), 'DRAFT_firestore.rules')), false);
+  });
+}
+
+async function runR126N90PipeEntryAndMidiTests() {
+  console.log('\n[14/14] Correção R1.26.N9.0 — Entrada no Mapa (Início Mário) e BGM .MIDI (Em fase de testes)');
+
+  await test('parseMidiFileToCustomBgm converte arquivo .midi binário em CustomMidiBgm válido e rejeita buffers inválidos', () => {
+    const midiBytes = buildTestStandardMidiBytes(
+      [
+        { deltaTicks: 0, midiNote: 60, durationTicks: 120, velocity: 100, channel: 0 },
+        { deltaTicks: 120, midiNote: 64, durationTicks: 120, velocity: 92, channel: 0 },
+        { deltaTicks: 120, midiNote: 48, durationTicks: 240, velocity: 85, channel: 1 },
+      ],
+      140,
+      120
+    );
+    const parsed = parseMidiFileToCustomBgm(midiBytes, 'tema_teste.midi');
+    assert.equal(parsed.name, 'tema_teste');
+    assert.equal(parsed.bpm, 140);
+    assert.equal(parsed.experimental, true);
+    assert.equal(parsed.notes.length, 3);
+    assert.ok(parsed.durationSec >= 0.5);
+    assert.equal(parsed.notes[0].m, 60);
+    assert.equal(parsed.notes[2].r, 1, 'Notas graves (<52) devem mapear para voz de baixo');
+
+    assert.throws(() => parseMidiFileToCustomBgm(new Uint8Array([1, 2, 3, 4]), 'bad.mid'));
+    const badMagic = new Uint8Array(24);
+    assert.throws(() => parseMidiFileToCustomBgm(badMagic, 'invalid.midi'));
+  });
+
+  await test('serializeLevelToFileJson, parseImportedLevelFile e Firestore round-trip preservam customMidiBgm e entryType/entryPipeDir', () => {
+    const midiBytes = buildTestStandardMidiBytes(
+      [
+        { deltaTicks: 0, midiNote: 67, durationTicks: 120, velocity: 100, channel: 0 },
+        { deltaTicks: 120, midiNote: 72, durationTicks: 240, velocity: 100, channel: 0 },
+      ],
+      125,
+      120
+    );
+    const parsedMidi = parseMidiFileToCustomBgm(midiBytes, 'overworld_remix.mid');
+
+    const lvl = createBlankCustomLevel('FASE MIDI CANO', 'overworld', 60);
+    lvl.entryType = 'pipe';
+    lvl.entryPipeDir = 'right';
+    lvl.customMidiBgm = parsedMidi;
+    lvl.flagX = 50 * 16;
+
+    const jsonText = serializeLevelToFileJson(lvl);
+    const reimported = parseImportedLevelFile(jsonText);
+    assert.equal(reimported.entryType, 'pipe');
+    assert.equal(reimported.entryPipeDir, 'right');
+    assert.ok(reimported.customMidiBgm);
+    assert.equal(reimported.customMidiBgm?.name, 'overworld_remix');
+    assert.equal(reimported.customMidiBgm?.bpm, 125);
+    assert.equal(reimported.customMidiBgm?.notes.length, 2);
+
+    const cloudDoc = buildCommunityLevelDocument(
+      reimported,
+      { uid: 'user_test_1', displayName: 'Criador' },
+      { levelId: 'lvl_midi_1', description: 'Teste MIDI' }
+    );
+    assert.equal(findNestedArrayPath(cloudDoc), null, 'Documento Firestore não pode ter arrays aninhados');
+    assert.ok(cloudDoc.customMidiBgm);
+    const restored = firestoreDocToCommunityLevel('lvl_midi_1', cloudDoc as unknown as Record<string, unknown>);
+    assert.equal(restored.level.entryType, 'pipe');
+    assert.equal(restored.level.entryPipeDir, 'right');
+    assert.equal(restored.level.customMidiBgm?.name, 'overworld_remix');
+    assert.equal(sanitizeCustomMidiBgm({ name: 'x', notes: [] }), undefined);
+  });
+
+  await test('GameEngine aplica saída de cano (up/down/right/left) ou entrada normal e inicia MIDI BGM customizada', () => {
+    const engine = new GameEngine();
+    engine.isGameStarted = true;
+
+    for (const dir of ['up', 'down', 'right', 'left'] as const) {
+      const pipeLevel = createBlankCustomLevel(`PIPE ${dir}`, 'overworld', 60);
+      pipeLevel.marioStart = { x: 48, y: 176 };
+      pipeLevel.entryType = 'pipe';
+      pipeLevel.entryPipeDir = dir;
+      engine.loadLevel(pipeLevel, false);
+      assert.equal(engine.marioState, 'pipe_exiting', `Direção ${dir} deve iniciar em pipe_exiting`);
+    }
+
+    const normalLevel = createBlankCustomLevel('NORMAL', 'overworld', 60);
+    normalLevel.entryType = 'normal';
+    normalLevel.customMidiBgm = parseMidiFileToCustomBgm(
+      buildTestStandardMidiBytes([{ deltaTicks: 0, midiNote: 60, durationTicks: 120 }], 120),
+      'fase_custom.mid'
+    );
+    engine.loadLevel(normalLevel, false);
+    assert.equal(engine.marioState, 'idle');
+    assert.equal((engine as unknown as { sound: { currentTrack: string; stopMusic: () => void } }).sound.currentTrack, 'custom_midi');
+    (engine as unknown as { sound: { stopMusic: () => void } }).sound.stopMusic();
+  });
+
+  await test('LevelEditorModal, UpdatesModal e firestore.rules expõem R1.26.N9.0 completamente', () => {
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+
+    for (const token of [
+      'Início (Mário) — Entrada no Mapa:',
+      'Saída de Cano',
+      'Criar Cano no Início',
+      'parseMidiFileToCustomBgm',
+      'Em fase de testes',
+      'Importar .MIDI',
+      'CANO ',
+    ]) {
+      assert.ok(editorSrc.includes(token), `LevelEditorModal.tsx deve conter "${token}"`);
+    }
+
+    assert.ok(rulesSrc.includes('function isValidCustomMidiBgm(bgm)'));
+    assert.ok(rulesSrc.includes("'customMidiBgm'"));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.26.N9.0'));
+  });
+}
+
 async function main() {
   console.log('=== Super Mario TypeScript — Suíte de Testes de Regressão (R0.15.6J.3 + R0.15.0.6L.4 + RW0.15.0.1DM.4 + RW0.15.0.PW.4 + R1.16.*) ===');
   await runPhysicsTests();
@@ -7580,6 +7787,8 @@ async function main() {
   await runR124Rv8AndR12622m0Tests();
   await runR130AndR124Mg8Tests();
   await runEndingCreditsTests();
+  await runLunarMagicEnrichmentAndSecurityTests();
+  await runR126N90PipeEntryAndMidiTests();
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

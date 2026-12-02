@@ -307,7 +307,7 @@ export class MultiplayerClient {
           uid: user.uid,
           displayName,
           email: user.email || '',
-          photoUrl: (user.photoURL || '').slice(0, 300),
+          photoUrl: /^https:\/\/.+/i.test((user.photoURL || '').trim()) ? (user.photoURL || '').trim().slice(0, 300) : '',
         };
         this.playerId = user.uid;
         if (this.playerName === 'WazzimaGiygg' || this.playerName === 'Mario') {
@@ -1271,7 +1271,7 @@ export class MultiplayerClient {
       uid: this.authUser?.uid || this.playerId,
       roomId: this.roomId,
       name: (this.playerName || this.authUser?.displayName || 'Jogador').slice(0, 32),
-      photoUrl: (this.authUser?.photoUrl || '').slice(0, 300),
+      photoUrl: /^https:\/\/.+/i.test((this.authUser?.photoUrl || '').trim()) ? (this.authUser?.photoUrl || '').trim().slice(0, 300) : '',
       character: this.character,
       x: Number(clamp(e?.marioX ?? 40, -100, 20000).toFixed(1)),
       y: Number(clamp(e?.marioY ?? 192, -200, 1000).toFixed(1)),
