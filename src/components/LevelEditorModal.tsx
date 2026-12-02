@@ -187,7 +187,11 @@ interface LevelEditorModalProps {
   onToggleEditorImmortality?: (enabled: boolean) => void;
   onOpenCommunityMode?: () => void;
   worldMapConfig?: SmwWorldMapJson;
-  onApplyWorldMapJson?: (world: SmwWorldMapJson, openWorldMode?: boolean) => void;
+  onApplyWorldMapJson?: (
+    world: SmwWorldMapJson,
+    openWorldMode?: boolean,
+    focusTarget?: { islandId?: string; nodeId?: string }
+  ) => void;
   onResetWorldMapJson?: () => void;
 }
 
@@ -614,10 +618,14 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [cloudSuccess, setCloudSuccess] = useState('');
   const cloudFileInputRef = useRef<HTMLInputElement | null>(null);
   const worldOnlineFileInputRef = useRef<HTMLInputElement | null>(null);
+  const worldOnlineMidiInputRef = useRef<HTMLInputElement | null>(null);
   const midiFileInputRef = useRef<HTMLInputElement | null>(null);
   const [isPreviewingMidi, setIsPreviewingMidi] = useState(false);
   const isPreviewingMidiRef = useRef(false);
   const [worldOnlineTargetKey, setWorldOnlineTargetKey] = useState('wiki-1-overworld');
+  const [worldOnlinePendingMidi, setWorldOnlinePendingMidi] = useState<
+    LevelData['customMidiBgm'] | null
+  >(null);
   const [editorSurface, setEditorSurface] = useState<'level' | 'world'>('level');
   const [enemyFacing, setEnemyFacing] = useState<'left' | 'right'>('left');
   const [replaceFromTile, setReplaceFromTile] = useState<TileType>('brick');
@@ -4271,7 +4279,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     const json = serializeLevelToFileJson(worldReady);
     const filename = getWorldStageFilename(worldReady) || `world-${worldReady.hexId}-${getExportLevelFilename(worldReady.name)}`;
     triggerDownloadJson(json, filename);
-    notify(`JSON Modo World exportado: ${filename} (HEX ${worldReady.hexId})`);
+    notify(
+      worldReady.customMidiBgm
+        ? `JSON Modo World exportado: ${filename} (HEX ${worldReady.hexId} + MIDI: ${worldReady.customMidiBgm.name})`
+        : `JSON Modo World exportado: ${filename} (HEX ${worldReady.hexId})`
+    );
   };
 
   const handleUploadLevelFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -4612,16 +4624,54 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               onResetWorldMapJson?.();
               notify('Mundo restaurado para o JSON padrão (SMB3)!');
             }}
-            onApplyWorld={(openWorldMode: boolean) => {
+            onApplyWorld={(openWorldMode: boolean, focusTarget) => {
+              if (openWorldMode) {
+                stopMidiPreview();
+              }
               const snapshot = cloneWorldMapJson(worldDraft);
-              onApplyWorldMapJson?.(snapshot, openWorldMode);
+              onApplyWorldMapJson?.(snapshot, openWorldMode, focusTarget);
               if (!openWorldMode) {
                 notify('Mundo JSON aplicado ao Modo World!');
               }
             }}
             onEditStageByHex={(stageRef: string) => {
+              if (stageRef.startsWith('custom:')) {
+                const targetId = stageRef.slice('custom:'.length);
+                if (customLevels.some(l => l.id === targetId)) {
+                  onUpdateCustomLevels(customLevels, targetId);
+                  setEditorSurface('level');
+                  return;
+                }
+              }
               setEditorSurface('level');
               handleImportTemplate(stageRef);
+            }}
+            onRegisterCustomLevel={(imported: LevelData) => {
+              if (customLevels.some(l => l.id === imported.id)) {
+                onUpdateCustomLevels(
+                  customLevels.map(l => (l.id === imported.id ? imported : l)),
+                  imported.id
+                );
+                return;
+              }
+              if (customLevels.length >= EDITOR_MAX_CUSTOM_LEVELS) {
+                notifyError(`Limite de ${EDITOR_MAX_CUSTOM_LEVELS} fases na memória atingido. Exclua uma antes.`);
+                return;
+              }
+              onUpdateCustomLevels([...customLevels, imported], imported.id);
+            }}
+            onUpdateCustomLevelMidi={(levelId, midi) => {
+              const nextLevels = customLevels.map(l =>
+                l.id === levelId
+                  ? {
+                      ...l,
+                      customMidiBgm: midi
+                        ? { ...midi, notes: midi.notes.map(n => ({ ...n })) }
+                        : undefined,
+                    }
+                  : l
+              );
+              onUpdateCustomLevels(nextLevels, activeCustomLevelId);
             }}
             notify={notify}
             notifyError={notifyError}
@@ -5253,27 +5303,35 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     >
                       {isPreviewingMidi ? '⏹ Parar' : '▶ Prévia'}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        stopMidiPreview();
-                        updateCurrentLevel(
-                          draft => {
-                            draft.customMidiBgm = undefined;
-                            return draft;
-                          },
-                          { recordUndo: true }
-                        );
-                        notify('BGM MIDI removida; música do tema restaurada.');
-                      }}
-                      className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 border border-red-500/50 text-red-200 cursor-pointer"
-                    >
-                      Remover MIDI
-                    </button>
-                  </>
-                )}
+                      <button
+                        type="button"
+                        onClick={handleExportWorldModeJson}
+                        title="Exportar fase JSON já com esta trilha MIDI vinculada para o Modo World"
+                        className="px-2 py-0.5 rounded bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-200 cursor-pointer"
+                      >
+                        Exportar JSON c/ MIDI
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopMidiPreview();
+                          updateCurrentLevel(
+                            draft => {
+                              draft.customMidiBgm = undefined;
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          );
+                          notify('BGM MIDI removida; música do tema restaurada.');
+                        }}
+                        className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 border border-red-500/50 text-red-200 cursor-pointer"
+                      >
+                        Remover MIDI
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-stone-800/80">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -5708,47 +5766,164 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   </option>
                 ))}
               </select>
-              <button
-                type="button"
-                onClick={() => {
-                  const normHex =
-                    normalizeHexLevelCode(smb3AssignHex) ||
-                    normalizeHexLevelCode(currentLevel.hexId) ||
-                    '0105';
-                  handleChangeWorldDraft(draft => {
+                <button
+                  type="button"
+                  onClick={() => {
+                    const bindCurrentStageToNode = (openWorldMode: boolean) => {
+                      if (openWorldMode) {
+                        stopMidiPreview();
+                      }
+                      const levelMidiCopy = currentLevel.customMidiBgm
+                        ? {
+                            ...currentLevel.customMidiBgm,
+                            notes: currentLevel.customMidiBgm.notes.map(n => ({ ...n })),
+                          }
+                        : undefined;
+                      const normLevelHex = normalizeHexLevelCode(currentLevel.hexId);
+                      handleChangeWorldDraft(draft => {
+                        const isl =
+                          draft.islands.find(i => i.id === smb3AssignIslandId) || draft.islands[0];
+                        const nd = isl?.nodes.find(n => n.id === smb3AssignNodeId) || isl?.nodes[0];
+                        if (nd) {
+                          nd.stageKey = `custom:${currentLevel.id}`;
+                          if (normLevelHex) nd.hexId = normLevelHex;
+                          nd.theme = currentLevel.theme;
+                          nd.customMidiBgm = levelMidiCopy;
+                        }
+                      }, true);
+                      const nextDraft = cloneWorldMapJson(worldDraft);
+                      const isl =
+                        nextDraft.islands.find(i => i.id === smb3AssignIslandId) ||
+                        nextDraft.islands[0];
+                      const nd = isl?.nodes.find(n => n.id === smb3AssignNodeId) || isl?.nodes[0];
+                      if (nd) {
+                        nd.stageKey = `custom:${currentLevel.id}`;
+                        if (normLevelHex) nd.hexId = normLevelHex;
+                        nd.theme = currentLevel.theme;
+                        nd.customMidiBgm = levelMidiCopy;
+                        onApplyWorldMapJson?.(nextDraft, openWorldMode, {
+                          islandId: isl?.id,
+                          nodeId: nd.id,
+                        });
+                        if (!openWorldMode) {
+                          notify(
+                            levelMidiCopy
+                              ? `Fase JSON "${currentLevel.name}" + MIDI "${levelMidiCopy.name}" vinculada em ${nd.code} (${nd.title})!`
+                              : `Fase JSON "${currentLevel.name}" vinculada em ${nd.code} (${nd.title}) no Modo World!`
+                          );
+                        }
+                      }
+                    };
+                    bindCurrentStageToNode(false);
+                  }}
+                  title="Vincula esta fase JSON (incluindo sua música .MIDI) diretamente ao nó selecionado do Modo World"
+                  className="px-2.5 py-1 rounded bg-fuchsia-700 hover:bg-fuchsia-600 text-white font-bold cursor-pointer"
+                >
+                  Vincular Fase JSON{currentLevel.customMidiBgm ? ' (+MIDI)' : ''} ao Nó
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopMidiPreview();
+                    const levelMidiCopy = currentLevel.customMidiBgm
+                      ? {
+                          ...currentLevel.customMidiBgm,
+                          notes: currentLevel.customMidiBgm.notes.map(n => ({ ...n })),
+                        }
+                      : undefined;
+                    const normLevelHex = normalizeHexLevelCode(currentLevel.hexId);
+                    handleChangeWorldDraft(draft => {
+                      const isl =
+                        draft.islands.find(i => i.id === smb3AssignIslandId) || draft.islands[0];
+                      const nd = isl?.nodes.find(n => n.id === smb3AssignNodeId) || isl?.nodes[0];
+                      if (nd) {
+                        nd.stageKey = `custom:${currentLevel.id}`;
+                        if (normLevelHex) nd.hexId = normLevelHex;
+                        nd.theme = currentLevel.theme;
+                        nd.customMidiBgm = levelMidiCopy;
+                      }
+                    }, true);
+                    const nextDraft = cloneWorldMapJson(worldDraft);
                     const isl =
-                      draft.islands.find(i => i.id === smb3AssignIslandId) || draft.islands[0];
+                      nextDraft.islands.find(i => i.id === smb3AssignIslandId) ||
+                      nextDraft.islands[0];
+                    const nd = isl?.nodes.find(n => n.id === smb3AssignNodeId) || isl?.nodes[0];
+                    if (nd) {
+                      nd.stageKey = `custom:${currentLevel.id}`;
+                      if (normLevelHex) nd.hexId = normLevelHex;
+                      nd.theme = currentLevel.theme;
+                      nd.customMidiBgm = levelMidiCopy;
+                      onApplyWorldMapJson?.(nextDraft, true, {
+                        islandId: isl?.id,
+                        nodeId: nd.id,
+                      });
+                    }
+                  }}
+                  title="Vincula a fase JSON (+MIDI) ao nó e abre imediatamente o Modo World para executar"
+                  className="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-bold cursor-pointer flex items-center gap-1"
+                >
+                  <Play className="w-3 h-3 fill-current" />
+                  <span>Executar no Modo World</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const normHex =
+                      normalizeHexLevelCode(smb3AssignHex) ||
+                      normalizeHexLevelCode(currentLevel.hexId) ||
+                      '0105';
+                    const normLevelHex = normalizeHexLevelCode(currentLevel.hexId);
+                    const sameHexMidi =
+                      normLevelHex === normHex ? currentLevel.customMidiBgm : undefined;
+                    handleChangeWorldDraft(draft => {
+                      const isl =
+                        draft.islands.find(i => i.id === smb3AssignIslandId) || draft.islands[0];
+                      const nd = isl?.nodes.find(n => n.id === smb3AssignNodeId) || isl?.nodes[0];
+                      if (nd) {
+                        nd.stageKey = `hex:${normHex}`;
+                        nd.hexId = normHex;
+                        if (sameHexMidi) {
+                          nd.customMidiBgm = {
+                            ...sameHexMidi,
+                            notes: sameHexMidi.notes.map(n => ({ ...n })),
+                          };
+                        }
+                      }
+                    }, true);
+                    const nextDraft = cloneWorldMapJson(worldDraft);
+                    const isl =
+                      nextDraft.islands.find(i => i.id === smb3AssignIslandId) || nextDraft.islands[0];
                     const nd = isl?.nodes.find(n => n.id === smb3AssignNodeId) || isl?.nodes[0];
                     if (nd) {
                       nd.stageKey = `hex:${normHex}`;
                       nd.hexId = normHex;
+                      if (sameHexMidi) {
+                        nd.customMidiBgm = {
+                          ...sameHexMidi,
+                          notes: sameHexMidi.notes.map(n => ({ ...n })),
+                        };
+                      }
+                      onApplyWorldMapJson?.(nextDraft, false, {
+                        islandId: isl?.id,
+                        nodeId: nd.id,
+                      });
+                      notify(`Hex ${normHex} inserido na fase ${nd.code} (${nd.title}) do Modo World!`);
                     }
-                  }, true);
-                  const nextDraft = cloneWorldMapJson(worldDraft);
-                  const isl =
-                    nextDraft.islands.find(i => i.id === smb3AssignIslandId) || nextDraft.islands[0];
-                  const nd = isl?.nodes.find(n => n.id === smb3AssignNodeId) || isl?.nodes[0];
-                  if (nd) {
-                    nd.stageKey = `hex:${normHex}`;
-                    nd.hexId = normHex;
-                    onApplyWorldMapJson?.(nextDraft, false);
-                    notify(`Hex ${normHex} inserido na fase ${nd.code} (${nd.title}) do Modo World!`);
-                  }
-                }}
-                className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer"
-              >
-                Inserir Fase Hex
-              </button>
-              {currentLevel.hexId && (
-                <button
-                  type="button"
-                  onClick={() => setSmb3AssignHex(normalizeHexLevelCode(currentLevel.hexId) || currentLevel.hexId || '0105')}
-                  className="px-2 py-1 rounded bg-purple-950/90 hover:bg-purple-900 border border-purple-500/50 text-purple-200 cursor-pointer"
+                  }}
+                  className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-600 text-white font-bold cursor-pointer"
                 >
-                  Usar Hex Atual ({currentLevel.hexId})
+                  Inserir Fase Hex
                 </button>
-              )}
-            </div>
+                {currentLevel.hexId && (
+                  <button
+                    type="button"
+                    onClick={() => setSmb3AssignHex(normalizeHexLevelCode(currentLevel.hexId) || currentLevel.hexId || '0105')}
+                    className="px-2 py-1 rounded bg-purple-950/90 hover:bg-purple-900 border border-purple-500/50 text-purple-200 cursor-pointer"
+                  >
+                    Usar Hex Atual ({currentLevel.hexId})
+                  </button>
+                )}
+              </div>
 
             {/* R1.30.U7.1: World-Mode JSON Readiness Checklist (Lunar Magic -> World Mode) */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-stone-800/80 text-[10px]">
@@ -8198,6 +8373,62 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         className="w-36 bg-stone-950 border border-teal-500/60 rounded px-2 py-1.5 text-amber-200 text-xs"
                       />
                     </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                      <button
+                        type="button"
+                        disabled={cloudBusy}
+                        onClick={() => worldOnlineMidiInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded bg-fuchsia-950/90 hover:bg-fuchsia-900 border border-fuchsia-500/60 text-fuchsia-200 flex items-center gap-1 cursor-pointer"
+                      >
+                        <Music className="w-3 h-3 text-fuchsia-300" />
+                        <span>
+                          {worldOnlinePendingMidi
+                            ? `MIDI Anexada: ${worldOnlinePendingMidi.name}`
+                            : currentLevel.customMidiBgm
+                            ? `MIDI da Fase: ${currentLevel.customMidiBgm.name} (Trocar p/ envio)`
+                            : 'Anexar .MIDI ao envio'}
+                        </span>
+                      </button>
+                      {worldOnlinePendingMidi && (
+                        <button
+                          type="button"
+                          onClick={() => setWorldOnlinePendingMidi(null)}
+                          className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-stone-300 text-[10px] cursor-pointer"
+                        >
+                          Limpar MIDI Anexa
+                        </button>
+                      )}
+                      <input
+                        ref={worldOnlineMidiInputRef}
+                        type="file"
+                        accept=".mid,.midi,audio/midi,audio/x-midi"
+                        onChange={async e => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setCloudError('');
+                          try {
+                            if (file.size > MIDI_MAX_FILE_BYTES) {
+                              throw new Error('Arquivo MIDI excede o limite de 512 KB.');
+                            }
+                            const buf = await file.arrayBuffer();
+                            const parsedMidi = parseMidiFileToCustomBgm(buf, file.name);
+                            setWorldOnlinePendingMidi(parsedMidi);
+                            setCloudSuccess(
+                              `MIDI "${parsedMidi.name}" pronta para ser vinculada ao próximo envio para World Online!`
+                            );
+                          } catch (err) {
+                            setCloudError(
+                              err instanceof Error ? err.message : 'Falha ao ler arquivo .midi.'
+                            );
+                          } finally {
+                            if (worldOnlineMidiInputRef.current) {
+                              worldOnlineMidiInputRef.current.value = '';
+                            }
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </div>
                     <div className="flex flex-wrap gap-1.5">
                       <button
                         type="button"
@@ -8208,7 +8439,16 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                           setCloudSuccess('');
                           try {
                             const key = normalizeWorldOnlineKey(worldOnlineTargetKey || currentLevel.hexId || currentLevel.id);
-                            await uploadWorldOnlineStage(key, currentLevel);
+                            const stageToUpload = worldOnlinePendingMidi
+                              ? {
+                                  ...cloneLevelData(currentLevel),
+                                  customMidiBgm: {
+                                    ...worldOnlinePendingMidi,
+                                    notes: worldOnlinePendingMidi.notes.map(n => ({ ...n })),
+                                  },
+                                }
+                              : currentLevel;
+                            await uploadWorldOnlineStage(key, stageToUpload);
                             setCloudSuccess(`Mapa oficial "${key}" publicado no World Online!`);
                             notify(`World Online: "${key}" enviado!`);
                           } catch (err) {
@@ -8229,7 +8469,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         className="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 disabled:opacity-50 border border-teal-500/60 text-teal-200 font-mono text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Upload className="w-3.5 h-3.5 text-teal-300" />
-                        <span>.JSON p/ World Online</span>
+                        <span>.JSON{worldOnlinePendingMidi ? ' (+MIDI)' : ''} p/ World Online</span>
                       </button>
                       <input
                         ref={worldOnlineFileInputRef}
@@ -8247,7 +8487,18 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                             }
                             const raw = await file.text();
                             const key = normalizeWorldOnlineKey(worldOnlineTargetKey || file.name);
-                            await uploadWorldOnlineStageFromJsonText(key, raw, file.name);
+                            if (worldOnlinePendingMidi) {
+                              const parsedStage = parseImportedLevelFile(raw);
+                              parsedStage.customMidiBgm = {
+                                ...worldOnlinePendingMidi,
+                                notes: worldOnlinePendingMidi.notes.map(n => ({ ...n })),
+                              };
+                              await uploadWorldOnlineStage(key, parsedStage, {
+                                sourceFilename: file.name,
+                              });
+                            } else {
+                              await uploadWorldOnlineStageFromJsonText(key, raw, file.name);
+                            }
                             setCloudSuccess(`Arquivo "${file.name}" publicado em "${key}" no World Online!`);
                             notify(`World Online: "${key}" enviado via JSON!`);
                           } catch (err) {

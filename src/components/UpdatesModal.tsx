@@ -25,6 +25,18 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.26.N9.1',
+    version: 'R1.26.N9.1',
+    label: 'Correção · Fase JSON + Música .MIDI no Modo World',
+    title: 'Vinculação Direta de Fases JSON a Arquivos .MIDI para Reprodução no Modo World',
+    isFix: true,
+    items: [
+      'As fases exportadas/importadas em JSON agora permitem vincular arquivos .mid / .midi diretamente aos nós do Modo World (tanto pelo Editor de Fases quanto pelo inspetor do Editor de Mundos SMB3).',
+      'Ao entrar ou reiniciar uma fase vinculada no Modo World (incluindo Palácios e sub-áreas por Hex), o jogo carrega a fase JSON e inicia automaticamente a trilha .MIDI vinculada.',
+      'Suporte seguro ao envio combinado de Fase .JSON + .MIDI para o World Online (Firebase) sem gerar arrays aninhados nos documentos de mundo.',
+    ],
+  },
+  {
     uid: 'R1.26.N9.0',
     version: 'R1.26.N9.0',
     label: 'Correção · Entrada no Mapa (Início Mário) e BGM .MIDI (Testes)',

@@ -137,6 +137,7 @@ import {
   mirrorLevelScreenAt,
   adaptLevelTilesToTheme,
   clearLevelSprites,
+  bindMidiToStageJsonText,
 } from '../src/game/levels.ts';
 import { FieldValue, serverTimestamp, Timestamp } from 'firebase/firestore';
 import {
@@ -7788,6 +7789,130 @@ async function runR126N90PipeEntryAndMidiTests() {
     assert.ok(rulesSrc.includes('function isValidCustomMidiBgm(bgm)'));
     assert.ok(rulesSrc.includes("'customMidiBgm'"));
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.26.N9.0'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.26.N9.1'));
+  });
+
+  await test('Vincular fase JSON + arquivo .midi reproduz a trilha durante execução e reinício no Modo World e protege Firestore contra arrays aninhados', () => {
+    const midiBytes = buildTestStandardMidiBytes(
+      [
+        { deltaTicks: 0, midiNote: 64, durationTicks: 120, velocity: 100, channel: 0 },
+        { deltaTicks: 120, midiNote: 67, durationTicks: 120, velocity: 100, channel: 0 },
+        { deltaTicks: 120, midiNote: 72, durationTicks: 240, velocity: 96, channel: 0 },
+      ],
+      138,
+      120
+    );
+
+    const baseStage = createBlankCustomLevel('WORLD JSON MIDI', 'desert', 80);
+    baseStage.hexId = '0115';
+    baseStage.flagX = 70 * 16;
+    const rawJson = serializeLevelToFileJson(baseStage);
+
+    // 1. Vincula JSON da fase com o arquivo MIDI
+    const bound = bindMidiToStageJsonText(rawJson, midiBytes, 'deserto_tema.mid');
+    assert.ok(bound.level.customMidiBgm);
+    assert.equal(bound.level.customMidiBgm?.name, 'deserto_tema');
+    const reimportedStage = parseImportedLevelFile(bound.updatedJsonText);
+    assert.equal(reimportedStage.customMidiBgm?.name, 'deserto_tema');
+
+    // 2. Vincula ao nó do Modo World via custom:<id> e executa no motor do Modo World
+    const world = getDefaultWorldMapJson();
+    const targetNode = world.islands[0].nodes[0];
+    targetNode.stageKey = `custom:${reimportedStage.id}`;
+    targetNode.hexId = reimportedStage.hexId;
+    targetNode.customMidiBgm = reimportedStage.customMidiBgm;
+
+    const roundTripWorld = parseWorldMapJson(serializeWorldMapToJson(world));
+    const resolvedNode = roundTripWorld.islands[0].nodes[0];
+    assert.equal(resolvedNode.customMidiBgm?.name, 'deserto_tema');
+
+    const resolvedStage = resolveWorldStageForNode(
+      resolvedNode,
+      [reimportedStage],
+      roundTripWorld.islands[0].name
+    );
+    assert.equal(resolvedStage.customMidiBgm?.name, 'deserto_tema');
+
+    const worldEngine = new GameEngine();
+    worldEngine.registerCustomLevels([reimportedStage]);
+    worldEngine.startSmwStage(resolvedStage, true);
+    assert.equal(
+      (worldEngine as unknown as { sound: { currentTrack: string } }).sound.currentTrack,
+      'custom_midi',
+      'Fase JSON vinculada a MIDI deve tocar custom_midi ao iniciar no Modo World'
+    );
+
+    // 3. Reiniciar fase no Modo World deve preservar a fase JSON e sua música MIDI
+    worldEngine.restartGame();
+    assert.equal(
+      (worldEngine as unknown as { sound: { currentTrack: string } }).sound.currentTrack,
+      'custom_midi',
+      'Reiniciar fase no Modo World deve manter a música MIDI vinculada'
+    );
+    (worldEngine as unknown as { sound: { stopMusic: () => void } }).sound.stopMusic();
+
+    // 4. Palácio Interruptor no Modo World com MIDI vinculada também deve reproduzir custom_midi
+    const switchStage = resolveWorldStageForNode(
+      {
+        id: 'wiki-switch-yellow',
+        order: 99,
+        code: 'PA',
+        title: 'Palácio MIDI',
+        subtitle: '',
+        theme: 'overworld',
+        isSwitchPalace: true,
+        switchColor: 'yellow',
+        mapX: 50,
+        mapY: 50,
+        customMidiBgm: bound.midi,
+      },
+      [],
+      'Ilha Teste'
+    );
+    const palaceEngine = new GameEngine();
+    palaceEngine.startSmwStage(switchStage, true);
+    assert.equal(
+      (palaceEngine as unknown as { sound: { currentTrack: string } }).sound.currentTrack,
+      'custom_midi'
+    );
+    (palaceEngine as unknown as { sound: { stopMusic: () => void } }).sound.stopMusic();
+
+    // 5. buildWorldOnlineWorldDocData deve remover customMidiBgm dos nós (sem arrays aninhados no Firestore)
+    const onlineDoc = buildWorldOnlineWorldDocData(
+      roundTripWorld.islands[0].id,
+      roundTripWorld.islands[0],
+      {
+        uploadedByUid: 'bureaucrat_uid_1',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }
+    );
+    assert.equal(
+      findNestedArrayPath(onlineDoc),
+      null,
+      'Documento world_online_worlds não pode conter arrays aninhados vindos de customMidiBgm nos nós'
+    );
+
+    // 6. Controles de UI devem existir no Editor de Fases e Editor do Mundo
+    const editorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'),
+      'utf8'
+    );
+    const worldEditorSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/WorldEditorPanel.tsx'),
+      'utf8'
+    );
+    const overworldMapSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/SmwOverworldMap.tsx'),
+      'utf8'
+    );
+    assert.ok(editorSrc.includes('Vincular Fase JSON'));
+    assert.ok(editorSrc.includes('Executar no Modo World'));
+    assert.ok(editorSrc.includes('Exportar JSON c/ MIDI'));
+    assert.ok(worldEditorSrc.includes('FASE JSON + BGM .MIDI (MODO WORLD)'));
+    assert.ok(worldEditorSrc.includes('Importar Fase .JSON p/ Nó'));
+    assert.ok(worldEditorSrc.includes('Vincular .MID / .MIDI'));
+    assert.ok(overworldMapSrc.includes('MIDI: {nodeMidi.name}'));
   });
 }
 

@@ -4,6 +4,7 @@
  */
 
 import { LevelData, SmwSwitchColor } from './types.ts';
+import { CustomMidiBgm, sanitizeCustomMidiBgm } from './midiBgm.ts';
 import {
   cloneLevelData,
   createSecretVault,
@@ -151,6 +152,7 @@ export interface SmwMapNode {
   unlocksAfterNodeId?: string;
   unlocksAfterSecretNodeId?: string;
   betaPlaceholderMessage?: string;
+  customMidiBgm?: CustomMidiBgm;
 }
 
 export interface SmwDevSwitchPalaceInfo {
@@ -491,6 +493,8 @@ function parseSingleIslandObject(
         ? 'switch_palace'
         : 'stage';
 
+    const parsedMidi = sanitizeCustomMidiBgm(n.customMidiBgm);
+
     return {
       id: nodeId,
       order:
@@ -542,6 +546,7 @@ function parseSingleIslandObject(
       ...(typeof n.betaPlaceholderMessage === 'string' && n.betaPlaceholderMessage.trim()
         ? { betaPlaceholderMessage: n.betaPlaceholderMessage.trim() }
         : {}),
+      ...(parsedMidi ? { customMidiBgm: parsedMidi } : {}),
     };
   });
 
@@ -1655,8 +1660,19 @@ export function resolveWorldStageForNode(
     }
   }
 
+  const resolvedMidi =
+    sanitizeCustomMidiBgm(node.customMidiBgm) ?? sanitizeCustomMidiBgm(stage.customMidiBgm);
+
   return {
     ...stage,
+    ...(resolvedMidi
+      ? {
+          customMidiBgm: {
+            ...resolvedMidi,
+            notes: resolvedMidi.notes.map(n => ({ ...n })),
+          },
+        }
+      : {}),
     name: (matchedCustomName || node.code || stage.name).toUpperCase().slice(0, 16),
     biomeLabel: node.title ? `${worldName.toUpperCase()} · ${node.title.toUpperCase()}` : stage.biomeLabel,
     smwNodeId: node.id,

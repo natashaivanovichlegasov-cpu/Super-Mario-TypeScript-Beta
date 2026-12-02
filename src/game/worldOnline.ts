@@ -259,7 +259,11 @@ export function buildWorldOnlineWorldDocData(
       ? sanitizedIsland.boardPalette
       : 'grass';
 
-  const nodes: SmwMapNode[] = sanitizedIsland.nodes.slice(0, 64);
+  const nodes: SmwMapNode[] = sanitizedIsland.nodes.slice(0, 64).map(node => {
+    if (!node.customMidiBgm) return node;
+    const { customMidiBgm: _omitMidi, ...restNode } = node;
+    return restNode;
+  });
   const paths = serializeWorldPathsForFirestore(sanitizedIsland.paths);
   const decorations: SmwMapDecoration[] = (sanitizedIsland.decorations ?? []).slice(0, 128);
 

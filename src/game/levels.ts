@@ -24,7 +24,11 @@ import {
   MESSAGE_BLOCK_MAX_LEN,
 } from './types.ts';
 import { EnemySpawnManager } from './enemySpawnManager.ts';
-import { sanitizeCustomMidiBgm } from './midiBgm.ts';
+import {
+  CustomMidiBgm,
+  parseMidiFileToCustomBgm,
+  sanitizeCustomMidiBgm,
+} from './midiBgm.ts';
 
 // Helper to create empty grid
 function createEmptyGrid(width: number, height: number): (BlockTile | null)[][] {
@@ -5012,6 +5016,29 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       isCustom: true,
     }).level
   );
+}
+
+export function bindMidiToStageJsonText(
+  rawLevelJson: string,
+  midiBuffer: ArrayBuffer | Uint8Array,
+  midiFilename: string
+): {
+  level: LevelData;
+  updatedJsonText: string;
+  midi: CustomMidiBgm;
+} {
+  const level = parseImportedLevelFile(rawLevelJson);
+  const midi = parseMidiFileToCustomBgm(midiBuffer, midiFilename);
+  level.customMidiBgm = {
+    ...midi,
+    notes: midi.notes.map(n => ({ ...n })),
+  };
+  const updatedJsonText = serializeLevelToFileJson(level);
+  return {
+    level,
+    updatedJsonText,
+    midi,
+  };
 }
 
 export interface WorldStageJsonDefaults {

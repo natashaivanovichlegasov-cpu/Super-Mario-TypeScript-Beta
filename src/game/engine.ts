@@ -388,6 +388,7 @@ export class GameEngine {
   public infiniteLives: boolean = false;
   public isEditorImmortality: boolean = false;
   private customLevelTemplate: LevelData | null = null;
+  private smwStageTemplate: LevelData | null = null;
   private customSubAreaOrigin: { levelTemplate: LevelData; returnPos: Point } | null = null;
   private customLevelRegistry: Map<string, LevelData> = new Map();
   private isWarpMapSwapActive: boolean = false;
@@ -6145,11 +6146,7 @@ export class GameEngine {
   }
 
   private startLevelMusic(theme: LevelData['theme']) {
-    if (
-      this.isBonusStageActive ||
-      this.level?.musicTrack === 'bonus' ||
-      this.level?.smwNodeId?.startsWith('wiki-switch-')
-    ) {
+    if (this.isBonusStageActive) {
       this.sound.playMusic('bonus');
       return;
     }
@@ -6159,6 +6156,13 @@ export class GameEngine {
       this.level.customMidiBgm.notes.length > 0
     ) {
       this.sound.playCustomMidi(this.level.customMidiBgm);
+      return;
+    }
+    if (
+      this.level?.musicTrack === 'bonus' ||
+      this.level?.smwNodeId?.startsWith('wiki-switch-')
+    ) {
+      this.sound.playMusic('bonus');
       return;
     }
     if (this.level?.musicTrack) {
@@ -6282,11 +6286,28 @@ export class GameEngine {
   ): { level: LevelData; redirectedToOverworld: boolean } | null {
     const trimmedHex = targetHex?.trim();
     if (trimmedHex) {
+      const normHex = normalizeHexLevelCode(trimmedHex);
+      if (normHex) {
+        for (const lvl of this.customLevelRegistry.values()) {
+          if (normalizeHexLevelCode(lvl.hexId) === normHex) {
+            return { level: cloneLevelData(lvl), redirectedToOverworld: false };
+          }
+        }
+      }
       const hexRes = resolveHexLevelTarget(trimmedHex);
       return { level: hexRes.level, redirectedToOverworld: hexRes.redirectedToOverworld };
     }
     if (levelId.startsWith('hex:')) {
-      const hexRes = resolveHexLevelTarget(levelId.slice(4));
+      const rawHex = levelId.slice(4);
+      const normHex = normalizeHexLevelCode(rawHex);
+      if (normHex) {
+        for (const lvl of this.customLevelRegistry.values()) {
+          if (normalizeHexLevelCode(lvl.hexId) === normHex) {
+            return { level: cloneLevelData(lvl), redirectedToOverworld: false };
+          }
+        }
+      }
+      const hexRes = resolveHexLevelTarget(rawHex);
       return { level: hexRes.level, redirectedToOverworld: hexRes.redirectedToOverworld };
     }
     if (!levelId) return null;
@@ -8827,6 +8848,7 @@ export class GameEngine {
     this.customCampaignLevels = [];
     this.customCampaignIndex = 0;
     this.gameMode = 'smw_world_map';
+    this.smwStageTemplate = cloneLevelData(level);
     this.smwActiveNodeId = level.smwNodeId ?? null;
     this.smwActiveWorldName = level.smwWorldName ?? null;
     this.isCampaignVictory = false;
@@ -8917,6 +8939,7 @@ export class GameEngine {
 
   public returnToSmwOverworldState() {
     this.gameMode = 'smw_world_map';
+    this.smwStageTemplate = null;
     this.smwActiveNodeId = null;
     this.smwActiveWorldName = null;
     this.isGameStarted = false;
@@ -8962,7 +8985,10 @@ export class GameEngine {
         this.onRequestWorldOnlineRestart();
         return;
       }
-      this.startSmwStage(createSmwWikiWorldStage(activeSmwNodeId), true);
+      const fallbackStage = this.smwStageTemplate
+        ? cloneLevelData(this.smwStageTemplate)
+        : createSmwWikiWorldStage(activeSmwNodeId);
+      this.startSmwStage(fallbackStage, true);
       return;
     }
 

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeftRight,
   Castle,
@@ -17,11 +17,13 @@ import {
   Layers,
   MapPin,
   MousePointer,
+  Music,
   Play,
   Plus,
   Redo2,
   RotateCcw,
   Sparkles,
+  Square,
   Trash2,
   Trees,
   Undo2,
@@ -54,9 +56,22 @@ import {
   parseSingleWorldJson,
   parseWorldMapJson,
   percentToGridCoord,
+  resolveWorldStageForNode,
   serializeSingleWorldToJson,
   serializeWorldMapToJson,
 } from '../game/smwWorldMap.ts';
+import {
+  getExportLevelFilename,
+  parseImportedLevelFile,
+  serializeLevelToFileJson,
+} from '../game/levels.ts';
+import {
+  CustomMidiBgm,
+  MIDI_MAX_FILE_BYTES,
+  parseMidiFileToCustomBgm,
+  sanitizeCustomMidiBgm,
+} from '../game/midiBgm.ts';
+import { SoundEngine } from '../game/audio.ts';
 import { Smb3WorldBoardSvg } from './Smb3WorldBoardSvg.tsx';
 
 export type WorldEditorTool =
@@ -83,8 +98,13 @@ interface WorldEditorPanelProps {
   onRedo: () => void;
   onChangeWorldDraft: (updater: (draft: SmwWorldMapJson) => void, recordUndo?: boolean) => void;
   onResetDefault: () => void;
-  onApplyWorld: (openWorldMode: boolean) => void;
+  onApplyWorld: (
+    openWorldMode: boolean,
+    focusTarget?: { islandId?: string; nodeId?: string }
+  ) => void;
   onEditStageByHex?: (stageRef: string) => void;
+  onRegisterCustomLevel?: (level: LevelData) => void;
+  onUpdateCustomLevelMidi?: (levelId: string, midi?: CustomMidiBgm) => void;
   notify: (msg: string) => void;
   notifyError: (msg: string) => void;
   isBureaucrat?: boolean;
@@ -186,6 +206,8 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
   onResetDefault,
   onApplyWorld,
   onEditStageByHex,
+  onRegisterCustomLevel,
+  onUpdateCustomLevelMidi,
   notify,
   notifyError,
   isBureaucrat = false,
@@ -216,9 +238,30 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
   const [jsonScope, setJsonScope] = useState<'single' | 'pack'>('single');
   const [jsonDraftText, setJsonDraftText] = useState<string>('');
   const [uploadingWorldOnline, setUploadingWorldOnline] = useState<boolean>(false);
+  const [isPreviewingNodeMidi, setIsPreviewingNodeMidi] = useState<boolean>(false);
+  const isPreviewingNodeMidiRef = useRef<boolean>(false);
   const worldFileRef = useRef<HTMLInputElement | null>(null);
+  const nodeStageJsonInputRef = useRef<HTMLInputElement | null>(null);
+  const nodeMidiInputRef = useRef<HTMLInputElement | null>(null);
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
   const dragUndoArmedRef = useRef(false);
+
+  const stopNodeMidiPreview = useCallback(() => {
+    if (isPreviewingNodeMidiRef.current) {
+      isPreviewingNodeMidiRef.current = false;
+      SoundEngine.get().stopMusic();
+    }
+    setIsPreviewingNodeMidi(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (isPreviewingNodeMidiRef.current) {
+        isPreviewingNodeMidiRef.current = false;
+        SoundEngine.get().stopMusic();
+      }
+    };
+  }, []);
 
   const activeIsland: SmwWorldIslandConfig = useMemo(() => {
     return worldDraft.islands.find(i => i.id === selectedIslandId) || worldDraft.islands[0];
@@ -928,14 +971,26 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onApplyWorld(false)}
+            onClick={() => {
+              stopNodeMidiPreview();
+              onApplyWorld(false, {
+                islandId: activeIsland?.id,
+                nodeId: selectedNodeId ?? undefined,
+              });
+            }}
             className="px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-500 text-stone-950 font-bold cursor-pointer"
           >
             Aplicar no Modo World
           </button>
           <button
             type="button"
-            onClick={() => onApplyWorld(true)}
+            onClick={() => {
+              stopNodeMidiPreview();
+              onApplyWorld(true, {
+                islandId: activeIsland?.id,
+                nodeId: selectedNodeId ?? undefined,
+              });
+            }}
             className="px-2.5 py-1 rounded bg-gradient-to-r from-emerald-500 to-green-400 hover:from-emerald-400 hover:to-green-300 text-stone-950 font-bold flex items-center gap-1 cursor-pointer"
           >
             <Play className="w-3.5 h-3.5 fill-stone-950" />
@@ -1614,19 +1669,258 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                       {onEditStageByHex && (
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const ref = selectedNode.stageKey || '';
+                            if (ref.startsWith('custom:') && onEditStageByHex) {
+                              onEditStageByHex(ref);
+                              return;
+                            }
                             onEditStageByHex(
                               selectedNode.hexId
                                 ? `hex:${selectedNode.hexId.padStart(4, '0')}`
                                 : selectedNode.stageKey || selectedNode.id
-                            )
-                          }
+                            );
+                          }}
                           className="ml-auto px-1.5 py-0.5 rounded bg-purple-900/80 hover:bg-purple-800 border border-purple-400/50 text-purple-100 text-[10px] cursor-pointer"
                         >
                           Editar Fase
                         </button>
                       )}
                     </div>
+
+                    {/* R1.26.N9.1: Vincular Fase JSON + Arquivo .MIDI diretamente ao Nó do Modo World */}
+                    {(() => {
+                      const customStageMatch = selectedNode.stageKey?.startsWith('custom:')
+                        ? customLevels.find(
+                            l => l.id === selectedNode.stageKey!.slice('custom:'.length)
+                          )
+                        : undefined;
+                      const linkedMidi =
+                        sanitizeCustomMidiBgm(selectedNode.customMidiBgm) ??
+                        sanitizeCustomMidiBgm(customStageMatch?.customMidiBgm);
+
+                      return (
+                        <div className="bg-fuchsia-950/35 border border-fuchsia-500/45 rounded p-2 space-y-1.5">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-[10px] font-bold text-fuchsia-200 flex items-center gap-1">
+                              <Music className="w-3 h-3 text-fuchsia-400 shrink-0" />
+                              <span>FASE JSON + BGM .MIDI (MODO WORLD)</span>
+                            </span>
+                            {customStageMatch && (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-500/50 text-emerald-200 truncate max-w-[110px]">
+                                JSON: {customStageMatch.name}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="text-[10px] text-stone-300 leading-tight">
+                            {linkedMidi ? (
+                              <span className="text-emerald-200 font-bold">
+                                ♪ {linkedMidi.name} ({linkedMidi.bpm} BPM • {linkedMidi.notes.length} notas)
+                              </span>
+                            ) : (
+                              <span className="text-stone-400">
+                                Nenhuma trilha .MIDI vinculada a este nó/JSON.
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap gap-1">
+                            {onRegisterCustomLevel && (
+                              <button
+                                type="button"
+                                onClick={() => nodeStageJsonInputRef.current?.click()}
+                                className="px-2 py-1 rounded bg-sky-900/80 hover:bg-sky-800 border border-sky-400/50 text-sky-100 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                              >
+                                <Upload className="w-3 h-3" />
+                                <span>Importar Fase .JSON p/ Nó</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => nodeMidiInputRef.current?.click()}
+                              className="px-2 py-1 rounded bg-fuchsia-900/80 hover:bg-fuchsia-800 border border-fuchsia-400/60 text-fuchsia-100 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Music className="w-3 h-3" />
+                              <span>{linkedMidi ? 'Trocar .MIDI' : 'Vincular .MID / .MIDI'}</span>
+                            </button>
+                            {linkedMidi && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (isPreviewingNodeMidi) {
+                                      stopNodeMidiPreview();
+                                    } else {
+                                      const sound = SoundEngine.get();
+                                      sound.resume();
+                                      sound.playCustomMidi(linkedMidi);
+                                      isPreviewingNodeMidiRef.current = true;
+                                      setIsPreviewingNodeMidi(true);
+                                    }
+                                  }}
+                                  className={`px-2 py-1 rounded border text-[10px] cursor-pointer flex items-center gap-1 ${
+                                    isPreviewingNodeMidi
+                                      ? 'bg-amber-900 border-amber-400 text-amber-100'
+                                      : 'bg-emerald-950 hover:bg-emerald-900 border-emerald-500/60 text-emerald-200'
+                                  }`}
+                                >
+                                  {isPreviewingNodeMidi ? (
+                                    <>
+                                      <Square className="w-2.5 h-2.5 fill-current" />
+                                      <span>Parar</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Play className="w-2.5 h-2.5 fill-current" />
+                                      <span>Prévia</span>
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const resolved = resolveWorldStageForNode(
+                                      selectedNode,
+                                      customLevels,
+                                      activeIsland.name
+                                    );
+                                    resolved.customMidiBgm = {
+                                      ...linkedMidi,
+                                      notes: linkedMidi.notes.map(n => ({ ...n })),
+                                    };
+                                    const jsonOut = serializeLevelToFileJson(resolved);
+                                    const filename = `${selectedNode.id || 'world-stage'}-${getExportLevelFilename(
+                                      resolved.name || 'fase'
+                                    )}`;
+                                    const blob = new Blob([jsonOut], {
+                                      type: 'application/json;charset=utf-8',
+                                    });
+                                    const url = URL.createObjectURL(blob);
+                                    const anchor = document.createElement('a');
+                                    anchor.href = url;
+                                    anchor.download = filename;
+                                    document.body.appendChild(anchor);
+                                    anchor.click();
+                                    document.body.removeChild(anchor);
+                                    URL.revokeObjectURL(url);
+                                    notify(`JSON "${filename}" baixado com MIDI "${linkedMidi.name}" vinculada!`);
+                                  }}
+                                  className="px-2 py-1 rounded bg-emerald-900/80 hover:bg-emerald-800 border border-emerald-400/50 text-emerald-100 text-[10px] flex items-center gap-1 cursor-pointer"
+                                >
+                                  <FileDown className="w-3 h-3" />
+                                  <span>Baixar .JSON c/ MIDI</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    stopNodeMidiPreview();
+                                    onChangeWorldDraft(draft => {
+                                      const isl = draft.islands.find(i => i.id === activeIsland.id);
+                                      const nd = isl?.nodes.find(n => n.id === selectedNode.id);
+                                      if (nd) nd.customMidiBgm = undefined;
+                                    }, true);
+                                    if (customStageMatch && onUpdateCustomLevelMidi) {
+                                      onUpdateCustomLevelMidi(customStageMatch.id, undefined);
+                                    }
+                                    notify('MIDI desvinculada do nó!');
+                                  }}
+                                  className="px-2 py-1 rounded bg-red-950/90 hover:bg-red-900 border border-red-500/50 text-red-200 text-[10px] cursor-pointer"
+                                >
+                                  Remover
+                                </button>
+                              </>
+                            )}
+                          </div>
+
+                          <input
+                            ref={nodeStageJsonInputRef}
+                            type="file"
+                            accept=".json,application/json"
+                            onChange={async e => {
+                              const file = e.target.files?.[0];
+                              if (!file || !selectedNode) return;
+                              try {
+                                if (file.size > 2 * 1024 * 1024) {
+                                  throw new Error('Arquivo JSON muito grande (máximo 2 MB).');
+                                }
+                                const text = await file.text();
+                                const imported = parseImportedLevelFile(text);
+                                onRegisterCustomLevel?.(imported);
+                                onChangeWorldDraft(draft => {
+                                  const isl = draft.islands.find(i => i.id === activeIsland.id);
+                                  const nd = isl?.nodes.find(n => n.id === selectedNode.id);
+                                  if (!nd) return;
+                                  nd.stageKey = `custom:${imported.id}`;
+                                  if (imported.hexId) nd.hexId = imported.hexId;
+                                  nd.theme = imported.theme;
+                                  if (imported.customMidiBgm) {
+                                    nd.customMidiBgm = {
+                                      ...imported.customMidiBgm,
+                                      notes: imported.customMidiBgm.notes.map(n => ({ ...n })),
+                                    };
+                                  }
+                                }, true);
+                                notify(
+                                  imported.customMidiBgm
+                                    ? `Fase JSON "${imported.name}" + MIDI "${imported.customMidiBgm.name}" vinculada em ${selectedNode.code}!`
+                                    : `Fase JSON "${imported.name}" vinculada em ${selectedNode.code}!`
+                                );
+                              } catch (err) {
+                                notifyError(
+                                  err instanceof Error ? err.message : 'Falha ao importar JSON para o nó.'
+                                );
+                              } finally {
+                                if (nodeStageJsonInputRef.current) {
+                                  nodeStageJsonInputRef.current.value = '';
+                                }
+                              }
+                            }}
+                            className="hidden"
+                          />
+
+                          <input
+                            ref={nodeMidiInputRef}
+                            type="file"
+                            accept=".mid,.midi,audio/midi,audio/x-midi"
+                            onChange={async e => {
+                              const file = e.target.files?.[0];
+                              if (!file || !selectedNode) return;
+                              try {
+                                if (file.size > MIDI_MAX_FILE_BYTES) {
+                                  throw new Error('Arquivo MIDI excede o limite de 512 KB.');
+                                }
+                                const buf = await file.arrayBuffer();
+                                const parsedMidi = parseMidiFileToCustomBgm(buf, file.name);
+                                stopNodeMidiPreview();
+                                onChangeWorldDraft(draft => {
+                                  const isl = draft.islands.find(i => i.id === activeIsland.id);
+                                  const nd = isl?.nodes.find(n => n.id === selectedNode.id);
+                                  if (nd) {
+                                    nd.customMidiBgm = parsedMidi;
+                                  }
+                                }, true);
+                                if (customStageMatch && onUpdateCustomLevelMidi) {
+                                  onUpdateCustomLevelMidi(customStageMatch.id, parsedMidi);
+                                }
+                                notify(
+                                  `MIDI "${parsedMidi.name}" vinculada ao nó ${selectedNode.code} (${parsedMidi.bpm} BPM • ${parsedMidi.notes.length} notas)!`
+                                );
+                              } catch (err) {
+                                notifyError(
+                                  err instanceof Error ? err.message : 'Falha ao vincular arquivo .midi.'
+                                );
+                              } finally {
+                                if (nodeMidiInputRef.current) {
+                                  nodeMidiInputRef.current.value = '';
+                                }
+                              }
+                            }}
+                            className="hidden"
+                          />
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
 

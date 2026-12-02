@@ -5774,6 +5774,7 @@ export const GameCanvas: React.FC = () => {
             openLoadSignal={smwOpenLoadSignal}
             worldMapConfig={worldMapConfig}
             isCustomWorldLoaded={isCustomWorldMapLoaded}
+            customLevels={customLevels}
             isDeveloperMode={isDeveloperModeActive}
             onLoadWorldMapJson={nextWorld => {
               const cloned = cloneWorldMapJson(nextWorld);
@@ -6685,31 +6686,48 @@ export const GameCanvas: React.FC = () => {
         }}
         onOpenCommunityMode={handleOpenCommunityMode}
         worldMapConfig={worldMapConfig}
-        onApplyWorldMapJson={(nextWorld, openWorldMode) => {
+        onApplyWorldMapJson={(nextWorld, openWorldMode, focusTarget) => {
           const cloned = cloneWorldMapJson(nextWorld);
           setWorldMapConfig(cloned);
           setIsCustomWorldMapLoaded(true);
-          const firstIsland =
-            cloned.islands.find(i => i.id === cloned.defaultIslandId) || cloned.islands[0];
-          if (firstIsland) {
+          const targetIsland =
+            (focusTarget?.islandId &&
+              cloned.islands.find(i => i.id === focusTarget.islandId)) ||
+            cloned.islands.find(i => i.id === cloned.defaultIslandId) ||
+            cloned.islands[0];
+          if (targetIsland) {
+            const targetNode =
+              (focusTarget?.nodeId &&
+                targetIsland.nodes.find(n => n.id === focusTarget.nodeId)) ||
+              targetIsland.nodes[0];
             setSmwProgress(prev => ({
               ...prev,
-              selectedIslandId: firstIsland.id,
-              selectedNodeId: firstIsland.nodes[0]?.id || prev.selectedNodeId,
+              selectedIslandId: targetIsland.id,
+              selectedNodeId: targetNode?.id || prev.selectedNodeId,
               storySeen: true,
             }));
           }
           if (openWorldMode) {
             SoundEngine.get().stopMusic();
+            isWorldOnlineModeRef.current = false;
+            setIsWorldOnlineMode(false);
+            offlineWorldMapBackupRef.current = null;
+            activeWorldOnlineStageRef.current = null;
             setIsLevelEditorOpen(false);
             setIsCampaignVictory(false);
             setIsCustomLevelActive(false);
             setActiveCommunityLevel(null);
+            setIsGameOver(false);
+            setIsPaused(false);
+            setIsStageClear(false);
             setHasStarted(true);
             setIsSmwModeActive(true);
             setIsSmwMapOpen(true);
-            engineRef.current?.registerCustomLevels(customLevels);
-            engineRef.current?.returnToSmwOverworldState();
+            if (engineRef.current) {
+              engineRef.current.isWorldOnlineMode = false;
+              engineRef.current.registerCustomLevels(customLevelsRef.current);
+              engineRef.current.returnToSmwOverworldState();
+            }
           }
         }}
         onResetWorldMapJson={() => {

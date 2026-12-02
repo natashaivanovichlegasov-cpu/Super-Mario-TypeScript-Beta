@@ -35,6 +35,7 @@ import {
   Moon,
   Sunset,
   CloudUpload,
+  Music,
 } from 'lucide-react';
 import {
   JOHANNNNES_CASTLE_1_BOSS_NAME,
@@ -70,7 +71,8 @@ import {
 } from '../game/smwWorldMap.ts';
 import { Smb3WorldBoardSvg } from './Smb3WorldBoardSvg.tsx';
 import { SpriteAtlas } from '../game/sprites.ts';
-import { PlayerCharacter, SmwSwitchColor } from '../game/types.ts';
+import { LevelData, PlayerCharacter, SmwSwitchColor } from '../game/types.ts';
+import { sanitizeCustomMidiBgm } from '../game/midiBgm.ts';
 import { resolveTvRemoteAction } from '../game/smartTv.ts';
 
 interface SmwOverworldMapProps {
@@ -83,6 +85,7 @@ interface SmwOverworldMapProps {
   openLoadSignal?: number;
   worldMapConfig?: SmwWorldMapJson;
   isCustomWorldLoaded?: boolean;
+  customLevels?: LevelData[];
   isDeveloperMode?: boolean;
   onLoadWorldMapJson?: (world: SmwWorldMapJson) => void;
   onResetWorldMapJson?: () => void;
@@ -219,6 +222,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   openLoadSignal = 0,
   worldMapConfig,
   isCustomWorldLoaded = false,
+  customLevels = [],
   isDeveloperMode = false,
   onLoadWorldMapJson,
   onResetWorldMapJson,
@@ -1603,7 +1607,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       {/* Bottom Selected Stage Bar */}
       <div className="px-3 sm:px-4 py-2.5 bg-stone-950 border-t border-stone-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 text-[10px] sm:text-xs text-stone-400 font-mono">
+          <div className="flex items-center gap-2 text-[10px] sm:text-xs text-stone-400 font-mono flex-wrap">
             <span className="text-amber-300 font-bold">{selectedNode.code}</span>
             <span aria-hidden="true">·</span>
             <span>
@@ -1617,6 +1621,25 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                 ? 'Disponível'
                 : 'Bloqueada'}
             </span>
+            {(() => {
+              const linkedCustom = selectedNode.stageKey?.startsWith('custom:')
+                ? customLevels.find(l => l.id === selectedNode.stageKey!.slice('custom:'.length))
+                : selectedNode.hexId
+                ? customLevels.find(
+                    l => l.hexId?.toUpperCase() === selectedNode.hexId?.toUpperCase()
+                  )
+                : undefined;
+              const nodeMidi =
+                sanitizeCustomMidiBgm(selectedNode.customMidiBgm) ??
+                sanitizeCustomMidiBgm(linkedCustom?.customMidiBgm);
+              if (!nodeMidi) return null;
+              return (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-fuchsia-950/90 border border-fuchsia-500/50 text-fuchsia-200 text-[9px]">
+                  <Music className="w-2.5 h-2.5 text-fuchsia-300" />
+                  <span>MIDI: {nodeMidi.name}</span>
+                </span>
+              );
+            })()}
           </div>
           <p className="text-xs sm:text-sm font-bold text-white truncate">
             {selectedNode.title}
