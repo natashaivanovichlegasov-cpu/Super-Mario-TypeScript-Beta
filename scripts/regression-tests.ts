@@ -7747,10 +7747,19 @@ async function runR126N90PipeEntryAndMidiTests() {
     engine.loadLevel(normalLevel, false);
     assert.equal(engine.marioState, 'idle');
     assert.equal((engine as unknown as { sound: { currentTrack: string; stopMusic: () => void } }).sound.currentTrack, 'custom_midi');
-    (engine as unknown as { sound: { stopMusic: () => void } }).sound.stopMusic();
+
+    // Simula fluxo exato de teste do Editor (playCustomLevel) desde a 1ª execução
+    const playtestEngine = new GameEngine();
+    playtestEngine.playCustomLevel(normalLevel, false);
+    assert.equal(
+      (playtestEngine as unknown as { sound: { currentTrack: string } }).sound.currentTrack,
+      'custom_midi',
+      'MIDI importada deve tocar imediatamente na primeira tentativa de teste no editor'
+    );
+    (playtestEngine as unknown as { sound: { stopMusic: () => void } }).sound.stopMusic();
   });
 
-  await test('LevelEditorModal, UpdatesModal e firestore.rules expõem R1.26.N9.0 completamente', () => {
+  await test('LevelEditorModal, UpdatesModal e firestore.rules expõem R1.26.N9.0 completamente e fechamento para teste preserva BGM MIDI', () => {
     const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
     const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
 
@@ -7762,9 +7771,19 @@ async function runR126N90PipeEntryAndMidiTests() {
       'Em fase de testes',
       'Importar .MIDI',
       'CANO ',
+      'isPreviewingMidiRef',
     ]) {
       assert.ok(editorSrc.includes(token), `LevelEditorModal.tsx deve conter "${token}"`);
     }
+
+    // Garante que o efeito de isOpen não chama SoundEngine.get().stopMusic() incondicionalmente no cleanup ao fechar para testar a fase
+    const isOpenEffectMatch = editorSrc.match(/useEffect\(\(\)\s*=>\s*\{\s*if\s*\(!isOpen\)\s*\{\s*stopMidiPreview\(\);\s*\}([\s\S]*?)\},\s*\[isOpen,\s*stopMidiPreview\]\);/);
+    assert.ok(isOpenEffectMatch, 'useEffect([isOpen, stopMidiPreview]) deve existir');
+    assert.equal(
+      isOpenEffectMatch![1].includes('stopMusic'),
+      false,
+      'Fechar o editor ao clicar em JOGAR FASE não pode chamar SoundEngine.get().stopMusic() no cleanup'
+    );
 
     assert.ok(rulesSrc.includes('function isValidCustomMidiBgm(bgm)'));
     assert.ok(rulesSrc.includes("'customMidiBgm'"));

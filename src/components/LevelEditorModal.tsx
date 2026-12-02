@@ -616,6 +616,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const worldOnlineFileInputRef = useRef<HTMLInputElement | null>(null);
   const midiFileInputRef = useRef<HTMLInputElement | null>(null);
   const [isPreviewingMidi, setIsPreviewingMidi] = useState(false);
+  const isPreviewingMidiRef = useRef(false);
   const [worldOnlineTargetKey, setWorldOnlineTargetKey] = useState('wiki-1-overworld');
   const [editorSurface, setEditorSurface] = useState<'level' | 'world'>('level');
   const [enemyFacing, setEnemyFacing] = useState<'left' | 'right'>('left');
@@ -732,22 +733,24 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   }, []);
 
   const stopMidiPreview = useCallback(() => {
-    setIsPreviewingMidi(prev => {
-      if (prev) {
-        SoundEngine.get().stopMusic();
-      }
-      return false;
-    });
+    if (isPreviewingMidiRef.current) {
+      isPreviewingMidiRef.current = false;
+      SoundEngine.get().stopMusic();
+    }
+    setIsPreviewingMidi(false);
   }, []);
 
   useEffect(() => {
     if (!isOpen) {
       stopMidiPreview();
     }
-    return () => {
-      SoundEngine.get().stopMusic();
-    };
   }, [isOpen, stopMidiPreview]);
+
+  useEffect(() => {
+    return () => {
+      stopMidiPreview();
+    };
+  }, [stopMidiPreview]);
 
   useEffect(() => {
     stopMidiPreview();
@@ -4313,6 +4316,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   };
 
   const launchPlayCurrentLevel = () => {
+    stopMidiPreview();
     setShowMissingGoalAlert(false);
     setPendingCampaignStart(false);
     onPlayLevel(cloneLevelData(currentLevel), {
@@ -4323,6 +4327,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   };
 
   const launchPlayFromScreen = (screenIdx: number) => {
+    stopMidiPreview();
     const testCopy = cloneLevelData(currentLevel);
     const spawnTx = Math.max(1, Math.min(testCopy.width - 3, screenIdx * 16 + 2));
     let safeTy = 11;
@@ -4344,6 +4349,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
 
   const launchPlayCampaign = () => {
     if (campaignLevels.length === 0) return;
+    stopMidiPreview();
     setShowMissingGoalAlert(false);
     setPendingCampaignStart(false);
     if (onPlayCampaign) {
@@ -5235,6 +5241,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                           const sound = SoundEngine.get();
                           sound.resume();
                           sound.playCustomMidi(currentLevel.customMidiBgm);
+                          isPreviewingMidiRef.current = true;
                           setIsPreviewingMidi(true);
                         }
                       }}
