@@ -181,6 +181,30 @@ service cloud.firestore {
         && bgm.notes[0] is map;
     }
 
+    function isValidCloudMidiTrack(data) {
+      return data.keys().hasAll([
+          'trackId', 'ownerUid', 'ownerName', 'title', 'bpm', 'durationSec',
+          'notesCount', 'notes', 'experimental', 'published', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'trackId', 'ownerUid', 'ownerName', 'title', 'bpm', 'durationSec',
+          'notesCount', 'notes', 'experimental', 'published', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.trackId)
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 50
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 64
+        && data.bpm is int && data.bpm >= 20 && data.bpm <= 400
+        && data.durationSec is number && data.durationSec >= 0.5 && data.durationSec <= 240
+        && data.notesCount is int && data.notesCount >= 1 && data.notesCount <= 1800
+        && data.notes is list && data.notes.size() == data.notesCount && data.notes.size() >= 1 && data.notes.size() <= 1800
+        && data.notes[0] is map
+        && data.experimental is bool
+        && data.published is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidCommunityLevelPayload(payload) {
       return payload is map
         && payload.keys().hasAll([
@@ -217,7 +241,7 @@ service cloud.firestore {
           'enemySpeedMultiplier', 'useBonusBackdrop', 'hexId', 'entryType', 'entryPipeDir',
           'marioStart', 'flagX', 'castleX', 'dryFinishStartX',
           'playsCount', 'clearsCount', 'published', 'biomeLabel', 'entryConditions',
-          'customMidiBgm', 'levelPayload', 'createdAt', 'updatedAt'
+          'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName', 'levelPayload', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.levelId)
         && isValidId(data.authorUid)
@@ -250,6 +274,8 @@ service cloud.firestore {
         && (!('biomeLabel' in data) || (data.biomeLabel is string && data.biomeLabel.size() <= 48))
         && (!('entryConditions' in data) || (data.entryConditions is list && data.entryConditions.size() <= 16 && (data.entryConditions.size() == 0 || data.entryConditions[0] is map)))
         && (!('customMidiBgm' in data) || isValidCustomMidiBgm(data.customMidiBgm))
+        && (!('cloudMidiTrackId' in data) || isValidId(data.cloudMidiTrackId))
+        && (!('cloudMidiTrackName' in data) || (data.cloudMidiTrackName is string && data.cloudMidiTrackName.size() <= 64))
         && isValidCommunityLevelPayload(data.levelPayload)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -270,7 +296,7 @@ service cloud.firestore {
           'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
           'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
           'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
-          'biomeLabel', 'entryConditions', 'customMidiBgm',
+          'biomeLabel', 'entryConditions', 'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName',
           'isFinalCastle', 'uploadedByUid', 'levelPayload', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.mapKey)
@@ -303,6 +329,8 @@ service cloud.firestore {
         && (!('biomeLabel' in data) || (data.biomeLabel is string && data.biomeLabel.size() <= 48))
         && (!('entryConditions' in data) || (data.entryConditions is list && data.entryConditions.size() <= 16 && (data.entryConditions.size() == 0 || data.entryConditions[0] is map)))
         && (!('customMidiBgm' in data) || isValidCustomMidiBgm(data.customMidiBgm))
+        && (!('cloudMidiTrackId' in data) || isValidId(data.cloudMidiTrackId))
+        && (!('cloudMidiTrackName' in data) || (data.cloudMidiTrackName is string && data.cloudMidiTrackName.size() <= 64))
         && data.isFinalCastle is bool
         && isValidId(data.uploadedByUid)
         && data.uploadedByUid == request.auth.uid
@@ -484,7 +512,7 @@ service cloud.firestore {
               'theme', 'width', 'height', 'bgColor', 'musicTrack', 'timeLimit',
               'enemySpeedMultiplier', 'useBonusBackdrop', 'hexId', 'entryType', 'entryPipeDir',
               'marioStart', 'flagX', 'castleX', 'dryFinishStartX',
-              'published', 'biomeLabel', 'entryConditions', 'customMidiBgm', 'levelPayload', 'updatedAt'
+              'published', 'biomeLabel', 'entryConditions', 'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName', 'levelPayload', 'updatedAt'
             ])
           )
           ||
@@ -533,7 +561,7 @@ service cloud.firestore {
             'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
             'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
             'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
-            'biomeLabel', 'entryConditions', 'customMidiBgm',
+            'biomeLabel', 'entryConditions', 'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName',
             'isFinalCastle', 'uploadedByUid', 'levelPayload', 'updatedAt'
           ])
         );
@@ -577,6 +605,33 @@ service cloud.firestore {
     match /bureaucrat_gate/{uid} {
       allow get: if isValidId(uid) && isOwner(uid) && isBureaucrat();
       allow list, create, update, delete: if false;
+    }
+
+    // Cloud-Hosted MIDI Tracks (JSON -> compiled .mid at playback)
+    match /midi_tracks/{trackId} {
+      allow get: if isValidId(trackId)
+        && resource != null
+        && (resource.data.published == true || isOwner(resource.data.ownerUid) || isBureaucrat());
+      allow list: if resource.data.published == true
+        || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(trackId)
+        && isValidCloudMidiTrack(incoming())
+        && incoming().trackId == trackId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(trackId)
+        && isValidCloudMidiTrack(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().trackId == existing().trackId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerName', 'title', 'bpm', 'durationSec', 'notesCount', 'notes', 'experimental', 'published', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(trackId)
+        && (existing().ownerUid == request.auth.uid || isBureaucrat());
     }
   }
 }

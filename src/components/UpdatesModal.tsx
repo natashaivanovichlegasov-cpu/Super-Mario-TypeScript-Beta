@@ -25,6 +25,29 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.02.18D.4',
+    version: 'R1.02.18D.4',
+    label: 'Correção · Nuvem .MIDI (JSON → .midi) & Padrões do Repositório',
+    title: 'Upload e Seleção em Nuvem de Trilhas .MIDI (JSON Compiladas para .midi) e MIDIs Padrão por Fase',
+    isFix: true,
+    items: [
+      'Novo sistema de upload em nuvem (Firebase) para arquivos .mid / .midi armazenados em JSON, selecionáveis individualmente por mapa no Editor de Fases e no Editor de Mundos.',
+      'Na execução do mapa, a trilha selecionada na nuvem é baixada em JSON, compilada para o formato binário padrão .midi e executada automaticamente — voltando com segurança ao som padrão caso esteja ausente ou indisponível.',
+      'Arquivos .mid padrão adicionados para as trilhas de todas as fases do jogo (overworld, cavernas, água, castelo, casa fantasma, biomas, bônus, estrela e créditos), com fallback imediato para a trilha sintetizada padrão na ausência dos arquivos.',
+    ],
+  },
+  {
+    uid: 'R1.02.1L4.4',
+    version: 'R1.02.1L4.4',
+    label: 'Correção · Switch Azul Móvel & Moedas/Blocos ao Morrer',
+    title: 'Switch Azul Desaparece Após o Primeiro Uso no Cenário e Não Prende Mais Moedas Dentro de Blocos ao Morrer',
+    isFix: true,
+    items: [
+      'Corrigido o bug ao morrer com o Switch Azul móvel ativo: os tijolos temporários convertidos por moedas agora são revertidos imediatamente antes do respawn, eliminando moedas presas dentro de blocos sólidos.',
+      'O Switch Azul móvel agora desaparece após ser pressionado pela primeira vez e permanece consumido no cenário durante toda a tentativa da fase.',
+    ],
+  },
+  {
     uid: 'R1.26.N9.1',
     version: 'R1.26.N9.1',
     label: 'Correção · Fase JSON + Música .MIDI no Modo World',

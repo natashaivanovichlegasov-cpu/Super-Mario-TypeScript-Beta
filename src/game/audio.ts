@@ -5,6 +5,7 @@
 
 // Web Audio API Synthesizer for Authentic NES Chiptune Music & Sound Effects
 import { CustomMidiBgm, midiNoteToFreq } from './midiBgm.ts';
+import { getRepositoryDefaultMidiBgm, RepoMusicTrack } from './midiRepo.ts';
 
 type Note = [freq: number, duration: number];
 
@@ -38,8 +39,9 @@ export class SoundEngine {
   private currentScore: Note[] = [];
   private currentBass: Note[] = [];
 
-  // Custom MIDI BGM playback state (Beta)
+  // Custom / Repository MIDI BGM playback state
   private activeCustomMidi: CustomMidiBgm | null = null;
+  private activeMidiSource: 'none' | 'custom_midi' | 'repo_midi' = 'none';
   private customMidiTimer: number | null = null;
   private customMidiStartTime: number = 0;
   private customMidiLoopNum: number = 0;
@@ -97,7 +99,7 @@ export class SoundEngine {
             this.customMidiTimer === null &&
             this.ctx?.state === 'running'
           ) {
-            if (this.currentTrack === 'custom_midi' && this.activeCustomMidi) {
+            if (this.activeCustomMidi && this.activeCustomMidi.notes.length > 0) {
               this.startCustomMidiScheduler();
             } else if (this.currentScore.length > 0) {
               this.playNextMusicSlice();
@@ -161,7 +163,7 @@ export class SoundEngine {
       ) {
         return;
       }
-      if (this.currentTrack === 'custom_midi' && this.activeCustomMidi) {
+      if (this.activeCustomMidi && this.activeCustomMidi.notes.length > 0) {
         this.stopMusicSequence();
         this.startCustomMidiScheduler();
       } else if (this.currentScore.length > 0) {
@@ -208,6 +210,8 @@ export class SoundEngine {
       musicEnabled: this.musicEnabled,
       currentTrack: this.currentTrack,
       commercialSuspended: this.commercialSuspended,
+      activeMidiSource: this.activeMidiSource,
+      activeMidiName: this.activeCustomMidi?.name ?? null,
     };
   }
 
@@ -950,7 +954,7 @@ export class SoundEngine {
     } else if (this.musicPaused) {
       this.musicPaused = false;
       if (!this.commercialSuspended && this.musicEnabled && this.currentTrack !== 'none') {
-        if (this.currentTrack === 'custom_midi' && this.activeCustomMidi) {
+        if (this.activeCustomMidi && this.activeCustomMidi.notes.length > 0) {
           this.startCustomMidiScheduler();
         } else {
           this.playNextMusicSlice();
@@ -982,6 +986,7 @@ export class SoundEngine {
   public playCustomMidi(bgm: CustomMidiBgm) {
     if (!bgm || bgm.notes.length === 0) return;
     this.activeCustomMidi = bgm;
+    this.activeMidiSource = 'custom_midi';
     this.currentTrack = 'custom_midi';
     this.musicPaused = false;
     if (!this.musicEnabled || this.commercialSuspended) return;
@@ -990,13 +995,24 @@ export class SoundEngine {
     this.startCustomMidiScheduler();
   }
 
-  public playMusic(track: 'overworld' | 'underground' | 'underwater' | 'castle' | 'ghost_house' | 'desert' | 'snow' | 'sky' | 'forest' | 'volcano' | 'night' | 'sunset' | 'star_world' | 'bonus' | 'starman' | 'credits') {
+  public playMusic(track: RepoMusicTrack) {
     this.activeCustomMidi = null;
+    this.activeMidiSource = 'none';
     this.currentTrack = track;
     this.musicPaused = false;
     if (!this.musicEnabled || this.commercialSuspended) return;
     this.stopMusicSequence();
     this.resume();
+
+    // Tenta executar o arquivo .mid padrão correspondente no repositório;
+    // na ausência do arquivo MIDI no repositório, cai automaticamente na música padrão do projeto.
+    const repoMidi = getRepositoryDefaultMidiBgm(track);
+    if (repoMidi && repoMidi.notes.length > 0) {
+      this.activeCustomMidi = repoMidi;
+      this.activeMidiSource = 'repo_midi';
+      this.startCustomMidiScheduler();
+      return;
+    }
 
     if (track === 'overworld') {
       this.initOverworldMusic();
@@ -1035,6 +1051,7 @@ export class SoundEngine {
 
   public stopMusic() {
     this.activeCustomMidi = null;
+    this.activeMidiSource = 'none';
     this.currentTrack = 'none';
     this.musicPaused = false;
     this.stopMusicSequence();
@@ -1081,7 +1098,7 @@ export class SoundEngine {
         !this.musicEnabled ||
         !this.ctx ||
         !this.musicGain ||
-        this.currentTrack !== 'custom_midi' ||
+        this.currentTrack === 'none' ||
         !this.activeCustomMidi ||
         this.activeCustomMidi.notes.length === 0
       ) {

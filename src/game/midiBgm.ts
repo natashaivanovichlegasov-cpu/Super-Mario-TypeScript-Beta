@@ -495,3 +495,147 @@ export function buildTestStandardMidiBytes(
   out.set(trackBytes, 22);
   return out;
 }
+
+/**
+ * Compiles a CustomMidiBgm JSON structure into a full Standard MIDI File (SMF Format 0)
+ * binary buffer (.mid / .midi) preserving track title, BPM tempo, duration, channels and notes.
+ */
+export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): Uint8Array {
+  const bgm = sanitizeCustomMidiBgm(rawBgm);
+  if (!bgm) {
+    throw new Error('Dados MIDI JSON inválidos ou sem notas para compilar em .midi.');
+  }
+
+  const ticksPerQuarter = 480;
+  const bpm = Math.max(20, Math.min(400, Math.round(bgm.bpm || 120)));
+  const usPerQuarter = Math.max(150000, Math.min(3_000_000, Math.round(60_000_000 / bpm)));
+  const secToTicks = (sec: number): number =>
+    Math.max(0, Math.round((sec * bpm * ticksPerQuarter) / 60));
+
+  const trackBytes: number[] = [];
+  const pushVlq = (val: number) => {
+    const v = Math.max(0, Math.floor(val));
+    const stack: number[] = [v & 0x7f];
+    let rem = v >> 7;
+    while (rem > 0) {
+      stack.push((rem & 0x7f) | 0x80);
+      rem >>= 7;
+    }
+    for (let i = stack.length - 1; i >= 0; i--) {
+      trackBytes.push(stack[i]);
+    }
+  };
+
+  // Sequence / Track Name meta event (0xFF 0x03)
+  const titleAscii = Array.from(bgm.name || 'MIDI BGM')
+    .map(ch => ch.charCodeAt(0))
+    .filter(code => code >= 32 && code < 127)
+    .slice(0, 48);
+  if (titleAscii.length > 0) {
+    pushVlq(0);
+    trackBytes.push(0xff, 0x03);
+    pushVlq(titleAscii.length);
+    trackBytes.push(...titleAscii);
+  }
+
+  // Tempo meta event (0xFF 0x51 0x03)
+  pushVlq(0);
+  trackBytes.push(
+    0xff,
+    0x51,
+    0x03,
+    (usPerQuarter >> 16) & 0xff,
+    (usPerQuarter >> 8) & 0xff,
+    usPerQuarter & 0xff
+  );
+
+  // Retro chiptune Program Changes per channel: Lead (Square), Bass (Synth Bass), Harmony (Saw)
+  pushVlq(0);
+  trackBytes.push(0xc0, 80);
+  pushVlq(0);
+  trackBytes.push(0xc1, 38);
+  pushVlq(0);
+  trackBytes.push(0xc2, 81);
+
+  interface MidiTickEvent {
+    tick: number;
+    order: number; // 0 = NoteOff, 1 = NoteOn (avoids zero-gap note cancellation)
+    status: number;
+    d1: number;
+    d2: number;
+  }
+
+  const events: MidiTickEvent[] = [];
+  let maxEndTick = secToTicks(bgm.durationSec);
+
+  for (const n of bgm.notes) {
+    const ch = n.r === 1 ? 1 : n.r === 2 ? 2 : 0;
+    const midiNote = Math.max(12, Math.min(108, Math.round(n.m)));
+    const vel = Math.max(1, Math.min(127, Math.round((n.v ?? 0.75) * 127)));
+    const startTick = secToTicks(n.t);
+    const durTicks = Math.max(12, secToTicks(n.d));
+    const endTick = startTick + durTicks;
+    if (endTick > maxEndTick) {
+      maxEndTick = endTick;
+    }
+
+    events.push({ tick: startTick, order: 1, status: 0x90 | ch, d1: midiNote, d2: vel });
+    events.push({ tick: endTick, order: 0, status: 0x80 | ch, d1: midiNote, d2: 0 });
+  }
+
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order || a.d1 - b.d1);
+
+  let prevTick = 0;
+  for (const ev of events) {
+    const delta = Math.max(0, ev.tick - prevTick);
+    pushVlq(delta);
+    prevTick = ev.tick;
+    trackBytes.push(ev.status, ev.d1, ev.d2);
+  }
+
+  // End of Track meta event (0xFF 0x2F 0x00)
+  const eotDelta = Math.max(0, maxEndTick - prevTick);
+  pushVlq(eotDelta);
+  trackBytes.push(0xff, 0x2f, 0x00);
+
+  const out = new Uint8Array(14 + 8 + trackBytes.length);
+  // MThd: Format 0, 1 track, 480 TPQ
+  out.set([0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01], 0);
+  out[12] = (ticksPerQuarter >> 8) & 0xff;
+  out[13] = ticksPerQuarter & 0xff;
+  // MTrk
+  out.set([0x4d, 0x54, 0x72, 0x6b], 14);
+  const len = trackBytes.length;
+  out[18] = (len >>> 24) & 0xff;
+  out[19] = (len >>> 16) & 0xff;
+  out[20] = (len >>> 8) & 0xff;
+  out[21] = len & 0xff;
+  out.set(trackBytes, 22);
+  return out;
+}
+
+/**
+ * Validates JSON MIDI data (string or object), compiles it into binary Standard MIDI (.mid)
+ * bytes, and parses the compiled binary back into playable CustomMidiBgm.
+ */
+export function compileCloudMidiJsonToMidiExecution(
+  rawJsonOrObj: unknown,
+  fallbackFilename?: string
+): { compiledMidiBytes: Uint8Array; bgm: CustomMidiBgm } | null {
+  try {
+    const parsedInput =
+      typeof rawJsonOrObj === 'string' ? JSON.parse(rawJsonOrObj) : rawJsonOrObj;
+    const sanitized = sanitizeCustomMidiBgm(parsedInput);
+    if (!sanitized) return null;
+    const compiledMidiBytes = compileCustomMidiBgmToStandardMidiBytes(sanitized);
+    const filename =
+      fallbackFilename && fallbackFilename.trim()
+        ? fallbackFilename.trim()
+        : `${sanitized.name}.mid`;
+    const bgm = parseMidiFileToCustomBgm(compiledMidiBytes, filename);
+    return { compiledMidiBytes, bgm };
+  } catch {
+    return null;
+  }
+}
+

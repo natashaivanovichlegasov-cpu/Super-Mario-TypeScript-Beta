@@ -3892,6 +3892,15 @@ export function cloneLevelData(level: LevelData): LevelData {
           notes: level.customMidiBgm.notes.map(n => ({ ...n })),
         }
       : undefined,
+    cloudMidiTrackId:
+      typeof level.cloudMidiTrackId === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(level.cloudMidiTrackId.trim())
+        ? level.cloudMidiTrackId.trim()
+        : undefined,
+    cloudMidiTrackName:
+      typeof level.cloudMidiTrackName === 'string' && level.cloudMidiTrackName.trim()
+        ? level.cloudMidiTrackName.trim().slice(0, 64)
+        : undefined,
   };
 }
 
@@ -4974,6 +4983,17 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
 
   const entryConditions = normalizeEntryConditions(candidateObj.entryConditions);
   const customMidiBgm = sanitizeCustomMidiBgm(candidateObj.customMidiBgm);
+  const cloudMidiTrackId =
+    typeof candidateObj.cloudMidiTrackId === 'string' &&
+    /^[a-zA-Z0-9_-]{1,128}$/.test(candidateObj.cloudMidiTrackId.trim())
+      ? candidateObj.cloudMidiTrackId.trim()
+      : undefined;
+  const cloudMidiTrackName =
+    cloudMidiTrackId &&
+    typeof candidateObj.cloudMidiTrackName === 'string' &&
+    candidateObj.cloudMidiTrackName.trim()
+      ? candidateObj.cloudMidiTrackName.trim().slice(0, 64)
+      : undefined;
 
   return stripNonSmwPowerUpBoxes(
     sanitizeCustomLevelEntities({
@@ -4995,6 +5015,8 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       checkpoints,
       musicTrack,
       customMidiBgm,
+      cloudMidiTrackId,
+      cloudMidiTrackName,
       useBonusBackdrop,
       lowGravity,
       lockLeftScroll,

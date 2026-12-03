@@ -130,6 +130,8 @@ export interface CommunityLevelDocument {
   biomeLabel?: string;
   entryConditions?: StageEntryConditionRule[];
   customMidiBgm?: CustomMidiBgm;
+  cloudMidiTrackId?: string;
+  cloudMidiTrackName?: string;
   levelPayload: CommunityLevelPayload;
   createdAt?: unknown;
   updatedAt?: unknown;
@@ -414,6 +416,17 @@ export function buildCommunityLevelDocument(
   if (cleanMidi) {
     docObj.customMidiBgm = cleanMidi;
   }
+  const cleanCloudMidiId =
+    typeof sanitized.cloudMidiTrackId === 'string' &&
+    /^[a-zA-Z0-9_-]{1,128}$/.test(sanitized.cloudMidiTrackId.trim())
+      ? sanitized.cloudMidiTrackId.trim()
+      : '';
+  if (cleanCloudMidiId) {
+    docObj.cloudMidiTrackId = cleanCloudMidiId;
+    if (typeof sanitized.cloudMidiTrackName === 'string' && sanitized.cloudMidiTrackName.trim()) {
+      docObj.cloudMidiTrackName = sanitized.cloudMidiTrackName.trim().slice(0, 64);
+    }
+  }
   return docObj;
 }
 
@@ -617,6 +630,18 @@ export function firestoreDocToCommunityLevel(
         }))
       : undefined,
     customMidiBgm: sanitizeCustomMidiBgm(raw.customMidiBgm),
+    cloudMidiTrackId:
+      typeof raw.cloudMidiTrackId === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(raw.cloudMidiTrackId.trim())
+        ? raw.cloudMidiTrackId.trim()
+        : undefined,
+    cloudMidiTrackName:
+      typeof raw.cloudMidiTrackId === 'string' &&
+      raw.cloudMidiTrackId.trim() &&
+      typeof raw.cloudMidiTrackName === 'string' &&
+      raw.cloudMidiTrackName.trim()
+        ? raw.cloudMidiTrackName.trim().slice(0, 64)
+        : undefined,
     isCustom: true,
   };
 

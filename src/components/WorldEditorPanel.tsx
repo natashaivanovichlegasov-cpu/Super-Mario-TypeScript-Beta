@@ -72,6 +72,12 @@ import {
   sanitizeCustomMidiBgm,
 } from '../game/midiBgm.ts';
 import { SoundEngine } from '../game/audio.ts';
+import {
+  CloudMidiTrackRecord,
+  downloadAndCompileCloudMidiTrack,
+  fetchPublishedCloudMidiTracks,
+  subscribePublishedCloudMidiTracks,
+} from '../game/cloudMidi.ts';
 import { Smb3WorldBoardSvg } from './Smb3WorldBoardSvg.tsx';
 
 export type WorldEditorTool =
@@ -240,6 +246,7 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
   const [uploadingWorldOnline, setUploadingWorldOnline] = useState<boolean>(false);
   const [isPreviewingNodeMidi, setIsPreviewingNodeMidi] = useState<boolean>(false);
   const isPreviewingNodeMidiRef = useRef<boolean>(false);
+  const [cloudMidiTracks, setCloudMidiTracks] = useState<CloudMidiTrackRecord[]>([]);
   const worldFileRef = useRef<HTMLInputElement | null>(null);
   const nodeStageJsonInputRef = useRef<HTMLInputElement | null>(null);
   const nodeMidiInputRef = useRef<HTMLInputElement | null>(null);
@@ -260,6 +267,30 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
         isPreviewingNodeMidiRef.current = false;
         SoundEngine.get().stopMusic();
       }
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublishedCloudMidiTracks(50)
+      .then(tracks => {
+        if (active) setCloudMidiTracks(tracks);
+      })
+      .catch(() => {
+        // Offline or unavailable
+      });
+    const unsub = subscribePublishedCloudMidiTracks(
+      tracks => {
+        if (active) setCloudMidiTracks(tracks);
+      },
+      () => {
+        // Ignore offline listener errors
+      },
+      50
+    );
+    return () => {
+      active = false;
+      unsub();
     };
   }, []);
 
@@ -1699,6 +1730,11 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                         sanitizeCustomMidiBgm(selectedNode.customMidiBgm) ??
                         sanitizeCustomMidiBgm(customStageMatch?.customMidiBgm);
 
+                      const linkedCloudMidiId =
+                        selectedNode.cloudMidiTrackId || customStageMatch?.cloudMidiTrackId || '';
+                      const linkedCloudMidiName =
+                        selectedNode.cloudMidiTrackName || customStageMatch?.cloudMidiTrackName || '';
+
                       return (
                         <div className="bg-fuchsia-950/35 border border-fuchsia-500/45 rounded p-2 space-y-1.5">
                           <div className="flex items-center justify-between gap-1">
@@ -1714,7 +1750,11 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                           </div>
 
                           <div className="text-[10px] text-stone-300 leading-tight">
-                            {linkedMidi ? (
+                            {linkedCloudMidiId ? (
+                              <span className="text-cyan-200 font-bold">
+                                ☁ {linkedCloudMidiName || linkedCloudMidiId} (JSON → .mid)
+                              </span>
+                            ) : linkedMidi ? (
                               <span className="text-emerald-200 font-bold">
                                 ♪ {linkedMidi.name} ({linkedMidi.bpm} BPM • {linkedMidi.notes.length} notas)
                               </span>
@@ -1724,6 +1764,50 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                               </span>
                             )}
                           </div>
+
+                          <label className="flex items-center gap-1 text-[10px]">
+                            <span className="text-cyan-300 font-bold shrink-0">☁ Nuvem:</span>
+                            <select
+                              value={linkedCloudMidiId}
+                              onChange={e => {
+                                const trackId = e.target.value;
+                                stopNodeMidiPreview();
+                                const matched = cloudMidiTracks.find(t => t.trackId === trackId);
+                                onChangeWorldDraft(draft => {
+                                  const isl = draft.islands.find(i => i.id === activeIsland.id);
+                                  const nd = isl?.nodes.find(n => n.id === selectedNode.id);
+                                  if (!nd) return;
+                                  if (!trackId) {
+                                    nd.cloudMidiTrackId = undefined;
+                                    nd.cloudMidiTrackName = undefined;
+                                  } else {
+                                    nd.cloudMidiTrackId = trackId;
+                                    nd.cloudMidiTrackName = matched?.title || trackId;
+                                    nd.customMidiBgm = undefined;
+                                  }
+                                }, true);
+                                notify(
+                                  trackId
+                                    ? `Nó ${selectedNode.code} vinculado à MIDI na nuvem "${matched?.title || trackId}"!`
+                                    : `MIDI da nuvem removida do nó ${selectedNode.code}.`
+                                );
+                              }}
+                              className="w-full bg-stone-900 border border-cyan-500/50 rounded px-1.5 py-0.5 text-cyan-100 text-[10px]"
+                            >
+                              <option value="">-- Som Padrão / Local --</option>
+                              {linkedCloudMidiId &&
+                                !cloudMidiTracks.some(t => t.trackId === linkedCloudMidiId) && (
+                                  <option value={linkedCloudMidiId}>
+                                    ☁ {linkedCloudMidiName || linkedCloudMidiId}
+                                  </option>
+                                )}
+                              {cloudMidiTracks.map(track => (
+                                <option key={track.trackId} value={track.trackId}>
+                                  ☁ {track.title} ({track.bpm} BPM • {track.notesCount} notas)
+                                </option>
+                              ))}
+                            </select>
+                          </label>
 
                           <div className="flex flex-wrap gap-1">
                             {onRegisterCustomLevel && (
@@ -1744,16 +1828,32 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                               <Music className="w-3 h-3" />
                               <span>{linkedMidi ? 'Trocar .MIDI' : 'Vincular .MID / .MIDI'}</span>
                             </button>
-                            {linkedMidi && (
+                            {(linkedMidi || linkedCloudMidiId) && (
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => {
+                                  onClick={async () => {
                                     if (isPreviewingNodeMidi) {
                                       stopNodeMidiPreview();
-                                    } else {
-                                      const sound = SoundEngine.get();
-                                      sound.resume();
+                                      return;
+                                    }
+                                    const sound = SoundEngine.get();
+                                    sound.resume();
+                                    if (linkedCloudMidiId) {
+                                      const compiled = await downloadAndCompileCloudMidiTrack(
+                                        linkedCloudMidiId
+                                      );
+                                      if (compiled) {
+                                        sound.playCustomMidi(compiled.bgm);
+                                        isPreviewingNodeMidiRef.current = true;
+                                        setIsPreviewingNodeMidi(true);
+                                      } else {
+                                        sound.playMusic('overworld');
+                                        isPreviewingNodeMidiRef.current = true;
+                                        setIsPreviewingNodeMidi(true);
+                                        notify('MIDI na nuvem indisponível — executando som padrão.');
+                                      }
+                                    } else if (linkedMidi) {
                                       sound.playCustomMidi(linkedMidi);
                                       isPreviewingNodeMidiRef.current = true;
                                       setIsPreviewingNodeMidi(true);
@@ -1785,10 +1885,16 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                                       customLevels,
                                       activeIsland.name
                                     );
-                                    resolved.customMidiBgm = {
-                                      ...linkedMidi,
-                                      notes: linkedMidi.notes.map(n => ({ ...n })),
-                                    };
+                                    if (linkedMidi) {
+                                      resolved.customMidiBgm = {
+                                        ...linkedMidi,
+                                        notes: linkedMidi.notes.map(n => ({ ...n })),
+                                      };
+                                    }
+                                    if (linkedCloudMidiId) {
+                                      resolved.cloudMidiTrackId = linkedCloudMidiId;
+                                      resolved.cloudMidiTrackName = linkedCloudMidiName || undefined;
+                                    }
                                     const jsonOut = serializeLevelToFileJson(resolved);
                                     const filename = `${selectedNode.id || 'world-stage'}-${getExportLevelFilename(
                                       resolved.name || 'fase'
@@ -1804,7 +1910,9 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                                     anchor.click();
                                     document.body.removeChild(anchor);
                                     URL.revokeObjectURL(url);
-                                    notify(`JSON "${filename}" baixado com MIDI "${linkedMidi.name}" vinculada!`);
+                                    notify(
+                                      `JSON "${filename}" baixado com MIDI "${linkedCloudMidiName || linkedMidi?.name || 'vinc.'}"!`
+                                    );
                                   }}
                                   className="px-2 py-1 rounded bg-emerald-900/80 hover:bg-emerald-800 border border-emerald-400/50 text-emerald-100 text-[10px] flex items-center gap-1 cursor-pointer"
                                 >
@@ -1818,7 +1926,11 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                                     onChangeWorldDraft(draft => {
                                       const isl = draft.islands.find(i => i.id === activeIsland.id);
                                       const nd = isl?.nodes.find(n => n.id === selectedNode.id);
-                                      if (nd) nd.customMidiBgm = undefined;
+                                      if (nd) {
+                                        nd.customMidiBgm = undefined;
+                                        nd.cloudMidiTrackId = undefined;
+                                        nd.cloudMidiTrackName = undefined;
+                                      }
                                     }, true);
                                     if (customStageMatch && onUpdateCustomLevelMidi) {
                                       onUpdateCustomLevelMidi(customStageMatch.id, undefined);

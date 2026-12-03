@@ -64,6 +64,10 @@ import {
   recordCommunityLevelPlay,
 } from '../game/communityLevels.ts';
 import {
+  downloadAndCompileCloudMidiTrack,
+  resolveLevelCloudMidiForExecution,
+} from '../game/cloudMidi.ts';
+import {
   EDITOR_MAX_CUSTOM_LEVELS,
   cloneLevelData,
   sanitizeCustomLevelEntities,
@@ -2948,6 +2952,11 @@ export const GameCanvas: React.FC = () => {
     engine.onCommunityStageCompleted = (docId: string) => {
       void recordCommunityLevelClear(docId);
     };
+    engine.onCloudMidiResolveNeeded = (trackId, onResolved) => {
+      void downloadAndCompileCloudMidiTrack(trackId)
+        .then(res => onResolved(res?.bgm ?? null))
+        .catch(() => onResolved(null));
+    };
     const initialSmwProgress = loadSmwBetaProgress();
     engine.yellowSwitchUnlocked = initialSmwProgress.yellowSwitchUnlocked;
     engine.greenSwitchUnlocked = Boolean(initialSmwProgress.greenSwitchUnlocked);
@@ -3048,7 +3057,8 @@ export const GameCanvas: React.FC = () => {
             bossName: activeWorldOnlineStageRef.current?.bossName,
             isFinalCastle: activeWorldOnlineStageRef.current?.isFinalCastle,
           };
-          engine.completeWorldOnlineWarp(res.level, req);
+          const resolvedWarpMidi = await resolveLevelCloudMidiForExecution(res.level);
+          engine.completeWorldOnlineWarp(resolvedWarpMidi.level, req);
           return;
         }
         engine.cancelPendingWorldOnlineWarp();
@@ -5055,6 +5065,10 @@ export const GameCanvas: React.FC = () => {
         }
       } else {
         stageLevel = resolveWorldStageForNode(node, customLevels, ownerIsland?.name);
+      }
+      if (stageLevel.cloudMidiTrackId) {
+        const resolvedStageMidi = await resolveLevelCloudMidiForExecution(stageLevel);
+        stageLevel = resolvedStageMidi.level;
       }
 
       const updated: SmwBetaProgress = {

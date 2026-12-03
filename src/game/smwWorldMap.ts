@@ -153,6 +153,8 @@ export interface SmwMapNode {
   unlocksAfterSecretNodeId?: string;
   betaPlaceholderMessage?: string;
   customMidiBgm?: CustomMidiBgm;
+  cloudMidiTrackId?: string;
+  cloudMidiTrackName?: string;
 }
 
 export interface SmwDevSwitchPalaceInfo {
@@ -494,6 +496,17 @@ function parseSingleIslandObject(
         : 'stage';
 
     const parsedMidi = sanitizeCustomMidiBgm(n.customMidiBgm);
+    const cloudMidiTrackId =
+      typeof n.cloudMidiTrackId === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(n.cloudMidiTrackId.trim())
+        ? n.cloudMidiTrackId.trim()
+        : undefined;
+    const cloudMidiTrackName =
+      cloudMidiTrackId &&
+      typeof n.cloudMidiTrackName === 'string' &&
+      n.cloudMidiTrackName.trim()
+        ? n.cloudMidiTrackName.trim().slice(0, 64)
+        : undefined;
 
     return {
       id: nodeId,
@@ -547,6 +560,8 @@ function parseSingleIslandObject(
         ? { betaPlaceholderMessage: n.betaPlaceholderMessage.trim() }
         : {}),
       ...(parsedMidi ? { customMidiBgm: parsedMidi } : {}),
+      ...(cloudMidiTrackId ? { cloudMidiTrackId } : {}),
+      ...(cloudMidiTrackName ? { cloudMidiTrackName } : {}),
     };
   });
 
@@ -1660,6 +1675,18 @@ export function resolveWorldStageForNode(
     }
   }
 
+  const resolvedCloudMidiTrackId =
+    typeof node.cloudMidiTrackId === 'string' &&
+    /^[a-zA-Z0-9_-]{1,128}$/.test(node.cloudMidiTrackId.trim())
+      ? node.cloudMidiTrackId.trim()
+      : stage.cloudMidiTrackId;
+  const resolvedCloudMidiTrackName =
+    resolvedCloudMidiTrackId
+      ? (typeof node.cloudMidiTrackName === 'string' && node.cloudMidiTrackName.trim()
+          ? node.cloudMidiTrackName.trim().slice(0, 64)
+          : stage.cloudMidiTrackName)
+      : undefined;
+
   const resolvedMidi =
     sanitizeCustomMidiBgm(node.customMidiBgm) ?? sanitizeCustomMidiBgm(stage.customMidiBgm);
 
@@ -1673,6 +1700,8 @@ export function resolveWorldStageForNode(
           },
         }
       : {}),
+    ...(resolvedCloudMidiTrackId ? { cloudMidiTrackId: resolvedCloudMidiTrackId } : {}),
+    ...(resolvedCloudMidiTrackName ? { cloudMidiTrackName: resolvedCloudMidiTrackName } : {}),
     name: (matchedCustomName || node.code || stage.name).toUpperCase().slice(0, 16),
     biomeLabel: node.title ? `${worldName.toUpperCase()} · ${node.title.toUpperCase()}` : stage.biomeLabel,
     smwNodeId: node.id,

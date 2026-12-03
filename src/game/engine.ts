@@ -39,6 +39,7 @@ import {
 } from './types.ts';
 import { SpriteAtlas, NES_COLORS } from './sprites.ts';
 import { SoundEngine } from './audio.ts';
+import { CustomMidiBgm } from './midiBgm.ts';
 import { ParticleSystem, type EnemyDefeatKind } from './particles.ts';
 import { EnemySpawnManager } from './enemySpawnManager.ts';
 import { CameraSystem } from './camera.ts';
@@ -247,6 +248,11 @@ export class GameEngine {
   public endlessSeed: number = 0;
   public singleplayerSeed: number = 0;
   public onLevelChanged?: (level: LevelData) => void;
+  public onCloudMidiResolveNeeded?: (
+    trackId: string,
+    onResolved: (bgm: CustomMidiBgm | null) => void
+  ) => void;
+  private cloudMidiLoadSeq: number = 0;
 
   // Checkpoint State
   public activeCheckpoint: Point | null = null;
@@ -498,6 +504,9 @@ export class GameEngine {
   }
 
   public loadLevel(newLevel: LevelData, showIntermission: boolean = false, isRespawn: boolean = false, notifyNetwork: boolean = true) {
+    if (this.pSwitchTransformedBlocks.length > 0 || this.pSwitchBlueTimer > 0) {
+      this.revertBluePSwitchBlocks(false);
+    }
     let resolvedLevel = newLevel;
     const isSubAreaLevel =
       resolvedLevel.id === 'secret-vault' || resolvedLevel.id === 'smw-wiki-1-secret';
@@ -677,8 +686,10 @@ export class GameEngine {
       this.collectedWCoinIndices.clear();
       this.wCoinLifeAwardedThisStage = false;
     }
-    if (isRespawn || !this.preserveUsedPSwitchesOnLoad) {
+    if (!isRespawn && !this.preserveUsedPSwitchesOnLoad) {
       this.usedPSwitchKindsBeforeDeath.clear();
+    } else if (isRespawn) {
+      this.usedPSwitchKindsBeforeDeath.delete('p_switch_cyan');
     }
     this.stats.reservePowerUp = this.reservePowerUp;
     this.bossFireballs = [];
@@ -4653,7 +4664,10 @@ export class GameEngine {
     this.isSpinJumping = false;
     this.spinJumpTimer = 0;
     this.marioState = 'dead';
-    this.usedPSwitchKindsBeforeDeath.clear();
+    if (this.pSwitchTransformedBlocks.length > 0 || this.pSwitchBlueTimer > 0) {
+      this.revertBluePSwitchBlocks(false);
+    }
+    this.usedPSwitchKindsBeforeDeath.delete('p_switch_cyan');
     this.marioPower = 'small'; // Abyss or damage always removes power-ups
     this.marioOnYoshi = false;
     this.yoshiTongueTimer = 0;
@@ -6145,19 +6159,7 @@ export class GameEngine {
     return true;
   }
 
-  private startLevelMusic(theme: LevelData['theme']) {
-    if (this.isBonusStageActive) {
-      this.sound.playMusic('bonus');
-      return;
-    }
-    if (
-      this.level?.customMidiBgm &&
-      this.level.customMidiBgm.notes &&
-      this.level.customMidiBgm.notes.length > 0
-    ) {
-      this.sound.playCustomMidi(this.level.customMidiBgm);
-      return;
-    }
+  private playFallbackTrackForLevel(theme: LevelData['theme']) {
     if (
       this.level?.musicTrack === 'bonus' ||
       this.level?.smwNodeId?.startsWith('wiki-switch-')
@@ -6184,6 +6186,64 @@ export class GameEngine {
     } else {
       this.sound.playMusic('overworld');
     }
+  }
+
+  private startLevelMusic(theme: LevelData['theme']) {
+    const seq = ++this.cloudMidiLoadSeq;
+    if (this.isBonusStageActive) {
+      this.sound.playMusic('bonus');
+      return;
+    }
+
+    const cloudTrackId =
+      typeof this.level?.cloudMidiTrackId === 'string' && this.level.cloudMidiTrackId.trim()
+        ? this.level.cloudMidiTrackId.trim()
+        : undefined;
+
+    if (cloudTrackId && this.onCloudMidiResolveNeeded) {
+      if (
+        this.level?.customMidiBgm &&
+        this.level.customMidiBgm.notes &&
+        this.level.customMidiBgm.notes.length > 0
+      ) {
+        this.sound.playCustomMidi(this.level.customMidiBgm);
+      } else {
+        this.playFallbackTrackForLevel(theme);
+      }
+      const expectedLevelId = this.level.id;
+      this.onCloudMidiResolveNeeded(cloudTrackId, resolvedBgm => {
+        if (
+          seq !== this.cloudMidiLoadSeq ||
+          !this.isGameStarted ||
+          this.isBonusStageActive ||
+          this.level?.id !== expectedLevelId
+        ) {
+          return;
+        }
+        if (resolvedBgm && resolvedBgm.notes && resolvedBgm.notes.length > 0) {
+          this.level.customMidiBgm = {
+            ...resolvedBgm,
+            notes: resolvedBgm.notes.map(n => ({ ...n })),
+          };
+          this.sound.playCustomMidi(this.level.customMidiBgm);
+        } else {
+          this.level.customMidiBgm = undefined;
+          this.playFallbackTrackForLevel(this.level.theme);
+        }
+      });
+      return;
+    }
+
+    if (
+      this.level?.customMidiBgm &&
+      this.level.customMidiBgm.notes &&
+      this.level.customMidiBgm.notes.length > 0
+    ) {
+      this.sound.playCustomMidi(this.level.customMidiBgm);
+      return;
+    }
+
+    this.playFallbackTrackForLevel(theme);
   }
 
   // --- BLOCK BUMP & SPINNING BLOCK ANIMATION ---
@@ -7282,7 +7342,8 @@ export class GameEngine {
       if (obj.consumed) continue;
       if (obj.pressed) {
         obj.pressTimer++;
-        if (obj.pressTimer >= 32) {
+        const consumeThreshold = obj.kind === 'p_switch_blue' ? 16 : 32;
+        if (obj.pressTimer >= consumeThreshold) {
           obj.consumed = true;
         }
         continue;
@@ -7521,7 +7582,7 @@ export class GameEngine {
     );
   }
 
-  private revertBluePSwitchBlocks() {
+  private revertBluePSwitchBlocks(emitParticles: boolean = true) {
     this.pSwitchBlueTimer = 0;
     for (const entry of this.pSwitchTransformedBlocks) {
       const tile = this.level.tiles[entry.ty]?.[entry.tx];
@@ -7541,7 +7602,9 @@ export class GameEngine {
           emerging: false,
           emergeY: entry.origY,
         });
-        this.spawnCoinParticles(entry.origX, entry.origY);
+        if (emitParticles) {
+          this.spawnCoinParticles(entry.origX, entry.origY);
+        }
       }
     }
     this.pSwitchTransformedBlocks = [];

@@ -342,6 +342,8 @@ export interface LevelData {
   bgColor: string;
   musicTrack?: LevelTheme | 'bonus';
   customMidiBgm?: CustomMidiBgm;
+  cloudMidiTrackId?: string;
+  cloudMidiTrackName?: string;
   useBonusBackdrop?: boolean;
   lowGravity?: boolean;
   lockLeftScroll?: boolean;

@@ -517,6 +517,19 @@
           "type": "object",
           "description": "Optional experimental parsed MIDI BGM note sequence (Beta)"
         },
+        "cloudMidiTrackId": {
+          "type": "string",
+          "description": "Optional selected Cloud MIDI track document ID in midi_tracks",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cloudMidiTrackName": {
+          "type": "string",
+          "description": "Optional display title of the selected Cloud MIDI track",
+          "minLength": 0,
+          "maxLength": 64
+        },
         "levelPayload": {
           "type": "object",
           "description": "Native Firestore maps and lists storing tiles (sparse blocks) and stage entities"
@@ -699,6 +712,19 @@
         "customMidiBgm": {
           "type": "object",
           "description": "Optional experimental parsed MIDI BGM note sequence (Beta)"
+        },
+        "cloudMidiTrackId": {
+          "type": "string",
+          "description": "Optional selected Cloud MIDI track document ID in midi_tracks",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cloudMidiTrackName": {
+          "type": "string",
+          "description": "Optional display title of the selected Cloud MIDI track",
+          "minLength": 0,
+          "maxLength": 64
         },
         "uploadedByUid": {
           "type": "string",
@@ -894,6 +920,87 @@
         }
       },
       "required": ["uid"]
+    },
+    "CloudMidiTrack": {
+      "title": "CloudMidiTrack",
+      "description": "Cloud-hosted MIDI track stored in JSON format in Firestore and compiled to Standard MIDI (.mid) at execution time.",
+      "type": "object",
+      "properties": {
+        "trackId": {
+          "type": "string",
+          "description": "Unique track identifier matching the Firestore document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the uploader",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "description": "Public display name of the uploader",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "title": {
+          "type": "string",
+          "description": "Track title shown in editor selector",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "bpm": {
+          "type": "integer",
+          "description": "Tempo in BPM (20..400)"
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Track duration in seconds (0.5..240)"
+        },
+        "notesCount": {
+          "type": "integer",
+          "description": "Count of MIDI notes in the JSON track (1..1800)"
+        },
+        "notes": {
+          "type": "array",
+          "description": "Flat list of note maps { t, d, m, v, r } compiled into binary .mid for playback"
+        },
+        "experimental": {
+          "type": "boolean",
+          "description": "Experimental MIDI synthesis flag"
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether the track is publicly selectable by edited maps"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Upload server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Update server timestamp"
+        }
+      },
+      "required": [
+        "trackId",
+        "ownerUid",
+        "ownerName",
+        "title",
+        "bpm",
+        "durationSec",
+        "notesCount",
+        "notes",
+        "experimental",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -932,6 +1039,10 @@
     "/bureaucrat_gate/{uid}": {
       "schema": { "$ref": "#/entities/BureaucratGate" },
       "description": "Zero-PII rule-enforced bureaucrat verification probe path."
+    },
+    "/midi_tracks/{trackId}": {
+      "schema": { "$ref": "#/entities/CloudMidiTrack" },
+      "description": "Cloud-hosted MIDI tracks stored in JSON format and compiled to .mid on download."
     }
   }
 }

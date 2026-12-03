@@ -163,6 +163,15 @@ import { WorldEditorPanel } from './WorldEditorPanel.tsx';
 import { SpriteAtlas } from '../game/sprites.ts';
 import { SoundEngine } from '../game/audio.ts';
 import { MIDI_MAX_FILE_BYTES, parseMidiFileToCustomBgm } from '../game/midiBgm.ts';
+import {
+  CloudMidiTrackRecord,
+  downloadAndCompileCloudMidiTrack,
+  fetchPublishedCloudMidiTracks,
+  subscribePublishedCloudMidiTracks,
+  triggerDownloadCompiledMidiFile,
+  uploadCustomMidiJsonToCloud,
+  uploadMidiFileToCloud,
+} from '../game/cloudMidi.ts';
 
 export const EDITOR_MAX_HISTORY = 35;
 const EDITOR_MAX_CANVAS_BACKING_WIDTH = 2048;
@@ -620,8 +629,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const worldOnlineFileInputRef = useRef<HTMLInputElement | null>(null);
   const worldOnlineMidiInputRef = useRef<HTMLInputElement | null>(null);
   const midiFileInputRef = useRef<HTMLInputElement | null>(null);
+  const cloudMidiUploadInputRef = useRef<HTMLInputElement | null>(null);
   const [isPreviewingMidi, setIsPreviewingMidi] = useState(false);
   const isPreviewingMidiRef = useRef(false);
+  const [cloudMidiTracks, setCloudMidiTracks] = useState<CloudMidiTrackRecord[]>([]);
+  const [cloudMidiBusy, setCloudMidiBusy] = useState(false);
   const [worldOnlineTargetKey, setWorldOnlineTargetKey] = useState('wiki-1-overworld');
   const [worldOnlinePendingMidi, setWorldOnlinePendingMidi] = useState<
     LevelData['customMidiBgm'] | null
@@ -674,6 +686,31 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       unsub();
     };
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    void fetchPublishedCloudMidiTracks(50)
+      .then(tracks => {
+        if (active) setCloudMidiTracks(tracks);
+      })
+      .catch(() => {
+        // Offline or unreachable: keep empty list so fallback works silently
+      });
+    const unsub = subscribePublishedCloudMidiTracks(
+      tracks => {
+        if (active) setCloudMidiTracks(tracks);
+      },
+      () => {
+        // Ignore snapshot errors when offline; fallback plays default sound
+      },
+      50
+    );
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [isOpen]);
 
   const effectiveCampaignIds = customCampaignIds ?? internalCampaignIds;
   const setEffectiveCampaignIds = useCallback(
@@ -4959,6 +4996,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     updateCurrentLevel(
                       draft => {
                         draft.customMidiBgm = parsedMidi;
+                        draft.cloudMidiTrackId = undefined;
+                        draft.cloudMidiTrackName = undefined;
                         return draft;
                       },
                       { recordUndo: true }
@@ -5262,34 +5301,201 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 </label>
               )}
 
-              {/* Experimental .MIDI BGM Importer */}
+              {/* .MIDI BGM Importer & Cloud MIDI (JSON -> .midi) */}
               <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 rounded bg-fuchsia-950/35 border border-fuchsia-500/45 text-stone-200">
                 <Music className="w-3.5 h-3.5 text-fuchsia-400" />
                 <span className="text-fuchsia-200 font-bold">BGM .MIDI</span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/50 text-amber-200">
-                  Em fase de testes
-                </span>
                 <button
                   type="button"
                   onClick={() => midiFileInputRef.current?.click()}
                   className="px-2 py-0.5 rounded bg-fuchsia-900/80 hover:bg-fuchsia-800 border border-fuchsia-400/60 text-fuchsia-100 cursor-pointer"
                 >
-                  {currentLevel.customMidiBgm ? 'Trocar .MIDI' : 'Importar .mid / .midi'}
+                  {currentLevel.customMidiBgm ? 'Trocar Local' : 'Importar .mid / .midi'}
                 </button>
-                {currentLevel.customMidiBgm && (
+                <label className="flex items-center gap-1 text-[11px]">
+                  <span className="text-cyan-300 font-bold">Nuvem:</span>
+                  <select
+                    value={currentLevel.cloudMidiTrackId || ''}
+                    onChange={e => {
+                      const chosenId = e.target.value;
+                      stopMidiPreview();
+                      if (!chosenId) {
+                        updateCurrentLevel(
+                          draft => {
+                            draft.cloudMidiTrackId = undefined;
+                            draft.cloudMidiTrackName = undefined;
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        );
+                        notify('MIDI da nuvem desmarcada; som padrão restaurado se não houver MIDI local.');
+                        return;
+                      }
+                      const matched = cloudMidiTracks.find(t => t.trackId === chosenId);
+                      updateCurrentLevel(
+                        draft => {
+                          draft.cloudMidiTrackId = chosenId;
+                          draft.cloudMidiTrackName = matched?.title || chosenId;
+                          draft.customMidiBgm = undefined;
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      );
+                      notify(
+                        `MIDI na nuvem "${matched?.title || chosenId}" selecionada (será baixada em JSON e compilada para .midi na execução)!`
+                      );
+                    }}
+                    className="bg-stone-900 border border-cyan-500/50 rounded px-1.5 py-0.5 text-cyan-100 max-w-[200px]"
+                  >
+                    <option value="">-- Som Padrão / Local --</option>
+                    {currentLevel.cloudMidiTrackId &&
+                      !cloudMidiTracks.some(t => t.trackId === currentLevel.cloudMidiTrackId) && (
+                        <option value={currentLevel.cloudMidiTrackId}>
+                          ☁ {currentLevel.cloudMidiTrackName || currentLevel.cloudMidiTrackId} (Offline/Indisp.)
+                        </option>
+                      )}
+                    {cloudMidiTracks.map(track => (
+                      <option key={track.trackId} value={track.trackId}>
+                        ☁ {track.title} ({track.bpm} BPM • {track.notesCount} notas)
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={cloudMidiBusy}
+                  onClick={() => cloudMidiUploadInputRef.current?.click()}
+                  title="Enviar um arquivo .mid / .midi para a nuvem em formato JSON (para seleção nos mapas)"
+                  className="px-2 py-0.5 rounded bg-cyan-950/90 hover:bg-cyan-900 disabled:opacity-50 border border-cyan-400/60 text-cyan-100 flex items-center gap-1 cursor-pointer"
+                >
+                  <CloudUpload className="w-3 h-3 text-cyan-300" />
+                  <span>{cloudMidiBusy ? 'Enviando...' : 'Subir .MIDI Nuvem'}</span>
+                </button>
+                <input
+                  ref={cloudMidiUploadInputRef}
+                  type="file"
+                  accept=".mid,.midi,audio/midi,audio/x-midi"
+                  onChange={async e => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setCloudMidiBusy(true);
+                    try {
+                      if (!authUser) {
+                        await signInWithGoogle();
+                      }
+                      const buf = await file.arrayBuffer();
+                      const uploaded = await uploadMidiFileToCloud(buf, file.name);
+                      setCloudMidiTracks(prev => [
+                        uploaded,
+                        ...prev.filter(t => t.trackId !== uploaded.trackId),
+                      ]);
+                      stopMidiPreview();
+                      updateCurrentLevel(
+                        draft => {
+                          draft.cloudMidiTrackId = uploaded.trackId;
+                          draft.cloudMidiTrackName = uploaded.title;
+                          draft.customMidiBgm = undefined;
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      );
+                      notify(
+                        `MIDI "${uploaded.title}" enviado à nuvem em JSON (${uploaded.notesCount} notas) e vinculado a esta fase!`
+                      );
+                    } catch (err) {
+                      notifyError(
+                        err instanceof Error ? err.message : 'Falha ao enviar MIDI para a nuvem.'
+                      );
+                    } finally {
+                      setCloudMidiBusy(false);
+                      if (cloudMidiUploadInputRef.current) {
+                        cloudMidiUploadInputRef.current.value = '';
+                      }
+                    }
+                  }}
+                  className="hidden"
+                />
+                {currentLevel.customMidiBgm && !currentLevel.cloudMidiTrackId && (
+                  <button
+                    type="button"
+                    disabled={cloudMidiBusy}
+                    onClick={async () => {
+                      if (!currentLevel.customMidiBgm) return;
+                      setCloudMidiBusy(true);
+                      try {
+                        if (!authUser) {
+                          await signInWithGoogle();
+                        }
+                        const uploaded = await uploadCustomMidiJsonToCloud(currentLevel.customMidiBgm);
+                        setCloudMidiTracks(prev => [
+                          uploaded,
+                          ...prev.filter(t => t.trackId !== uploaded.trackId),
+                        ]);
+                        updateCurrentLevel(
+                          draft => {
+                            draft.cloudMidiTrackId = uploaded.trackId;
+                            draft.cloudMidiTrackName = uploaded.title;
+                            draft.customMidiBgm = undefined;
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        );
+                        notify(`MIDI "${uploaded.title}" publicada na nuvem (JSON) e selecionada!`);
+                      } catch (err) {
+                        notifyError(
+                          err instanceof Error ? err.message : 'Falha ao publicar MIDI local na nuvem.'
+                        );
+                      } finally {
+                        setCloudMidiBusy(false);
+                      }
+                    }}
+                    title="Publicar esta MIDI local na nuvem (formato JSON)"
+                    className="px-2 py-0.5 rounded bg-indigo-950/90 hover:bg-indigo-900 disabled:opacity-50 border border-indigo-400/60 text-indigo-100 cursor-pointer"
+                  >
+                    ☁ Publicar Local
+                  </button>
+                )}
+                {(currentLevel.customMidiBgm || currentLevel.cloudMidiTrackId) && (
                   <>
                     <span className="text-[11px] text-emerald-200 font-bold">
-                      {currentLevel.customMidiBgm.name} ({currentLevel.customMidiBgm.bpm} BPM • {currentLevel.customMidiBgm.notes.length} notas)
+                      {currentLevel.cloudMidiTrackId
+                        ? `☁ ${currentLevel.cloudMidiTrackName || currentLevel.cloudMidiTrackId} (JSON → .mid)`
+                        : `${currentLevel.customMidiBgm!.name} (${currentLevel.customMidiBgm!.bpm} BPM • ${currentLevel.customMidiBgm!.notes.length} notas)`}
                     </span>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (!currentLevel.customMidiBgm) return;
+                      onClick={async () => {
                         if (isPreviewingMidi) {
                           stopMidiPreview();
-                        } else {
-                          const sound = SoundEngine.get();
-                          sound.resume();
+                          return;
+                        }
+                        const sound = SoundEngine.get();
+                        sound.resume();
+                        if (currentLevel.cloudMidiTrackId) {
+                          setCloudMidiBusy(true);
+                          try {
+                            const compiled = await downloadAndCompileCloudMidiTrack(
+                              currentLevel.cloudMidiTrackId
+                            );
+                            if (compiled) {
+                              sound.playCustomMidi(compiled.bgm);
+                              isPreviewingMidiRef.current = true;
+                              setIsPreviewingMidi(true);
+                              notify(`Prévia compilada (.mid) da nuvem: ${compiled.title}`);
+                            } else {
+                              sound.playMusic(
+                                currentLevel.musicTrack ||
+                                  (currentLevel.theme as Parameters<typeof sound.playMusic>[0]) ||
+                                  'overworld'
+                              );
+                              isPreviewingMidiRef.current = true;
+                              setIsPreviewingMidi(true);
+                              notify('MIDI na nuvem ausente/indisponível — executando som padrão.');
+                            }
+                          } finally {
+                            setCloudMidiBusy(false);
+                          }
+                        } else if (currentLevel.customMidiBgm) {
                           sound.playCustomMidi(currentLevel.customMidiBgm);
                           isPreviewingMidiRef.current = true;
                           setIsPreviewingMidi(true);
@@ -5303,35 +5509,69 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     >
                       {isPreviewingMidi ? '⏹ Parar' : '▶ Prévia'}
                     </button>
-                      <button
-                        type="button"
-                        onClick={handleExportWorldModeJson}
-                        title="Exportar fase JSON já com esta trilha MIDI vinculada para o Modo World"
-                        className="px-2 py-0.5 rounded bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-200 cursor-pointer"
-                      >
-                        Exportar JSON c/ MIDI
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          stopMidiPreview();
-                          updateCurrentLevel(
-                            draft => {
-                              draft.customMidiBgm = undefined;
-                              return draft;
-                            },
-                            { recordUndo: true }
+                    <button
+                      type="button"
+                      disabled={cloudMidiBusy}
+                      onClick={async () => {
+                        if (currentLevel.cloudMidiTrackId) {
+                          setCloudMidiBusy(true);
+                          try {
+                            const compiled = await downloadAndCompileCloudMidiTrack(
+                              currentLevel.cloudMidiTrackId
+                            );
+                            if (!compiled) {
+                              notifyError('MIDI na nuvem indisponível para compilar em .mid agora.');
+                              return;
+                            }
+                            triggerDownloadCompiledMidiFile(compiled.bgm, compiled.title);
+                            notify(`Arquivo "${compiled.title}.mid" compilado da nuvem e baixado!`);
+                          } finally {
+                            setCloudMidiBusy(false);
+                          }
+                        } else if (currentLevel.customMidiBgm) {
+                          triggerDownloadCompiledMidiFile(
+                            currentLevel.customMidiBgm,
+                            currentLevel.customMidiBgm.name
                           );
-                          notify('BGM MIDI removida; música do tema restaurada.');
-                        }}
-                        className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 border border-red-500/50 text-red-200 cursor-pointer"
-                      >
-                        Remover MIDI
-                      </button>
-                    </>
-                  )}
-                </div>
+                          notify(`Arquivo "${currentLevel.customMidiBgm.name}.mid" compilado e baixado!`);
+                        }
+                      }}
+                      title="Baixar JSON e compilar em arquivo binário .mid"
+                      className="px-2 py-0.5 rounded bg-sky-950/90 hover:bg-sky-900 border border-sky-500/60 text-sky-200 cursor-pointer"
+                    >
+                      ⬇ Compilar .MID
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleExportWorldModeJson}
+                      title="Exportar fase JSON já com esta trilha MIDI vinculada para o Modo World"
+                      className="px-2 py-0.5 rounded bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-200 cursor-pointer"
+                    >
+                      Exportar JSON c/ MIDI
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopMidiPreview();
+                        updateCurrentLevel(
+                          draft => {
+                            draft.customMidiBgm = undefined;
+                            draft.cloudMidiTrackId = undefined;
+                            draft.cloudMidiTrackName = undefined;
+                            return draft;
+                          },
+                          { recordUndo: true }
+                        );
+                        notify('BGM MIDI removida; música padrão do tema restaurada.');
+                      }}
+                      className="px-2 py-0.5 rounded bg-red-950/90 hover:bg-red-900 border border-red-500/50 text-red-200 cursor-pointer"
+                    >
+                      Remover MIDI
+                    </button>
+                  </>
+                )}
               </div>
+            </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-stone-800/80">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -5789,6 +6029,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                           if (normLevelHex) nd.hexId = normLevelHex;
                           nd.theme = currentLevel.theme;
                           nd.customMidiBgm = levelMidiCopy;
+                          nd.cloudMidiTrackId = currentLevel.cloudMidiTrackId;
+                          nd.cloudMidiTrackName = currentLevel.cloudMidiTrackName;
                         }
                       }, true);
                       const nextDraft = cloneWorldMapJson(worldDraft);
@@ -5801,13 +6043,17 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         if (normLevelHex) nd.hexId = normLevelHex;
                         nd.theme = currentLevel.theme;
                         nd.customMidiBgm = levelMidiCopy;
+                        nd.cloudMidiTrackId = currentLevel.cloudMidiTrackId;
+                        nd.cloudMidiTrackName = currentLevel.cloudMidiTrackName;
                         onApplyWorldMapJson?.(nextDraft, openWorldMode, {
                           islandId: isl?.id,
                           nodeId: nd.id,
                         });
                         if (!openWorldMode) {
                           notify(
-                            levelMidiCopy
+                            currentLevel.cloudMidiTrackId
+                              ? `Fase JSON "${currentLevel.name}" + MIDI Nuvem "${currentLevel.cloudMidiTrackName || currentLevel.cloudMidiTrackId}" vinculada em ${nd.code} (${nd.title})!`
+                              : levelMidiCopy
                               ? `Fase JSON "${currentLevel.name}" + MIDI "${levelMidiCopy.name}" vinculada em ${nd.code} (${nd.title})!`
                               : `Fase JSON "${currentLevel.name}" vinculada em ${nd.code} (${nd.title}) no Modo World!`
                           );
@@ -5819,7 +6065,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   title="Vincula esta fase JSON (incluindo sua música .MIDI) diretamente ao nó selecionado do Modo World"
                   className="px-2.5 py-1 rounded bg-fuchsia-700 hover:bg-fuchsia-600 text-white font-bold cursor-pointer"
                 >
-                  Vincular Fase JSON{currentLevel.customMidiBgm ? ' (+MIDI)' : ''} ao Nó
+                  Vincular Fase JSON{currentLevel.customMidiBgm || currentLevel.cloudMidiTrackId ? ' (+MIDI)' : ''} ao Nó
                 </button>
                 <button
                   type="button"
@@ -5841,6 +6087,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         if (normLevelHex) nd.hexId = normLevelHex;
                         nd.theme = currentLevel.theme;
                         nd.customMidiBgm = levelMidiCopy;
+                        nd.cloudMidiTrackId = currentLevel.cloudMidiTrackId;
+                        nd.cloudMidiTrackName = currentLevel.cloudMidiTrackName;
                       }
                     }, true);
                     const nextDraft = cloneWorldMapJson(worldDraft);
@@ -5853,6 +6101,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       if (normLevelHex) nd.hexId = normLevelHex;
                       nd.theme = currentLevel.theme;
                       nd.customMidiBgm = levelMidiCopy;
+                      nd.cloudMidiTrackId = currentLevel.cloudMidiTrackId;
+                      nd.cloudMidiTrackName = currentLevel.cloudMidiTrackName;
                       onApplyWorldMapJson?.(nextDraft, true, {
                         islandId: isl?.id,
                         nodeId: nd.id,

@@ -151,12 +151,33 @@ import {
   findNestedArrayPath,
   stripUndefinedDeep,
 } from '../src/game/worldOnline.ts';
-import { levelDataToFirestorePayload } from '../src/game/communityLevels.ts';
+import {
+  buildCommunityLevelDocument,
+  firestoreDocToCommunityLevel,
+  levelDataToFirestorePayload,
+  COMMUNITY_MAX_BLOCKS,
+  COMMUNITY_TITLE_MAX_LEN,
+  COMMUNITY_DESC_MAX_LEN,
+} from '../src/game/communityLevels.ts';
 import {
   buildTestStandardMidiBytes,
+  compileCloudMidiJsonToMidiExecution,
+  compileCustomMidiBgmToStandardMidiBytes,
   parseMidiFileToCustomBgm,
   sanitizeCustomMidiBgm,
 } from '../src/game/midiBgm.ts';
+import {
+  REPO_MIDI_TRACKS,
+  getRepositoryDefaultMidiBgm,
+  listLoadedRepositoryMidiTracks,
+  setRepositoryMidiDisabledForTest,
+} from '../src/game/midiRepo.ts';
+import {
+  buildCloudMidiTrackDocument,
+  downloadAndCompileCloudMidiTrack,
+  resolveLevelCloudMidiForExecution,
+} from '../src/game/cloudMidi.ts';
+import { SoundEngine } from '../src/game/audio.ts';
 import { CameraSystem } from '../src/game/camera.ts';
 import { EnemySpawnManager } from '../src/game/enemySpawnManager.ts';
 import { AchievementManager } from '../src/game/achievements.ts';
@@ -235,7 +256,6 @@ import {
   resolveTvRemoteAction,
   findBestSpatialCandidateIndex,
 } from '../src/game/smartTv.ts';
-import { SoundEngine } from '../src/game/audio.ts';
 import {
   COMMERCIAL_SKIP_DELAY_SECONDS,
   WAZZIMAGIYGG_COMMERCIALS,
@@ -247,13 +267,6 @@ import {
   getNextCommercialInRotation,
   getPrimaryWazzimaCommercial,
 } from '../src/game/commercials.ts';
-import {
-  buildCommunityLevelDocument,
-  firestoreDocToCommunityLevel,
-  COMMUNITY_MAX_BLOCKS,
-  COMMUNITY_TITLE_MAX_LEN,
-  COMMUNITY_DESC_MAX_LEN,
-} from '../src/game/communityLevels.ts';
 import {
   EDITOR_MAX_LEVEL_WIDTH,
   MESSAGE_BLOCK_MAX_LEN,
@@ -5485,14 +5498,32 @@ async function runR116FixesTests() {
       'Botão Azul já usado não pode reaparecer ao retornar de subárea antes de morrer'
     );
 
-    // 3. Após morrer na fase (killMario / respawn), os botões voltam a aparecer
+    // 3. R1.02.1L4.4: Após morrer na fase, Botão Azul permanece desaparecido (uso único no cenário), enquanto o Ciano pode voltar
+    const cySpawn = warpEngine.spawnCarryableObject('p_switch_cyan', w1Blue!.x + 24, w1Blue!.y);
+    assert.ok(cySpawn);
+    warpEngine.marioX = cySpawn!.x;
+    warpEngine.marioY = cySpawn!.y - 18;
+    warpEngine.marioVy = 4.0;
+    warpEngine.update(16.67);
+    assert.equal(warpEngine.usedPSwitchKindsBeforeDeath.has('p_switch_blue'), true);
+    assert.equal(warpEngine.usedPSwitchKindsBeforeDeath.has('p_switch_cyan'), true);
+
     warpEngine.killMario(false);
-    assert.equal(warpEngine.usedPSwitchKindsBeforeDeath.size, 0);
+    assert.equal(
+      warpEngine.usedPSwitchKindsBeforeDeath.has('p_switch_blue'),
+      true,
+      'R1.02.1L4.4: Botão Azul já utilizado no cenário deve permanecer consumido após morrer'
+    );
+    assert.equal(
+      warpEngine.usedPSwitchKindsBeforeDeath.has('p_switch_cyan'),
+      false,
+      'Botão Ciano deve resetar ao morrer na fase'
+    );
     warpEngine.loadLevel(createStandardSmwW1Fixture(), false, true, false);
     assert.equal(
       warpEngine.carryables.some(c => c.kind === 'p_switch_blue'),
-      true,
-      'Após morrer na fase, o Botão Azul deve voltar a aparecer no respawn'
+      false,
+      'R1.02.1L4.4: Após morrer na fase, o Botão Azul usado na primeira vez não deve reaparecer no cenário'
     );
 
     // 4. Exceção: nos Palácios dos Botões, Azul e Ciano podem reaparecer mesmo antes de morrer
@@ -7916,6 +7947,277 @@ async function runR126N90PipeEntryAndMidiTests() {
   });
 }
 
+async function runR1021L44AndMidiTests() {
+  console.log('\n[16] Correção R1.02.1L4.4 (Switch Azul), MIDIs Padrão do Repositório e R1.02.18D.4 (Nuvem MIDI JSON -> .midi)...');
+
+  await test('R1.02.1L4.4: Switch Azul desaparece após 1o uso e reverte blocos ao morrer sem prender moedas', () => {
+    const engine = createFreshEngine();
+    const base = createWorld1_1();
+    const blueX = 64;
+    const blueY = 192;
+    const coinPositions = [
+      { x: 112, y: 176 },
+      { x: 128, y: 176 },
+      { x: 144, y: 176 },
+    ];
+    base.enemies = [];
+    base.coins = coinPositions.map(c => ({ ...c }));
+    base.carryables = [{ kind: 'p_switch_blue', x: blueX, y: blueY }];
+    // Garante vazio nos tiles das moedas antes do switch
+    for (const c of coinPositions) {
+      base.tiles[Math.floor(c.y / 16)][Math.floor(c.x / 16)] = null;
+    }
+
+    engine.playCustomLevel(base, false);
+    engine.intermissionTimer = 0;
+    engine.enemies = [];
+    stepEngine(engine, 5);
+    assert.equal(engine.carryables.filter(c => c.kind === 'p_switch_blue').length, 1);
+
+    // Mario pisa no Switch Azul móvel
+    const blueObj = engine.carryables.find(c => c.kind === 'p_switch_blue')!;
+    engine.marioX = blueObj.x;
+    engine.marioY = blueObj.y - 18;
+    engine.marioVy = 4.5;
+    engine.marioGrounded = false;
+    engine.update(16.67);
+
+    assert.equal(blueObj.pressed, true, 'Switch Azul deve marcar como pressionado');
+    assert.ok(engine.pSwitchBlueTimer > 0, 'Temporizador do Switch Azul deve estar ativo');
+    assert.equal(
+      engine.items.filter(i => i.type === 'coin').length,
+      0,
+      'Moedas devem virar blocos enquanto Switch Azul está ativo'
+    );
+    for (const c of coinPositions) {
+      const tile = engine.level.tiles[Math.floor(c.y / 16)][Math.floor(c.x / 16)];
+      assert.equal(tile?.type, 'brick', 'Cada moeda deve virar um tile brick enquanto ativo');
+    }
+
+    // Avança 20 frames -> Switch Azul desaparece após uso no cenário
+    stepEngine(engine, 20);
+    assert.equal(
+      engine.carryables.some(c => c.kind === 'p_switch_blue'),
+      false,
+      'Switch Azul deve desaparecer do cenário após usado pela primeira vez'
+    );
+
+    // Mario morre com o Switch Azul ainda ativo
+    engine.killMario(false);
+    // Imediatamente após killMario, os tiles brick temporários não podem mais existir na level mutada
+    for (const c of coinPositions) {
+      const tile = engine.level.tiles[Math.floor(c.y / 16)][Math.floor(c.x / 16)];
+      assert.equal(tile, null, 'Tiles brick temporários devem ser revertidos imediatamente na morte');
+    }
+
+    // Simula respawn na mesma fase (isRespawn = true)
+    engine.loadLevel(engine.level, false, true, false);
+    assert.equal(
+      engine.items.filter(i => i.type === 'coin').length,
+      coinPositions.length,
+      'Todas as moedas originais devem retornar no respawn'
+    );
+    for (const c of coinPositions) {
+      const tile = engine.level.tiles[Math.floor(c.y / 16)][Math.floor(c.x / 16)];
+      assert.equal(
+        tile,
+        null,
+        'CRÍTICO: Nenhuma moeda pode ficar presa dentro de bloco brick após morrer com Switch Azul ativo'
+      );
+    }
+    assert.equal(
+      engine.carryables.some(c => c.kind === 'p_switch_blue'),
+      false,
+      'Switch Azul já usado na primeira vez não pode reaparecer no mesmo cenário após respawn'
+    );
+
+    // Entrar novamente do zero (não-respawn) reinicia normalmente o cenário
+    engine.playCustomLevel(base, false);
+    assert.equal(
+      engine.carryables.filter(c => c.kind === 'p_switch_blue').length,
+      1,
+      'Entrada nova na fase deve permitir usar o Switch Azul na primeira vez novamente'
+    );
+  });
+
+  await test('Arquivos MIDI padrão do repositório representam fases do jogo e fazem fallback sem arquivos', () => {
+    const sound = SoundEngine.get();
+    try {
+      setRepositoryMidiDisabledForTest(false);
+      const loadedKeys = listLoadedRepositoryMidiTracks();
+      for (const track of REPO_MIDI_TRACKS) {
+        assert.ok(loadedKeys.includes(track), `Track padrão .mid deve existir no repositório: ${track}`);
+        const bgm = getRepositoryDefaultMidiBgm(track);
+        assert.ok(bgm && bgm.notes.length >= 16, `MIDI padrão "${track}.mid" deve compilar notas válidas`);
+      }
+
+      sound.playMusic('overworld');
+      const statusWithRepo = sound.getStatus();
+      assert.equal(statusWithRepo.currentTrack, 'overworld', 'currentTrack deve manter overworld');
+      assert.equal(statusWithRepo.activeMidiSource, 'repo_midi', 'Deve reproduzir arquivo MIDI padrão do repositório');
+
+      // Simula ausência de arquivos .mid no repositório -> passa a música padrão sintetizada do projeto
+      setRepositoryMidiDisabledForTest(true);
+      sound.playMusic('overworld');
+      const statusFallback = sound.getStatus();
+      assert.equal(statusFallback.currentTrack, 'overworld');
+      assert.equal(
+        statusFallback.activeMidiSource,
+        'none',
+        'Na ausência de arquivos MIDI no repositório, deve executar a música sintetizada padrão'
+      );
+      assert.ok(
+        (sound as unknown as { currentScore: unknown[] }).currentScore.length > 0,
+        'Partitura sintetizada padrão do projeto deve estar ativa no fallback'
+      );
+    } finally {
+      setRepositoryMidiDisabledForTest(false);
+      sound.stopMusic();
+    }
+  });
+
+  await test('R1.02.18D.4: Nuvem MIDI (JSON -> compila .midi) + seleção em mapas + fallback padrão', async () => {
+    const sampleBytes = buildTestStandardMidiBytes([
+      { deltaTicks: 0, durationTicks: 120, midiNote: 60 },
+      { deltaTicks: 120, durationTicks: 120, midiNote: 64 },
+      { deltaTicks: 120, durationTicks: 120, midiNote: 67 },
+      { deltaTicks: 120, durationTicks: 120, midiNote: 72 },
+    ]);
+    const parsedMidi = parseMidiFileToCustomBgm(sampleBytes, 'tema_nuvem.mid');
+    const cloudDoc = buildCloudMidiTrackDocument(
+      parsedMidi,
+      { uid: 'creator_uid_1', displayName: 'Criador Nuvem' },
+      { trackId: 'midi_tema_nuvem_1', titleOverride: 'Tema Nuvem' }
+    );
+    assert.equal(findNestedArrayPath(cloudDoc), null, 'Documento midi_tracks JSON não pode ter arrays aninhados');
+    assert.equal(cloudDoc.notesCount, cloudDoc.notes.length);
+
+    // Simula download do JSON da nuvem + compilação em binário .midi
+    const cloudStore = new Map<string, Record<string, unknown>>([
+      [
+        cloudDoc.trackId,
+        {
+          ...cloudDoc,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+      ],
+    ]);
+    const mockFetcher = async (trackId: string) => cloudStore.get(trackId) ?? null;
+
+    const compiledBinary = compileCustomMidiBgmToStandardMidiBytes(parsedMidi);
+    assert.equal(
+      String.fromCharCode(compiledBinary[0], compiledBinary[1], compiledBinary[2], compiledBinary[3]),
+      'MThd',
+      'Compilador deve gerar cabeçalho SMF MThd válido'
+    );
+    const compiledFromJson = compileCloudMidiJsonToMidiExecution(cloudDoc, 'tema_nuvem.mid');
+    assert.ok(compiledFromJson && compiledFromJson.bgm.notes.length > 0);
+
+    const dlResult = await downloadAndCompileCloudMidiTrack(cloudDoc.trackId, {
+      fetcher: mockFetcher,
+    });
+    assert.ok(dlResult, 'Download + compilação da nuvem deve retornar resultado válido');
+    assert.equal(
+      String.fromCharCode(
+        dlResult!.compiledMidiBytes[0],
+        dlResult!.compiledMidiBytes[1],
+        dlResult!.compiledMidiBytes[2],
+        dlResult!.compiledMidiBytes[3]
+      ),
+      'MThd'
+    );
+
+    // Fase editada selecionando MIDI por nuvem (preservado em JSON, Comunidade e Modo World)
+    const edited = createBlankCustomLevel('MAPA NUVEM MIDI', 'overworld', 60);
+    edited.cloudMidiTrackId = cloudDoc.trackId;
+    edited.cloudMidiTrackName = cloudDoc.title;
+    edited.customMidiBgm = undefined;
+
+    const jsonText = serializeLevelToFileJson(edited);
+    const reimported = parseImportedLevelFile(jsonText);
+    assert.equal(reimported.cloudMidiTrackId, cloudDoc.trackId);
+    assert.equal(reimported.cloudMidiTrackName, cloudDoc.title);
+
+    const communityDoc = buildCommunityLevelDocument(
+      reimported,
+      { uid: 'creator_uid_1', displayName: 'Criador' },
+      { levelId: 'lvl_cloud_midi_1' }
+    );
+    assert.equal(findNestedArrayPath(communityDoc), null);
+    const communityRec = firestoreDocToCommunityLevel('lvl_cloud_midi_1', communityDoc as unknown as Record<string, unknown>);
+    assert.equal(communityRec.level.cloudMidiTrackId, cloudDoc.trackId);
+
+    const worldNodeStage = resolveWorldStageForNode(
+      {
+        id: 'wiki-1-overworld',
+        order: 0,
+        code: '1-1',
+        title: 'Nó Nuvem MIDI',
+        subtitle: '',
+        theme: 'overworld',
+        mapX: 20,
+        mapY: 50,
+        stageKey: `custom:${reimported.id}`,
+        cloudMidiTrackId: cloudDoc.trackId,
+        cloudMidiTrackName: cloudDoc.title,
+      },
+      [reimported],
+      'Mundo 1'
+    );
+    assert.equal(worldNodeStage.cloudMidiTrackId, cloudDoc.trackId);
+
+    // Execução com Nuvem disponível -> compila .mid e reproduz custom_midi
+    const resolvedAvailable = await resolveLevelCloudMidiForExecution(worldNodeStage, {
+      fetcher: mockFetcher,
+    });
+    assert.equal(resolvedAvailable.source, 'cloud_midi_compiled');
+    assert.ok(resolvedAvailable.compiledMidiBytes && resolvedAvailable.compiledMidiBytes.byteLength > 20);
+    assert.ok(resolvedAvailable.level.customMidiBgm && resolvedAvailable.level.customMidiBgm.notes.length > 0);
+
+    const sound = SoundEngine.get();
+    try {
+      const execEngine = createFreshEngine();
+      execEngine.startSmwStage(resolvedAvailable.level, true);
+      assert.equal(sound.getStatus().currentTrack, 'custom_midi');
+      assert.equal(sound.getStatus().activeMidiSource, 'custom_midi');
+
+      // Ausência/indisponibilidade do MIDI na nuvem -> executa som padrão sem erro
+      const resolvedMissing = await resolveLevelCloudMidiForExecution(
+        { ...worldNodeStage, cloudMidiTrackId: 'midi_inexistente_offline' },
+        { fetcher: mockFetcher }
+      );
+      assert.equal(resolvedMissing.source, 'fallback_default');
+      assert.equal(resolvedMissing.level.customMidiBgm, undefined);
+
+      const fallbackEngine = createFreshEngine();
+      fallbackEngine.startSmwStage(resolvedMissing.level, true);
+      assert.equal(sound.getStatus().currentTrack, 'overworld');
+
+      // Indisponibilidade por erro de rede no hook assíncrono do engine também faz fallback para som padrão
+      let asyncCbDone = false;
+      const hookEngine = createFreshEngine();
+      hookEngine.onCloudMidiResolveNeeded = (_trackId, cb) => {
+        cb(null);
+        asyncCbDone = true;
+      };
+      hookEngine.playCustomLevel(resolvedAvailable.level, false);
+      assert.equal(asyncCbDone, true);
+      assert.equal(sound.getStatus().currentTrack, 'overworld');
+    } finally {
+      sound.stopMusic();
+    }
+
+    // Regras de segurança e blueprint devem conter midi_tracks + cloudMidiTrackId
+    const rulesText = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    const blueprintText = fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8');
+    assert.ok(rulesText.includes('match /midi_tracks/{trackId}'));
+    assert.ok(rulesText.includes('cloudMidiTrackId'));
+    assert.ok(blueprintText.includes('"CloudMidiTrack"'));
+    assert.ok(blueprintText.includes('"/midi_tracks/{trackId}"'));
+  });
+}
+
 async function main() {
   console.log('=== Super Mario TypeScript — Suíte de Testes de Regressão (R0.15.6J.3 + R0.15.0.6L.4 + RW0.15.0.1DM.4 + RW0.15.0.PW.4 + R1.16.*) ===');
   await runPhysicsTests();
@@ -7933,6 +8235,7 @@ async function main() {
   await runEndingCreditsTests();
   await runLunarMagicEnrichmentAndSecurityTests();
   await runR126N90PipeEntryAndMidiTests();
+  await runR1021L44AndMidiTests();
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

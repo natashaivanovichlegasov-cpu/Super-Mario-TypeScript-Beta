@@ -713,6 +713,18 @@ export async function uploadWorldOnlineStage(
         }))
       : undefined,
     customMidiBgm: sanitizeCustomMidiBgm(sanitized.customMidiBgm),
+    cloudMidiTrackId:
+      typeof sanitized.cloudMidiTrackId === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(sanitized.cloudMidiTrackId.trim())
+        ? sanitized.cloudMidiTrackId.trim()
+        : undefined,
+    cloudMidiTrackName:
+      typeof sanitized.cloudMidiTrackId === 'string' &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(sanitized.cloudMidiTrackId.trim()) &&
+      typeof sanitized.cloudMidiTrackName === 'string' &&
+      sanitized.cloudMidiTrackName.trim()
+        ? sanitized.cloudMidiTrackName.trim().slice(0, 64)
+        : undefined,
     isFinalCastle: Boolean(options?.isFinalCastle ?? sanitized.isFinalCastle),
     uploadedByUid: user.uid,
     levelPayload: payload,
