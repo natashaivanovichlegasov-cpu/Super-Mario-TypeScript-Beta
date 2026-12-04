@@ -9,6 +9,15 @@ import { getRepositoryDefaultMidiBgm, RepoMusicTrack } from './midiRepo.ts';
 
 type Note = [freq: number, duration: number];
 
+export interface CreditsPlaybackState {
+  track: string;
+  isMidi: boolean;
+  durationSec: number | null;
+  elapsedSec: number | null;
+  isActivelyPlaying: boolean;
+  isPaused: boolean;
+}
+
 // Standard Note Frequencies (Hz)
 const N = {
   REST: 0,
@@ -212,6 +221,38 @@ export class SoundEngine {
       commercialSuspended: this.commercialSuspended,
       activeMidiSource: this.activeMidiSource,
       activeMidiName: this.activeCustomMidi?.name ?? null,
+    };
+  }
+
+  public getCreditsPlaybackState(): CreditsPlaybackState {
+    const repoCredits = getRepositoryDefaultMidiBgm('credits');
+    const isMidi =
+      this.currentTrack === 'credits' &&
+      this.activeCustomMidi !== null &&
+      this.activeCustomMidi.notes.length > 0;
+    const durationSec = isMidi
+      ? this.activeCustomMidi!.durationSec
+      : repoCredits?.durationSec ?? null;
+    const isPaused = this.musicPaused || this.commercialSuspended;
+    const isActivelyPlaying =
+      isMidi &&
+      !isPaused &&
+      this.musicEnabled &&
+      this.customMidiTimer !== null &&
+      this.ctx?.state === 'running' &&
+      this.customMidiStartTime > 0;
+    const elapsedSec =
+      isActivelyPlaying && this.ctx
+        ? Math.max(0, this.ctx.currentTime - this.customMidiStartTime)
+        : null;
+
+    return {
+      track: this.currentTrack,
+      isMidi,
+      durationSec,
+      elapsedSec,
+      isActivelyPlaying,
+      isPaused,
     };
   }
 

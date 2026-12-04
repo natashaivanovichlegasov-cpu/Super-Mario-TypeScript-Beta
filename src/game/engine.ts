@@ -38,7 +38,7 @@ import {
   MESSAGE_BLOCK_MAX_LEN,
 } from './types.ts';
 import { SpriteAtlas, NES_COLORS } from './sprites.ts';
-import { SoundEngine } from './audio.ts';
+import { SoundEngine, type CreditsPlaybackState } from './audio.ts';
 import { CustomMidiBgm } from './midiBgm.ts';
 import { ParticleSystem, type EnemyDefeatKind } from './particles.ts';
 import { EnemySpawnManager } from './enemySpawnManager.ts';
@@ -8615,6 +8615,10 @@ export class GameEngine {
     this.persistRunScoreToRanking();
     this.sound.stopMusic();
     this.sound.playMusic('credits');
+  }
+
+  public getCreditsPlaybackState(): CreditsPlaybackState {
+    return this.sound.getCreditsPlaybackState();
   }
 
   public finishEndingCredits() {

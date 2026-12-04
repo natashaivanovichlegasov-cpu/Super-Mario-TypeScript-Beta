@@ -258,6 +258,9 @@ import {
   CREDITS_MONSTER_CAST,
   CREDITS_SECTIONS,
   CREDITS_TIMING,
+  DEFAULT_CREDITS_FALLBACK_DURATION_SEC,
+  getCreditsTiming,
+  getCreditsTimingForDuration,
   resolveCreditsPhase,
 } from '../src/game/creditsData.ts';
 import { buildStraightPathSvgData } from '../src/components/Smb3WorldBoardSvg.tsx';
@@ -7539,6 +7542,48 @@ async function runEndingCreditsTests() {
     assert.ok(canvasSrc.includes('EndingCreditsOverlay'));
     assert.ok(canvasSrc.includes('handleCompleteEndingCredits'));
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.31.CR.1'));
+  });
+
+  await test('Tempo dos créditos acompanha a duração de credits.mid e adapta dinamicamente com fallback seguro', () => {
+    const creditsMidi = getRepositoryDefaultMidiBgm('credits');
+    assert.ok(creditsMidi && creditsMidi.durationSec > 90, 'credits.mid deve estar carregado do repositório');
+    assert.equal(CREDITS_TIMING.targetMidiDurationSec, creditsMidi!.durationSec);
+    assert.ok(
+      CREDITS_TIMING.totalDurationSec <= creditsMidi!.durationSec &&
+        CREDITS_TIMING.totalDurationSec >= creditsMidi!.durationSec - 4,
+      `Duração ativa dos créditos (${CREDITS_TIMING.totalDurationSec}s) deve acompanhar credits.mid (${creditsMidi!.durationSec}s)`
+    );
+
+    const beforeEnd = resolveCreditsPhase(CREDITS_TIMING.totalDurationSec - 0.1, CREDITS_TIMING);
+    assert.equal(beforeEnd.phase, 'monsters');
+    const atTrackEnd = resolveCreditsPhase(creditsMidi!.durationSec, CREDITS_TIMING);
+    assert.equal(atTrackEnd.phase, 'fim');
+
+    // Escala dinâmica para diferentes durações de MIDI (curta, média e longa)
+    for (const dur of [24, 90, 200]) {
+      const scaled = getCreditsTimingForDuration(dur);
+      assert.equal(scaled.targetMidiDurationSec, dur);
+      assert.ok(scaled.totalDurationSec < dur && scaled.totalDurationSec >= dur - 4);
+      assert.equal(resolveCreditsPhase(0, scaled).phase, 'journey');
+      assert.equal(resolveCreditsPhase(dur, scaled).phase, 'fim');
+    }
+
+    // Fallback seguro quando credits.mid está ausente/desabilitado
+    setRepositoryMidiDisabledForTest(true);
+    try {
+      const fallback = getCreditsTiming();
+      assert.equal(fallback.targetMidiDurationSec, null);
+      assert.equal(fallback.totalDurationSec, DEFAULT_CREDITS_FALLBACK_DURATION_SEC);
+      assert.equal(resolveCreditsPhase(fallback.totalDurationSec + 0.5, fallback).phase, 'fim');
+    } finally {
+      setRepositoryMidiDisabledForTest(false);
+    }
+
+    const playback = SoundEngine.get().getCreditsPlaybackState();
+    assert.equal(playback.durationSec, creditsMidi!.durationSec);
+    const overlaySrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EndingCreditsOverlay.tsx'), 'utf8');
+    assert.ok(overlaySrc.includes('getCreditsPlaybackState'));
+    assert.ok(overlaySrc.includes('getCreditsTimingForDuration'));
   });
 
   await test('Fases do Modo World (Mundos 1-7, Submundos 1-7, Biomas 0115..011C e Palácios) são maiores e estruturalmente distintas entre si', () => {

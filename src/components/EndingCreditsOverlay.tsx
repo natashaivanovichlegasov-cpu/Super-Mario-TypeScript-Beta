@@ -12,11 +12,13 @@ import {
   CREDITS_JOURNEY_BIOMES,
   CREDITS_MONSTER_CAST,
   CREDITS_SECTIONS,
-  CREDITS_TIMING,
   CreditsJourneyBiome,
   CreditsPhase,
+  getCreditsTiming,
+  getCreditsTimingForDuration,
   resolveCreditsPhase,
 } from '../game/creditsData.ts';
+import { CreditsPlaybackState, SoundEngine } from '../game/audio.ts';
 import { SpriteAtlas } from '../game/sprites.ts';
 import type { EnemyType, LevelTheme } from '../game/types.ts';
 import { FastForward, SkipForward, Sparkles } from 'lucide-react';
@@ -26,6 +28,7 @@ interface EndingCreditsOverlayProps {
   score: number;
   coins: number;
   onComplete: () => void;
+  getPlaybackState?: () => CreditsPlaybackState | null;
 }
 
 const CANVAS_W = 512;
@@ -517,13 +520,18 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
   score,
   coins,
   onComplete,
+  getPlaybackState,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const atlasRef = useRef<SpriteAtlas | null>(null);
   const elapsedRef = useRef<number>(0);
   const fastForwardRef = useRef<boolean>(false);
+  const didFastForwardRef = useRef<boolean>(false);
+  const lastAudioElapsedRef = useRef<number | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const getPlaybackStateRef = useRef(getPlaybackState);
+  getPlaybackStateRef.current = getPlaybackState;
 
   const [phase, setPhase] = useState<CreditsPhase>('journey');
   const [biomeLabel, setBiomeLabel] = useState<string>(CREDITS_JOURNEY_BIOMES[0].label);
@@ -533,6 +541,8 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
 
   const handleFinish = useCallback(() => {
     fastForwardRef.current = false;
+    didFastForwardRef.current = false;
+    lastAudioElapsedRef.current = null;
     setIsFastForward(false);
     onCompleteRef.current();
   }, []);
@@ -541,6 +551,8 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
     if (!isOpen) {
       elapsedRef.current = 0;
       fastForwardRef.current = false;
+      didFastForwardRef.current = false;
+      lastAudioElapsedRef.current = null;
       setIsFastForward(false);
       setPhase('journey');
       return;
@@ -550,6 +562,8 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
       atlasRef.current = SpriteAtlas.get();
     }
     elapsedRef.current = 0;
+    didFastForwardRef.current = false;
+    lastAudioElapsedRef.current = null;
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -559,10 +573,44 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
       const rawDt = Math.min(0.1, Math.max(0, (now - lastTime) / 1000));
       lastTime = now;
 
-      const speedMultiplier = fastForwardRef.current ? 4 : 1;
-      elapsedRef.current += rawDt * speedMultiplier;
+      const playback =
+        getPlaybackStateRef.current?.() ?? SoundEngine.get().getCreditsPlaybackState();
+      const timing =
+        playback?.durationSec && playback.durationSec > 0
+          ? getCreditsTimingForDuration(playback.durationSec)
+          : getCreditsTiming();
+
+      if (fastForwardRef.current) {
+        didFastForwardRef.current = true;
+        elapsedRef.current += rawDt * 4;
+        if (playback?.isActivelyPlaying && playback.elapsedSec !== null) {
+          lastAudioElapsedRef.current = playback.elapsedSec;
+        }
+      } else if (playback?.isActivelyPlaying && playback.elapsedSec !== null) {
+        const audioElapsed = playback.elapsedSec;
+        if (lastAudioElapsedRef.current === null) {
+          if (!didFastForwardRef.current && elapsedRef.current < 0.75) {
+            elapsedRef.current = audioElapsed;
+          }
+          lastAudioElapsedRef.current = audioElapsed;
+        } else if (audioElapsed < lastAudioElapsedRef.current - 0.1) {
+          // Audio restarted cleanly (e.g., user toggled music off/on); preserve monotonic visual progress.
+          lastAudioElapsedRef.current = audioElapsed;
+          elapsedRef.current += rawDt;
+        } else {
+          const audioDelta = Math.max(0, audioElapsed - lastAudioElapsedRef.current);
+          lastAudioElapsedRef.current = audioElapsed;
+          elapsedRef.current += audioDelta;
+          if (!didFastForwardRef.current) {
+            elapsedRef.current = Math.max(elapsedRef.current, audioElapsed);
+          }
+        }
+      } else if (!playback?.isPaused) {
+        elapsedRef.current += rawDt;
+      }
+
       const elapsedSec = elapsedRef.current;
-      const state = resolveCreditsPhase(elapsedSec);
+      const state = resolveCreditsPhase(elapsedSec, timing);
 
       if (now - lastUiSync > 90) {
         lastUiSync = now;

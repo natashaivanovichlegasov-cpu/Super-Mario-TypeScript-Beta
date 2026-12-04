@@ -4,6 +4,7 @@
  */
 
 import type { EnemyType, LevelTheme } from './types.ts';
+import { getRepositoryDefaultMidiBgm } from './midiRepo.ts';
 
 export interface CreditSection {
   title: string;
@@ -259,14 +260,91 @@ export const CREDITS_CELEBRATION_PLAYERS: CreditsCelebrationPlayer[] = [
   { id: 'p-orange-lg', size: 'super', scale: 2.1, capOveralls: [240, 112, 16], shirtBoots: [120, 44, 0], xRatio: 0.93, jumpPhase: 3.3 },
 ];
 
-export const CREDITS_TIMING = {
+export interface CreditsTimingConfig {
+  journeyDurationSec: number;
+  castleArrivalDurationSec: number;
+  monsterStepSec: number;
+  monstersDurationSec: number;
+  totalDurationSec: number;
+  targetMidiDurationSec: number | null;
+}
+
+export const DEFAULT_CREDITS_FALLBACK_DURATION_SEC = 75;
+
+const FALLBACK_TIMING_CONFIG: CreditsTimingConfig = {
   journeyDurationSec: 38,
   castleArrivalDurationSec: 9,
   monsterStepSec: 1.4,
   monstersDurationSec: CREDITS_MONSTER_CAST.length * 1.4,
-} as const;
+  totalDurationSec: 38 + 9 + CREDITS_MONSTER_CAST.length * 1.4,
+  targetMidiDurationSec: null,
+};
 
-export function resolveCreditsPhase(elapsedSec: number): {
+export function getCreditsTimingForDuration(
+  midiDurationSec?: number | null
+): CreditsTimingConfig {
+  if (
+    typeof midiDurationSec !== 'number' ||
+    !Number.isFinite(midiDurationSec) ||
+    midiDurationSec <= 0
+  ) {
+    return { ...FALLBACK_TIMING_CONFIG };
+  }
+
+  const monsterCount = Math.max(1, CREDITS_MONSTER_CAST.length);
+  // Reserve a brief outro cadence window so the final "Fim" screen lands right as credits.mid resolves.
+  const finaleReserveSec = Math.min(3.5, Math.max(0.5, midiDurationSec * 0.025));
+  const usableSec = Math.max(6, midiDurationSec - finaleReserveSec);
+
+  if (usableSec < 45) {
+    const monstersDurationSec = Math.round(usableSec * (28 / 75) * 100) / 100;
+    const castleArrivalDurationSec = Math.round(usableSec * (9 / 75) * 100) / 100;
+    const journeyDurationSec = Math.max(
+      1,
+      Math.round((usableSec - monstersDurationSec - castleArrivalDurationSec) * 100) / 100
+    );
+    const monsterStepSec = monstersDurationSec / monsterCount;
+    return {
+      journeyDurationSec,
+      castleArrivalDurationSec,
+      monsterStepSec,
+      monstersDurationSec,
+      totalDurationSec: Math.round((journeyDurationSec + castleArrivalDurationSec + monstersDurationSec) * 100) / 100,
+      targetMidiDurationSec: midiDurationSec,
+    };
+  }
+
+  // Keep monster step in (0.75, 1.48] so each monster gets ~1.25-1.45s while preserving readable pacing.
+  const rawStep = (usableSec * 0.21) / monsterCount;
+  const monsterStepSec = Math.round(Math.min(1.48, Math.max(0.95, rawStep)) * 100) / 100;
+  const monstersDurationSec = Math.round(monsterCount * monsterStepSec * 100) / 100;
+  const remaining = Math.max(2, usableSec - monstersDurationSec);
+  const castleArrivalDurationSec = Math.round(remaining * 0.15 * 100) / 100;
+  const journeyDurationSec = Math.round((remaining - castleArrivalDurationSec) * 100) / 100;
+  const totalDurationSec =
+    Math.round((journeyDurationSec + castleArrivalDurationSec + monstersDurationSec) * 100) / 100;
+
+  return {
+    journeyDurationSec,
+    castleArrivalDurationSec,
+    monsterStepSec,
+    monstersDurationSec,
+    totalDurationSec,
+    targetMidiDurationSec: midiDurationSec,
+  };
+}
+
+export function getCreditsTiming(): CreditsTimingConfig {
+  const creditsMidi = getRepositoryDefaultMidiBgm('credits');
+  return getCreditsTimingForDuration(creditsMidi?.durationSec ?? null);
+}
+
+export const CREDITS_TIMING: CreditsTimingConfig = getCreditsTiming();
+
+export function resolveCreditsPhase(
+  elapsedSec: number,
+  timing: CreditsTimingConfig = getCreditsTiming()
+): {
   phase: CreditsPhase;
   phaseElapsedSec: number;
   journeyProgress: number;
@@ -274,12 +352,12 @@ export function resolveCreditsPhase(elapsedSec: number): {
   monsterIndex: number;
 } {
   const t = Math.max(0, elapsedSec);
-  const jDur = CREDITS_TIMING.journeyDurationSec;
-  const cDur = CREDITS_TIMING.castleArrivalDurationSec;
-  const mDur = CREDITS_TIMING.monstersDurationSec;
+  const jDur = timing.journeyDurationSec;
+  const cDur = timing.castleArrivalDurationSec;
+  const mDur = timing.monstersDurationSec;
 
   if (t < jDur) {
-    const progress = t / jDur;
+    const progress = jDur > 0 ? t / jDur : 1;
     const biomeIndex = Math.min(
       CREDITS_JOURNEY_BIOMES.length - 1,
       Math.floor(progress * CREDITS_JOURNEY_BIOMES.length)
@@ -307,7 +385,7 @@ export function resolveCreditsPhase(elapsedSec: number): {
     const mElapsed = t - (jDur + cDur);
     const monsterIndex = Math.min(
       CREDITS_MONSTER_CAST.length - 1,
-      Math.floor(mElapsed / CREDITS_TIMING.monsterStepSec)
+      Math.floor(mElapsed / Math.max(0.05, timing.monsterStepSec))
     );
     return {
       phase: 'monsters',

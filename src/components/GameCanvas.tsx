@@ -6123,6 +6123,7 @@ export const GameCanvas: React.FC = () => {
             score={stats.score}
             coins={stats.coins}
             onComplete={handleCompleteEndingCredits}
+            getPlaybackState={() => engineRef.current?.getCreditsPlaybackState() ?? null}
           />
 
           {/* Final Campaign Victory Overlay (7-World Singleplayer or Custom Editor Campaign) */}
