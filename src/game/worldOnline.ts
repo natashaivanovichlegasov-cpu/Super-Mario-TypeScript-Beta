@@ -681,15 +681,42 @@ export async function uploadWorldOnlineStage(
     width,
     height: 15,
     bgColor,
+    bgColorTop:
+      typeof sanitized.bgColorTop === 'string' &&
+      /^#[0-9a-fA-F]{3,8}$/.test(sanitized.bgColorTop.trim())
+        ? sanitized.bgColorTop.trim()
+        : undefined,
     musicTrack,
     timeLimit,
     enemySpeedMultiplier,
     useBonusBackdrop: Boolean(sanitized.useBonusBackdrop),
     lowGravity: Boolean(sanitized.lowGravity),
     lockLeftScroll: Boolean(sanitized.lockLeftScroll),
+    autoScroll:
+      sanitized.autoScroll === 'slow' ||
+      sanitized.autoScroll === 'medium' ||
+      sanitized.autoScroll === 'fast'
+        ? sanitized.autoScroll
+        : undefined,
+    windMode:
+      sanitized.windMode === 'left' || sanitized.windMode === 'right'
+        ? sanitized.windMode
+        : undefined,
+    slipperyFloor: sanitized.slipperyFloor === true ? true : undefined,
+    darknessMode: sanitized.darknessMode === true ? true : undefined,
+    bgParallaxMode:
+      sanitized.bgParallaxMode === 'fixed' || sanitized.bgParallaxMode === 'fast'
+        ? sanitized.bgParallaxMode
+        : undefined,
+    isWaterLevel: sanitized.isWaterLevel === true ? true : undefined,
+    noTimeLimit: sanitized.noTimeLimit === true ? true : undefined,
     hexId,
     entryType,
     entryPipeDir,
+    entryFacing:
+      sanitized.entryFacing === 'left' || sanitized.entryFacing === 'right'
+        ? sanitized.entryFacing
+        : undefined,
     marioStart,
     flagX,
     castleX,

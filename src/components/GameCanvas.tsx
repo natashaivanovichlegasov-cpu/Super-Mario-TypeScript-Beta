@@ -4260,7 +4260,12 @@ export const GameCanvas: React.FC = () => {
         : level.singleplayerWorld
         ? 'singleplayer'
         : 'classic';
+      if (engineRef.current.isFiniteLivesEnforcedMode(level)) {
+        engineRef.current.isEditorImmortality = false;
+        engineRef.current.infiniteLives = false;
+      }
       engineRef.current.loadLevel(level, true, false);
+      setStats({ ...engineRef.current.stats });
       setHasStarted(true);
       setIsCustomLevelActive(false);
       setIsPaused(false);
@@ -6635,6 +6640,7 @@ export const GameCanvas: React.FC = () => {
         isOpen={isCheatMenuOpen}
         onClose={() => setIsCheatMenuOpen(false)}
         infiniteLives={engineRef.current?.infiniteLives || false}
+        isInfiniteLivesDisabled={Boolean(engineRef.current?.isFiniteLivesEnforcedMode())}
         isFemboy={marioPower === 'femboy'}
         isDebugMode={isDebugMode}
         isDebugPlacementActive={isDebugPlacementActive}

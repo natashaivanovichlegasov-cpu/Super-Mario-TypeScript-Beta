@@ -25,6 +25,30 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.03.I0.5',
+    version: 'R1.03.I0.5',
+    label: 'Correção · Remoção do Bug da Vida Infinita (Infinito & 7 Fases)',
+    title: 'Bloqueio Completo de Vidas Infinitas e Imortalidade Vazada nos Modos Infinito e das 7 Fases',
+    isFix: true,
+    items: [
+      'Corrigido o bug que mantinha vidas infinitas ou 99 vidas ao iniciar ou jogar o Modo Infinito e o Modo das 7 Fases após usar o Editor com Imortalidade ou o Menu de Desenvolvedor.',
+      'Os Modos Infinito e das 7 Fases agora forçam estritamente contagem finita de vidas até o Game Over, desativando a alternância de Vidas Infinitas no menu de trapaças e bloqueando exibição indevida de "x∞" no HUD.',
+    ],
+  },
+  {
+    uid: 'R1.03.OP.5',
+    version: 'R1.03.OP.5',
+    label: 'Correção · Enriquecimento Completo Estilo Lunar Magic no Editor',
+    title: 'Validador de Jogabilidade, Modo Água Global, Sem Tempo, Parallax Layer 2, Régua Hex, Busca Rápida, Entradas Secundárias (#01..#32) e Operações de Tela',
+    isFix: true,
+    items: [
+      'Novo Validador de Jogabilidade (VALIDAR) em estilo Lunar Magic: verifica Meta, Spawn do Mário (soterrado/sobre abismo), Bowser sem Machado, pares Chave/Fechadura e destinos Warp com botão "Ir (X,Y)" direto para o ponto no mapa.',
+      'Novas flags de Header e Entrada estilo Lunar Magic: Modo Água Global (nado subaquático e tonalidade azul em qualquer tema), Sem Tempo ("---"), Parallax do Layer 2 (Normal, Fixo 0x, Rápido 1.85x) e Olhar Inicial (Direita/Esquerda) em Início (Mário).',
+      'Novos utilitários de produtividade no Editor: Régua de Coordenadas Hex (0x) sobre o canvas, Inverter Inimigos da Tela e Moedas ↔ Blocos Giratórios por Tela, Busca Rápida na Paleta e Guia de Atalhos (? LM).',
+      'Entradas Secundárias (#01..#32), operações por Tela (+Tela, -Tela, Trocar Txx ↔ Tyy, Chão/Teto/Paredes), Auto-Scroll, Vento, Gelo, Escuro (Layer 3), Gradiente de Céu, painéis STATS e JSON/HEX.',
+    ],
+  },
+  {
     uid: 'R1.02.18D.4',
     version: 'R1.02.18D.4',
     label: 'Correção · Nuvem .MIDI (JSON → .midi) & Padrões do Repositório',

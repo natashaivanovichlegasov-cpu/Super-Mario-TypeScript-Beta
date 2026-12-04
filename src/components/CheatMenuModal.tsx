@@ -12,6 +12,7 @@ interface CheatMenuModalProps {
   isOpen: boolean;
   onClose: () => void;
   infiniteLives: boolean;
+  isInfiniteLivesDisabled?: boolean;
   isFemboy?: boolean;
   isDebugMode?: boolean;
   isDebugPlacementActive?: boolean;
@@ -29,6 +30,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
   isOpen,
   onClose,
   infiniteLives,
+  isInfiniteLivesDisabled = false,
   isFemboy = false,
   isDebugMode = false,
   isDebugPlacementActive = false,
@@ -107,27 +109,37 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
         <div className="space-y-4 pt-2">
           {/* 1. Vidas Infinitas */}
           <div className="bg-stone-800/80 p-3.5 rounded-lg border border-stone-700">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Heart className="w-5 h-5 text-red-500 fill-red-500" />
+                <Heart className="w-5 h-5 text-red-500 fill-red-500 shrink-0" />
                 <div>
                   <h3 className="font-['Press_Start_2P',monospace] text-[10px] text-stone-200">
                     VIDAS INFINITAS
                   </h3>
-                  <p className="text-[10px] text-stone-400">99 vidas e imunidade a dano fatal</p>
+                  <p className="text-[10px] text-stone-400">
+                    {isInfiniteLivesDisabled
+                      ? 'Indisponível no Modo Infinito e no Modo das 7 Fases'
+                      : '99 vidas e imunidade a dano fatal'}
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
+                disabled={isInfiniteLivesDisabled}
                 onClick={() => {
+                  if (isInfiniteLivesDisabled) return;
                   onToggleInfiniteLives();
                   showSuccess(infiniteLives ? 'Vidas normais restauradas' : 'Vidas infinitas ativadas!');
                 }}
-                className={`px-3 py-1.5 rounded font-['Press_Start_2P',monospace] text-[10px] font-bold transition ${
-                  infiniteLives ? 'bg-red-600 text-white shadow-lg shadow-red-900/50' : 'bg-stone-700 text-stone-400'
+                className={`px-3 py-1.5 rounded font-['Press_Start_2P',monospace] text-[10px] font-bold transition shrink-0 ${
+                  isInfiniteLivesDisabled
+                    ? 'bg-stone-800 text-stone-500 cursor-not-allowed border border-stone-700'
+                    : infiniteLives
+                    ? 'bg-red-600 text-white shadow-lg shadow-red-900/50'
+                    : 'bg-stone-700 text-stone-400'
                 }`}
               >
-                {infiniteLives ? 'ATIVO' : 'DESATIVO'}
+                {isInfiniteLivesDisabled ? 'BLOQ' : infiniteLives ? 'ATIVO' : 'DESATIVO'}
               </button>
             </div>
           </div>

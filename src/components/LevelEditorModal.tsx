@@ -60,6 +60,19 @@ import {
   List,
   Palette,
   Frame,
+  BarChart3,
+  Code2,
+  Compass,
+  Wind,
+  Snowflake,
+  Moon,
+  MoveHorizontal,
+  Waves,
+  TimerOff,
+  CheckCircle2,
+  HelpCircle,
+  Search,
+  Coins,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { signInWithGoogle, signOutGoogle, subscribeAuth } from '../firebase.ts';
@@ -78,6 +91,8 @@ import {
   uploadWorldOnlineWorld,
 } from '../game/worldOnline.ts';
 import {
+  AutoScrollMode,
+  BgParallaxMode,
   BlockTile,
   CarryableKind,
   EDITOR_MAX_LEVEL_WIDTH,
@@ -86,12 +101,14 @@ import {
   LevelData,
   MESSAGE_BLOCK_MAX_LEN,
   MarioPower,
+  SecondaryEntrance,
   SmwSwitchColor,
   StageEntryConditionKind,
   StageEntryConditionRule,
   StageEntryContext,
   StageEntryEffectKind,
   TileType,
+  WindMode,
 } from '../game/types.ts';
 import {
   EDITOR_MAX_CARRYABLES,
@@ -100,6 +117,7 @@ import {
   EDITOR_MAX_ENEMIES,
   EDITOR_MAX_FLOATING_PLATFORMS,
   EDITOR_MAX_KEYHOLES,
+  EDITOR_MAX_SECONDARY_ENTRANCES,
   EDITOR_MAX_TOTAL_ENTITIES,
   EDITOR_MAX_YOSHIS,
   KEY_CAVE_PIPE_TARGET,
@@ -110,6 +128,8 @@ import {
   clearLevelScreenAt,
   clearLevelSprites,
   cloneLevelData,
+  computeLevelStatistics,
+  convertScreenCoinsAndBlocks,
   createBlankCustomLevel,
   createSecretVault,
   createWorld1_1,
@@ -118,11 +138,15 @@ import {
   createWorld2_2,
   createWorldGhostHouse,
   deleteLevelColumnAt,
+  deleteLevelScreenAt,
   describeStageEntryEffect,
   describeStageEntryRule,
+  fillScreenStructure,
+  flipScreenEnemiesFacing,
   getCustomLevelEntityCounts,
   getExportLevelFilename,
   insertLevelColumnAt,
+  insertLevelScreenAt,
   inspectLevelForWorldMode,
   isCastleStageForYoshi,
   isGhostOutsideExitDoorWarp,
@@ -133,16 +157,20 @@ import {
   placeGhostDoorInLevel,
   placeKeyCavePipeInLevel,
   placeMidwayCheckpointInLevel,
+  placeSecondaryEntranceInLevel,
   placeSurfaceExitPipeInLevel,
   placeWCoinInLevel,
   placeWarpPipeInLevel,
   pruneGhostDoorWarps,
   pruneKeyCavePipeWarps,
   replaceTileTypeInLevel,
+  replaceTileTypeInScreen,
   sanitizeCustomLevelEntities,
   sanitizeMessageBlockText,
   serializeLevelToFileJson,
   shiftLevelTiles,
+  swapLevelScreens,
+  validateLevelPlayability,
   normalizeHexLevelCode,
   formatHexCoord,
   parseHexCoord,
@@ -207,6 +235,7 @@ interface LevelEditorModalProps {
 type EditorBrushKind =
   | { kind: 'erase' }
   | { kind: 'mario_start' }
+  | { kind: 'secondary_entrance' }
   | { kind: 'yoshi' }
   | { kind: 'carryable'; carryKind: CarryableKind }
   | { kind: 'keyhole' }
@@ -493,6 +522,25 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     cctx.fillRect(17, 10, 4, 2);
     return c;
   }, [atlas]);
+  const secondaryEntrancePreview = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = 24;
+    c.height = 24;
+    const cctx = c.getContext('2d');
+    if (!cctx) return null;
+    cctx.fillStyle = '#083344';
+    cctx.fillRect(2, 2, 20, 20);
+    cctx.strokeStyle = '#22d3ee';
+    cctx.lineWidth = 2;
+    cctx.strokeRect(2, 2, 20, 20);
+    cctx.fillStyle = '#67e8f9';
+    cctx.font = 'bold 10px monospace';
+    cctx.textAlign = 'center';
+    cctx.textBaseline = 'middle';
+    cctx.fillText('E#', 12, 13);
+    return c;
+  }, []);
   const warpPipeHorizLeftPreview = useMemo(() => {
     if (typeof document === 'undefined') return null;
     const c = document.createElement('canvas');
@@ -569,6 +617,19 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [showHeaderPanel, setShowHeaderPanel] = useState(false);
   const [showExitsPanel, setShowExitsPanel] = useState(false);
   const [showSpritesPanel, setShowSpritesPanel] = useState(false);
+  const [showStatsPanel, setShowStatsPanel] = useState(false);
+  const [showJsonHexPanel, setShowJsonHexPanel] = useState(false);
+  const [showValidatorPanel, setShowValidatorPanel] = useState(false);
+  const [rawJsonDraft, setRawJsonDraft] = useState('');
+  const [swapScreenTarget, setSwapScreenTarget] = useState<number>(1);
+  const [scopedScreenReplace, setScopedScreenReplace] = useState(false);
+  const [inspectorReplaceTile, setInspectorReplaceTile] = useState<TileType>('brick');
+  const [lastCopiedRect, setLastCopiedRect] = useState<{
+    minX: number;
+    minY: number;
+    maxX: number;
+    maxY: number;
+  } | null>(null);
   const [terrainPreset, setTerrainPreset] = useState<TerrainPresetId>('flat');
   const [pendingCampaignStart, setPendingCampaignStart] = useState(false);
 
@@ -610,6 +671,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [cellSize, setCellSize] = useState<16 | 24 | 32>(24);
   const [showGrid, setShowGrid] = useState(true);
   const [showScreenGuides, setShowScreenGuides] = useState(true);
+  const [showHexCoordsOverlay, setShowHexCoordsOverlay] = useState(false);
+  const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
+  const [paletteSearch, setPaletteSearch] = useState('');
   const [showSpritesLayer, setShowSpritesLayer] = useState(true);
   const [showExitsOverlay, setShowExitsOverlay] = useState(true);
   const [hoverCell, setHoverCell] = useState<{ tx: number; ty: number } | null>(null);
@@ -799,6 +863,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
 
   useEffect(() => {
     stopMidiPreview();
+    setLastCopiedRect(null);
   }, [currentLevelId, stopMidiPreview]);
 
   const pushUndoSnapshot = useCallback((snapshot: LevelData) => {
@@ -1563,6 +1628,13 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         preview: () => atlas.marioSmallIdle,
       },
       {
+        id: 'secondary_entrance',
+        label: 'Entrada Secundária (#01..#32)',
+        tab: 'special',
+        brush: { kind: 'secondary_entrance' },
+        preview: () => secondaryEntrancePreview,
+      },
+      {
         id: 'yoshi_mount',
         label: 'Yoshi (Fora de Castelos)',
         tab: 'special',
@@ -1673,6 +1745,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       midwayPreview,
       questionContent,
       invisibleBlock,
+      secondaryEntrancePreview,
     ]
   );
 
@@ -1720,7 +1793,23 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         const hasKeyhole = (currentLevel.keyholes || []).some(
           k => cellMaxX > k.x && cellMinX < k.x + 16 && cellMaxY > k.y && cellMinY < k.y + 24
         );
-        if (!hasTile && !hasCoin && !hasWCoin && !hasCheckpoint && !hasEnemy && !hasPlatform && !hasYoshi && !hasCarryable && !hasKeyhole) return;
+        const hasSecondaryEntrance = (currentLevel.secondaryEntrances || []).some(
+          se => cellMaxX > se.x && cellMinX < se.x + 16 && cellMaxY > se.y && cellMinY < se.y + 16
+        );
+        if (!hasTile && !hasCoin && !hasWCoin && !hasCheckpoint && !hasEnemy && !hasPlatform && !hasYoshi && !hasCarryable && !hasKeyhole && !hasSecondaryEntrance) return;
+      }
+
+      if (brush.kind === 'secondary_entrance') {
+        const spawnX = tx * 16;
+        const spawnY = ty * 16;
+        const currentSE = currentLevel.secondaryEntrances || [];
+        const replacingSameCell = currentSE.some(
+          se => Math.abs(se.x - spawnX) < 12 && Math.abs(se.y - spawnY) < 12
+        );
+        if (!replacingSameCell && currentSE.length >= EDITOR_MAX_SECONDARY_ENTRANCES) {
+          notifyError(`Limite de ${EDITOR_MAX_SECONDARY_ENTRANCES} Entradas Secundárias atingido!`);
+          return;
+        }
       }
 
       if (brush.kind === 'w_coin') {
@@ -2001,6 +2090,12 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             );
             if (draft.keyholes.length === 0) draft.keyholes = undefined;
           }
+          if (draft.secondaryEntrances) {
+            draft.secondaryEntrances = draft.secondaryEntrances.filter(
+              se => !(cellMaxX > se.x && cellMinX < se.x + 16 && cellMaxY > se.y && cellMinY < se.y + 16)
+            );
+            if (draft.secondaryEntrances.length === 0) draft.secondaryEntrances = undefined;
+          }
         };
 
         if (brush.kind === 'erase') {
@@ -2028,6 +2123,19 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
 
         if (brush.kind === 'mario_start') {
           draft.marioStart = { x: tx * 16, y: ty * 16 };
+          return draft;
+        }
+
+        if (brush.kind === 'secondary_entrance') {
+          const placed = placeSecondaryEntranceInLevel(draft, tx, ty, {
+            entryMode: warpPipeEntryMode,
+            ...(warpPipeEntryMode === 'pipe' ? { pipeDir: warpPipeDestDir } : {}),
+          });
+          if (placed) {
+            notify(
+              `Entrada Secundária #${String(placed.id).padStart(2, '0')} (${placed.entryMode === 'pipe' ? `Cano ${placed.pipeDir || 'up'}` : 'Normal'}) salva!`
+            );
+          }
           return draft;
         }
 
@@ -2967,11 +3075,141 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         .map(e => ({ type: e.type, dx: Math.floor(e.x / 16) - minX, dy: Math.floor(e.y / 16) - minY }));
 
       setRegionClipboard({ width, height, tiles, coins, enemies });
+      setLastCopiedRect({ minX, minY, maxX, maxY });
       setToolMode('paste');
-      notify(`Região ${width}x${height} copiada! Clique para colar.`);
+      notify(`Região ${width}x${height} copiada! Clique para colar ou use Ações de Seleção.`);
     },
     [currentLevel, notify]
   );
+
+  const handleMirrorSelectedRegion = useCallback(() => {
+    if (!currentLevel || !lastCopiedRect) return;
+    const { minX, minY, maxX, maxY } = lastCopiedRect;
+    updateCurrentLevel(
+      draft => {
+        for (let ty = minY; ty <= maxY; ty++) {
+          const row = draft.tiles[ty];
+          if (!row) continue;
+          const slice = [];
+          for (let tx = minX; tx <= maxX; tx++) {
+            slice.push(row[tx] ? { ...row[tx]! } : null);
+          }
+          slice.reverse();
+          for (let i = 0; i < slice.length; i++) {
+            const t = slice[i];
+            if (t) {
+              if (t.type === 'pipe_top_left') t.type = 'pipe_top_right';
+              else if (t.type === 'pipe_top_right') t.type = 'pipe_top_left';
+              else if (t.type === 'pipe_body_left') t.type = 'pipe_body_right';
+              else if (t.type === 'pipe_body_right') t.type = 'pipe_body_left';
+              else if (t.type === 'pipe_warp_top_left') t.type = 'pipe_warp_top_right';
+              else if (t.type === 'pipe_warp_top_right') t.type = 'pipe_warp_top_left';
+            }
+            row[minX + i] = t;
+          }
+        }
+        const boxMinPx = minX * 16;
+        const boxMaxPx = (maxX + 1) * 16;
+        const boxMinPy = minY * 16;
+        const boxMaxPy = (maxY + 1) * 16;
+        draft.coins = draft.coins.map(c =>
+          c.x >= boxMinPx && c.x < boxMaxPx && c.y >= boxMinPy && c.y < boxMaxPy
+            ? { ...c, x: boxMinPx + boxMaxPx - c.x - 16 }
+            : c
+        );
+        draft.enemies = draft.enemies.map(en =>
+          en.x >= boxMinPx && en.x < boxMaxPx && en.y >= boxMinPy && en.y < boxMaxPy
+            ? {
+                ...en,
+                x: boxMinPx + boxMaxPx - en.x - 16,
+                facing: en.facing === 'right' ? 'left' : 'right',
+              }
+            : en
+        );
+        pruneKeyCavePipeWarps(draft);
+        return draft;
+      },
+      { recordUndo: true }
+    );
+    notify(`Seleção (${maxX - minX + 1}x${maxY - minY + 1}) espelhada horizontalmente!`);
+  }, [currentLevel, lastCopiedRect, updateCurrentLevel, notify]);
+
+  const handleClearSelectedRegion = useCallback(() => {
+    if (!currentLevel || !lastCopiedRect) return;
+    const { minX, minY, maxX, maxY } = lastCopiedRect;
+    updateCurrentLevel(
+      draft => {
+        for (let ty = minY; ty <= maxY; ty++) {
+          for (let tx = minX; tx <= maxX; tx++) {
+            if (draft.tiles[ty]) draft.tiles[ty][tx] = null;
+          }
+        }
+        const boxMinPx = minX * 16;
+        const boxMaxPx = (maxX + 1) * 16;
+        const boxMinPy = minY * 16;
+        const boxMaxPy = (maxY + 1) * 16;
+        draft.coins = draft.coins.filter(
+          c => !(c.x >= boxMinPx && c.x < boxMaxPx && c.y >= boxMinPy && c.y < boxMaxPy)
+        );
+        draft.enemies = draft.enemies.filter(
+          e => !(e.x >= boxMinPx && e.x < boxMaxPx && e.y >= boxMinPy && e.y < boxMaxPy)
+        );
+        pruneKeyCavePipeWarps(draft);
+        return draft;
+      },
+      { recordUndo: true }
+    );
+    notify(`Seleção (${maxX - minX + 1}x${maxY - minY + 1}) limpa!`);
+  }, [currentLevel, lastCopiedRect, updateCurrentLevel, notify]);
+
+  const handleFillSelectedRegion = useCallback(() => {
+    if (!currentLevel || !lastCopiedRect) return;
+    const brush = activeOption.brush;
+    if (brush.kind !== 'tile') {
+      notifyError('Selecione um Bloco ou Terreno na paleta para preencher a seleção!');
+      return;
+    }
+    const { minX, minY, maxX, maxY } = lastCopiedRect;
+    updateCurrentLevel(
+      draft => {
+        const cleanMsg =
+          brush.tileType === 'message_block'
+            ? sanitizeMessageBlockText(messageBlockDraft) ||
+              'BEM-VINDO AO SUPER MARIO WORLD! BOA SORTE NA FASE!'
+            : undefined;
+        for (let ty = minY; ty <= maxY; ty++) {
+          for (let tx = minX; tx <= maxX; tx++) {
+            if (!draft.tiles[ty]) continue;
+            draft.tiles[ty][tx] = {
+              type: brush.tileType,
+              content:
+                brush.tileType === 'question'
+                  ? brush.content || 'coin'
+                  : brush.tileType === 'exclam_yellow'
+                  ? brush.content || 'mushroom'
+                  : brush.tileType === 'exclam_green'
+                  ? brush.content || 'feather'
+                  : brush.tileType === 'exclam_red'
+                  ? brush.content || 'fireflower'
+                  : brush.tileType === 'exclam_pink'
+                  ? brush.content || 'femboy'
+                  : brush.tileType === 'exclam_blue'
+                  ? brush.content || 'leaf'
+                  : 'none',
+              bumpOffset: 0,
+              bumpVel: 0,
+              invisible: brush.invisible ? true : undefined,
+              ...(cleanMsg !== undefined ? { message: cleanMsg } : {}),
+            };
+          }
+        }
+        pruneKeyCavePipeWarps(draft);
+        return draft;
+      },
+      { recordUndo: true }
+    );
+    notify(`Seleção (${maxX - minX + 1}x${maxY - minY + 1}) preenchida com ${activeOption.label}!`);
+  }, [currentLevel, lastCopiedRect, activeOption, messageBlockDraft, updateCurrentLevel, notify, notifyError]);
 
   const pasteClipboardAtCell = useCallback(
     (tx: number, ty: number) => {
@@ -3020,6 +3258,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       rectDragStartRef.current = null;
       setRectSelection(null);
       setLineSelection(null);
+      setLastCopiedRect(null);
       setHoverCell(null);
       if (canvasRef.current) {
         canvasRef.current.width = 0;
@@ -3054,8 +3293,16 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
-    // Background sky
-    ctx.fillStyle = currentLevel.bgColor || THEME_BG_COLORS[currentLevel.theme] || '#5c94fc';
+    // Background sky (solid or vertical top-to-bottom Lunar Magic gradient)
+    const skyBottom = currentLevel.bgColor || THEME_BG_COLORS[currentLevel.theme] || '#5c94fc';
+    if (currentLevel.bgColorTop) {
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, totalH);
+      skyGrad.addColorStop(0, currentLevel.bgColorTop);
+      skyGrad.addColorStop(1, skyBottom);
+      ctx.fillStyle = skyGrad;
+    } else {
+      ctx.fillStyle = skyBottom;
+    }
     ctx.fillRect(0, 0, drawW, totalH);
 
     const startTx = Math.max(0, Math.floor(offsetX / cellSize) - 1);
@@ -3744,6 +3991,82 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       ctx.restore();
     }
 
+    // Lunar Magic Tile & Hex Coordinate Ruler Overlay (X:00..FF / Y:0..E)
+    if (showHexCoordsOverlay) {
+      ctx.save();
+      ctx.font = `bold ${cellSize >= 24 ? 9 : 7}px monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      const colStep = cellSize >= 24 ? 1 : 2;
+      for (let tx = startTx; tx <= endTx; tx++) {
+        if (tx % colStep !== 0) continue;
+        const x = tx * cellSize - offsetX;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fillRect(x + 1, totalH - 12, Math.max(12, cellSize - 2), 11);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(formatHexCoord(tx), x + cellSize / 2, totalH - 11);
+      }
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      for (let ty = 0; ty < currentLevel.height; ty++) {
+        const y = ty * cellSize;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+        ctx.fillRect(2, y + Math.max(1, cellSize / 2 - 5), 14, 10);
+        ctx.fillStyle = '#93c5fd';
+        ctx.fillText(ty.toString(16).toUpperCase(), 5, y + cellSize / 2);
+      }
+      ctx.restore();
+    }
+
+    // Draw Secondary Entrances (#01..#32 - Lunar Magic)
+    if (showExitsOverlay && (currentLevel.secondaryEntrances?.length ?? 0) > 0) {
+      ctx.save();
+      for (const se of currentLevel.secondaryEntrances || []) {
+        const sx = se.x * scale - offsetX;
+        if (sx < -cellSize * 2 || sx > drawW + cellSize * 2) continue;
+        const sy = se.y * scale;
+        ctx.fillStyle = 'rgba(8, 51, 68, 0.9)';
+        ctx.fillRect(sx, sy, cellSize, cellSize);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx + 1, sy + 1, cellSize - 2, cellSize - 2);
+        ctx.fillStyle = '#a5f3fc';
+        ctx.font = `bold ${Math.max(8, Math.round(cellSize * 0.36))}px monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const arrow =
+          se.entryMode === 'pipe'
+            ? se.pipeDir === 'down'
+              ? '↓'
+              : se.pipeDir === 'left'
+              ? '←'
+              : se.pipeDir === 'right'
+              ? '→'
+              : '↑'
+            : '';
+        ctx.fillText(`E${String(se.id).padStart(2, '0')}${arrow}`, sx + cellSize / 2, sy + cellSize / 2);
+      }
+      ctx.restore();
+    }
+
+    // Subtle Darkness Mode indicator in Editor so tiles remain easy to edit
+    if (currentLevel.darknessMode) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.22)';
+      ctx.fillRect(0, 0, drawW, totalH);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+      ctx.fillRect(drawW - 142, 4, 136, 15);
+      ctx.strokeStyle = '#818cf8';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(drawW - 142, 4, 136, 15);
+      ctx.fillStyle = '#c7d2fe';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('MODO ESCURO (LANTERNA)', drawW - 137, 12);
+      ctx.restore();
+    }
+
     // Highlight Screen Exit isolation zone (dryFinishStartX)
     if (showExitsOverlay && currentLevel.dryFinishStartX !== undefined) {
       const splitX = currentLevel.dryFinishStartX * scale - offsetX;
@@ -3764,7 +4087,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         ctx.restore();
       }
     }
-  }, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showSpritesLayer, showExitsOverlay, activeLayer, atlas]);
+  }, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showHexCoordsOverlay, showSpritesLayer, showExitsOverlay, activeLayer, atlas]);
 
   // Draw Lunar Magic interactive Minimap Strip showing full stage & viewport box
   const drawMinimapCanvas = useCallback(() => {
@@ -4269,7 +4592,21 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
 
   if (!isOpen || !currentLevel) return null;
 
-  const visiblePalette = paletteOptions.filter(opt => opt.tab === activeTab);
+  const paletteQuery = paletteSearch.trim().toLowerCase();
+  const visiblePalette = paletteOptions.filter(opt => {
+    if (paletteQuery.length > 0) {
+      return (
+        opt.label.toLowerCase().includes(paletteQuery) ||
+        opt.id.toLowerCase().includes(paletteQuery)
+      );
+    }
+    return opt.tab === activeTab;
+  });
+  const validationIssues = validateLevelPlayability(
+    currentLevel,
+    hx => inspectHexLevelTarget(hx).valid
+  );
+  const validationErrorCount = validationIssues.filter(i => i.severity === 'error').length;
   const levelHasGoal = hasValidStageGoal(currentLevel);
   const entityCounts = getCustomLevelEntityCounts(currentLevel);
   const nearEntityLimit = entityCounts.total >= Math.floor(EDITOR_MAX_TOTAL_ENTITIES * 0.85);
@@ -4578,6 +4915,67 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 >
                   <List className="w-3.5 h-3.5 text-emerald-400" />
                   <span>SPRITES ({currentLevel.enemies.length + (currentLevel.floatingPlatforms?.length ?? 0)})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowStatsPanel(v => !v)}
+                  title="Estatísticas da Fase & Orçamento de Entidades (Lunar Magic)"
+                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                    showStatsPanel
+                      ? 'bg-cyan-950/90 border-cyan-400 text-cyan-200'
+                      : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
+                  }`}
+                >
+                  <BarChart3 className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>STATS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowValidatorPanel(v => !v)}
+                  title="Validador de Jogabilidade (Lunar Magic) — Verifica Meta, Spawn, Chave/Fechadura, Bowser e Warps"
+                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                    showValidatorPanel
+                      ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200'
+                      : validationErrorCount > 0
+                      ? 'bg-red-950/80 hover:bg-red-900 border-red-500/70 text-red-200'
+                      : validationIssues.length > 0
+                      ? 'bg-amber-950/80 hover:bg-amber-900 border-amber-500/70 text-amber-200'
+                      : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-emerald-300'
+                  }`}
+                >
+                  <CheckCircle2
+                    className={`w-3.5 h-3.5 ${
+                      validationErrorCount > 0
+                        ? 'text-red-400'
+                        : validationIssues.length > 0
+                        ? 'text-amber-400'
+                        : 'text-emerald-400'
+                    }`}
+                  />
+                  <span>
+                    VALIDAR{validationIssues.length > 0 ? ` (${validationIssues.length})` : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowJsonHexPanel(v => {
+                      const next = !v;
+                      if (next && currentLevel) {
+                        setRawJsonDraft(serializeLevelToFileJson(currentLevel));
+                      }
+                      return next;
+                    });
+                  }}
+                  title="Inspetor Bruto JSON / Hex por Tela (Lunar Magic)"
+                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                    showJsonHexPanel
+                      ? 'bg-indigo-950/90 border-indigo-400 text-indigo-200'
+                      : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
+                  }`}
+                >
+                  <Code2 className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>JSON/HEX</span>
                 </button>
                 <button
                   type="button"
@@ -5070,6 +5468,188 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 >
                   -Col
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (currentLevel.width + 16 > EDITOR_MAX_LEVEL_WIDTH) {
+                      notifyError(`Limite máximo de ${EDITOR_MAX_LEVEL_WIDTH} colunas atingido.`);
+                      return;
+                    }
+                    updateCurrentLevel(
+                      draft => {
+                        insertLevelScreenAt(draft, activeScreenIdx);
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(`Tela T${String(activeScreenIdx).padStart(2, '0')} (+16 cols) inserida!`);
+                  }}
+                  title="Insere uma tela inteira de 16 colunas na posição da tela atual (Lunar Magic)"
+                  className="px-2 py-1 rounded bg-cyan-950/90 hover:bg-cyan-900 border border-cyan-500/60 text-cyan-200 cursor-pointer"
+                >
+                  +Tela
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (currentLevel.width - 16 < 40) {
+                      notifyError('Largura mínima da fase é 40 colunas.');
+                      return;
+                    }
+                    updateCurrentLevel(
+                      draft => {
+                        deleteLevelScreenAt(draft, activeScreenIdx);
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    const nextMaxScr = Math.max(0, Math.ceil((currentLevel.width - 16) / 16) - 1);
+                    if (activeScreenIdx > nextMaxScr) setActiveScreenIdx(nextMaxScr);
+                    notify(`Tela T${String(activeScreenIdx).padStart(2, '0')} removida!`);
+                  }}
+                  title="Remove a tela atual de 16 colunas e puxa o restante da fase"
+                  className="px-2 py-1 rounded bg-rose-950/90 hover:bg-rose-900 border border-rose-500/60 text-rose-200 cursor-pointer"
+                >
+                  -Tela
+                </button>
+                <div className="flex items-center gap-1 bg-stone-900/90 border border-stone-700 rounded px-1.5 py-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const totalScr = Math.ceil(currentLevel.width / 16);
+                      if (swapScreenTarget < 0 || swapScreenTarget >= totalScr || swapScreenTarget === activeScreenIdx) {
+                        notifyError('Escolha outra tela para trocar!');
+                        return;
+                      }
+                      updateCurrentLevel(
+                        draft => {
+                          swapLevelScreens(draft, activeScreenIdx, swapScreenTarget);
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      );
+                      notify(
+                        `Telas T${String(activeScreenIdx).padStart(2, '0')} ↔ T${String(swapScreenTarget).padStart(2, '0')} trocadas!`
+                      );
+                    }}
+                    title="Trocar todos os blocos e entidades entre duas telas (Lunar Magic Swap Screens)"
+                    className="px-1.5 py-0.5 rounded bg-indigo-950 hover:bg-indigo-900 border border-indigo-500/60 text-indigo-200 cursor-pointer"
+                  >
+                    Trocar T{String(activeScreenIdx).padStart(2, '0')} ↔
+                  </button>
+                  <select
+                    value={swapScreenTarget}
+                    onChange={e => setSwapScreenTarget(Number(e.target.value) || 0)}
+                    className="bg-stone-950 border border-stone-700 rounded px-1 py-0.5 text-indigo-200"
+                  >
+                    {Array.from({ length: Math.ceil(currentLevel.width / 16) }, (_, scr) => (
+                      <option key={scr} value={scr}>
+                        T{String(scr).padStart(2, '0')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCurrentLevel(
+                      draft => {
+                        fillScreenStructure(draft, activeScreenIdx, 'floor');
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(`Chão preenchido na Tela T${String(activeScreenIdx).padStart(2, '0')}!`);
+                  }}
+                  title="Preenche o chão padrão do tema na tela atual"
+                  className="px-1.5 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-emerald-200 cursor-pointer"
+                >
+                  Chão T{String(activeScreenIdx).padStart(2, '0')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCurrentLevel(
+                      draft => {
+                        fillScreenStructure(draft, activeScreenIdx, 'ceiling');
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(`Teto preenchido na Tela T${String(activeScreenIdx).padStart(2, '0')}!`);
+                  }}
+                  title="Preenche 2 linhas de teto sólido na tela atual"
+                  className="px-1.5 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-200 cursor-pointer"
+                >
+                  Teto T{String(activeScreenIdx).padStart(2, '0')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    updateCurrentLevel(
+                      draft => {
+                        fillScreenStructure(draft, activeScreenIdx, 'walls');
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(`Paredes laterais criadas na Tela T${String(activeScreenIdx).padStart(2, '0')}!`);
+                  }}
+                  title="Cria paredes laterais fechando a sala na tela atual"
+                  className="px-1.5 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-purple-500/40 text-purple-200 cursor-pointer"
+                >
+                  Paredes T{String(activeScreenIdx).padStart(2, '0')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    let flipped = 0;
+                    updateCurrentLevel(
+                      draft => {
+                        flipped = flipScreenEnemiesFacing(draft, activeScreenIdx);
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(
+                      flipped > 0
+                        ? `${flipped} inimigo(s) invertido(s) na Tela T${String(activeScreenIdx).padStart(2, '0')}!`
+                        : `Nenhum inimigo na Tela T${String(activeScreenIdx).padStart(2, '0')}.`
+                    );
+                  }}
+                  title="Inverte a direção inicial (esquerda ↔ direita) de todos os inimigos da tela atual"
+                  className="px-1.5 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-rose-500/40 text-rose-200 cursor-pointer flex items-center gap-1"
+                >
+                  <ArrowRightLeft className="w-3 h-3" />
+                  <span>Inverter Inimigos T{String(activeScreenIdx).padStart(2, '0')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    let result = { converted: 0, direction: 'coins_to_blocks' as 'coins_to_blocks' | 'blocks_to_coins' };
+                    updateCurrentLevel(
+                      draft => {
+                        result = convertScreenCoinsAndBlocks(draft, activeScreenIdx);
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                    notify(
+                      result.converted > 0
+                        ? `${result.converted} ${
+                            result.direction === 'coins_to_blocks'
+                              ? 'moeda(s) → bloco(s) giratório(s)'
+                              : 'tijolo(s)/giratório(s) → moeda(s)'
+                          } na Tela T${String(activeScreenIdx).padStart(2, '0')}!`
+                        : `Nada para converter na Tela T${String(activeScreenIdx).padStart(2, '0')}.`
+                    );
+                  }}
+                  title="Converte moedas soltas em blocos giratórios (ou blocos em moedas) na tela atual (estilo P-Switch LM)"
+                  className="px-1.5 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-amber-500/40 text-amber-200 cursor-pointer flex items-center gap-1"
+                >
+                  <Coins className="w-3 h-3" />
+                  <span>Moedas ↔ Blocos T{String(activeScreenIdx).padStart(2, '0')}</span>
+                </button>
               </div>
             </div>
 
@@ -5162,12 +5742,164 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 <span>Travar Retorno da Câmera</span>
               </label>
 
+              <label className="flex items-center gap-1.5 text-stone-300" title="Auto-Scroll estilo SMW">
+                <MoveHorizontal className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="text-stone-400">Auto-Scroll:</span>
+                <select
+                  value={currentLevel.autoScroll || 'none'}
+                  onChange={e => {
+                    const nextVal = e.target.value as AutoScrollMode;
+                    updateCurrentLevel(
+                      draft => {
+                        draft.autoScroll = nextVal === 'none' ? undefined : nextVal;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                  }}
+                  className="bg-stone-900 border border-stone-700 rounded px-2 py-1 text-cyan-200"
+                >
+                  <option value="none">Desligado</option>
+                  <option value="slow">Lento (SMW)</option>
+                  <option value="medium">Médio</option>
+                  <option value="fast">Rápido</option>
+                </select>
+              </label>
+
+              <label className="flex items-center gap-1.5 text-stone-300" title="Vento contínuo na fase">
+                <Wind className="w-3.5 h-3.5 text-sky-300" />
+                <span className="text-stone-400">Vento:</span>
+                <select
+                  value={currentLevel.windMode || 'none'}
+                  onChange={e => {
+                    const nextVal = e.target.value as WindMode;
+                    updateCurrentLevel(
+                      draft => {
+                        draft.windMode = nextVal === 'none' ? undefined : nextVal;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                  }}
+                  className="bg-stone-900 border border-stone-700 rounded px-2 py-1 text-sky-200"
+                >
+                  <option value="none">Sem Vento</option>
+                  <option value="right">Vento → Direita</option>
+                  <option value="left">Vento ← Esquerda</option>
+                </select>
+              </label>
+
+              <label className="flex items-center gap-1.5 text-stone-300 cursor-pointer" title="Aplica física de gelo escorregadio global na fase">
+                <input
+                  type="checkbox"
+                  checked={Boolean(currentLevel.slipperyFloor)}
+                  onChange={e =>
+                    updateCurrentLevel(
+                      draft => {
+                        draft.slipperyFloor = e.target.checked || undefined;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    )
+                  }
+                  className="accent-cyan-400"
+                />
+                <Snowflake className="w-3.5 h-3.5 text-cyan-300" />
+                <span>Chão Escorregadio (Gelo)</span>
+              </label>
+
+              <label className="flex items-center gap-1.5 text-stone-300 cursor-pointer" title="Layer 3 escura com lanterna ao redor do jogador">
+                <input
+                  type="checkbox"
+                  checked={Boolean(currentLevel.darknessMode)}
+                  onChange={e =>
+                    updateCurrentLevel(
+                      draft => {
+                        draft.darknessMode = e.target.checked || undefined;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    )
+                  }
+                  className="accent-indigo-400"
+                />
+                <Moon className="w-3.5 h-3.5 text-indigo-300" />
+                <span>Modo Escuro (Lanterna)</span>
+              </label>
+
+              <label
+                className="flex items-center gap-1.5 text-stone-300 cursor-pointer"
+                title="Ativa física de nado subaquático e tonalidade azul em qualquer tema (Lunar Magic Water Level Flag)"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(currentLevel.isWaterLevel)}
+                  onChange={e =>
+                    updateCurrentLevel(
+                      draft => {
+                        draft.isWaterLevel = e.target.checked || undefined;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    )
+                  }
+                  className="accent-sky-400"
+                />
+                <Waves className="w-3.5 h-3.5 text-sky-400" />
+                <span>Modo Água Global</span>
+              </label>
+
+              <label
+                className="flex items-center gap-1.5 text-stone-300 cursor-pointer"
+                title="Remove o limite de tempo (exibe --- no relógio do HUD)"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(currentLevel.noTimeLimit)}
+                  onChange={e =>
+                    updateCurrentLevel(
+                      draft => {
+                        draft.noTimeLimit = e.target.checked || undefined;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    )
+                  }
+                  className="accent-emerald-400"
+                />
+                <TimerOff className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Sem Tempo (---)</span>
+              </label>
+
+              <label className="flex items-center gap-1.5 text-stone-300" title="Velocidade de rolagem do fundo Layer 2">
+                <span className="text-stone-400">Parallax Layer 2:</span>
+                <select
+                  value={currentLevel.bgParallaxMode || 'normal'}
+                  onChange={e => {
+                    const nextVal = e.target.value as BgParallaxMode;
+                    updateCurrentLevel(
+                      draft => {
+                        draft.bgParallaxMode = nextVal === 'normal' ? undefined : nextVal;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                  }}
+                  className="bg-stone-900 border border-stone-700 rounded px-2 py-1 text-indigo-200"
+                >
+                  <option value="normal">Normal (1.0x)</option>
+                  <option value="fixed">Fixo (0x · Estático)</option>
+                  <option value="fast">Rápido (1.85x)</option>
+                </select>
+              </label>
+
               <label className="flex items-center gap-1.5 text-stone-300">
                 <span className="text-stone-400">Tempo (s):</span>
                 <input
                   type="number"
                   min={60}
                   max={999}
+                  disabled={Boolean(currentLevel.noTimeLimit)}
                   value={currentLevel.timeLimit}
                   onChange={e => {
                     const next = Math.max(60, Math.min(999, Number(e.target.value) || 300));
@@ -5179,7 +5911,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       { recordUndo: true }
                     );
                   }}
-                  className="w-16 bg-stone-900 border border-stone-700 rounded px-2 py-1 text-amber-300"
+                  className="w-16 bg-stone-900 border border-stone-700 rounded px-2 py-1 text-amber-300 disabled:opacity-40"
                 />
               </label>
 
@@ -5613,6 +6345,40 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     style={{ backgroundColor: sw.color }}
                   />
                 ))}
+                <span className="text-stone-400 ml-1">Topo Gradiente:</span>
+                <input
+                  type="color"
+                  value={currentLevel.bgColorTop || currentLevel.bgColor || THEME_BG_COLORS[currentLevel.theme] || '#1e3a8a'}
+                  onChange={e => {
+                    const color = e.target.value;
+                    updateCurrentLevel(
+                      draft => {
+                        draft.bgColorTop = color;
+                        return draft;
+                      },
+                      { recordUndo: true }
+                    );
+                  }}
+                  title="Cor superior do gradiente de céu HDMA (Lunar Magic)"
+                  className="w-7 h-6 rounded border border-stone-600 bg-transparent cursor-pointer"
+                />
+                {currentLevel.bgColorTop && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCurrentLevel(
+                        draft => {
+                          draft.bgColorTop = undefined;
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      )
+                    }
+                    className="px-1.5 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-[10px] text-stone-300 cursor-pointer"
+                  >
+                    Limpar Gradiente
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -5918,18 +6684,33 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="question">Bloco ?</option>
                   <option value="castle_brick">Castelo</option>
                 </select>
+                <label className="flex items-center gap-1 text-stone-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={scopedScreenReplace}
+                    onChange={e => setScopedScreenReplace(e.target.checked)}
+                    className="accent-amber-400"
+                  />
+                  <span>Só na T{String(activeScreenIdx).padStart(2, '0')}</span>
+                </label>
                 <button
                   type="button"
                   onClick={() => {
                     let count = 0;
                     updateCurrentLevel(
                       draft => {
-                        count = replaceTileTypeInLevel(draft, replaceFromTile, replaceToTile);
+                        count = scopedScreenReplace
+                          ? replaceTileTypeInScreen(draft, activeScreenIdx, replaceFromTile, replaceToTile)
+                          : replaceTileTypeInLevel(draft, replaceFromTile, replaceToTile);
                         return draft;
                       },
                       { recordUndo: true }
                     );
-                    notify(`${count} bloco(s) substituído(s)!`);
+                    notify(
+                      scopedScreenReplace
+                        ? `${count} bloco(s) substituído(s) na Tela T${String(activeScreenIdx).padStart(2, '0')}!`
+                        : `${count} bloco(s) substituído(s) no mapa inteiro!`
+                    );
                   }}
                   className="px-2 py-1 rounded bg-amber-600/90 hover:bg-amber-500 text-stone-950 font-bold cursor-pointer"
                 >
@@ -6581,6 +7362,45 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         </select>
                       </label>
 
+                      {(currentLevel.secondaryEntrances?.length ?? 0) > 0 && (
+                        <label className="flex items-center gap-1 text-cyan-300">
+                          <span>Entr. Sec.:</span>
+                          <select
+                            value=""
+                            onChange={e => {
+                              const seId = Number(e.target.value);
+                              if (!seId) return;
+                              const se = (currentLevel.secondaryEntrances || []).find(item => item.id === seId);
+                              if (!se) return;
+                              updateCurrentLevel(
+                                draft => {
+                                  const w = draft.pipeWarps?.[idx];
+                                  if (!w) return draft;
+                                  w.toLevel = draft.id;
+                                  w.targetHex = undefined;
+                                  w.toPos = { x: se.x, y: se.y };
+                                  w.entryMode = se.entryMode;
+                                  w.destPipeDir = se.entryMode === 'pipe' ? se.pipeDir || 'up' : undefined;
+                                  return draft;
+                                },
+                                { recordUndo: true }
+                              );
+                              notify(
+                                `Warp #${idx + 1} vinculado à Entrada Secundária #${String(se.id).padStart(2, '0')} (${se.name})!`
+                              );
+                            }}
+                            className="bg-stone-950 border border-cyan-500/50 rounded px-1 py-0.5 text-cyan-200 max-w-[140px]"
+                          >
+                            <option value="">Vincular E#...</option>
+                            {(currentLevel.secondaryEntrances || []).map(se => (
+                              <option key={se.id} value={se.id}>
+                                #{String(se.id).padStart(2, '0')} · {se.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+
                       <label className="flex items-center gap-1 text-stone-300">
                         <span className="text-purple-300">HEX:</span>
                         <input
@@ -6751,6 +7571,133 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 })}
               </div>
             )}
+
+            {/* Lunar Magic Secondary Entrances (#01..#32) */}
+            <div className="pt-2 mt-1 border-t border-stone-800/90 flex flex-col gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-cyan-300 font-bold text-[11px]">
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>ENTRADAS SECUNDÁRIAS ({currentLevel.secondaryEntrances?.length ?? 0}/{EDITOR_MAX_SECONDARY_ENTRANCES})</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('special');
+                    setSelectedBrushId('secondary_entrance');
+                    notify('Clique no mapa para posicionar uma Entrada Secundária (#01..#32).');
+                  }}
+                  className="px-2 py-0.5 rounded bg-cyan-950 hover:bg-cyan-900 border border-cyan-500/60 text-cyan-200 text-[10px] cursor-pointer"
+                >
+                  + Posicionar Entrada Sec. no Mapa
+                </button>
+              </div>
+              {!currentLevel.secondaryEntrances || currentLevel.secondaryEntrances.length === 0 ? (
+                <div className="text-[11px] text-stone-400 px-2 py-1 rounded bg-stone-900/70 border border-stone-800">
+                  Nenhuma Entrada Secundária cadastrada. Use a ferramenta <strong className="text-cyan-300">Entrada Secundária (#01..#32)</strong> na aba Meta & Ferramentas.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-1 max-h-32 overflow-y-auto pr-1">
+                  {currentLevel.secondaryEntrances.map((se: SecondaryEntrance) => {
+                    const seTx = Math.floor(se.x / 16);
+                    const seTy = Math.floor(se.y / 16);
+                    return (
+                      <div
+                        key={`se-${se.id}`}
+                        className="flex flex-wrap items-center gap-2 px-2 py-1 rounded bg-stone-900/90 border border-cyan-900/60 text-[11px]"
+                      >
+                        <span className="px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-200 font-bold">
+                          E{String(se.id).padStart(2, '0')}
+                        </span>
+                        <input
+                          type="text"
+                          maxLength={32}
+                          value={se.name}
+                          onChange={e => {
+                            const nextName = e.target.value.slice(0, 32);
+                            updateCurrentLevel(
+                              draft => {
+                                const target = (draft.secondaryEntrances || []).find(x => x.id === se.id);
+                                if (target) target.name = nextName || `Entrada ${String(se.id).padStart(2, '0')}`;
+                                return draft;
+                              },
+                              { recordUndo: true }
+                            );
+                          }}
+                          className="w-32 bg-stone-950 border border-stone-700 rounded px-1.5 py-0.5 text-cyan-100"
+                        />
+                        <span className="text-stone-400">
+                          ({seTx}, {seTy}) · T{String(Math.floor(seTx / 16)).padStart(2, '0')}
+                        </span>
+                        <select
+                          value={se.entryMode === 'pipe' ? `pipe:${se.pipeDir || 'up'}` : 'normal'}
+                          onChange={e => {
+                            const val = e.target.value;
+                            updateCurrentLevel(
+                              draft => {
+                                const target = (draft.secondaryEntrances || []).find(x => x.id === se.id);
+                                if (!target) return draft;
+                                if (val === 'normal') {
+                                  target.entryMode = 'normal';
+                                  target.pipeDir = undefined;
+                                } else {
+                                  target.entryMode = 'pipe';
+                                  target.pipeDir = val.slice(5) as 'up' | 'down' | 'left' | 'right';
+                                }
+                                return draft;
+                              },
+                              { recordUndo: true }
+                            );
+                          }}
+                          className="bg-stone-950 border border-stone-700 rounded px-1.5 py-0.5 text-emerald-200"
+                        >
+                          <option value="normal">Normal</option>
+                          <option value="pipe:up">Cano ↑</option>
+                          <option value="pipe:down">Cano ↓</option>
+                          <option value="pipe:right">Cano →</option>
+                          <option value="pipe:left">Cano ←</option>
+                        </select>
+                        <div className="flex items-center gap-1 ml-auto">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveScreenIdx(Math.floor(seTx / 16));
+                              const scrollEl = scrollContainerRef.current;
+                              if (scrollEl) {
+                                scrollEl.scrollTo({
+                                  left: Math.max(0, seTx * cellSize - scrollEl.clientWidth / 2),
+                                  behavior: 'smooth',
+                                });
+                              }
+                            }}
+                            className="px-2 py-0.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-500/60 text-sky-200 cursor-pointer"
+                          >
+                            Ir
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateCurrentLevel(
+                                draft => {
+                                  if (draft.secondaryEntrances) {
+                                    const next = draft.secondaryEntrances.filter(x => x.id !== se.id);
+                                    draft.secondaryEntrances = next.length > 0 ? next : undefined;
+                                  }
+                                  return draft;
+                                },
+                                { recordUndo: true }
+                              )
+                            }
+                            className="px-2 py-0.5 rounded bg-red-950 hover:bg-red-900 border border-red-500/60 text-red-200 cursor-pointer"
+                          >
+                            Remover
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -6931,6 +7878,311 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             )}
           </div>
         )}
+
+        {/* Lunar Magic Playability Validator Panel */}
+        {showValidatorPanel && (
+          <div className="bg-stone-950/92 border border-emerald-500/50 rounded-lg p-2.5 shrink-0 flex flex-col gap-2 text-xs font-mono">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CheckCircle2
+                  className={`w-4 h-4 ${
+                    validationErrorCount > 0
+                      ? 'text-red-400'
+                      : validationIssues.length > 0
+                      ? 'text-amber-400'
+                      : 'text-emerald-400'
+                  }`}
+                />
+                <span className="font-['Press_Start_2P',monospace] text-[10px] text-emerald-300">
+                  VALIDADOR DE JOGABILIDADE (LUNAR MAGIC)
+                </span>
+              </div>
+              <span
+                className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
+                  validationErrorCount > 0
+                    ? 'bg-red-950 border-red-500/60 text-red-200'
+                    : validationIssues.length > 0
+                    ? 'bg-amber-950 border-amber-500/60 text-amber-200'
+                    : 'bg-emerald-950 border-emerald-500/60 text-emerald-200'
+                }`}
+              >
+                {validationIssues.length === 0
+                  ? 'FASE PRONTA · 0 PROBLEMAS'
+                  : `${validationErrorCount} ERRO(S) · ${validationIssues.length - validationErrorCount} AVISO(S)`}
+              </span>
+            </div>
+
+            {validationIssues.length === 0 ? (
+              <div className="px-2.5 py-2 rounded bg-emerald-950/35 border border-emerald-500/30 text-emerald-200 text-[11px]">
+                Todas as verificações essenciais passaram: entrada do Mário segura, meta de saída configurada, pares Chave/Fechadura e destinos Warp válidos.
+              </div>
+            ) : (
+              <div className="max-h-36 overflow-y-auto flex flex-col gap-1 pr-1">
+                {validationIssues.map((issue, idx) => (
+                  <div
+                    key={`${issue.code}-${issue.tx ?? 'x'}-${issue.ty ?? 'y'}-${idx}`}
+                    className={`flex items-center justify-between gap-2 px-2 py-1 rounded border text-[11px] ${
+                      issue.severity === 'error'
+                        ? 'bg-red-950/45 border-red-500/45 text-red-200'
+                        : 'bg-amber-950/35 border-amber-500/45 text-amber-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 ${
+                          issue.severity === 'error'
+                            ? 'bg-red-600 text-white'
+                            : 'bg-amber-500 text-stone-950'
+                        }`}
+                      >
+                        {issue.severity === 'error' ? 'ERRO' : 'AVISO'}
+                      </span>
+                      <span className="truncate">{issue.message}</span>
+                    </div>
+                    {issue.tx !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tx = Math.max(0, Math.min(currentLevel.width - 1, issue.tx!));
+                          const ty = Math.max(0, Math.min(currentLevel.height - 1, issue.ty ?? 8));
+                          setActiveScreenIdx(Math.floor(tx / 16));
+                          setSelectedTileCoord({ tx, ty });
+                          const scrollEl = scrollContainerRef.current;
+                          if (scrollEl) {
+                            scrollEl.scrollTo({
+                              left: Math.max(0, tx * cellSize - scrollEl.clientWidth / 2),
+                              behavior: 'smooth',
+                            });
+                          }
+                        }}
+                        className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-sky-200 text-[10px] shrink-0 cursor-pointer"
+                      >
+                        Ir ({formatHexCoord(issue.tx)},{formatHexCoord(issue.ty ?? 0)})
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Lunar Magic Level Statistics & Entity Budget Panel */}
+        {showStatsPanel && (() => {
+          const stats = computeLevelStatistics(currentLevel);
+          const budgets = [
+            { label: 'Inimigos', count: stats.enemiesCount, max: EDITOR_MAX_ENEMIES, color: 'bg-rose-500' },
+            { label: 'Moedas', count: stats.coinsCount, max: EDITOR_MAX_COINS, color: 'bg-amber-400' },
+            { label: 'Plataformas', count: stats.floatingPlatformsCount, max: EDITOR_MAX_FLOATING_PLATFORMS, color: 'bg-purple-400' },
+            { label: 'Carregáveis', count: stats.carryablesCount, max: EDITOR_MAX_CARRYABLES, color: 'bg-cyan-400' },
+            { label: 'Fechaduras', count: stats.keyholesCount, max: EDITOR_MAX_KEYHOLES, color: 'bg-yellow-400' },
+            { label: 'Yoshis', count: stats.yoshisCount, max: EDITOR_MAX_YOSHIS, color: 'bg-emerald-400' },
+            { label: 'Entr. Sec.', count: stats.secondaryEntrancesCount, max: EDITOR_MAX_SECONDARY_ENTRANCES, color: 'bg-sky-400' },
+          ];
+          return (
+            <div className="bg-stone-950/90 border border-cyan-500/50 rounded-lg p-2.5 shrink-0 flex flex-col gap-2 text-xs font-mono">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-cyan-400" />
+                  <span className="font-['Press_Start_2P',monospace] text-[10px] text-cyan-300">
+                    ESTATÍSTICAS & ORÇAMENTO (LUNAR MAGIC)
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className={`px-2 py-0.5 rounded border ${stats.hasGoal ? 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200' : 'bg-red-950/90 border-red-500/60 text-red-200'}`}>
+                    {stats.hasGoal ? 'Meta: OK' : 'Sem Meta'}
+                  </span>
+                  {stats.brokenWarpsCount > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-amber-950 border border-amber-500/60 text-amber-200">
+                      {stats.brokenWarpsCount} Warp(s) c/ Hex inválido
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sx = Math.floor(currentLevel.marioStart.x / 16);
+                      setActiveScreenIdx(Math.floor(sx / 16));
+                      scrollContainerRef.current?.scrollTo({
+                        left: Math.max(0, sx * cellSize - scrollContainerRef.current.clientWidth / 2),
+                        behavior: 'smooth',
+                      });
+                    }}
+                    className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-emerald-200 cursor-pointer"
+                  >
+                    Ir p/ Início
+                  </button>
+                  {stats.hasGoal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const gx = Math.floor(currentLevel.flagX / 16);
+                        setActiveScreenIdx(Math.min(stats.totalScreens - 1, Math.floor(gx / 16)));
+                        scrollContainerRef.current?.scrollTo({
+                          left: Math.max(0, gx * cellSize - scrollContainerRef.current.clientWidth / 2),
+                          behavior: 'smooth',
+                        });
+                      }}
+                      className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-200 cursor-pointer"
+                    >
+                      Ir p/ Meta
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                {budgets.map(b => {
+                  const pct = Math.min(100, Math.round((b.count / Math.max(1, b.max)) * 100));
+                  return (
+                    <div key={b.label} className="px-2 py-1 rounded bg-stone-900/90 border border-stone-800 flex flex-col gap-1">
+                      <div className="flex items-center justify-between text-[10px]">
+                        <span className="text-stone-400">{b.label}</span>
+                        <span className="text-stone-200 font-bold">{b.count}/{b.max}</span>
+                      </div>
+                      <div className="w-full h-1.5 bg-stone-800 rounded overflow-hidden">
+                        <div className={`h-full ${b.color}`} style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-stone-300 pt-1 border-t border-stone-800/80">
+                <span>Dimensão: <strong className="text-cyan-200">{stats.width}×{stats.height}</strong> ({stats.totalScreens} telas)</span>
+                <span>Blocos totais: <strong className="text-amber-200">{stats.totalTiles}</strong></span>
+                <span>Sólidos: <strong className="text-stone-100">{stats.solidTiles}</strong></span>
+                <span>Blocos ?: <strong className="text-yellow-300">{stats.questionTiles}</strong></span>
+                <span>Tijolos/Giratórios: <strong className="text-orange-300">{stats.brickTiles}</strong></span>
+                <span>Canos: <strong className="text-emerald-300">{stats.pipeTiles}</strong></span>
+                <span>Switch/[!]: <strong className="text-pink-300">{stats.exclamTiles}</strong></span>
+                <span>Perigos (Lava): <strong className="text-red-300">{stats.hazardTiles}</strong></span>
+                <span>Warps: <strong className="text-purple-300">{stats.pipeWarpsCount}</strong></span>
+                <span>Checkpoints: <strong className="text-sky-300">{stats.checkpointsCount}</strong></span>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Lunar Magic Per-Screen Hex Table & Raw JSON Inspector */}
+        {showJsonHexPanel && (() => {
+          const stats = computeLevelStatistics(currentLevel);
+          return (
+            <div className="bg-stone-950/90 border border-indigo-500/50 rounded-lg p-2.5 shrink-0 flex flex-col gap-2 text-xs font-mono">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Code2 className="w-4 h-4 text-indigo-400" />
+                  <span className="font-['Press_Start_2P',monospace] text-[10px] text-indigo-300">
+                    INSPETOR POR TELA (HEX) & JSON BRUTO
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRawJsonDraft(serializeLevelToFileJson(currentLevel));
+                      notify('JSON sincronizado com o estado atual do mapa!');
+                    }}
+                    className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 cursor-pointer"
+                  >
+                    Sincronizar do Mapa
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const json = rawJsonDraft || serializeLevelToFileJson(currentLevel);
+                      if (navigator.clipboard?.writeText) {
+                        void navigator.clipboard.writeText(json).then(
+                          () => notify('JSON da fase copiado para a área de transferência!'),
+                          () => notifyError('Não foi possível acessar a área de transferência.')
+                        );
+                      } else {
+                        notifyError('Área de transferência indisponível neste navegador.');
+                      }
+                    }}
+                    className="px-2 py-0.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-500/60 text-sky-200 cursor-pointer"
+                  >
+                    Copiar JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      try {
+                        const parsed = parseImportedLevelFile(rawJsonDraft);
+                        updateCurrentLevel(
+                          () => {
+                            return { ...parsed, id: currentLevel.id };
+                          },
+                          { recordUndo: true }
+                        );
+                        notify('JSON aplicado diretamente no mapa do editor!');
+                      } catch (err) {
+                        notifyError(err instanceof Error ? err.message : 'JSON inválido para fase.');
+                      }
+                    }}
+                    className="px-2 py-0.5 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-200 cursor-pointer"
+                  >
+                    Aplicar JSON no Editor
+                  </button>
+                </div>
+              </div>
+
+              <div className="max-h-28 overflow-y-auto rounded border border-stone-800 bg-stone-900/70">
+                <table className="w-full text-left text-[10px]">
+                  <thead className="bg-stone-900 text-stone-400 sticky top-0">
+                    <tr>
+                      <th className="px-2 py-1">Tela</th>
+                      <th className="px-2 py-1">Intervalo X (Hex)</th>
+                      <th className="px-2 py-1">Blocos</th>
+                      <th className="px-2 py-1">Inimigos</th>
+                      <th className="px-2 py-1">Moedas</th>
+                      <th className="px-2 py-1">Warps</th>
+                      <th className="px-2 py-1">Entr.Sec.</th>
+                      <th className="px-2 py-1 text-right">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {stats.screens.map(scr => (
+                      <tr key={scr.screenIndex} className="border-t border-stone-800/80 hover:bg-stone-800/50">
+                        <td className="px-2 py-0.5 font-bold text-indigo-300">{scr.code}</td>
+                        <td className="px-2 py-0.5 text-stone-400">
+                          {scr.startTx}..{scr.endTx - 1} [0x{formatHexCoord(scr.startTx)}..0x{formatHexCoord(scr.endTx - 1)}]
+                        </td>
+                        <td className="px-2 py-0.5 text-amber-200">{scr.blocks}</td>
+                        <td className="px-2 py-0.5 text-rose-300">{scr.enemies}</td>
+                        <td className="px-2 py-0.5 text-yellow-300">{scr.coins}</td>
+                        <td className="px-2 py-0.5 text-purple-300">{scr.warps}</td>
+                        <td className="px-2 py-0.5 text-cyan-300">{scr.entrances}</td>
+                        <td className="px-2 py-0.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveScreenIdx(scr.screenIndex);
+                              scrollContainerRef.current?.scrollTo({
+                                left: Math.max(0, scr.startTx * cellSize),
+                                behavior: 'smooth',
+                              });
+                            }}
+                            className="px-1.5 py-0.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-500/50 text-sky-200 cursor-pointer"
+                          >
+                            Ir
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <textarea
+                value={rawJsonDraft}
+                onChange={e => setRawJsonDraft(e.target.value)}
+                rows={4}
+                spellCheck={false}
+                className="w-full bg-stone-900 border border-stone-700 rounded p-2 text-[10px] text-indigo-100 font-mono focus:outline-none focus:border-indigo-400"
+              />
+            </div>
+          );
+        })()}
 
         {/* Custom Multi-Map Campaign Builder Panel (R1.16.1B0.4) */}
         {showCampaignPanel && (
@@ -7324,6 +8576,30 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             </button>
             <button
               type="button"
+              onClick={() => setShowHexCoordsOverlay(v => !v)}
+              title="Régua de Coordenadas Hex (X:00..FF / Y:0..E) no canvas"
+              className={`px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer ${
+                showHexCoordsOverlay
+                  ? 'bg-amber-950 border-amber-400/70 text-amber-200'
+                  : 'bg-stone-900 border-stone-700 text-stone-400 hover:bg-stone-800'
+              }`}
+            >
+              0x
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowShortcutsHelp(v => !v)}
+              title="Atalhos de Teclado do Editor (Lunar Magic)"
+              className={`p-1.5 rounded border cursor-pointer ${
+                showShortcutsHelp
+                  ? 'bg-cyan-950 border-cyan-400/70 text-cyan-200'
+                  : 'bg-stone-900 border-stone-700 text-stone-400 hover:bg-stone-800'
+              }`}
+            >
+              <HelpCircle className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
               onClick={() => setCellSize(s => (s === 32 ? 24 : 16))}
               title="Diminuir zoom"
               className="p-1.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 cursor-pointer"
@@ -7340,6 +8616,25 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             </button>
           </div>
         </div>
+
+        {showShortcutsHelp && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 bg-cyan-950/35 border border-cyan-500/45 rounded-lg text-[10px] font-mono text-cyan-100 shrink-0">
+            <span className="font-bold text-cyan-300">Atalhos LM:</span>
+            <span><strong className="text-amber-300">B</strong> Lápis</span>
+            <span><strong className="text-amber-300">R</strong> Retângulo</span>
+            <span><strong className="text-amber-300">F</strong> Balde</span>
+            <span><strong className="text-amber-300">L</strong> Linha</span>
+            <span><strong className="text-amber-300">G</strong> Moldura</span>
+            <span><strong className="text-amber-300">I / Alt+Clique</strong> Conta-gotas</span>
+            <span><strong className="text-amber-300">S</strong> Selecionar Bloco</span>
+            <span><strong className="text-amber-300">M / V</strong> Copiar / Colar</span>
+            <span><strong className="text-amber-300">E</strong> Borracha</span>
+            <span><strong className="text-amber-300">Botão Dir.</strong> Apagar</span>
+            <span><strong className="text-amber-300">Shift+Clique</strong> Mover Spawn</span>
+            <span><strong className="text-amber-300">Ctrl+Z / Y</strong> Desfazer / Refazer</span>
+            <span><strong className="text-amber-300">PgUp / PgDn</strong> Trocar Tela</span>
+          </div>
+        )}
 
         {/* Contextual Tool Bar: Início (Mário) — Stage Entry Configuration */}
         {selectedBrushId === 'mario_start' && (
@@ -7392,6 +8687,48 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 }`}
               >
                 Saída de Cano
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              <span className="text-stone-400">Olhar Inicial:</span>
+              <button
+                type="button"
+                onClick={() =>
+                  updateCurrentLevel(
+                    draft => {
+                      draft.entryFacing = undefined;
+                      return draft;
+                    },
+                    { recordUndo: true }
+                  )
+                }
+                className={`px-2 py-1 rounded border cursor-pointer ${
+                  currentLevel.entryFacing !== 'left'
+                    ? 'bg-sky-500/25 border-sky-400 text-sky-100 font-bold'
+                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                }`}
+              >
+                ▶ Direita
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  updateCurrentLevel(
+                    draft => {
+                      draft.entryFacing = 'left';
+                      return draft;
+                    },
+                    { recordUndo: true }
+                  )
+                }
+                className={`px-2 py-1 rounded border cursor-pointer ${
+                  currentLevel.entryFacing === 'left'
+                    ? 'bg-amber-500/25 border-amber-400 text-amber-100 font-bold'
+                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                }`}
+              >
+                ◀ Esquerda
               </button>
             </div>
 
@@ -7836,7 +9173,34 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           </div>
         )}
 
-        {/* Palette Buttons */}
+        {/* Palette Quick Search + Palette Buttons */}
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="relative flex items-center w-full sm:w-56">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2 pointer-events-none" />
+            <input
+              type="text"
+              value={paletteSearch}
+              onChange={e => setPaletteSearch(e.target.value)}
+              placeholder="Buscar bloco, inimigo ou item..."
+              className="w-full pl-7 pr-6 py-1 rounded bg-stone-950 border border-stone-700 text-[11px] font-mono text-stone-100 placeholder:text-stone-500 focus:outline-hidden focus:border-amber-400"
+            />
+            {paletteSearch && (
+              <button
+                type="button"
+                onClick={() => setPaletteSearch('')}
+                title="Limpar busca"
+                className="absolute right-1.5 text-stone-400 hover:text-stone-200 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          {paletteQuery && (
+            <span className="text-[10px] font-mono text-amber-300">
+              {visiblePalette.length} resultado(s) em todas as abas
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1 shrink-0">
           {visiblePalette.map(opt => {
             const isSelected = selectedBrushId === opt.id;
@@ -7856,6 +9220,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   if (isThemeLocked) {
                     notifyError('Portas são exclusivas de Mansões Fantasmas! Selecione o tema Mansão Fantasma.');
                     return;
+                  }
+                  if (paletteQuery) {
+                    setActiveTab(opt.tab);
                   }
                   setSelectedBrushId(opt.id);
                 }}
@@ -7980,6 +9347,45 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             </div>
           </div>
 
+          {/* Marquee Selection Quick Actions Bar */}
+          {lastCopiedRect && (
+            <div className="flex flex-wrap items-center gap-2 px-2.5 py-1 rounded bg-cyan-950/75 border border-cyan-500/50 shrink-0 text-[10px] font-mono">
+              <span className="text-cyan-200 font-bold">
+                SELEÇÃO ({lastCopiedRect.minX},{lastCopiedRect.minY})→({lastCopiedRect.maxX},{lastCopiedRect.maxY}) [{lastCopiedRect.maxX - lastCopiedRect.minX + 1}×{lastCopiedRect.maxY - lastCopiedRect.minY + 1}]:
+              </span>
+              <button
+                type="button"
+                onClick={handleMirrorSelectedRegion}
+                className="px-2 py-0.5 rounded bg-indigo-950 hover:bg-indigo-900 border border-indigo-400/60 text-indigo-200 cursor-pointer flex items-center gap-1"
+              >
+                <FlipHorizontal className="w-3 h-3" />
+                <span>Espelhar Região</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleFillSelectedRegion}
+                className="px-2 py-0.5 rounded bg-amber-950 hover:bg-amber-900 border border-amber-400/60 text-amber-200 cursor-pointer"
+              >
+                Preencher c/ Pincel
+              </button>
+              <button
+                type="button"
+                onClick={handleClearSelectedRegion}
+                className="px-2 py-0.5 rounded bg-red-950 hover:bg-red-900 border border-red-400/60 text-red-200 cursor-pointer"
+              >
+                Limpar Região
+              </button>
+              <button
+                type="button"
+                onClick={() => setLastCopiedRect(null)}
+                className="ml-auto text-stone-400 hover:text-stone-200 cursor-pointer"
+                title="Fechar barra de seleção"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Lunar Magic Selected Cell / Map16 & Sprite Inspector Bar */}
           {selectedTileCoord && (() => {
             const { tx, ty } = selectedTileCoord;
@@ -8021,6 +9427,70 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     <span className="px-1.5 py-0.5 rounded bg-stone-900 border border-stone-700 text-amber-200">
                       Bloco: {selTile.type}
                     </span>
+                    <div className="flex items-center gap-1">
+                      <select
+                        value={inspectorReplaceTile}
+                        onChange={e => setInspectorReplaceTile(e.target.value as TileType)}
+                        className="bg-stone-900 border border-stone-700 rounded px-1 py-0.5 text-sky-200"
+                      >
+                        <option value="brick">Tijolo</option>
+                        <option value="ground">Chão</option>
+                        <option value="hard_block">Bloco Duro</option>
+                        <option value="question">Bloco ?</option>
+                        <option value="question_empty">Bloco Usado</option>
+                        <option value="turn_block">Bloco Giratório</option>
+                        <option value="note_block">Bloco Musical</option>
+                        <option value="message_block">Caixa Mensagem</option>
+                        <option value="ice_block">Gelo</option>
+                        <option value="cloud_block">Nuvem Sólida</option>
+                        <option value="bridge">Ponte</option>
+                        <option value="lava">Lava</option>
+                        <option value="castle_brick">Castelo</option>
+                        <option value="ghost_brick">Tijolo Fantasma</option>
+                        <option value="exclam_yellow">[!] Amarelo</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCurrentLevel(
+                            draft => {
+                              const t = draft.tiles[ty]?.[tx];
+                              if (t) {
+                                draft.tiles[ty][tx] = {
+                                  ...t,
+                                  type: inspectorReplaceTile,
+                                  content:
+                                    inspectorReplaceTile === 'question' && t.content === 'none'
+                                      ? 'coin'
+                                      : t.content,
+                                };
+                              }
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          )
+                        }
+                        className="px-1.5 py-0.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-500/60 text-sky-200 cursor-pointer"
+                      >
+                        Trocar Bloco
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateCurrentLevel(
+                            draft => {
+                              if (draft.tiles[ty]) draft.tiles[ty][tx] = null;
+                              pruneKeyCavePipeWarps(draft);
+                              return draft;
+                            },
+                            { recordUndo: true }
+                          )
+                        }
+                        className="px-1.5 py-0.5 rounded bg-red-950 hover:bg-red-900 border border-red-500/60 text-red-200 cursor-pointer"
+                      >
+                        Apagar Bloco
+                      </button>
+                    </div>
                     <label className="flex items-center gap-1 text-stone-300 cursor-pointer">
                       <input
                         type="checkbox"

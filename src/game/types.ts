@@ -313,6 +313,19 @@ export type LevelTheme =
   | 'sunset'
   | 'star_world';
 
+export type AutoScrollMode = 'none' | 'slow' | 'medium' | 'fast';
+export type WindMode = 'none' | 'left' | 'right';
+export type BgParallaxMode = 'normal' | 'fixed' | 'fast';
+
+export interface SecondaryEntrance {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  entryMode: 'normal' | 'pipe';
+  pipeDir?: 'up' | 'down' | 'left' | 'right';
+}
+
 export interface LevelData {
   id: string;
   name: string;
@@ -339,17 +352,27 @@ export interface LevelData {
     entryMode?: 'normal' | 'pipe';
     destPipeDir?: 'up' | 'down' | 'left' | 'right';
   }[];
+  secondaryEntrances?: SecondaryEntrance[];
   bgColor: string;
+  bgColorTop?: string;
+  bgParallaxMode?: BgParallaxMode;
   musicTrack?: LevelTheme | 'bonus';
   customMidiBgm?: CustomMidiBgm;
   cloudMidiTrackId?: string;
   cloudMidiTrackName?: string;
   useBonusBackdrop?: boolean;
   lowGravity?: boolean;
+  isWaterLevel?: boolean;
+  noTimeLimit?: boolean;
   lockLeftScroll?: boolean;
+  autoScroll?: AutoScrollMode;
+  windMode?: WindMode;
+  slipperyFloor?: boolean;
+  darknessMode?: boolean;
   hexId?: string;
   entryType?: 'normal' | 'pipe';
   entryPipeDir?: 'up' | 'down' | 'left' | 'right';
+  entryFacing?: 'left' | 'right';
   timeLimit: number;
   endlessStage?: number;
   cycleNumber?: number;

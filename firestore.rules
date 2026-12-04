@@ -213,7 +213,7 @@ service cloud.firestore {
         ])
         && payload.keys().hasOnly([
           'blocks', 'enemies', 'coins', 'wCoins', 'floatingPlatforms',
-          'checkpoints', 'pipeWarps', 'keyholes', 'carryables', 'yoshis'
+          'checkpoints', 'pipeWarps', 'keyholes', 'carryables', 'yoshis', 'secondaryEntrances'
         ])
         && payload.blocks is list && payload.blocks.size() <= 6400 && (payload.blocks.size() == 0 || payload.blocks[0] is map)
         && payload.enemies is list && payload.enemies.size() <= 200 && (payload.enemies.size() == 0 || payload.enemies[0] is map)
@@ -224,7 +224,8 @@ service cloud.firestore {
         && payload.pipeWarps is list && payload.pipeWarps.size() <= 24 && (payload.pipeWarps.size() == 0 || payload.pipeWarps[0] is map)
         && payload.keyholes is list && payload.keyholes.size() <= 12 && (payload.keyholes.size() == 0 || payload.keyholes[0] is map)
         && payload.carryables is list && payload.carryables.size() <= 20 && (payload.carryables.size() == 0 || payload.carryables[0] is map)
-        && payload.yoshis is list && payload.yoshis.size() <= 12 && (payload.yoshis.size() == 0 || payload.yoshis[0] is map);
+        && payload.yoshis is list && payload.yoshis.size() <= 12 && (payload.yoshis.size() == 0 || payload.yoshis[0] is map)
+        && (!('secondaryEntrances' in payload) || (payload.secondaryEntrances is list && payload.secondaryEntrances.size() <= 32 && (payload.secondaryEntrances.size() == 0 || payload.secondaryEntrances[0] is map)));
     }
 
     function isValidCommunityLevel(data) {
@@ -237,8 +238,10 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'levelId', 'authorUid', 'authorName', 'authorPhotoUrl', 'title', 'description',
-          'theme', 'width', 'height', 'bgColor', 'musicTrack', 'timeLimit',
-          'enemySpeedMultiplier', 'useBonusBackdrop', 'hexId', 'entryType', 'entryPipeDir',
+          'theme', 'width', 'height', 'bgColor', 'bgColorTop', 'musicTrack', 'timeLimit',
+          'enemySpeedMultiplier', 'useBonusBackdrop', 'autoScroll', 'windMode',
+          'slipperyFloor', 'darknessMode', 'bgParallaxMode', 'isWaterLevel', 'noTimeLimit',
+          'hexId', 'entryType', 'entryPipeDir', 'entryFacing',
           'marioStart', 'flagX', 'castleX', 'dryFinishStartX',
           'playsCount', 'clearsCount', 'published', 'biomeLabel', 'entryConditions',
           'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName', 'levelPayload', 'createdAt', 'updatedAt'
@@ -253,13 +256,22 @@ service cloud.firestore {
         && data.width is int && data.width >= 20 && data.width <= 720
         && data.height is int && data.height == 15
         && isValidHexColor(data.bgColor)
+        && (!('bgColorTop' in data) || isValidHexColor(data.bgColorTop))
         && data.musicTrack is string && data.musicTrack.size() >= 1 && data.musicTrack.size() <= 24
         && data.timeLimit is int && data.timeLimit >= 60 && data.timeLimit <= 999
         && data.enemySpeedMultiplier is number && data.enemySpeedMultiplier >= 0.5 && data.enemySpeedMultiplier <= 3
         && data.useBonusBackdrop is bool
+        && (!('autoScroll' in data) || data.autoScroll in ['none', 'slow', 'medium', 'fast'])
+        && (!('windMode' in data) || data.windMode in ['none', 'left', 'right'])
+        && (!('slipperyFloor' in data) || data.slipperyFloor is bool)
+        && (!('darknessMode' in data) || data.darknessMode is bool)
+        && (!('bgParallaxMode' in data) || data.bgParallaxMode in ['normal', 'fixed', 'fast'])
+        && (!('isWaterLevel' in data) || data.isWaterLevel is bool)
+        && (!('noTimeLimit' in data) || data.noTimeLimit is bool)
         && data.hexId is string && data.hexId.size() <= 8
         && data.entryType in ['normal', 'pipe']
         && data.entryPipeDir in ['up', 'down', 'left', 'right']
+        && (!('entryFacing' in data) || data.entryFacing in ['left', 'right'])
         && data.marioStart is map
         && data.marioStart.keys().hasAll(['x', 'y'])
         && data.marioStart.keys().hasOnly(['x', 'y'])
@@ -292,9 +304,10 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'mapKey', 'sourceFilename', 'title', 'theme', 'width', 'height',
-          'bgColor', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
-          'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
-          'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
+          'bgColor', 'bgColorTop', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
+          'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'autoScroll', 'windMode',
+          'slipperyFloor', 'darknessMode', 'bgParallaxMode', 'isWaterLevel', 'noTimeLimit',
+          'hexId', 'entryType', 'entryPipeDir', 'entryFacing', 'marioStart', 'flagX', 'castleX',
           'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
           'biomeLabel', 'entryConditions', 'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName',
           'isFinalCastle', 'uploadedByUid', 'levelPayload', 'createdAt', 'updatedAt'
@@ -306,15 +319,24 @@ service cloud.firestore {
         && data.width is int && data.width >= 20 && data.width <= 720
         && data.height is int && data.height == 15
         && isValidHexColor(data.bgColor)
+        && (!('bgColorTop' in data) || isValidHexColor(data.bgColorTop))
         && data.musicTrack is string && data.musicTrack.size() >= 1 && data.musicTrack.size() <= 24
         && data.timeLimit is int && data.timeLimit >= 60 && data.timeLimit <= 999
         && data.enemySpeedMultiplier is number && data.enemySpeedMultiplier >= 0.5 && data.enemySpeedMultiplier <= 3
         && data.useBonusBackdrop is bool
         && data.lowGravity is bool
         && data.lockLeftScroll is bool
+        && (!('autoScroll' in data) || data.autoScroll in ['none', 'slow', 'medium', 'fast'])
+        && (!('windMode' in data) || data.windMode in ['none', 'left', 'right'])
+        && (!('slipperyFloor' in data) || data.slipperyFloor is bool)
+        && (!('darknessMode' in data) || data.darknessMode is bool)
+        && (!('bgParallaxMode' in data) || data.bgParallaxMode in ['normal', 'fixed', 'fast'])
+        && (!('isWaterLevel' in data) || data.isWaterLevel is bool)
+        && (!('noTimeLimit' in data) || data.noTimeLimit is bool)
         && data.hexId is string && data.hexId.size() <= 8
         && data.entryType in ['normal', 'pipe']
         && data.entryPipeDir in ['up', 'down', 'left', 'right']
+        && (!('entryFacing' in data) || data.entryFacing in ['left', 'right'])
         && data.marioStart is map
         && data.marioStart.keys().hasAll(['x', 'y'])
         && data.marioStart.keys().hasOnly(['x', 'y'])
@@ -509,8 +531,10 @@ service cloud.firestore {
             && incoming().clearsCount == existing().clearsCount
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'authorName', 'authorPhotoUrl', 'title', 'description',
-              'theme', 'width', 'height', 'bgColor', 'musicTrack', 'timeLimit',
-              'enemySpeedMultiplier', 'useBonusBackdrop', 'hexId', 'entryType', 'entryPipeDir',
+              'theme', 'width', 'height', 'bgColor', 'bgColorTop', 'musicTrack', 'timeLimit',
+              'enemySpeedMultiplier', 'useBonusBackdrop', 'autoScroll', 'windMode',
+              'slipperyFloor', 'darknessMode', 'bgParallaxMode', 'isWaterLevel', 'noTimeLimit',
+              'hexId', 'entryType', 'entryPipeDir', 'entryFacing',
               'marioStart', 'flagX', 'castleX', 'dryFinishStartX',
               'published', 'biomeLabel', 'entryConditions', 'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName', 'levelPayload', 'updatedAt'
             ])
@@ -557,9 +581,10 @@ service cloud.firestore {
           || !(existing().createdAt is timestamp)
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'sourceFilename', 'title', 'theme', 'width', 'height',
-            'bgColor', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
-            'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'hexId',
-            'entryType', 'entryPipeDir', 'marioStart', 'flagX', 'castleX',
+            'bgColor', 'bgColorTop', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
+            'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'autoScroll', 'windMode',
+            'slipperyFloor', 'darknessMode', 'bgParallaxMode', 'isWaterLevel', 'noTimeLimit',
+            'hexId', 'entryType', 'entryPipeDir', 'entryFacing', 'marioStart', 'flagX', 'castleX',
             'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
             'biomeLabel', 'entryConditions', 'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName',
             'isFinalCastle', 'uploadedByUid', 'levelPayload', 'updatedAt'

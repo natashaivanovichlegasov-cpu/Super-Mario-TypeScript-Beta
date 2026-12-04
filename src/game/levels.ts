@@ -20,6 +20,10 @@ import {
   StageEntryConditionRule,
   StageEntryContext,
   StageEntryEffectKind,
+  AutoScrollMode,
+  WindMode,
+  BgParallaxMode,
+  SecondaryEntrance,
   EDITOR_MAX_LEVEL_WIDTH,
   MESSAGE_BLOCK_MAX_LEN,
 } from './types.ts';
@@ -2234,8 +2238,102 @@ export const EDITOR_MAX_FLOATING_PLATFORMS = 16;
 export const EDITOR_MAX_YOSHIS = 4;
 export const EDITOR_MAX_CARRYABLES = 16;
 export const EDITOR_MAX_KEYHOLES = 4;
+export const EDITOR_MAX_SECONDARY_ENTRANCES = 32;
 export const EDITOR_MAX_TOTAL_ENTITIES = 180;
 export const EDITOR_MAX_CUSTOM_LEVELS = 10;
+
+export function normalizeSecondaryEntrances(
+  raw: unknown,
+  widthTiles: number = EDITOR_MAX_LEVEL_WIDTH,
+  heightTiles: number = 15
+): SecondaryEntrance[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const maxPx = Math.max(16, widthTiles * 16 - 16);
+  const maxPy = Math.max(16, heightTiles * 16 - 16);
+  const seenIds = new Set<number>();
+  const out: SecondaryEntrance[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const rawId = typeof obj.id === 'number' && Number.isFinite(obj.id) ? Math.floor(obj.id) : out.length + 1;
+    const id = Math.max(1, Math.min(EDITOR_MAX_SECONDARY_ENTRANCES, rawId));
+    if (seenIds.has(id)) continue;
+    if (typeof obj.x !== 'number' || typeof obj.y !== 'number') continue;
+    if (!Number.isFinite(obj.x) || !Number.isFinite(obj.y)) continue;
+    seenIds.add(id);
+    const entryMode: 'normal' | 'pipe' = obj.entryMode === 'pipe' ? 'pipe' : 'normal';
+    const pipeDir: SecondaryEntrance['pipeDir'] =
+      obj.pipeDir === 'down' || obj.pipeDir === 'left' || obj.pipeDir === 'right' || obj.pipeDir === 'up'
+        ? obj.pipeDir
+        : entryMode === 'pipe'
+        ? 'up'
+        : undefined;
+    const cleanName =
+      typeof obj.name === 'string' && obj.name.trim()
+        ? obj.name.trim().slice(0, 28)
+        : `Entrada #${String(id).padStart(2, '0')}`;
+    out.push({
+      id,
+      name: cleanName,
+      x: Math.max(0, Math.min(maxPx, Math.round(obj.x))),
+      y: Math.max(0, Math.min(maxPy, Math.round(obj.y))),
+      entryMode,
+      ...(pipeDir ? { pipeDir } : {}),
+    });
+    if (out.length >= EDITOR_MAX_SECONDARY_ENTRANCES) break;
+  }
+  out.sort((a, b) => a.id - b.id);
+  return out.length > 0 ? out : undefined;
+}
+
+export function placeSecondaryEntranceInLevel(
+  level: LevelData,
+  tx: number,
+  ty: number,
+  options?: { entryMode?: 'normal' | 'pipe'; pipeDir?: 'up' | 'down' | 'left' | 'right'; name?: string }
+): SecondaryEntrance | null {
+  if (tx < 0 || tx >= level.width || ty < 0 || ty >= level.height) return null;
+  const px = tx * 16;
+  const py = ty * 16;
+  const current = level.secondaryEntrances ? level.secondaryEntrances.map(e => ({ ...e })) : [];
+  const existingIdx = current.findIndex(e => Math.abs(e.x - px) < 12 && Math.abs(e.y - py) < 12);
+  if (existingIdx >= 0) {
+    const prev = current[existingIdx];
+    const updated: SecondaryEntrance = {
+      ...prev,
+      x: px,
+      y: py,
+      entryMode: options?.entryMode ?? prev.entryMode,
+      ...(options?.pipeDir
+        ? { pipeDir: options.pipeDir }
+        : (options?.entryMode ?? prev.entryMode) === 'pipe'
+        ? { pipeDir: prev.pipeDir ?? 'up' }
+        : {}),
+      ...(options?.name ? { name: options.name.trim().slice(0, 28) } : {}),
+    };
+    current[existingIdx] = updated;
+    level.secondaryEntrances = current;
+    return updated;
+  }
+  if (current.length >= EDITOR_MAX_SECONDARY_ENTRANCES) return null;
+  const usedIds = new Set(current.map(e => e.id));
+  let nextId = 1;
+  while (usedIds.has(nextId) && nextId <= EDITOR_MAX_SECONDARY_ENTRANCES) nextId++;
+  if (nextId > EDITOR_MAX_SECONDARY_ENTRANCES) return null;
+  const entryMode: 'normal' | 'pipe' = options?.entryMode === 'pipe' ? 'pipe' : 'normal';
+  const created: SecondaryEntrance = {
+    id: nextId,
+    name: options?.name?.trim().slice(0, 28) || `Entrada #${String(nextId).padStart(2, '0')}`,
+    x: px,
+    y: py,
+    entryMode,
+    ...(entryMode === 'pipe' ? { pipeDir: options?.pipeDir ?? 'up' } : {}),
+  };
+  current.push(created);
+  current.sort((a, b) => a.id - b.id);
+  level.secondaryEntrances = current;
+  return created;
+}
 
 export function isCastleStageForYoshi(
   level: Pick<LevelData, 'theme' | 'isFinalCastle'> | null | undefined
@@ -2468,6 +2566,30 @@ export function sanitizeCustomLevelEntities(level: LevelData): {
   } else {
     pruneGhostDoorWarps(cloned);
   }
+  const rawSecondaryEntrances = Array.isArray(cloned.secondaryEntrances)
+    ? cloned.secondaryEntrances
+    : [];
+  const normalizedSecondary = normalizeSecondaryEntrances(
+    rawSecondaryEntrances,
+    cloned.width,
+    cloned.height
+  );
+  if (rawSecondaryEntrances.length > (normalizedSecondary?.length ?? 0)) {
+    truncated = true;
+  }
+  cloned.secondaryEntrances = normalizedSecondary;
+  cloned.bgColorTop =
+    typeof cloned.bgColorTop === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(cloned.bgColorTop.trim())
+      ? cloned.bgColorTop.trim()
+      : undefined;
+  cloned.autoScroll =
+    cloned.autoScroll === 'slow' || cloned.autoScroll === 'medium' || cloned.autoScroll === 'fast'
+      ? cloned.autoScroll
+      : undefined;
+  cloned.windMode =
+    cloned.windMode === 'left' || cloned.windMode === 'right' ? cloned.windMode : undefined;
+  cloned.slipperyFloor = cloned.slipperyFloor === true ? true : undefined;
+  cloned.darknessMode = cloned.darknessMode === true ? true : undefined;
 
   return { level: cloned, truncated };
 }
@@ -3184,6 +3306,7 @@ export function insertLevelColumnAt(level: LevelData, atTx: number): boolean {
       pw.toPos.x += 16;
     }
   });
+  level.secondaryEntrances?.forEach(shiftPoint);
   return true;
 }
 
@@ -3262,6 +3385,10 @@ export function deleteLevelColumnAt(level: LevelData, atTx: number): boolean {
         },
       }));
     pruneKeyCavePipeWarps(level);
+  }
+  if (level.secondaryEntrances) {
+    const nextSE = shiftAndFilter(level.secondaryEntrances);
+    level.secondaryEntrances = nextSE && nextSE.length > 0 ? nextSE : undefined;
   }
   return true;
 }
@@ -3373,6 +3500,12 @@ export function shiftLevelTiles(level: LevelData, dx: number, dy: number): void 
   if (level.dryFinishStartX !== undefined) {
     level.dryFinishStartX = Math.max(0, Math.min(w * 16, level.dryFinishStartX + pxDx));
   }
+  if (level.secondaryEntrances) {
+    const nextSE = level.secondaryEntrances
+      .map(se => ({ ...se, x: se.x + pxDx, y: se.y + pxDy }))
+      .filter(se => se.x >= 0 && se.x <= maxX && se.y >= 0 && se.y <= maxY);
+    level.secondaryEntrances = nextSE.length > 0 ? nextSE : undefined;
+  }
 }
 
 /**
@@ -3471,6 +3604,17 @@ export function mirrorLevelHorizontally(level: LevelData): void {
   level.marioStart.x = mirrorX(level.marioStart.x, 16);
   if (level.flagX < 99000) level.flagX = mirrorX(level.flagX, 16);
   if (level.castleX < 99000) level.castleX = mirrorX(level.castleX, 16);
+  if (level.secondaryEntrances) {
+    level.secondaryEntrances = level.secondaryEntrances.map(se => ({
+      ...se,
+      x: mirrorX(se.x, 16),
+      ...(se.pipeDir === 'left'
+        ? { pipeDir: 'right' }
+        : se.pipeDir === 'right'
+        ? { pipeDir: 'left' }
+        : {}),
+    }));
+  }
 }
 
 /**
@@ -3499,6 +3643,10 @@ export function clearLevelScreenAt(
   if (level.carryables) level.carryables = level.carryables.filter(c => outside(c.x));
   if (level.keyholes) level.keyholes = level.keyholes.filter(k => outside(k.x));
   if (level.floatingPlatforms) level.floatingPlatforms = level.floatingPlatforms.filter(fp => outside(fp.x));
+  if (level.secondaryEntrances) {
+    const nextSE = level.secondaryEntrances.filter(se => outside(se.x));
+    level.secondaryEntrances = nextSE.length > 0 ? nextSE : undefined;
+  }
   if (level.pipeWarps) {
     level.pipeWarps = level.pipeWarps.filter(pw => outside(pw.from.x));
     pruneKeyCavePipeWarps(level);
@@ -3587,6 +3735,752 @@ export function mirrorLevelScreenAt(level: LevelData, screenIndex: number): void
         : pw
     );
   }
+  if (level.secondaryEntrances) {
+    level.secondaryEntrances = level.secondaryEntrances.map(se =>
+      inside(se.x)
+        ? {
+            ...se,
+            x: mirrorScreenX(se.x, 16),
+            ...(se.pipeDir === 'left'
+              ? { pipeDir: 'right' }
+              : se.pipeDir === 'right'
+              ? { pipeDir: 'left' }
+              : {}),
+          }
+        : se
+    );
+  }
+}
+
+function getThemedFloorAndCeilingTiles(theme: LevelData['theme']): {
+  groundType: TileType;
+  subGroundType: TileType;
+  ceilingType: TileType;
+  hasDefaultCeiling: boolean;
+} {
+  const groundType: TileType =
+    theme === 'underground'
+      ? 'underground_ground'
+      : theme === 'underwater'
+      ? 'sea_ground'
+      : theme === 'castle'
+      ? 'castle_stone'
+      : theme === 'ghost_house'
+      ? 'ghost_floor'
+      : theme === 'desert'
+      ? 'sand_ground'
+      : theme === 'snow'
+      ? 'snow_ground'
+      : theme === 'sky' || theme === 'star_world'
+      ? 'cloud_block'
+      : theme === 'forest' || theme === 'night' || theme === 'sunset'
+      ? 'grass_ground'
+      : theme === 'volcano'
+      ? 'obsidian_brick'
+      : 'ground';
+  const subGroundType: TileType =
+    theme === 'forest' || theme === 'night' || theme === 'sunset'
+      ? 'dirt'
+      : theme === 'snow'
+      ? 'ice_block'
+      : groundType;
+  const ceilingType: TileType =
+    theme === 'castle'
+      ? 'castle_stone'
+      : theme === 'ghost_house'
+      ? 'ghost_brick'
+      : 'underground_brick';
+  const hasDefaultCeiling = theme === 'underground' || theme === 'castle' || theme === 'ghost_house';
+  return { groundType, subGroundType, ceilingType, hasDefaultCeiling };
+}
+
+/**
+ * Lunar Magic Screen Insert: inserts a full 16-column screen (Txx) at `screenIndex`.
+ */
+export function insertLevelScreenAt(level: LevelData, screenIndex: number): boolean {
+  if (level.width + 16 > EDITOR_MAX_LEVEL_WIDTH) return false;
+  const maxScreens = Math.ceil(level.width / 16);
+  const clampedScreen = Math.max(0, Math.min(maxScreens, Math.floor(screenIndex)));
+  const insertTx = Math.min(level.width, clampedScreen * 16);
+  const { groundType, subGroundType, ceilingType, hasDefaultCeiling } = getThemedFloorAndCeilingTiles(level.theme);
+
+  for (let ty = 0; ty < level.height; ty++) {
+    const newCols: (BlockTile | null)[] = [];
+    for (let i = 0; i < 16; i++) {
+      if (ty === 13) {
+        newCols.push({ type: groundType, content: 'none', bumpOffset: 0, bumpVel: 0 });
+      } else if (ty === 14) {
+        newCols.push({ type: subGroundType, content: 'none', bumpOffset: 0, bumpVel: 0 });
+      } else if (hasDefaultCeiling && ty <= 1) {
+        newCols.push({ type: ceilingType, content: 'none', bumpOffset: 0, bumpVel: 0 });
+      } else {
+        newCols.push(null);
+      }
+    }
+    level.tiles[ty].splice(insertTx, 0, ...newCols);
+  }
+  level.width += 16;
+
+  const thresholdX = insertTx * 16;
+  const shiftX = (p: { x: number }) => {
+    if (p.x >= thresholdX) p.x += 256;
+  };
+  level.enemies.forEach(shiftX);
+  level.coins.forEach(shiftX);
+  level.wCoins?.forEach(shiftX);
+  level.yoshis?.forEach(shiftX);
+  level.carryables?.forEach(shiftX);
+  level.keyholes?.forEach(shiftX);
+  level.floatingPlatforms?.forEach(shiftX);
+  level.secondaryEntrances?.forEach(shiftX);
+  if (level.marioStart.x >= thresholdX) level.marioStart.x += 256;
+  if (level.flagX < 99000 && level.flagX >= thresholdX) level.flagX += 256;
+  if (level.castleX < 99000 && level.castleX >= thresholdX) level.castleX += 256;
+  if (level.dryFinishStartX !== undefined && level.dryFinishStartX >= thresholdX) {
+    level.dryFinishStartX += 256;
+  }
+  level.checkpoints?.forEach(cp => {
+    if (cp.x >= thresholdX) cp.x += 256;
+    if (cp.respawnPos.x >= thresholdX) cp.respawnPos.x += 256;
+  });
+  level.pipeWarps?.forEach(pw => {
+    if (pw.from.x >= thresholdX) pw.from.x += 256;
+    if (
+      (pw.toLevel === level.id || isSurfaceExitPipeWarp(level, pw) || isGhostOutsideExitDoorWarp(level, pw)) &&
+      pw.toPos.x >= thresholdX
+    ) {
+      pw.toPos.x += 256;
+    }
+  });
+  return true;
+}
+
+/**
+ * Lunar Magic Screen Delete: removes a 16-column screen (Txx) and shifts subsequent screens left.
+ */
+export function deleteLevelScreenAt(level: LevelData, screenIndex: number): boolean {
+  const startTx = Math.max(0, Math.floor(screenIndex) * 16);
+  const endTx = Math.min(level.width, startTx + 16);
+  const removeCount = endTx - startTx;
+  if (removeCount <= 0 || level.width - removeCount < 40) return false;
+
+  for (let ty = 0; ty < level.height; ty++) {
+    level.tiles[ty].splice(startTx, removeCount);
+  }
+  level.width -= removeCount;
+
+  const spanStartPx = startTx * 16;
+  const spanEndPx = endTx * 16;
+  const deltaPx = removeCount * 16;
+  const shiftFilter = <T extends { x: number }>(list: T[] | undefined): T[] | undefined => {
+    if (!list) return undefined;
+    return list
+      .filter(item => !(item.x >= spanStartPx && item.x < spanEndPx))
+      .map(item => (item.x >= spanEndPx ? { ...item, x: item.x - deltaPx } : item));
+  };
+  level.enemies = shiftFilter(level.enemies) || [];
+  level.coins = shiftFilter(level.coins) || [];
+  if (level.wCoins) {
+    const nextW = shiftFilter(level.wCoins);
+    level.wCoins = nextW && nextW.length > 0 ? nextW : undefined;
+  }
+  if (level.yoshis) {
+    const nextY = shiftFilter(level.yoshis);
+    level.yoshis = nextY && nextY.length > 0 ? nextY : undefined;
+  }
+  if (level.carryables) {
+    const nextC = shiftFilter(level.carryables);
+    level.carryables = nextC && nextC.length > 0 ? nextC : undefined;
+  }
+  if (level.keyholes) {
+    const nextK = shiftFilter(level.keyholes);
+    level.keyholes = nextK && nextK.length > 0 ? nextK : undefined;
+  }
+  if (level.floatingPlatforms) {
+    const nextP = shiftFilter(level.floatingPlatforms);
+    level.floatingPlatforms = nextP && nextP.length > 0 ? nextP : undefined;
+  }
+  if (level.secondaryEntrances) {
+    const nextSE = shiftFilter(level.secondaryEntrances);
+    level.secondaryEntrances = nextSE && nextSE.length > 0 ? nextSE : undefined;
+  }
+  const maxAllowedStartX = Math.max(0, (level.width - 2) * 16);
+  if (level.marioStart.x >= spanEndPx) {
+    level.marioStart.x = Math.max(0, level.marioStart.x - deltaPx);
+  } else if (level.marioStart.x >= spanStartPx) {
+    level.marioStart.x = Math.min(maxAllowedStartX, Math.max(0, spanStartPx - 16));
+  }
+  if (level.flagX < 99000 && level.flagX >= spanEndPx) {
+    level.flagX = Math.max(16, level.flagX - deltaPx);
+  }
+  if (level.castleX < 99000 && level.castleX >= spanEndPx) {
+    level.castleX = Math.max(16, level.castleX - deltaPx);
+  }
+  if (level.dryFinishStartX !== undefined && level.dryFinishStartX >= spanEndPx) {
+    level.dryFinishStartX = Math.max(0, level.dryFinishStartX - deltaPx);
+  }
+  if (level.checkpoints) {
+    const nextCP = level.checkpoints
+      .filter(cp => !(cp.x >= spanStartPx && cp.x < spanEndPx))
+      .map(cp => ({
+        ...cp,
+        x: cp.x >= spanEndPx ? cp.x - deltaPx : cp.x,
+        respawnPos: {
+          x: cp.respawnPos.x >= spanEndPx ? cp.respawnPos.x - deltaPx : cp.respawnPos.x,
+          y: cp.respawnPos.y,
+        },
+      }));
+    level.checkpoints = nextCP.length > 0 ? nextCP : undefined;
+  }
+  if (level.pipeWarps) {
+    level.pipeWarps = level.pipeWarps
+      .filter(pw => !(pw.from.x < spanEndPx && pw.from.x + pw.from.width > spanStartPx))
+      .map(pw => ({
+        ...pw,
+        from: { ...pw.from, x: pw.from.x >= spanEndPx ? pw.from.x - deltaPx : pw.from.x },
+        toPos: {
+          ...pw.toPos,
+          x:
+            (pw.toLevel === level.id || isSurfaceExitPipeWarp(level, pw) || isGhostOutsideExitDoorWarp(level, pw)) &&
+            pw.toPos.x >= spanEndPx
+              ? Math.max(0, pw.toPos.x - deltaPx)
+              : pw.toPos.x,
+        },
+      }));
+    pruneKeyCavePipeWarps(level);
+  }
+  return true;
+}
+
+/**
+ * Lunar Magic Screen Swap: exchanges all tiles and entities between two full 16-column screens (Txx <-> Tyy).
+ */
+export function swapLevelScreens(
+  level: LevelData,
+  screenA: number,
+  screenB: number
+): boolean {
+  const idxA = Math.floor(screenA);
+  const idxB = Math.floor(screenB);
+  if (idxA === idxB || idxA < 0 || idxB < 0) return false;
+  const startTxA = idxA * 16;
+  const startTxB = idxB * 16;
+  if (startTxA + 16 > level.width || startTxB + 16 > level.width) return false;
+
+  for (let ty = 0; ty < level.height; ty++) {
+    const row = level.tiles[ty];
+    if (!row) continue;
+    for (let col = 0; col < 16; col++) {
+      const tmp = row[startTxA + col];
+      row[startTxA + col] = row[startTxB + col];
+      row[startTxB + col] = tmp;
+    }
+  }
+
+  const aMin = startTxA * 16;
+  const aMax = aMin + 256;
+  const bMin = startTxB * 16;
+  const bMax = bMin + 256;
+  const diffAB = bMin - aMin;
+  const remapX = (x: number): number => {
+    if (x >= aMin && x < aMax) return x + diffAB;
+    if (x >= bMin && x < bMax) return x - diffAB;
+    return x;
+  };
+  const remapPointX = <T extends { x: number }>(list: T[] | undefined) => {
+    list?.forEach(item => {
+      item.x = remapX(item.x);
+    });
+  };
+  remapPointX(level.enemies);
+  remapPointX(level.coins);
+  remapPointX(level.wCoins);
+  remapPointX(level.yoshis);
+  remapPointX(level.carryables);
+  remapPointX(level.keyholes);
+  remapPointX(level.floatingPlatforms);
+  remapPointX(level.secondaryEntrances);
+  level.marioStart.x = remapX(level.marioStart.x);
+  if (level.flagX < 99000) level.flagX = remapX(level.flagX);
+  if (level.castleX < 99000) level.castleX = remapX(level.castleX);
+  level.checkpoints?.forEach(cp => {
+    cp.x = remapX(cp.x);
+    cp.respawnPos.x = remapX(cp.respawnPos.x);
+  });
+  level.pipeWarps?.forEach(pw => {
+    pw.from.x = remapX(pw.from.x);
+  });
+  return true;
+}
+
+/**
+ * Lunar Magic Screen Fill Helper: stamps floor, ceiling, or enclosing side walls on screen Txx.
+ */
+export function fillScreenStructure(
+  level: LevelData,
+  screenIndex: number,
+  mode: 'floor' | 'ceiling' | 'walls'
+): number {
+  const startTx = Math.max(0, Math.floor(screenIndex) * 16);
+  const endTx = Math.min(level.width, startTx + 16);
+  if (startTx >= endTx) return 0;
+  const { groundType, subGroundType, ceilingType } = getThemedFloorAndCeilingTiles(level.theme);
+  let changed = 0;
+
+  if (mode === 'floor') {
+    for (let x = startTx; x < endTx; x++) {
+      level.tiles[13][x] = { type: groundType, content: 'none', bumpOffset: 0, bumpVel: 0 };
+      level.tiles[14][x] = { type: subGroundType, content: 'none', bumpOffset: 0, bumpVel: 0 };
+      changed += 2;
+    }
+  } else if (mode === 'ceiling') {
+    for (let x = startTx; x < endTx; x++) {
+      level.tiles[0][x] = { type: ceilingType, content: 'none', bumpOffset: 0, bumpVel: 0 };
+      level.tiles[1][x] = { type: ceilingType, content: 'none', bumpOffset: 0, bumpVel: 0 };
+      changed += 2;
+    }
+  } else {
+    const wallType: TileType =
+      level.theme === 'castle'
+        ? 'castle_stone'
+        : level.theme === 'ghost_house'
+        ? 'ghost_brick'
+        : 'hard_block';
+    for (let y = 2; y <= 12; y++) {
+      level.tiles[y][startTx] = { type: wallType, content: 'none', bumpOffset: 0, bumpVel: 0 };
+      changed++;
+      if (endTx - 1 > startTx) {
+        level.tiles[y][endTx - 1] = { type: wallType, content: 'none', bumpOffset: 0, bumpVel: 0 };
+        changed++;
+      }
+    }
+  }
+  return changed;
+}
+
+/**
+ * Lunar Magic Scoped Tile Swap: replaces tiles of `fromType` inside a single 16-col screen (Txx).
+ */
+export function replaceTileTypeInScreen(
+  level: LevelData,
+  screenIndex: number,
+  fromType: TileType,
+  toType: TileType
+): number {
+  const startTx = Math.max(0, Math.floor(screenIndex) * 16);
+  const endTx = Math.min(level.width, startTx + 16);
+  if (startTx >= endTx) return 0;
+  let replaced = 0;
+  for (let y = 0; y < level.height; y++) {
+    const row = level.tiles[y];
+    if (!row) continue;
+    for (let x = startTx; x < endTx; x++) {
+      const tile = row[x];
+      if (!tile || tile.type !== fromType) continue;
+      if (toType === 'empty') {
+        row[x] = null;
+      } else {
+        row[x] = {
+          ...tile,
+          type: toType,
+          content: toType === 'question' && tile.content === 'none' ? 'coin' : tile.content,
+        };
+      }
+      replaced++;
+    }
+  }
+  return replaced;
+}
+
+/**
+ * Lunar Magic Screen Sprite Tool: flips the initial facing direction of every enemy inside a 16-col screen (Txx).
+ */
+export function flipScreenEnemiesFacing(level: LevelData, screenIndex: number): number {
+  const startPx = Math.max(0, Math.floor(screenIndex) * 16) * 16;
+  const endPx = Math.min(level.width * 16, startPx + 256);
+  let flipped = 0;
+  level.enemies = level.enemies.map(en => {
+    if (en.x >= startPx && en.x < endPx) {
+      flipped++;
+      return {
+        ...en,
+        facing: en.facing === 'right' ? 'left' : 'right',
+      };
+    }
+    return en;
+  });
+  return flipped;
+}
+
+/**
+ * Lunar Magic Screen Converter: swaps loose coins inside screen Txx into bricks, or bricks/turn_blocks back into loose coins.
+ */
+export function convertScreenCoinsAndBlocks(
+  level: LevelData,
+  screenIndex: number,
+  direction?: 'coins_to_blocks' | 'blocks_to_coins'
+): { converted: number; direction: 'coins_to_blocks' | 'blocks_to_coins' } {
+  const startTx = Math.max(0, Math.floor(screenIndex) * 16);
+  const endTx = Math.min(level.width, startTx + 16);
+  const startPx = startTx * 16;
+  const endPx = endTx * 16;
+  const coinsInScreen = level.coins.filter(c => c.x >= startPx && c.x < endPx);
+  const chosenDir =
+    direction ?? (coinsInScreen.length > 0 ? 'coins_to_blocks' : 'blocks_to_coins');
+
+  let converted = 0;
+  if (chosenDir === 'coins_to_blocks') {
+    const remainingCoins: LevelData['coins'] = [];
+    for (const c of level.coins) {
+      if (c.x >= startPx && c.x < endPx) {
+        const tx = Math.max(0, Math.min(level.width - 1, Math.floor(c.x / 16)));
+        const ty = Math.max(0, Math.min(level.height - 1, Math.floor(c.y / 16)));
+        if (!level.tiles[ty][tx]) {
+          level.tiles[ty][tx] = {
+            type: 'brick',
+            content: 'none',
+            bumpOffset: 0,
+            bumpVel: 0,
+          };
+          converted++;
+          continue;
+        }
+      }
+      remainingCoins.push(c);
+    }
+    level.coins = remainingCoins;
+    return { converted, direction: chosenDir };
+  }
+
+  for (let y = 0; y < level.height; y++) {
+    const row = level.tiles[y];
+    if (!row) continue;
+    for (let x = startTx; x < endTx; x++) {
+      const tile = row[x];
+      if (!tile) continue;
+      if (tile.type === 'brick' || tile.type === 'turn_block') {
+        row[x] = null;
+        if (level.coins.length < EDITOR_MAX_COINS) {
+          level.coins.push({ x: x * 16 + 4, y: y * 16 });
+        }
+        converted++;
+      }
+    }
+  }
+  return { converted, direction: chosenDir };
+}
+
+export interface LevelValidationIssue {
+  severity: 'error' | 'warning';
+  code: string;
+  message: string;
+  tx: number;
+  ty: number;
+}
+
+const VALIDATOR_SOLID_TILES = new Set<TileType>([
+  'ground',
+  'underground_ground',
+  'sea_ground',
+  'ghost_floor',
+  'ghost_brick',
+  'brick',
+  'underground_brick',
+  'coral',
+  'question',
+  'question_empty',
+  'hard_block',
+  'castle_brick',
+  'castle_stone',
+  'grass_ground',
+  'dirt',
+  'sand_ground',
+  'sandstone_brick',
+  'snow_ground',
+  'ice_block',
+  'wood_plank',
+  'moss_stone',
+  'cloud_block',
+  'obsidian_brick',
+  'note_block',
+  'turn_block',
+  'message_block',
+  'pipe_top_left',
+  'pipe_top_right',
+  'pipe_warp_top_left',
+  'pipe_warp_top_right',
+  'pipe_body_left',
+  'pipe_body_right',
+  'pipe_horiz_top',
+  'pipe_horiz_bottom',
+  'pipe_horiz_right_top',
+  'pipe_horiz_right_bottom',
+  'bridge',
+]);
+
+/**
+ * Lunar Magic Pre-Flight Playability Validator: catches common soft-locks, missing goals, buried spawns, and broken warps.
+ */
+export function validateLevelPlayability(
+  level: LevelData,
+  hexValidator?: (hexCode: string) => boolean
+): LevelValidationIssue[] {
+  const issues: LevelValidationIssue[] = [];
+  const startTx = Math.max(0, Math.min(level.width - 1, Math.floor((level.marioStart?.x ?? 48) / 16)));
+  const startTy = Math.max(0, Math.min(level.height - 1, Math.floor((level.marioStart?.y ?? 192) / 16)));
+
+  if (!hasValidStageGoal(level)) {
+    const goalHintTx = Math.max(0, level.width - 8);
+    issues.push({
+      severity: 'error',
+      code: 'NO_GOAL',
+      message: 'Fase sem objetivo final (Poste SMW, Machado de Castelo, Switch [!] ou Fechadura).',
+      tx: goalHintTx,
+      ty: 11,
+    });
+  }
+
+  const startTile = level.tiles[startTy]?.[startTx];
+  if (level.entryType !== 'pipe' && startTile && VALIDATOR_SOLID_TILES.has(startTile.type) && !startTile.invisible) {
+    issues.push({
+      severity: 'error',
+      code: 'SPAWN_BLOCKED',
+      message: `Início (Mário) está preso dentro de bloco sólido em (${startTx}, ${startTy}).`,
+      tx: startTx,
+      ty: startTy,
+    });
+  } else if (level.entryType !== 'pipe' && !level.isWaterLevel && level.theme !== 'underwater') {
+    let hasFloorBelow = false;
+    for (let y = startTy + 1; y < level.height; y++) {
+      const t = level.tiles[y]?.[startTx];
+      if (t && VALIDATOR_SOLID_TILES.has(t.type)) {
+        hasFloorBelow = true;
+        break;
+      }
+    }
+    if (!hasFloorBelow) {
+      issues.push({
+        severity: 'warning',
+        code: 'SPAWN_OVER_PIT',
+        message: `Início (Mário) em (${startTx}, ${startTy}) sem chão sólido logo abaixo (risco de queda imediata).`,
+        tx: startTx,
+        ty: startTy,
+      });
+    }
+  }
+
+  const hasBowser = level.enemies.some(e => e.type === 'bowser');
+  let axeTilePos: { tx: number; ty: number } | null = null;
+  for (let y = 0; y < level.height; y++) {
+    for (let x = 0; x < level.width; x++) {
+      if (level.tiles[y]?.[x]?.type === 'axe') {
+        axeTilePos = { tx: x, ty: y };
+        break;
+      }
+    }
+    if (axeTilePos) break;
+  }
+  if (hasBowser && !axeTilePos) {
+    const bowser = level.enemies.find(e => e.type === 'bowser')!;
+    issues.push({
+      severity: 'warning',
+      code: 'BOWSER_NO_AXE',
+      message: 'Bowser presente na fase sem um Machado de Castelo para derrotar a ponte.',
+      tx: Math.max(0, Math.min(level.width - 1, Math.floor(bowser.x / 16))),
+      ty: Math.max(0, Math.min(level.height - 1, Math.floor(bowser.y / 16))),
+    });
+  }
+
+  const keyholes = level.keyholes ?? [];
+  const keys = (level.carryables ?? []).filter(c => c.kind === 'key');
+  const hasKeyCaveWarp = (level.pipeWarps ?? []).some(pw => pw.toLevel === KEY_CAVE_PIPE_TARGET);
+  if (keyholes.length > 0 && keys.length === 0 && !hasKeyCaveWarp) {
+    const kh = keyholes[0];
+    issues.push({
+      severity: 'warning',
+      code: 'KEYHOLE_WITHOUT_KEY',
+      message: 'Há Fechadura SMW no mapa, mas nenhuma Chave (ou Cano da Caverna da Chave) foi colocada.',
+      tx: Math.floor(kh.x / 16),
+      ty: Math.floor(kh.y / 16),
+    });
+  }
+  if (keys.length > 0 && keyholes.length === 0) {
+    const k = keys[0];
+    issues.push({
+      severity: 'warning',
+      code: 'KEY_WITHOUT_KEYHOLE',
+      message: 'Há Chave SMW no mapa, mas nenhuma Fechadura para destravar saída secreta.',
+      tx: Math.floor(k.x / 16),
+      ty: Math.floor(k.y / 16),
+    });
+  }
+
+  for (const pw of level.pipeWarps ?? []) {
+    const wTx = Math.max(0, Math.min(level.width - 1, Math.floor(pw.from.x / 16)));
+    const wTy = Math.max(0, Math.min(level.height - 1, Math.floor(pw.from.y / 16)));
+    const hasDest = Boolean(pw.toLevel?.trim() || pw.targetHex?.trim());
+    if (!hasDest) {
+      issues.push({
+        severity: 'error',
+        code: 'WARP_NO_DEST',
+        message: `Cano/Porta Warp em (${wTx}, ${wTy}) sem destino definido.`,
+        tx: wTx,
+        ty: wTy,
+      });
+    } else if (pw.targetHex && hexValidator && !hexValidator(pw.targetHex)) {
+      issues.push({
+        severity: 'warning',
+        code: 'WARP_UNKNOWN_HEX',
+        message: `Warp em (${wTx}, ${wTy}) aponta para HEX "${pw.targetHex}" desconhecido (cairá no mapa padrão).`,
+        tx: wTx,
+        ty: wTy,
+      });
+    }
+  }
+
+  return issues;
+}
+
+export interface LevelScreenStats {
+  screenIndex: number;
+  code: string;
+  startTx: number;
+  endTx: number;
+  blocks: number;
+  enemies: number;
+  coins: number;
+  warps: number;
+  entrances: number;
+}
+
+export interface LevelStatistics {
+  width: number;
+  height: number;
+  totalScreens: number;
+  totalTiles: number;
+  solidTiles: number;
+  questionTiles: number;
+  brickTiles: number;
+  hazardTiles: number;
+  pipeTiles: number;
+  exclamTiles: number;
+  enemiesCount: number;
+  coinsCount: number;
+  wCoinsCount: number;
+  floatingPlatformsCount: number;
+  yoshisCount: number;
+  carryablesCount: number;
+  keyholesCount: number;
+  checkpointsCount: number;
+  pipeWarpsCount: number;
+  secondaryEntrancesCount: number;
+  brokenWarpsCount: number;
+  hasGoal: boolean;
+  screens: LevelScreenStats[];
+}
+
+export function computeLevelStatistics(level: LevelData): LevelStatistics {
+  const totalScreens = Math.max(1, Math.ceil(level.width / 16));
+  const screens: LevelScreenStats[] = Array.from({ length: totalScreens }, (_, idx) => {
+    const startTx = idx * 16;
+    const endTx = Math.min(level.width, startTx + 16);
+    return {
+      screenIndex: idx,
+      code: `T${String(idx).padStart(2, '0')}`,
+      startTx,
+      endTx,
+      blocks: 0,
+      enemies: 0,
+      coins: 0,
+      warps: 0,
+      entrances: 0,
+    };
+  });
+
+  let totalTiles = 0;
+  let solidTiles = 0;
+  let questionTiles = 0;
+  let brickTiles = 0;
+  let hazardTiles = 0;
+  let pipeTiles = 0;
+  let exclamTiles = 0;
+
+  for (let y = 0; y < level.height; y++) {
+    const row = level.tiles[y];
+    if (!row) continue;
+    for (let x = 0; x < level.width; x++) {
+      const tile = row[x];
+      if (!tile || tile.type === 'empty') continue;
+      totalTiles++;
+      const sIdx = Math.min(totalScreens - 1, Math.floor(x / 16));
+      screens[sIdx].blocks++;
+      if (tile.type === 'question' || tile.type === 'question_empty' || tile.type === 'bonus_block') {
+        questionTiles++;
+      } else if (
+        tile.type === 'brick' ||
+        tile.type === 'underground_brick' ||
+        tile.type === 'ghost_brick' ||
+        tile.type === 'turn_block'
+      ) {
+        brickTiles++;
+      } else if (tile.type === 'lava') {
+        hazardTiles++;
+      } else if (tile.type.startsWith('pipe_')) {
+        pipeTiles++;
+      } else if (isSmwExclamTileType(tile.type) || tile.type.endsWith('_switch')) {
+        exclamTiles++;
+      } else {
+        solidTiles++;
+      }
+    }
+  }
+
+  for (const e of level.enemies) {
+    const sIdx = Math.max(0, Math.min(totalScreens - 1, Math.floor(e.x / 256)));
+    screens[sIdx].enemies++;
+  }
+  for (const c of level.coins) {
+    const sIdx = Math.max(0, Math.min(totalScreens - 1, Math.floor(c.x / 256)));
+    screens[sIdx].coins++;
+  }
+  let brokenWarpsCount = 0;
+  for (const pw of level.pipeWarps ?? []) {
+    const sIdx = Math.max(0, Math.min(totalScreens - 1, Math.floor(pw.from.x / 256)));
+    screens[sIdx].warps++;
+    if (!pw.toLevel?.trim() && !pw.targetHex?.trim()) {
+      brokenWarpsCount++;
+    }
+  }
+  for (const se of level.secondaryEntrances ?? []) {
+    const sIdx = Math.max(0, Math.min(totalScreens - 1, Math.floor(se.x / 256)));
+    screens[sIdx].entrances++;
+  }
+
+  return {
+    width: level.width,
+    height: level.height,
+    totalScreens,
+    totalTiles,
+    solidTiles,
+    questionTiles,
+    brickTiles,
+    hazardTiles,
+    pipeTiles,
+    exclamTiles,
+    enemiesCount: level.enemies.length,
+    coinsCount: level.coins.length,
+    wCoinsCount: level.wCoins?.length ?? 0,
+    floatingPlatformsCount: level.floatingPlatforms?.length ?? 0,
+    yoshisCount: level.yoshis?.length ?? 0,
+    carryablesCount: level.carryables?.length ?? 0,
+    keyholesCount: level.keyholes?.length ?? 0,
+    checkpointsCount: level.checkpoints?.length ?? 0,
+    pipeWarpsCount: level.pipeWarps?.length ?? 0,
+    secondaryEntrancesCount: level.secondaryEntrances?.length ?? 0,
+    brokenWarpsCount,
+    hasGoal: hasValidStageGoal(level),
+    screens,
+  };
 }
 
 /**
@@ -3880,6 +4774,28 @@ export function cloneLevelData(level: LevelData): LevelData {
           toPos: { ...pw.toPos },
         }))
       : undefined,
+    secondaryEntrances: level.secondaryEntrances
+      ? level.secondaryEntrances.map(se => ({ ...se }))
+      : undefined,
+    bgColorTop:
+      typeof level.bgColorTop === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(level.bgColorTop.trim())
+        ? level.bgColorTop.trim()
+        : undefined,
+    bgParallaxMode:
+      level.bgParallaxMode === 'fixed' || level.bgParallaxMode === 'fast'
+        ? level.bgParallaxMode
+        : undefined,
+    isWaterLevel: level.isWaterLevel === true ? true : undefined,
+    noTimeLimit: level.noTimeLimit === true ? true : undefined,
+    entryFacing: level.entryFacing === 'left' || level.entryFacing === 'right' ? level.entryFacing : undefined,
+    autoScroll:
+      level.autoScroll === 'slow' || level.autoScroll === 'medium' || level.autoScroll === 'fast'
+        ? level.autoScroll
+        : undefined,
+    windMode:
+      level.windMode === 'left' || level.windMode === 'right' ? level.windMode : undefined,
+    slipperyFloor: level.slipperyFloor === true ? true : undefined,
+    darknessMode: level.darknessMode === true ? true : undefined,
     entryConditions: level.entryConditions
       ? level.entryConditions.map(rule => ({
           ...rule,
@@ -4982,6 +5898,38 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       : undefined;
 
   const entryConditions = normalizeEntryConditions(candidateObj.entryConditions);
+  const secondaryEntrances = normalizeSecondaryEntrances(
+    candidateObj.secondaryEntrances,
+    width,
+    height
+  );
+  const bgColorTop =
+    typeof candidateObj.bgColorTop === 'string' &&
+    /^#[0-9a-fA-F]{3,8}$/.test(candidateObj.bgColorTop.trim())
+      ? candidateObj.bgColorTop.trim()
+      : undefined;
+  const autoScroll: AutoScrollMode | undefined =
+    candidateObj.autoScroll === 'slow' ||
+    candidateObj.autoScroll === 'medium' ||
+    candidateObj.autoScroll === 'fast'
+      ? candidateObj.autoScroll
+      : undefined;
+  const windMode: WindMode | undefined =
+    candidateObj.windMode === 'left' || candidateObj.windMode === 'right'
+      ? candidateObj.windMode
+      : undefined;
+  const bgParallaxMode: BgParallaxMode | undefined =
+    candidateObj.bgParallaxMode === 'fixed' || candidateObj.bgParallaxMode === 'fast'
+      ? candidateObj.bgParallaxMode
+      : undefined;
+  const isWaterLevel = candidateObj.isWaterLevel === true ? true : undefined;
+  const noTimeLimit = candidateObj.noTimeLimit === true ? true : undefined;
+  const entryFacing: 'left' | 'right' | undefined =
+    candidateObj.entryFacing === 'left' || candidateObj.entryFacing === 'right'
+      ? candidateObj.entryFacing
+      : undefined;
+  const slipperyFloor = candidateObj.slipperyFloor === true ? true : undefined;
+  const darknessMode = candidateObj.darknessMode === true ? true : undefined;
   const customMidiBgm = sanitizeCustomMidiBgm(candidateObj.customMidiBgm);
   const cloudMidiTrackId =
     typeof candidateObj.cloudMidiTrackId === 'string' &&
@@ -5012,6 +5960,7 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       keyholes: keyholes.length > 0 ? keyholes : undefined,
       floatingPlatforms: floatingPlatforms.length > 0 ? floatingPlatforms : undefined,
       pipeWarps: remappedPipeWarps,
+      secondaryEntrances,
       checkpoints,
       musicTrack,
       customMidiBgm,
@@ -5019,10 +5968,17 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       cloudMidiTrackName,
       useBonusBackdrop,
       lowGravity,
+      isWaterLevel,
+      noTimeLimit,
       lockLeftScroll,
+      autoScroll,
+      windMode,
+      slipperyFloor,
+      darknessMode,
       hexId,
       entryType,
       entryPipeDir,
+      entryFacing,
       enemySpeedMultiplier,
       entryConditions,
       dryFinishStartX,
@@ -5034,6 +5990,8 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
       flagX,
       castleX,
       bgColor: rawBg,
+      bgColorTop,
+      bgParallaxMode,
       timeLimit: rawTime,
       isCustom: true,
     }).level

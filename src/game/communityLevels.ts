@@ -22,11 +22,14 @@ import { auth, db, handleFirestoreError, OperationType } from '../firebase.ts';
 import {
   cloneLevelData,
   hasValidStageGoal,
+  normalizeSecondaryEntrances,
   parseImportedLevelFile,
   sanitizeCustomLevelEntities,
   sanitizeMessageBlockText,
 } from './levels.ts';
 import {
+  AutoScrollMode,
+  BgParallaxMode,
   BlockTile,
   CarryableKind,
   EDITOR_MAX_LEVEL_WIDTH,
@@ -34,8 +37,10 @@ import {
   FloatingPlatformSpec,
   ItemContent,
   LevelData,
+  SecondaryEntrance,
   StageEntryConditionRule,
   TileType,
+  WindMode,
 } from './types.ts';
 import { CustomMidiBgm, sanitizeCustomMidiBgm } from './midiBgm.ts';
 
@@ -100,6 +105,7 @@ export interface CommunityLevelPayload {
   keyholes: { x: number; y: number }[];
   carryables: { kind: CarryableKind; x: number; y: number }[];
   yoshis: { x: number; y: number }[];
+  secondaryEntrances?: SecondaryEntrance[];
 }
 
 export interface CommunityLevelDocument {
@@ -113,13 +119,22 @@ export interface CommunityLevelDocument {
   width: number;
   height: number;
   bgColor: string;
+  bgColorTop?: string;
   musicTrack: string;
   timeLimit: number;
   enemySpeedMultiplier: number;
   useBonusBackdrop: boolean;
+  autoScroll?: AutoScrollMode;
+  windMode?: WindMode;
+  slipperyFloor?: boolean;
+  darknessMode?: boolean;
+  bgParallaxMode?: BgParallaxMode;
+  isWaterLevel?: boolean;
+  noTimeLimit?: boolean;
   hexId: string;
   entryType: 'normal' | 'pipe';
   entryPipeDir: 'up' | 'down' | 'left' | 'right';
+  entryFacing?: 'left' | 'right';
   marioStart: { x: number; y: number };
   flagX: number;
   castleX: number;
@@ -291,6 +306,12 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
     y: Number(y.y.toFixed(2)),
   }));
 
+  const secondaryEntrances = normalizeSecondaryEntrances(
+    sanitized.secondaryEntrances,
+    sanitized.width,
+    sanitized.height
+  );
+
   return {
     blocks,
     enemies,
@@ -302,6 +323,7 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
     keyholes,
     carryables,
     yoshis,
+    ...(secondaryEntrances && secondaryEntrances.length > 0 ? { secondaryEntrances } : {}),
   };
 }
 
@@ -401,6 +423,37 @@ export function buildCommunityLevelDocument(
   };
   if (typeof sanitized.biomeLabel === 'string' && sanitized.biomeLabel.trim()) {
     docObj.biomeLabel = sanitized.biomeLabel.trim().slice(0, 48);
+  }
+  if (typeof sanitized.bgColorTop === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(sanitized.bgColorTop.trim())) {
+    docObj.bgColorTop = sanitized.bgColorTop.trim();
+  }
+  if (
+    sanitized.autoScroll === 'slow' ||
+    sanitized.autoScroll === 'medium' ||
+    sanitized.autoScroll === 'fast'
+  ) {
+    docObj.autoScroll = sanitized.autoScroll;
+  }
+  if (sanitized.windMode === 'left' || sanitized.windMode === 'right') {
+    docObj.windMode = sanitized.windMode;
+  }
+  if (sanitized.slipperyFloor === true) {
+    docObj.slipperyFloor = true;
+  }
+  if (sanitized.darknessMode === true) {
+    docObj.darknessMode = true;
+  }
+  if (sanitized.bgParallaxMode === 'fixed' || sanitized.bgParallaxMode === 'fast') {
+    docObj.bgParallaxMode = sanitized.bgParallaxMode;
+  }
+  if (sanitized.isWaterLevel === true) {
+    docObj.isWaterLevel = true;
+  }
+  if (sanitized.noTimeLimit === true) {
+    docObj.noTimeLimit = true;
+  }
+  if (sanitized.entryFacing === 'left' || sanitized.entryFacing === 'right') {
+    docObj.entryFacing = sanitized.entryFacing;
   }
   if (Array.isArray(sanitized.entryConditions) && sanitized.entryConditions.length > 0) {
     docObj.entryConditions = sanitized.entryConditions.slice(0, 16).map(rule => ({
@@ -598,6 +651,7 @@ export function firestoreDocToCommunityLevel(
           y: Number(y.y),
         }))
       : undefined,
+    secondaryEntrances: normalizeSecondaryEntrances(payload.secondaryEntrances, width, height),
     marioStart: {
       x: clampNum(Number(rawStart.x ?? 48), 0, (width - 2) * 16, 48),
       y: clampNum(Number(rawStart.y ?? 192), 0, (height - 2) * 16, 192),
@@ -606,6 +660,10 @@ export function firestoreDocToCommunityLevel(
     castleX: clampNum(Number(raw.castleX ?? Math.max(64, (width - 6) * 16)), 0, 999999, Math.max(64, (width - 6) * 16)),
     dryFinishStartX,
     bgColor: String(raw.bgColor || THEME_DEFAULT_BG[theme]),
+    bgColorTop:
+      typeof raw.bgColorTop === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(raw.bgColorTop.trim())
+        ? raw.bgColorTop.trim()
+        : undefined,
     musicTrack:
       musicTrackRaw !== 'auto'
         ? (musicTrackRaw as LevelData['musicTrack'])
@@ -613,12 +671,26 @@ export function firestoreDocToCommunityLevel(
     timeLimit: Math.floor(clampNum(Number(raw.timeLimit ?? 400), 60, 999, 400)),
     enemySpeedMultiplier: clampNum(Number(raw.enemySpeedMultiplier ?? 1), 0.5, 3, 1),
     useBonusBackdrop: Boolean(raw.useBonusBackdrop),
+    autoScroll:
+      raw.autoScroll === 'slow' || raw.autoScroll === 'medium' || raw.autoScroll === 'fast'
+        ? raw.autoScroll
+        : undefined,
+    windMode: raw.windMode === 'left' || raw.windMode === 'right' ? raw.windMode : undefined,
+    slipperyFloor: raw.slipperyFloor === true ? true : undefined,
+    darknessMode: raw.darknessMode === true ? true : undefined,
+    bgParallaxMode:
+      raw.bgParallaxMode === 'fixed' || raw.bgParallaxMode === 'fast' || raw.bgParallaxMode === 'normal'
+        ? raw.bgParallaxMode
+        : undefined,
+    isWaterLevel: raw.isWaterLevel === true ? true : undefined,
+    noTimeLimit: raw.noTimeLimit === true ? true : undefined,
     hexId: typeof raw.hexId === 'string' && raw.hexId.trim() ? raw.hexId.trim() : undefined,
     entryType: raw.entryType === 'pipe' ? 'pipe' : 'normal',
     entryPipeDir:
       raw.entryPipeDir === 'down' || raw.entryPipeDir === 'left' || raw.entryPipeDir === 'right'
         ? raw.entryPipeDir
         : 'up',
+    entryFacing: raw.entryFacing === 'left' || raw.entryFacing === 'right' ? raw.entryFacing : undefined,
     biomeLabel:
       typeof raw.biomeLabel === 'string' && raw.biomeLabel.trim()
         ? raw.biomeLabel.trim().slice(0, 48)

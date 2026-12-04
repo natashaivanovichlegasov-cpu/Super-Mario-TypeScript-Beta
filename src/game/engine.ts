@@ -306,6 +306,8 @@ export class GameEngine {
   public particleSystem: ParticleSystem = new ParticleSystem();
   public enemySpawnManager: EnemySpawnManager = new EnemySpawnManager();
   private skidDustTimer: number = 0;
+  private windEffectTick: number = 0;
+  private darknessCanvas: HTMLCanvasElement | null = null;
 
   public get particles(): Particle[] {
     return this.particleSystem.particles;
@@ -503,6 +505,35 @@ export class GameEngine {
     this.loadLevel(createWorld1_1(), true, false);
   }
 
+  private getInitialDifficultyLives(): number {
+    return this.difficulty === 'easy' ? 5 : this.difficulty === 'hard' ? 1 : 3;
+  }
+
+  public isFiniteLivesEnforcedMode(targetLevel?: LevelData | null): boolean {
+    const lvl = targetLevel ?? this.level;
+    if (
+      this.gameMode === 'singleplayer' ||
+      lvl?.singleplayerWorld !== undefined ||
+      this.bonusReturnLevelMeta?.singleplayerWorld !== undefined
+    ) {
+      return true;
+    }
+    if (
+      (lvl?.endlessStage !== undefined && lvl.endlessStage > 0) ||
+      this.endlessStage > 0 ||
+      (this.bonusReturnLevelMeta?.endlessStage !== undefined &&
+        this.bonusReturnLevelMeta.endlessStage > 0)
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  private awardLives(delta: number) {
+    const maxLives = this.isFiniteLivesEnforcedMode() ? 98 : 99;
+    this.stats.lives = Math.min(maxLives, Math.max(1, this.stats.lives + delta));
+  }
+
   public loadLevel(newLevel: LevelData, showIntermission: boolean = false, isRespawn: boolean = false, notifyNetwork: boolean = true) {
     if (this.pSwitchTransformedBlocks.length > 0 || this.pSwitchBlueTimer > 0) {
       this.revertBluePSwitchBlocks(false);
@@ -552,7 +583,7 @@ export class GameEngine {
         this.customCampaignLevels = [];
         this.customCampaignIndex = 0;
         this.isEditorImmortality = false;
-        this.infiniteLives = this.isCheatActive;
+        this.infiniteLives = this.isFiniteLivesEnforcedMode(resolvedLevel) ? false : this.isCheatActive;
       }
     }
     if (resolvedLevel.isCustom && this.customCampaignLevels.length > 0 && !resolvedLevel.biomeLabel) {
@@ -740,6 +771,43 @@ export class GameEngine {
       this.stats.endlessTotalChunks = undefined;
     }
 
+    // R1.03.I0.5: Modo Infinito e Modo 7 Fases nunca permitem vidas infinitas nem vazamento de 99 vidas
+    if (this.isFiniteLivesEnforcedMode(resolvedLevel)) {
+      this.isEditorImmortality = false;
+      this.infiniteLives = false;
+      if (
+        !isRespawn &&
+        !isSubAreaLevel &&
+        !this.isWarpMapSwapActive &&
+        resolvedLevel.endlessStage === 1 &&
+        resolvedLevel.singleplayerWorld === undefined
+      ) {
+        const initialLives = this.getInitialDifficultyLives();
+        const topScore = getTopScore();
+        this.currentRunId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        this.runInitialHighScore = topScore;
+        this.isNewHighScore = false;
+        this.hasTriggeredNewRecordBanner = false;
+        this.lastSavedRank = null;
+        this.goalPointsWallet = 0;
+        this.stats.goalPointsWallet = 0;
+        this.reservePowerUp = null;
+        this.stats.reservePowerUp = null;
+        this.pendingBonusStage = false;
+        this.isBonusStageActive = false;
+        this.stats.score = 0;
+        this.stats.coins = 0;
+        this.stats.lives = initialLives;
+        this.stats.highScore = topScore;
+        this.stats.isNewHighScore = false;
+        this.marioPower = this.difficulty === 'easy' ? 'super' : 'small';
+        this.marioStarTimer = 0;
+        this.isGameOver = false;
+      } else if (this.stats.lives >= 99) {
+        this.stats.lives = this.getInitialDifficultyLives();
+      }
+    }
+
     // If respawning at an advanced checkpoint in a chunk-streamed endless level, materialize up to checkpoint before spawning entities
     if (isRespawn && this.activeCheckpoint && resolvedLevel.isChunkStreamed) {
       const cpChunkWidthPx = (resolvedLevel.chunkWidth ?? ENDLESS_CHUNK_WIDTH) * GameEngine.TILE_SIZE;
@@ -818,7 +886,7 @@ export class GameEngine {
     this.marioShrinkTimer = 0;
     this.marioFireThrowTimer = 0;
     this.marioState = 'idle';
-    this.marioFacing = 'right';
+    this.marioFacing = resolvedLevel.entryFacing === 'left' ? 'left' : 'right';
     if (!isRespawn && !this.isWarpMapSwapActive && resolvedLevel.entryType === 'pipe') {
       const entryDir = resolvedLevel.entryPipeDir || 'up';
       this.marioState = 'pipe_exiting';
@@ -1388,9 +1456,10 @@ export class GameEngine {
 
   private getActiveCameraBounds(): { minX?: number; maxX?: number } | undefined {
     const levelWidthPx = this.level.width * GameEngine.TILE_SIZE;
-    const lockMinX = this.level.lockLeftScroll ? Math.max(0, this.cameraX) : 0;
+    const isAutoScroll = Boolean(this.level.autoScroll && this.level.autoScroll !== 'none');
+    const lockMinX = this.level.lockLeftScroll || isAutoScroll ? Math.max(0, this.cameraX) : 0;
     if (this.level.dryFinishStartX === undefined) {
-      return this.level.lockLeftScroll ? { minX: lockMinX, maxX: levelWidthPx } : undefined;
+      return this.level.lockLeftScroll || isAutoScroll ? { minX: lockMinX, maxX: levelWidthPx } : undefined;
     }
     if (this.hasExitedToDryFinish || this.marioX >= this.level.dryFinishStartX) {
       return { minX: Math.max(this.level.dryFinishStartX, lockMinX), maxX: levelWidthPx };
@@ -1403,7 +1472,7 @@ export class GameEngine {
 
   private isMarioUnderwater(): boolean {
     return (
-      this.level.theme === 'underwater' &&
+      (this.level.theme === 'underwater' || Boolean(this.level.isWaterLevel)) &&
       (this.level.dryFinishStartX === undefined || this.marioX < this.level.dryFinishStartX)
     );
   }
@@ -1648,16 +1717,18 @@ export class GameEngine {
       ) {
         this.stageElapsedMs += deltaMs;
       }
-      this.timeAccumulator += deltaMs;
-      if (this.timeAccumulator >= 600) {
-        this.timeAccumulator = 0;
-        if (this.stats.time > 0) {
-          this.stats.time--;
-          if (this.stats.time === 0) {
-            if (this.isEditorImmortality) {
-              this.stats.time = this.level.timeLimit || 400;
-            } else {
-              this.killMario();
+      if (!this.level.noTimeLimit) {
+        this.timeAccumulator += deltaMs;
+        if (this.timeAccumulator >= 600) {
+          this.timeAccumulator = 0;
+          if (this.stats.time > 0) {
+            this.stats.time--;
+            if (this.stats.time === 0) {
+              if (this.isEditorImmortality && !this.isFiniteLivesEnforcedMode()) {
+                this.stats.time = this.level.timeLimit || 400;
+              } else {
+                this.killMario();
+              }
             }
           }
         }
@@ -1802,6 +1873,30 @@ export class GameEngine {
     this.updateFireballs();
     this.updateBossFireballs();
     this.updateHammerProjectiles();
+
+    // Ambient Wind Streaks when Lunar Magic Wind Mode is active
+    if (
+      this.isGameStarted &&
+      (this.level.windMode === 'left' || this.level.windMode === 'right') &&
+      !this.isBonusStageActive
+    ) {
+      this.windEffectTick++;
+      if (this.windEffectTick % 7 === 0) {
+        const dir = this.level.windMode === 'right' ? 1 : -1;
+        this.particleSystem.add({
+          type: 'dust',
+          x: this.cameraX + (dir > 0 ? -8 : GameEngine.NES_WIDTH + 8),
+          y: 28 + Math.random() * (GameEngine.NES_HEIGHT - 64),
+          vx: dir * (2.6 + Math.random() * 1.4),
+          vy: (Math.random() - 0.5) * 0.25,
+          life: 0,
+          maxLife: 48,
+          color: 'rgba(255, 255, 255, 0.55)',
+          size: 2,
+          gravity: 0,
+        });
+      }
+    }
 
     // Update Particles
     this.particleSystem.update();
@@ -2238,7 +2333,9 @@ export class GameEngine {
       groundUnderTy >= 0 && groundUnderTy < this.level.height && groundCenterTx >= 0 && groundCenterTx < this.level.width
         ? this.level.tiles[groundUnderTy]?.[groundCenterTx]
         : null;
-    const isOnIce = this.marioGrounded && groundUnderTile?.type === 'ice_block';
+    const isOnIce =
+      this.marioGrounded &&
+      (groundUnderTile?.type === 'ice_block' || Boolean(this.level.slipperyFloor));
     const friction = isUnderwater
       ? this.marioGrounded
         ? 0.78
@@ -2251,6 +2348,13 @@ export class GameEngine {
 
     // Tanooki Statue Mode: Holding Down in Tanooki suit turns into invulnerable statue
     this.isStatue = this.marioPower === 'tanooki' && this.controls.down && this.marioGrounded;
+
+    const windDir =
+      !this.isStatue && (this.level.windMode === 'left' || this.level.windMode === 'right')
+        ? this.level.windMode === 'right'
+          ? 1
+          : -1
+        : 0;
 
     // Horizontal Movement (cannot walk while statue)
     if (!this.isStatue && this.controls.left && !this.controls.right) {
@@ -2276,12 +2380,22 @@ export class GameEngine {
         if (this.tailWhipTimer <= 0) this.marioState = 'running';
       }
     } else {
-      // Natural Deceleration & Crisp Stop
+      // Natural Deceleration & Crisp Stop (skip snap-to-zero when wind pushes)
       this.marioVx *= friction;
-      if (Math.abs(this.marioVx) < 0.25) {
+      if (windDir === 0 && Math.abs(this.marioVx) < 0.25) {
         this.marioVx = 0;
         if (this.marioGrounded && this.tailWhipTimer <= 0) this.marioState = 'idle';
+      } else if (windDir !== 0 && this.marioGrounded && this.tailWhipTimer <= 0) {
+        this.marioState = 'idle';
       }
+    }
+
+    // Lunar Magic Wind Mode: continuous horizontal wind drift
+    if (windDir !== 0) {
+      const hasHorizInput = this.controls.left !== this.controls.right;
+      const windPush = windDir * (hasHorizInput ? 0.05 : this.marioGrounded ? 0.12 : 0.16);
+      const windCap = hasHorizInput ? maxSpeed * 1.15 : isOnIce ? 1.35 : 0.85;
+      this.marioVx = Math.max(-windCap, Math.min(windCap, this.marioVx + windPush));
     }
 
       if (this.marioState === 'skidding' && this.marioGrounded && !isUnderwater && Math.abs(this.marioVx) > 0.9) {
@@ -2497,7 +2611,7 @@ export class GameEngine {
         this.marioY < -80;
 
       if (jumpedTooHigh) {
-        if (this.isEditorImmortality) {
+        if (this.isEditorImmortality && !this.isFiniteLivesEnforcedMode()) {
           this.marioY = overlapsCeilingSpan ? 34 : 2;
           this.marioVy = 2.5;
           this.marioInvulnerableTimer = Math.max(this.marioInvulnerableTimer, 45);
@@ -2546,7 +2660,7 @@ export class GameEngine {
         return;
       }
       if (t.tile.type === 'lava') {
-        if (this.isEditorImmortality) {
+        if (this.isEditorImmortality && !this.isFiniteLivesEnforcedMode()) {
           this.marioVy = -6.5;
           this.marioInvulnerableTimer = Math.max(this.marioInvulnerableTimer, 45);
           this.sound.playPipe();
@@ -2598,7 +2712,7 @@ export class GameEngine {
         this.triggerIllegalInstructionBug();
         return;
       }
-      if (this.isEditorImmortality) {
+      if (this.isEditorImmortality && !this.isFiniteLivesEnforcedMode()) {
         this.marioY = GameEngine.NES_HEIGHT - 18;
         this.marioVy = -9.5;
         this.marioInvulnerableTimer = Math.max(this.marioInvulnerableTimer, 60);
@@ -2633,15 +2747,19 @@ export class GameEngine {
       this.hasExitedToDryFinish && this.level.dryFinishStartX !== undefined
         ? this.level.dryFinishStartX
         : 0;
-    const minMarioX = this.level.lockLeftScroll ? Math.max(dryMinX, this.cameraX) : dryMinX;
+    const isAutoScroll = Boolean(this.level.autoScroll && this.level.autoScroll !== 'none');
+    const minMarioX =
+      this.level.lockLeftScroll || isAutoScroll ? Math.max(dryMinX, this.cameraX) : dryMinX;
     if (this.marioX < minMarioX) {
       this.marioX = minMarioX;
-      this.marioVx = 0;
+      if (this.marioVx < 0) this.marioVx = 0;
     }
-    const maxMarioX = this.level.width * GameEngine.TILE_SIZE - 16;
+    const maxMarioX = isAutoScroll
+      ? Math.min(this.level.width * GameEngine.TILE_SIZE - 16, this.cameraX + GameEngine.NES_WIDTH - 16)
+      : this.level.width * GameEngine.TILE_SIZE - 16;
     if (this.marioX > maxMarioX) {
       this.marioX = maxMarioX;
-      this.marioVx = 0;
+      if (this.marioVx > 0) this.marioVx = 0;
     }
 
     // Check horizontal tile collisions
@@ -3386,7 +3504,7 @@ export class GameEngine {
     this.stats.coins++;
     if (this.stats.coins >= 100) {
       this.stats.coins = 0;
-      this.stats.lives++;
+      this.awardLives(1);
       this.sound.playPowerUpEat();
     }
     this.addScore(200, x, y);
@@ -4275,7 +4393,7 @@ export class GameEngine {
   }
 
   private awardExtraLife(x: number, y: number) {
-    this.stats.lives++;
+    this.awardLives(1);
     this.sound.play1Up();
     const isFemboy = this.marioPower === 'femboy';
     const message = isFemboy ? 'Cumming' : 'Life UP';
@@ -4596,7 +4714,7 @@ export class GameEngine {
     if (this.isStatue) return;
 
     // Editor immortality absorbs all enemy hits without shrinking or losing life
-    if (this.isEditorImmortality) {
+    if (this.isEditorImmortality && !this.isFiniteLivesEnforcedMode()) {
       this.marioInvulnerableTimer = 90;
       this.sound.playPipe();
       this.particleSystem.emitScoreText('IMORTAL', this.marioX, this.marioY - 12, {
@@ -4648,8 +4766,8 @@ export class GameEngine {
       this.dropReservePowerUp(false);
       this.onMultiplayerSyncNeeded?.();
     } else {
-      // Small Mario dies (unless infinite lives is active)
-      if (this.infiniteLives) {
+      // Small Mario dies (unless infinite lives is active in allowed modes)
+      if (this.infiniteLives && !this.isFiniteLivesEnforcedMode()) {
         this.marioInvulnerableTimer = 180;
         this.sound.playPipe();
         return;
@@ -4692,7 +4810,10 @@ export class GameEngine {
     this.marioPower = 'small';
     this.marioStarTimer = 0;
 
-    if (this.infiniteLives) {
+    if (this.isFiniteLivesEnforcedMode()) {
+      this.infiniteLives = false;
+      this.isEditorImmortality = false;
+    } else if (this.infiniteLives) {
       this.stats.lives = 99;
       // Respawn at checkpoint with classic NES intermission
       this.loadLevel(this.level, true, true);
@@ -4974,7 +5095,7 @@ export class GameEngine {
     this.stats.coins++;
     if (this.stats.coins >= 100) {
       this.stats.coins = 0;
-      this.stats.lives++;
+      this.awardLives(1);
       this.sound.playPowerUpEat();
     }
     this.spawnCoinParticles(item.x, item.y);
@@ -5487,7 +5608,7 @@ export class GameEngine {
         this.syncHighScore(true);
       }
       if (evt.rewardLives > 0) {
-        this.stats.lives = Math.min(99, this.stats.lives + evt.rewardLives);
+        this.awardLives(evt.rewardLives);
       }
       if (evt.rewardLives > 0) {
         this.sound.play1Up();
@@ -5525,8 +5646,16 @@ export class GameEngine {
   // --- CHEAT ENGINE METHODS ("lula132026") ---
   public activateCheatMode() {
     this.isCheatActive = true;
-    this.infiniteLives = true;
-    this.stats.lives = 99;
+    if (this.isFiniteLivesEnforcedMode()) {
+      this.infiniteLives = false;
+      this.isEditorImmortality = false;
+      if (this.stats.lives >= 99) {
+        this.stats.lives = this.getInitialDifficultyLives();
+      }
+    } else {
+      this.infiniteLives = true;
+      this.stats.lives = 99;
+    }
     this.sound.playPowerUpEat();
     this.particleSystem.emitScoreText('CHEAT ON!', this.marioX, this.marioY - 16, {
       maxLife: 45,
@@ -5538,7 +5667,7 @@ export class GameEngine {
     this.isCheatActive = false;
     this.infiniteLives = false;
     if (!this.isEditorImmortality && this.stats.lives >= 99) {
-      this.stats.lives = 3;
+      this.stats.lives = this.getInitialDifficultyLives();
     }
     if (this.isDebugMode || this.isDebugPlacementActive) {
       this.toggleDebugMode(false);
@@ -5573,12 +5702,21 @@ export class GameEngine {
   }
 
   public toggleInfiniteLives(): boolean {
+    if (this.isFiniteLivesEnforcedMode()) {
+      this.infiniteLives = false;
+      this.isEditorImmortality = false;
+      if (this.stats.lives >= 99) {
+        this.stats.lives = this.getInitialDifficultyLives();
+      }
+      this.sound.playBump();
+      return false;
+    }
     this.infiniteLives = !this.infiniteLives;
     if (this.infiniteLives) {
       this.stats.lives = 99;
       this.sound.playPowerUpEat();
     } else {
-      this.stats.lives = 3;
+      this.stats.lives = this.getInitialDifficultyLives();
     }
     return this.infiniteLives;
   }
@@ -6318,8 +6456,41 @@ export class GameEngine {
   private updateCamera() {
     if (this.marioState !== 'dead') {
       const levelWidthPx = this.level.width * GameEngine.TILE_SIZE;
-      this.camera.follow(this.marioX, this.marioVx, levelWidthPx, this.getActiveCameraBounds());
-      this.cameraX = this.camera.x;
+      const autoScrollSpeed =
+        this.level.autoScroll === 'fast'
+          ? 1.35
+          : this.level.autoScroll === 'medium'
+          ? 0.85
+          : this.level.autoScroll === 'slow'
+          ? 0.45
+          : 0;
+      const isActiveAutoScroll =
+        autoScrollSpeed > 0 &&
+        this.isGameStarted &&
+        !this.isStageClear &&
+        !this.isBonusStageActive &&
+        this.marioState !== 'castle_walk' &&
+        this.marioState !== 'castle_entered' &&
+        this.marioState !== 'pole_slide' &&
+        this.marioState !== 'pipe_entering';
+      if (isActiveAutoScroll) {
+        const goalCap =
+          this.level.flagX > 0 && this.level.flagX < 99000
+            ? Math.max(0, this.level.flagX - GameEngine.NES_WIDTH + 64)
+            : levelWidthPx - GameEngine.NES_WIDTH;
+        const maxAutoCamX = Math.max(0, Math.min(levelWidthPx - GameEngine.NES_WIDTH, goalCap));
+        const nextCamX = Math.min(maxAutoCamX, this.cameraX + autoScrollSpeed);
+        this.camera.snapTo(nextCamX, levelWidthPx, this.getActiveCameraBounds());
+        this.cameraX = this.camera.x;
+        if (this.marioX < this.cameraX) {
+          this.marioX = this.cameraX;
+        } else if (this.marioX > this.cameraX + GameEngine.NES_WIDTH - 16) {
+          this.marioX = this.cameraX + GameEngine.NES_WIDTH - 16;
+        }
+      } else {
+        this.camera.follow(this.marioX, this.marioVx, levelWidthPx, this.getActiveCameraBounds());
+        this.cameraX = this.camera.x;
+      }
     }
 
     // Process screen-shake decay and pseudo-random displacement
@@ -7806,8 +7977,8 @@ export class GameEngine {
     // 50 points milestone -> +3 lives (3-UP!)
     const earnedThreeUp = cleanPoints >= 50 || (prevWallet < 50 && total >= 50);
     if (earnedThreeUp) {
-      if (!this.infiniteLives && !this.isEditorImmortality) {
-        this.stats.lives += 3;
+      if (this.isFiniteLivesEnforcedMode() || (!this.infiniteLives && !this.isEditorImmortality)) {
+        this.awardLives(3);
       }
       this.sound.play1Up();
       this.particleSystem.emitScoreText('3-UP! +3 VIDAS', x - 20, Math.max(32, y - 22), {
@@ -8006,8 +8177,8 @@ export class GameEngine {
 
     if (chosen === '1up') {
       this.bonusStageLivesWon++;
-      if (!this.infiniteLives && !this.isEditorImmortality) {
-        this.stats.lives++;
+      if (this.isFiniteLivesEnforcedMode() || (!this.infiniteLives && !this.isEditorImmortality)) {
+        this.awardLives(1);
       }
       this.sound.play1Up();
       this.addScore(1000, entry.x, entry.y, '+1 VIDA!');
@@ -8596,7 +8767,10 @@ export class GameEngine {
       coins: 0,
       world: '1-1',
       time: initialTime,
-      lives: this.infiniteLives ? 99 : initialLives,
+      lives:
+        this.infiniteLives && !this.isFiniteLivesEnforcedMode(targetLevel)
+          ? 99
+          : initialLives,
       highScore: topScore,
       difficulty: this.difficulty,
       isNewHighScore: false,
@@ -8615,13 +8789,20 @@ export class GameEngine {
   }
 
   public setEditorImmortality(enabled: boolean) {
+    if (this.isFiniteLivesEnforcedMode()) {
+      this.isEditorImmortality = false;
+      this.infiniteLives = false;
+      if (this.stats.lives >= 99) {
+        this.stats.lives = this.getInitialDifficultyLives();
+      }
+      return;
+    }
     this.isEditorImmortality = enabled;
     this.infiniteLives = this.isCheatActive || enabled;
     if (enabled) {
       this.stats.lives = 99;
     } else if (!this.isCheatActive) {
-      const initialLives = this.difficulty === 'easy' ? 5 : this.difficulty === 'hard' ? 1 : 3;
-      this.stats.lives = initialLives;
+      this.stats.lives = this.getInitialDifficultyLives();
     }
   }
 
@@ -8848,7 +9029,7 @@ export class GameEngine {
     this.endingCreditsSource = null;
 
     this.isEditorImmortality = false;
-    this.infiniteLives = this.isCheatActive;
+    this.infiniteLives = false;
 
     this.isMultiplayerMatchOver = false;
     this.multiplayerMatchResult = null;
@@ -8863,7 +9044,7 @@ export class GameEngine {
     this.activeCheckpoint = null;
     this.activatedCheckpointIndices.clear();
 
-    const initialLives = this.difficulty === 'easy' ? 5 : this.difficulty === 'hard' ? 1 : 3;
+    const initialLives = this.getInitialDifficultyLives();
     const topScore = getTopScore();
     this.currentRunId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     this.runInitialHighScore = topScore;
@@ -8883,7 +9064,7 @@ export class GameEngine {
       coins: 0,
       world: firstLevel.name,
       time: firstLevel.timeLimit,
-      lives: this.infiniteLives ? 99 : initialLives,
+      lives: initialLives,
       highScore: topScore,
       difficulty: this.difficulty,
       isNewHighScore: false,
@@ -9179,6 +9360,7 @@ export class GameEngine {
     this.castlePrincessActive = false;
     this.isEditorImmortality = false;
     this.infiniteLives = this.isCheatActive;
+    this.stats.lives = this.infiniteLives ? 99 : this.getInitialDifficultyLives();
     this.isIllegalInstructionBug = false;
     this.illegalInstructionTimer = 0;
     this.isDebugPlacementActive = false;
@@ -9385,7 +9567,17 @@ export class GameEngine {
 
     const camX = this.camera.renderX;
 
-    // 1. Background Fill (Split underwater/cavern vs open overworld sky at dryFinishStartX)
+    // 1. Background Fill (Lunar Magic Sky Gradient + Split underwater/cavern vs open overworld sky)
+    const getBgFillStyle = (bottomColor: string): string | CanvasGradient => {
+      if (this.level.bgColorTop && typeof ctx.createLinearGradient === 'function') {
+        const grad = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT);
+        grad.addColorStop(0, this.level.bgColorTop);
+        grad.addColorStop(1, bottomColor);
+        return grad;
+      }
+      return bottomColor;
+    };
+
     if (this.hasExitedToDryFinish && this.level.dryFinishStartX !== undefined) {
       ctx.fillStyle = '#5c94fc';
       ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
@@ -9395,16 +9587,16 @@ export class GameEngine {
         ctx.fillStyle = '#5c94fc';
         ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
       } else if (splitScreenX >= GameEngine.NES_WIDTH) {
-        ctx.fillStyle = this.level.bgColor;
+        ctx.fillStyle = getBgFillStyle(this.level.bgColor);
         ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
       } else {
-        ctx.fillStyle = this.level.bgColor;
+        ctx.fillStyle = getBgFillStyle(this.level.bgColor);
         ctx.fillRect(0, 0, splitScreenX, GameEngine.NES_HEIGHT);
         ctx.fillStyle = '#5c94fc';
         ctx.fillRect(splitScreenX, 0, GameEngine.NES_WIDTH - splitScreenX, GameEngine.NES_HEIGHT);
       }
     } else {
-      ctx.fillStyle = this.level.bgColor;
+      ctx.fillStyle = getBgFillStyle(this.level.bgColor);
       ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
     }
 
@@ -9487,6 +9679,67 @@ export class GameEngine {
     this.particleSystem.render(ctx, camX, GameEngine.NES_WIDTH, this.atlas);
 
     ctx.restore();
+
+    // 11a. Lunar Magic Water Level Global Tint + Surface Shimmer (when theme is not already 'underwater')
+    if (
+      this.level.isWaterLevel &&
+      this.level.theme !== 'underwater' &&
+      (this.level.dryFinishStartX === undefined || this.marioX < this.level.dryFinishStartX)
+    ) {
+      ctx.fillStyle = 'rgba(20, 95, 210, 0.20)';
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
+      const wavePhase = Math.floor(Date.now() / 180);
+      ctx.fillStyle = 'rgba(116, 216, 255, 0.35)';
+      for (let wx = 0; wx < GameEngine.NES_WIDTH; wx += 12) {
+        const wy = ((wx / 12 + wavePhase) % 2 === 0) ? 24 : 25;
+        ctx.fillRect(wx, wy, 8, 1);
+      }
+    }
+
+    // 11b. Lunar Magic Darkness Mode Layer 3 Spotlight Shroud (rendered under HUD)
+    if (this.level.darknessMode && !this.isStageClear && typeof document !== 'undefined') {
+      if (!this.darknessCanvas) {
+        this.darknessCanvas = document.createElement('canvas');
+        this.darknessCanvas.width = GameEngine.NES_WIDTH;
+        this.darknessCanvas.height = GameEngine.NES_HEIGHT;
+      }
+      const dctx = this.darknessCanvas.getContext('2d');
+      if (dctx) {
+        dctx.globalCompositeOperation = 'source-over';
+        dctx.clearRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
+        dctx.fillStyle = 'rgba(4, 6, 18, 0.90)';
+        dctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
+        dctx.globalCompositeOperation = 'destination-out';
+
+        const punchLight = (sx: number, sy: number, innerR: number, outerR: number) => {
+          const g = dctx.createRadialGradient(sx, sy, innerR, sx, sy, outerR);
+          g.addColorStop(0, 'rgba(0, 0, 0, 1)');
+          g.addColorStop(0.6, 'rgba(0, 0, 0, 0.65)');
+          g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          dctx.fillStyle = g;
+          dctx.beginPath();
+          dctx.arc(sx, sy, outerR, 0, Math.PI * 2);
+          dctx.fill();
+        };
+
+        const playerCx = Math.round(this.marioX + 8 - camX);
+        const playerCy = Math.round(this.marioY + this.getMarioHeight() / 2);
+        punchLight(playerCx, playerCy, 22, this.marioStarTimer > 0 ? 105 : 78);
+
+        for (const fb of this.fireballs) {
+          if (!fb.alive) continue;
+          punchLight(Math.round(fb.x - camX), Math.round(fb.y), 6, 30);
+        }
+        if (this.level.flagX > 0 && this.level.flagX < 99000) {
+          const flagScreenX = Math.round(this.level.flagX + 8 - camX);
+          if (flagScreenX > -40 && flagScreenX < GameEngine.NES_WIDTH + 40) {
+            punchLight(flagScreenX, 140, 10, 48);
+          }
+        }
+        dctx.globalCompositeOperation = 'source-over';
+        ctx.drawImage(this.darknessCanvas, 0, 0);
+      }
+    }
 
     // 12. Castle Dialogue Overlays, Message Box & In-Canvas Pixel HUD
     this.renderCastleToodleDialogue(ctx);
@@ -9616,7 +9869,11 @@ export class GameEngine {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
     ctx.fillRect(133, 11, 10, 10);
     ctx.drawImage(this.atlas.marioSmallIdle, 132, 10, 10, 10);
-    const livesLabel = this.infiniteLives || this.isEditorImmortality || this.stats.lives >= 99 ? 'x∞' : `x${this.stats.lives}`;
+    const finiteLivesMode = this.isFiniteLivesEnforcedMode();
+    const livesLabel =
+      !finiteLivesMode && (this.infiniteLives || this.isEditorImmortality || this.stats.lives >= 99)
+        ? 'x∞'
+        : `x${this.stats.lives}`;
     const livesColor = this.stats.lives === 1 ? '#ff4444' : '#ffffff';
     drawShadowText(livesLabel, 144, 19, livesColor);
 
@@ -9625,10 +9882,15 @@ export class GameEngine {
     drawShadowText(this.stats.world, 180, 21, '#ffffff');
 
     // 5. TIME REMAINING (X: 218)
-    const isLowTime = this.stats.time < 100;
+    const isLowTime = !this.level.noTimeLimit && this.stats.time < 100;
     const timeColor = isLowTime && Math.floor(Date.now() / 250) % 2 === 0 ? '#ff3333' : '#ffffff';
     drawShadowText('TIME', 218, 12, '#ffffff');
-    drawShadowText(String(this.stats.time).padStart(3, '0'), 222, 21, timeColor);
+    drawShadowText(
+      this.level.noTimeLimit ? '---' : String(this.stats.time).padStart(3, '0'),
+      222,
+      21,
+      timeColor
+    );
 
     // 6. Active Temporary Starman Invincibility Meter (subtle 8x8 icon + timer bar under Coins column)
     if (this.marioStarTimer > 0 && this.atlas.itemStarFrames.length > 0) {
@@ -10020,8 +10282,16 @@ export class GameEngine {
 
   private renderScenery(ctx: CanvasRenderingContext2D) {
     const camX = this.camera.renderX;
+    const parallaxScale =
+      this.level.bgParallaxMode === 'fixed'
+        ? 0
+        : this.level.bgParallaxMode === 'fast'
+        ? 1.85
+        : 1;
+    const bgCamX = camX * parallaxScale;
+
     if (this.level.useBonusBackdrop || this.level.smwNodeId?.startsWith('wiki-switch-')) {
-      this.renderBonusBackdrop(ctx, camX);
+      this.renderBonusBackdrop(ctx, bgCamX);
       return;
     }
     if (this.level.theme === 'underwater') {
@@ -10033,9 +10303,9 @@ export class GameEngine {
           : GameEngine.NES_WIDTH;
 
       // Deep ocean parallax layers clipped to underwater span + sky parallax on dry finale
-      this.renderUnderwaterParallax(ctx, camX, waterEndScreenX);
+      this.renderUnderwaterParallax(ctx, bgCamX, waterEndScreenX);
       if (waterEndScreenX < GameEngine.NES_WIDTH) {
-        this.renderOverworldParallax(ctx, camX, Math.max(0, waterEndScreenX));
+        this.renderOverworldParallax(ctx, bgCamX, Math.max(0, waterEndScreenX));
       }
 
       if (waterEndScreenX > 0) {
@@ -10061,7 +10331,7 @@ export class GameEngine {
         } else if (s.type === 'seaweed_short') {
           if (waterEndScreenX > 0) this.drawSeaweed(ctx, sx, s.y, 26);
         } else if (s.type === 'cloud_med') {
-          this.drawCloud(ctx, Math.round(s.x - camX * 0.65), s.y, 32);
+          this.drawCloud(ctx, Math.round(s.x - bgCamX * 0.65), s.y, 32);
         } else if (s.type === 'bush_small') {
           this.drawBush(ctx, sx, s.y, 32);
         }
@@ -10083,15 +10353,15 @@ export class GameEngine {
           ctx.rect(0, 0, dryScreenX, GameEngine.NES_HEIGHT);
           ctx.clip();
         }
-        this.renderUndergroundParallax(ctx, camX);
+        this.renderUndergroundParallax(ctx, bgCamX);
         ctx.restore();
       }
       if (dryScreenX < GameEngine.NES_WIDTH) {
-        this.renderOverworldParallax(ctx, camX, Math.max(0, dryScreenX));
+        this.renderOverworldParallax(ctx, bgCamX, Math.max(0, dryScreenX));
         this.sceneries.forEach(s => {
           const sx = Math.round(s.x - camX);
           if (sx < -80 || sx > GameEngine.NES_WIDTH + 80) return;
-          if (s.type === 'cloud_med') this.drawCloud(ctx, Math.round(s.x - camX * 0.65), s.y, 32);
+          if (s.type === 'cloud_med') this.drawCloud(ctx, Math.round(s.x - bgCamX * 0.65), s.y, 32);
           else if (s.type === 'bush_small') this.drawBush(ctx, sx, s.y, 32);
         });
       }
@@ -10106,14 +10376,14 @@ export class GameEngine {
           ? Math.round(this.level.dryFinishStartX - camX)
           : GameEngine.NES_WIDTH;
       if (dryScreenX > 0) {
-        this.renderCastleParallax(ctx, camX);
+        this.renderCastleParallax(ctx, bgCamX);
       }
       if (dryScreenX < GameEngine.NES_WIDTH) {
-        this.renderOverworldParallax(ctx, camX, Math.max(0, dryScreenX));
+        this.renderOverworldParallax(ctx, bgCamX, Math.max(0, dryScreenX));
         this.sceneries.forEach(s => {
           const sx = Math.round(s.x - camX);
           if (sx < -80 || sx > GameEngine.NES_WIDTH + 80) return;
-          if (s.type === 'cloud_med') this.drawCloud(ctx, Math.round(s.x - camX * 0.65), s.y, 32);
+          if (s.type === 'cloud_med') this.drawCloud(ctx, Math.round(s.x - bgCamX * 0.65), s.y, 32);
           else if (s.type === 'bush_small') this.drawBush(ctx, sx, s.y, 32);
         });
       }
@@ -10128,11 +10398,11 @@ export class GameEngine {
           ? Math.round(this.level.dryFinishStartX - camX)
           : GameEngine.NES_WIDTH;
       if (dryScreenX < GameEngine.NES_WIDTH) {
-        this.renderOverworldParallax(ctx, camX, Math.max(0, dryScreenX));
+        this.renderOverworldParallax(ctx, bgCamX, Math.max(0, dryScreenX));
         this.sceneries.forEach(s => {
           const sx = Math.round(s.x - camX);
           if (sx < -80 || sx > GameEngine.NES_WIDTH + 80) return;
-          if (s.type === 'cloud_med') this.drawCloud(ctx, Math.round(s.x - camX * 0.65), s.y, 32);
+          if (s.type === 'cloud_med') this.drawCloud(ctx, Math.round(s.x - bgCamX * 0.65), s.y, 32);
           else if (s.type === 'bush_small') this.drawBush(ctx, sx, s.y, 32);
         });
       }
@@ -10145,13 +10415,13 @@ export class GameEngine {
         ctx.rect(0, 0, dryScreenX, GameEngine.NES_HEIGHT);
         ctx.clip();
       }
-      this.renderGhostHouseParallax(ctx, camX);
+      this.renderGhostHouseParallax(ctx, bgCamX);
       const flicker = Math.floor(Date.now() / 140) % 2;
       const mistShift = Math.sin(Date.now() / 900) * 6;
       this.sceneries.forEach(s => {
         const parallaxFactor =
           s.type === 'ghost_window' || s.type === 'ghost_portrait' ? 0.78 : 0.9;
-        const sx = Math.round(s.x - camX * parallaxFactor);
+        const sx = Math.round(s.x - bgCamX * parallaxFactor);
         if (sx < -80 || sx > GameEngine.NES_WIDTH + 80) return;
 
         if (s.type === 'ghost_window') {
@@ -10212,57 +10482,57 @@ export class GameEngine {
     }
 
     if (this.level.theme === 'desert') {
-      this.renderDesertParallax(ctx, camX);
+      this.renderDesertParallax(ctx, bgCamX);
       return;
     }
 
     if (this.level.theme === 'snow') {
-      this.renderSnowParallax(ctx, camX);
+      this.renderSnowParallax(ctx, bgCamX);
       return;
     }
 
     if (this.level.theme === 'sky') {
-      this.renderSkyParallax(ctx, camX);
+      this.renderSkyParallax(ctx, bgCamX);
       return;
     }
 
     if (this.level.theme === 'forest') {
-      this.renderForestParallax(ctx, camX);
+      this.renderForestParallax(ctx, bgCamX);
       return;
     }
 
     if (this.level.theme === 'volcano') {
-      this.renderVolcanoParallax(ctx, camX);
+      this.renderVolcanoParallax(ctx, bgCamX);
       return;
     }
 
     if (this.level.theme === 'night') {
-      this.renderNightParallax(ctx, camX);
+      this.renderNightParallax(ctx, bgCamX);
       return;
     }
 
     if (this.level.theme === 'sunset') {
-      this.renderSunsetParallax(ctx, camX);
+      this.renderSunsetParallax(ctx, bgCamX);
       return;
     }
 
     if (this.level.theme === 'star_world') {
-      this.renderStarWorldParallax(ctx, camX);
+      this.renderStarWorldParallax(ctx, bgCamX);
       return;
     }
 
     if (this.level.theme !== 'overworld') return;
 
-    this.renderOverworldParallax(ctx, camX);
+    this.renderOverworldParallax(ctx, bgCamX);
 
     // Clouds scroll at 0.58x, midground hills at 0.78x, foreground bushes at 1.0x
     this.sceneries.forEach(s => {
       if (s.type === 'cloud_med' || s.type === 'cloud_large') {
-        const sx = Math.round(s.x - camX * 0.58);
+        const sx = Math.round(s.x - bgCamX * 0.58);
         if (sx < -80 || sx > GameEngine.NES_WIDTH + 80) return;
         this.drawCloud(ctx, sx, s.y, s.type === 'cloud_large' ? 48 : 32);
       } else if (s.type === 'hill_large' || s.type === 'hill_small') {
-        const sx = Math.round(s.x - camX * 0.78);
+        const sx = Math.round(s.x - bgCamX * 0.78);
         if (sx < -80 || sx > GameEngine.NES_WIDTH + 80) return;
         this.drawHill(ctx, sx, s.y, s.type === 'hill_large' ? 48 : 32, s.type === 'hill_large' ? 35 : 20);
       } else {

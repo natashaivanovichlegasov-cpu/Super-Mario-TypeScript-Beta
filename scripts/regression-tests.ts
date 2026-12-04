@@ -138,6 +138,17 @@ import {
   adaptLevelTilesToTheme,
   clearLevelSprites,
   bindMidiToStageJsonText,
+  EDITOR_MAX_SECONDARY_ENTRANCES,
+  insertLevelScreenAt,
+  deleteLevelScreenAt,
+  swapLevelScreens,
+  fillScreenStructure,
+  replaceTileTypeInScreen,
+  computeLevelStatistics,
+  placeSecondaryEntranceInLevel,
+  flipScreenEnemiesFacing,
+  convertScreenCoinsAndBlocks,
+  validateLevelPlayability,
 } from '../src/game/levels.ts';
 import { FieldValue, serverTimestamp, Timestamp } from 'firebase/firestore';
 import {
@@ -1910,7 +1921,7 @@ async function runR116FixesTests() {
     assert.ok(editorSrc.includes('EDITOR_MAX_CANVAS_BACKING_WIDTH = 2048'));
     assert.ok(
       editorSrc.includes(
-        '}, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showSpritesLayer, showExitsOverlay, activeLayer, atlas]);'
+        '}, [isOpen, currentLevel, cellSize, showGrid, showScreenGuides, showHexCoordsOverlay, showSpritesLayer, showExitsOverlay, activeLayer, atlas]);'
       )
     );
     assert.ok(editorSrc.includes('EDITOR_MAX_TOTAL_ENTITIES'));
@@ -8236,6 +8247,400 @@ async function main() {
   await runLunarMagicEnrichmentAndSecurityTests();
   await runR126N90PipeEntryAndMidiTests();
   await runR1021L44AndMidiTests();
+  console.log('\n[17] Correção R1.03.OP.5 — Enriquecimento Completo Lunar Magic no Editor...');
+
+  await test('R1.03.OP.5: insertLevelScreenAt, deleteLevelScreenAt, swapLevelScreens, fillScreenStructure, replaceTileTypeInScreen e computeLevelStatistics', () => {
+    const lvl = createBlankCustomLevel('LM SCREENS TEST', 'overworld', 48); // 3 telas: T00, T01, T02
+    lvl.marioStart = { x: 2 * 16, y: 12 * 16 };
+    lvl.flagX = 44 * 16;
+    lvl.tiles[10][44] = { type: 'pole', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    lvl.tiles[10][4] = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    lvl.tiles[10][20] = { type: 'question', content: 'coin', bumpOffset: 0, bumpVel: 0 };
+    lvl.enemies.push({ type: 'goomba', x: 20 * 16, y: 12 * 16, facing: 'left' });
+    lvl.coins.push({ x: 21 * 16, y: 9 * 16 });
+    placeSecondaryEntranceInLevel(lvl, 22, 11, { name: 'SaidaT01', entryMode: 'pipe', pipeDir: 'down' });
+
+    // 1. Inserir tela em T01 (+16 colunas) -> T00 permanece e antiga T01 vira T02
+    assert.equal(insertLevelScreenAt(lvl, 1), true);
+    assert.equal(lvl.width, 64);
+    assert.equal(lvl.tiles[10][36]?.type, 'question', 'Bloco da antiga T01 (x=20) deve ir para x=36');
+    assert.equal(lvl.flagX, 60 * 16, 'flagX deve deslocar +16 colunas');
+    assert.equal(lvl.secondaryEntrances?.[0].x, 38 * 16, 'Entrada Secundária deve deslocar +16 colunas');
+
+    // 2. Trocar T00 <-> T02
+    assert.equal(swapLevelScreens(lvl, 0, 2), true);
+    assert.equal(lvl.tiles[10][4]?.type, 'question', 'T00 após swap deve receber bloco de T02');
+    assert.equal(lvl.tiles[10][36]?.type, 'brick', 'T02 após swap deve receber tijolo de T00');
+    assert.equal(lvl.secondaryEntrances?.[0].x, 6 * 16, 'Entrada Secundária deve acompanhar swap T02 -> T00');
+
+    // 3. fillScreenStructure (floor, ceiling, walls) na T01 (x=16..31)
+    const floorChanged = fillScreenStructure(lvl, 1, 'floor');
+    assert.equal(floorChanged, 32);
+    assert.equal(lvl.tiles[13][16]?.type, 'ground');
+    const ceilChanged = fillScreenStructure(lvl, 1, 'ceiling');
+    assert.equal(ceilChanged, 32);
+    assert.equal(lvl.tiles[0][16]?.type, 'underground_brick');
+    const wallChanged = fillScreenStructure(lvl, 1, 'walls');
+    assert.equal(wallChanged, 22);
+    assert.equal(lvl.tiles[6][16]?.type, 'hard_block');
+    assert.equal(lvl.tiles[6][31]?.type, 'hard_block');
+
+    // 4. replaceTileTypeInScreen escopado apenas na T02
+    lvl.tiles[9][36] = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    lvl.tiles[9][3] = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    const replacedT02 = replaceTileTypeInScreen(lvl, 2, 'brick', 'turn_block');
+    assert.equal(replacedT02, 2);
+    assert.equal(lvl.tiles[9][36]?.type, 'turn_block');
+    assert.equal(lvl.tiles[9][3]?.type, 'brick', 'replaceTileTypeInScreen não pode alterar outra tela');
+
+    // 5. deleteLevelScreenAt(lvl, 1) -> volta para 48 colunas
+    assert.equal(deleteLevelScreenAt(lvl, 1), true);
+    assert.equal(lvl.width, 48);
+    assert.equal(lvl.tiles[9][20]?.type, 'turn_block', 'T02 deve recuar para T01 após remover T01');
+
+    // 6. computeLevelStatistics
+    const stats = computeLevelStatistics(lvl);
+    assert.equal(stats.width, 48);
+    assert.equal(stats.totalScreens, 3);
+    assert.equal(stats.secondaryEntrancesCount, 1);
+    assert.equal(stats.enemiesCount, 1);
+    assert.equal(stats.coinsCount, 1);
+    assert.equal(stats.hasGoal, true);
+    assert.equal(stats.screens.length, 3);
+    assert.equal(stats.screens[0].code, 'T00');
+  });
+
+  await test('R1.03.OP.5: Entradas Secundárias (#01..#32), novas propriedades em JSON e Firestore sem arrays aninhados', () => {
+    const lvl = createBlankCustomLevel('LUNAR RICH ROUNDTRIP', 'night', 64);
+    lvl.bgColorTop = '#050816';
+    lvl.bgColor = '#1e1b4b';
+    lvl.autoScroll = 'medium';
+    lvl.windMode = 'right';
+    lvl.slipperyFloor = true;
+    lvl.darknessMode = true;
+
+    for (let i = 1; i <= EDITOR_MAX_SECONDARY_ENTRANCES; i++) {
+      const se = placeSecondaryEntranceInLevel(lvl, (i % 30) + 1, Math.floor(i / 4) + 2, {
+        name: `Sec ${i}`,
+        entryMode: i % 2 === 0 ? 'pipe' : 'normal',
+        ...(i % 2 === 0 ? { pipeDir: 'right' } : {}),
+      });
+      assert.ok(se, `Deve permitir cadastrar Entrada Secundária #${i}`);
+    }
+    const overflow = placeSecondaryEntranceInLevel(lvl, 35, 5, { entryMode: 'normal' });
+    assert.equal(overflow, null, 'Não deve ultrapassar limite de 32 Entradas Secundárias');
+
+    // Shift + Mirror preservam entradas secundárias e atributos Lunar Magic
+    shiftLevelTiles(lvl, 1, 0);
+    assert.equal(lvl.secondaryEntrances?.length, EDITOR_MAX_SECONDARY_ENTRANCES);
+    mirrorLevelHorizontally(lvl);
+    assert.equal(lvl.autoScroll, 'medium');
+    assert.equal(lvl.windMode, 'right');
+
+    // Round-trip JSON
+    const jsonText = serializeLevelToFileJson(lvl);
+    const reimported = parseImportedLevelFile(jsonText);
+    assert.equal(reimported.bgColorTop, '#050816');
+    assert.equal(reimported.autoScroll, 'medium');
+    assert.equal(reimported.windMode, 'right');
+    assert.equal(reimported.slipperyFloor, true);
+    assert.equal(reimported.darknessMode, true);
+    assert.equal(reimported.secondaryEntrances?.length, EDITOR_MAX_SECONDARY_ENTRANCES);
+
+    // Round-trip Firestore Community Level (sem arrays aninhados)
+    const cloudDoc = buildCommunityLevelDocument(
+      reimported,
+      { uid: 'uid-lm-rich', displayName: 'Criador LM' },
+      { levelId: 'lvl_lm_rich_1' }
+    );
+    assert.equal(findNestedArrayPath(cloudDoc), null, 'Documento Firestore não pode ter arrays aninhados');
+    const restored = firestoreDocToCommunityLevel('lvl_lm_rich_1', cloudDoc as unknown as Record<string, unknown>);
+    assert.equal(restored.level.bgColorTop, '#050816');
+    assert.equal(restored.level.autoScroll, 'medium');
+    assert.equal(restored.level.windMode, 'right');
+    assert.equal(restored.level.slipperyFloor, true);
+    assert.equal(restored.level.darknessMode, true);
+    assert.equal(restored.level.secondaryEntrances?.length, EDITOR_MAX_SECONDARY_ENTRANCES);
+  });
+
+  await test('R1.03.OP.5: GameEngine executa Auto-Scroll, Vento Contínuo e Chão Escorregadio (Gelo)', () => {
+    // 1. Auto-Scroll avança cameraX automaticamente e empurra/limita Mario na tela
+    const autoLvl = createBlankCustomLevel('AUTO SCROLL', 'overworld', 60);
+    autoLvl.enemies = [];
+    autoLvl.autoScroll = 'fast';
+    const autoEng = createFreshEngine();
+    autoEng.playCustomLevel(autoLvl, false);
+    autoEng.intermissionTimer = 0;
+    autoEng.marioX = 16;
+    const camBefore = autoEng.cameraX;
+    stepEngine(autoEng, 40);
+    assert.ok(autoEng.cameraX > camBefore + 30, 'Auto-scroll rápido deve avançar cameraX automaticamente');
+    assert.ok(autoEng.marioX >= autoEng.cameraX, 'Mario não pode ficar para trás fora da câmera no auto-scroll');
+
+    // 2. Vento contínuo para direita empurra Mario parado quando ativo
+    const windLvl = createBlankCustomLevel('WIND RIGHT', 'desert', 40);
+    windLvl.enemies = [];
+    windLvl.windMode = 'right';
+    const windEng = createFreshEngine();
+    windEng.playCustomLevel(windLvl, false);
+    windEng.intermissionTimer = 0;
+    const xStartWind = windEng.marioX;
+    stepEngine(windEng, 40);
+    assert.ok(windEng.marioX > xStartWind + 3, 'Vento para direita deve deslocar Mario gradualmente');
+
+    // 3. Chão Escorregadio global mantém mais inércia após soltar o direcional em solo comum
+    const normalLvl = createBlankCustomLevel('NORMAL FRICTION', 'overworld', 40);
+    normalLvl.enemies = [];
+    const iceLvl = createBlankCustomLevel('GLOBAL ICE', 'overworld', 40);
+    iceLvl.enemies = [];
+    iceLvl.slipperyFloor = true;
+
+    const engNorm = createFreshEngine();
+    engNorm.playCustomLevel(normalLvl, false);
+    engNorm.intermissionTimer = 0;
+    engNorm.marioVx = 2.4;
+    engNorm.marioGrounded = true;
+    stepEngine(engNorm, 10);
+
+    const engIce = createFreshEngine();
+    engIce.playCustomLevel(iceLvl, false);
+    engIce.intermissionTimer = 0;
+    engIce.marioVx = 2.4;
+    engIce.marioGrounded = true;
+    stepEngine(engIce, 10);
+
+    assert.ok(engIce.marioVx > engNorm.marioVx, 'slipperyFloor deve conservar muito mais deslize horizontal que chão normal');
+  });
+
+  await test('R1.03.OP.5: Editor, UpdatesModal, Blueprint e firestore.rules integram todas as novidades Lunar Magic', () => {
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    const blueprintSrc = fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8');
+
+    for (const token of [
+      'secondary_entrance',
+      'placeSecondaryEntranceInLevel',
+      'insertLevelScreenAt',
+      'deleteLevelScreenAt',
+      'swapLevelScreens',
+      'fillScreenStructure',
+      'replaceTileTypeInScreen',
+      'computeLevelStatistics',
+      'ESTATÍSTICAS & ORÇAMENTO (LUNAR MAGIC)',
+      'INSPETOR POR TELA (HEX) & JSON BRUTO',
+      'Auto-Scroll:',
+      'Chão Escorregadio (Gelo)',
+      'Modo Escuro (Lanterna)',
+      'Topo Gradiente:',
+      'Espelhar Região',
+      'Trocar Bloco',
+    ]) {
+      assert.ok(editorSrc.includes(token), `LevelEditorModal.tsx deve conter "${token}"`);
+    }
+
+    for (const field of ['secondaryEntrances', 'bgColorTop', 'autoScroll', 'windMode', 'slipperyFloor', 'darknessMode']) {
+      assert.ok(rulesSrc.includes(field), `firestore.rules deve validar "${field}"`);
+    }
+    for (const bpField of ['bgColorTop', 'autoScroll', 'windMode', 'slipperyFloor', 'darknessMode']) {
+      assert.ok(blueprintSrc.includes(`"${bpField}"`), `firebase-blueprint.json deve definir "${bpField}"`);
+    }
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.03.OP.5'));
+  });
+
+  console.log('\n[18] Correção R1.03.I0.5 & R1.03.OP.5 (Rodada 2) — Fim do Bug de Vida Infinita e Validador/Paralaxe/Água Lunar Magic...');
+
+  await test('R1.03.I0.5: Modo Infinito e Modo das 7 Fases bloqueiam vida infinita, imortalidade e bug de 99 vidas', () => {
+    // 1. Modo Infinito inicia com vidas finitas da dificuldade e bloqueia trapaças/imortalidade de editor
+    const endlessEng = createFreshEngine();
+    endlessEng.difficulty = 'normal';
+    endlessEng.infiniteLives = true;
+    endlessEng.isEditorImmortality = true;
+    endlessEng.stats.lives = 99;
+    const endlessLv = createEndlessLevel('SEED123', 1);
+    endlessEng.loadLevel(endlessLv, true);
+
+    assert.equal(endlessEng.isFiniteLivesEnforcedMode(), true);
+    assert.equal(endlessEng.infiniteLives, false, 'Modo Infinito deve limpar infiniteLives ao carregar');
+    assert.equal(endlessEng.isEditorImmortality, false, 'Modo Infinito deve limpar imortalidade de editor');
+    assert.equal(endlessEng.stats.lives, 3, 'Modo Infinito em dificuldade Normal deve iniciar com 3 vidas e não 99');
+
+    // Tentativas de ligar trapaça/imortalidade devem ser bloqueadas
+    assert.equal(endlessEng.toggleInfiniteLives(), false);
+    assert.equal(endlessEng.infiniteLives, false);
+    endlessEng.setEditorImmortality(true);
+    assert.equal(endlessEng.isEditorImmortality, false);
+    endlessEng.activateCheatMode();
+    assert.equal(endlessEng.infiniteLives, false);
+    assert.equal(endlessEng.stats.lives, 3);
+
+    // 1UP em modo finito tem teto de 98 vidas (nunca 99 pseudo-infinito)
+    endlessEng.stats.lives = 98;
+    (endlessEng as any).awardLives(5);
+    assert.equal(endlessEng.stats.lives, 98, 'awardLives não pode passar de 98 em modo finito');
+
+    // Ao perder todas as vidas no Modo Infinito, deve acionar Game Over
+    endlessEng.stats.lives = 1;
+    (endlessEng as any).handleLifeLost();
+    assert.equal(endlessEng.stats.lives, 0);
+    assert.equal(endlessEng.isGameOver, true, 'Modo Infinito deve terminar em Game Over quando vidas chegam a 0');
+
+    // 2. Modo das 7 Fases (Singleplayer) também bloqueia vida infinita e imortalidade
+    const spEng = createFreshEngine();
+    spEng.difficulty = 'hard';
+    spEng.infiniteLives = true;
+    spEng.isEditorImmortality = true;
+    spEng.stats.lives = 99;
+    spEng.startSingleplayerCampaign(1, 1);
+
+    assert.equal(spEng.isFiniteLivesEnforcedMode(), true);
+    assert.equal(spEng.infiniteLives, false);
+    assert.equal(spEng.isEditorImmortality, false);
+    assert.equal(spEng.stats.lives, 1, 'Modo das 7 Fases no Difícil deve iniciar com 1 vida');
+    assert.equal(spEng.toggleInfiniteLives(), false);
+    spEng.activateCheatMode();
+    assert.equal(spEng.infiniteLives, false);
+    spEng.setEditorImmortality(true);
+    assert.equal(spEng.isEditorImmortality, false);
+
+    spEng.stats.lives = 97;
+    (spEng as any).awardLives(10);
+    assert.equal(spEng.stats.lives, 98);
+
+    spEng.stats.lives = 1;
+    (spEng as any).handleLifeLost();
+    assert.equal(spEng.stats.lives, 0);
+    assert.equal(spEng.isGameOver, true, 'Modo das 7 Fases deve dar Game Over quando vidas chegam a 0');
+
+    // 3. Modo Clássico continua permitindo Cheat de Vida Infinita normalmente
+    const classicEng = createFreshEngine();
+    assert.equal(classicEng.isFiniteLivesEnforcedMode(), false);
+    classicEng.activateCheatMode();
+    assert.equal(classicEng.infiniteLives, true);
+    assert.equal(classicEng.stats.lives, 99);
+
+    // 4. UI (CheatMenuModal e GameCanvas) bloqueiam e limpam vida infinita nos modos restritos
+    const cheatSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/CheatMenuModal.tsx'), 'utf8');
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    assert.ok(cheatSrc.includes('isInfiniteLivesDisabled'));
+    assert.ok(cheatSrc.includes('Indisponível no Modo Infinito e no Modo das 7 Fases'));
+    assert.ok(canvasSrc.includes('isFiniteLivesEnforcedMode()'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.03.I0.5'));
+  });
+
+  await test('R1.03.OP.5 (Rodada 2): flipScreenEnemiesFacing, convertScreenCoinsAndBlocks, Validador, Modo Água, Sem Tempo, Olhar Inicial e Paralaxe', () => {
+    // 1. flipScreenEnemiesFacing inverte apenas inimigos da tela selecionada
+    const lvl = createBlankCustomLevel('LM R2 TEST', 'overworld', 48);
+    lvl.marioStart = { x: 2 * 16, y: 12 * 16 };
+    lvl.flagX = 44 * 16;
+    lvl.tiles[10][44] = { type: 'pole', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    lvl.enemies = [
+      { type: 'goomba', x: 5 * 16, y: 12 * 16, facing: 'left' },
+      { type: 'koopa', x: 20 * 16, y: 12 * 16, facing: 'right' },
+    ];
+    const flippedCount = flipScreenEnemiesFacing(lvl, 0);
+    assert.equal(flippedCount, 1);
+    assert.equal(lvl.enemies[0].facing, 'right');
+    assert.equal(lvl.enemies[1].facing, 'right', 'Inimigo da T01 deve permanecer inalterado');
+
+    // 2. convertScreenCoinsAndBlocks alterna moedas <-> blocos brick somente na tela selecionada
+    lvl.coins = [
+      { x: 4 * 16, y: 9 * 16 },
+      { x: 22 * 16, y: 9 * 16 },
+    ];
+    const toBlocks = convertScreenCoinsAndBlocks(lvl, 0, 'coins_to_blocks');
+    assert.deepEqual(toBlocks, { converted: 1, direction: 'coins_to_blocks' });
+    assert.equal(lvl.tiles[9][4]?.type, 'brick');
+    assert.equal(lvl.coins.length, 1, 'Moeda da T01 deve permanecer intacta');
+    const toCoins = convertScreenCoinsAndBlocks(lvl, 0, 'blocks_to_coins');
+    assert.deepEqual(toCoins, { converted: 1, direction: 'blocks_to_coins' });
+    assert.equal(lvl.tiles[9][4], null);
+    assert.equal(lvl.coins.length, 2);
+
+    // 3. validateLevelPlayability detecta problemas estruturais e aceita fase válida
+    const validIssues = validateLevelPlayability(lvl);
+    assert.equal(validIssues.filter(i => i.severity === 'error').length, 0, 'Fase válida não deve ter erros críticos');
+
+    const brokenLvl = createBlankCustomLevel('BROKEN STAGE', 'castle', 48);
+    brokenLvl.flagX = 99 * 16;
+    for (let y = 0; y < brokenLvl.height; y++) {
+      for (let x = 0; x < brokenLvl.width; x++) {
+        const t = brokenLvl.tiles[y]?.[x]?.type;
+        if (t === 'axe' || t === 'pole' || t === 'pole_top') {
+          brokenLvl.tiles[y][x] = null;
+        }
+      }
+    }
+    brokenLvl.keyholes = [];
+    brokenLvl.marioStart = { x: 2 * 16, y: 12 * 16 };
+    brokenLvl.tiles[12][2] = { type: 'ground', content: 'none', bumpOffset: 0, bumpVel: 0 }; // Bloqueia spawn (2,12)
+    brokenLvl.enemies.push({ type: 'bowser', x: 18 * 16, y: 11 * 16, facing: 'left' }); // Bowser sem machado
+    brokenLvl.carryables = [{ kind: 'key', x: 6 * 16, y: 10 * 16 }]; // Chave sem fechadura
+    brokenLvl.pipeWarps = [
+      { from: { x: 8 * 16, y: 11 * 16, width: 32, height: 16 }, toPos: { x: 10 * 16, y: 10 * 16 }, type: 'down', toLevel: '', targetHex: 'FFFF' },
+    ];
+    const brokenIssues = validateLevelPlayability(brokenLvl, () => false);
+    assert.ok(brokenIssues.some(i => i.code === 'NO_GOAL'), 'Deve acusar ausência de bandeira/objetivo');
+    assert.ok(brokenIssues.some(i => i.code === 'SPAWN_BLOCKED'), 'Deve acusar spawn bloqueado');
+    assert.ok(brokenIssues.some(i => i.code === 'BOWSER_NO_AXE'), 'Deve acusar Bowser sem machado');
+    assert.ok(brokenIssues.some(i => i.code === 'KEY_WITHOUT_KEYHOLE'), 'Deve acusar chave sem fechadura');
+    assert.ok(brokenIssues.some(i => i.code === 'WARP_UNKNOWN_HEX'), 'Deve acusar destino HEX desconhecido');
+
+    // 4. entryFacing, isWaterLevel, noTimeLimit e bgParallaxMode no JSON + Firestore + Engine
+    lvl.entryFacing = 'left';
+    lvl.isWaterLevel = true;
+    lvl.noTimeLimit = true;
+    lvl.bgParallaxMode = 'fast';
+
+    const reimported = parseImportedLevelFile(serializeLevelToFileJson(lvl));
+    assert.equal(reimported.entryFacing, 'left');
+    assert.equal(reimported.isWaterLevel, true);
+    assert.equal(reimported.noTimeLimit, true);
+    assert.equal(reimported.bgParallaxMode, 'fast');
+
+    const cloudDoc = buildCommunityLevelDocument(
+      reimported,
+      { uid: 'uid-lm-r2', displayName: 'Criador LM R2' },
+      { levelId: 'lvl_lm_r2' }
+    );
+    const restored = firestoreDocToCommunityLevel('lvl_lm_r2', cloudDoc as unknown as Record<string, unknown>);
+    assert.equal(restored.level.entryFacing, 'left');
+    assert.equal(restored.level.isWaterLevel, true);
+    assert.equal(restored.level.noTimeLimit, true);
+    assert.equal(restored.level.bgParallaxMode, 'fast');
+
+    const eng = createFreshEngine();
+    eng.playCustomLevel(restored.level, false);
+    eng.intermissionTimer = 0;
+    assert.equal(eng.marioFacing, 'left', 'entryFacing = left deve fazer Mario iniciar olhando para esquerda');
+    assert.equal((eng as any).isMarioUnderwater(), true, 'isWaterLevel = true deve ativar física de nado mesmo no tema overworld');
+    const timeBefore = eng.stats.time;
+    stepEngine(eng, 45);
+    assert.equal(eng.stats.time, timeBefore, 'noTimeLimit = true deve congelar a contagem regressiva');
+
+    // 5. Editor, Rules e Blueprint contêm todos os novos campos e atalhos
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    const blueprintSrc = fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8');
+    for (const token of [
+      'validateLevelPlayability',
+      'flipScreenEnemiesFacing',
+      'convertScreenCoinsAndBlocks',
+      'showHexCoordsOverlay',
+      'showShortcutsHelp',
+      'paletteSearch',
+      'Modo Água Global',
+      'Sem Tempo (---)',
+      'bgParallaxMode',
+      'entryFacing',
+    ]) {
+      assert.ok(editorSrc.includes(token), `LevelEditorModal.tsx deve conter "${token}"`);
+    }
+    for (const field of ['bgParallaxMode', 'isWaterLevel', 'noTimeLimit', 'entryFacing']) {
+      assert.ok(rulesSrc.includes(field), `firestore.rules deve validar "${field}"`);
+      assert.ok(blueprintSrc.includes(`"${field}"`), `firebase-blueprint.json deve definir "${field}"`);
+    }
+  });
+
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

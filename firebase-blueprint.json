@@ -441,6 +441,13 @@
           "maxLength": 9,
           "pattern": "^#[0-9a-fA-F]{3,8}$"
         },
+        "bgColorTop": {
+          "type": "string",
+          "description": "Optional top gradient sky color hex",
+          "minLength": 4,
+          "maxLength": 9,
+          "pattern": "^#[0-9a-fA-F]{3,8}$"
+        },
         "musicTrack": {
           "type": "string",
           "description": "Music track override or auto",
@@ -459,6 +466,37 @@
           "type": "boolean",
           "description": "Whether the SMW bonus backdrop is enabled"
         },
+        "autoScroll": {
+          "type": "string",
+          "enum": ["none", "slow", "medium", "fast"],
+          "description": "Optional Lunar Magic auto-scroll speed"
+        },
+        "windMode": {
+          "type": "string",
+          "enum": ["none", "left", "right"],
+          "description": "Optional horizontal wind direction"
+        },
+        "slipperyFloor": {
+          "type": "boolean",
+          "description": "Optional global ice physics floor flag"
+        },
+        "darknessMode": {
+          "type": "boolean",
+          "description": "Optional dark spotlight shroud mode"
+        },
+        "bgParallaxMode": {
+          "type": "string",
+          "enum": ["normal", "fixed", "fast"],
+          "description": "Optional background Layer 2 parallax scroll rate"
+        },
+        "isWaterLevel": {
+          "type": "boolean",
+          "description": "Optional global underwater swim physics flag"
+        },
+        "noTimeLimit": {
+          "type": "boolean",
+          "description": "Optional infinite timer flag (hides countdown)"
+        },
         "hexId": {
           "type": "string",
           "description": "Optional 4-digit hex code from Lunar Magic header",
@@ -474,6 +512,11 @@
           "type": "string",
           "enum": ["up", "down", "left", "right"],
           "description": "Pipe entry direction when entryType is pipe"
+        },
+        "entryFacing": {
+          "type": "string",
+          "enum": ["left", "right"],
+          "description": "Optional initial facing direction when entering stage"
         },
         "marioStart": {
           "type": "object",
@@ -619,6 +662,13 @@
           "maxLength": 9,
           "pattern": "^#[0-9a-fA-F]{3,8}$"
         },
+        "bgColorTop": {
+          "type": "string",
+          "description": "Optional top gradient sky color hex",
+          "minLength": 4,
+          "maxLength": 9,
+          "pattern": "^#[0-9a-fA-F]{3,8}$"
+        },
         "musicTrack": {
           "type": "string",
           "description": "Music track override or auto",
@@ -645,6 +695,37 @@
           "type": "boolean",
           "description": "Lunar Magic left-scroll lock flag"
         },
+        "autoScroll": {
+          "type": "string",
+          "enum": ["none", "slow", "medium", "fast"],
+          "description": "Optional Lunar Magic auto-scroll speed"
+        },
+        "windMode": {
+          "type": "string",
+          "enum": ["none", "left", "right"],
+          "description": "Optional horizontal wind direction"
+        },
+        "slipperyFloor": {
+          "type": "boolean",
+          "description": "Optional global ice physics floor flag"
+        },
+        "darknessMode": {
+          "type": "boolean",
+          "description": "Optional dark spotlight shroud mode"
+        },
+        "bgParallaxMode": {
+          "type": "string",
+          "enum": ["normal", "fixed", "fast"],
+          "description": "Optional background Layer 2 parallax scroll rate"
+        },
+        "isWaterLevel": {
+          "type": "boolean",
+          "description": "Optional global underwater swim physics flag"
+        },
+        "noTimeLimit": {
+          "type": "boolean",
+          "description": "Optional infinite timer flag (hides countdown)"
+        },
         "hexId": {
           "type": "string",
           "description": "Optional 4-digit hex code",
@@ -660,6 +741,11 @@
           "type": "string",
           "enum": ["up", "down", "left", "right"],
           "description": "Pipe entry direction"
+        },
+        "entryFacing": {
+          "type": "string",
+          "enum": ["left", "right"],
+          "description": "Optional initial facing direction when entering stage"
         },
         "marioStart": {
           "type": "object",
