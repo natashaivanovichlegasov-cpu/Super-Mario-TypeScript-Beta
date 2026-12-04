@@ -8639,6 +8639,23 @@ async function main() {
       assert.ok(rulesSrc.includes(field), `firestore.rules deve validar "${field}"`);
       assert.ok(blueprintSrc.includes(`"${field}"`), `firebase-blueprint.json deve definir "${field}"`);
     }
+
+    // 6. Blindagem de buildCommunityLevelDocument contra bordas que quebrariam firestore.rules
+    const edgeLvl = createBlankCustomLevel('EDGE CLOUD TEST', 'overworld', 48);
+    edgeLvl.musicTrack = '   ' as unknown as LevelData['musicTrack'];
+    edgeLvl.dryFinishStartX = -1;
+    edgeLvl.entryConditions = [
+      { id: 'cond-1', condition: 'with_yoshi', effects: ['remove_yoshis'], label: '' },
+    ];
+    const edgeDoc = buildCommunityLevelDocument(
+      edgeLvl,
+      { uid: 'uid-edge', displayName: 'Tester', photoUrl: 'HTTPS://example.com/a.png' },
+      { levelId: 'lvl_edge_check' }
+    );
+    assert.equal(edgeDoc.musicTrack, 'auto');
+    assert.equal(edgeDoc.dryFinishStartX, -1);
+    assert.equal(edgeDoc.authorPhotoUrl, 'https://example.com/a.png');
+    assert.equal('label' in (edgeDoc.entryConditions?.[0] ?? {}), false);
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

@@ -264,13 +264,16 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
       pw.type === 'right' || pw.type === 'left' || pw.type === 'door' ? pw.type : 'down';
     const mapped: CommunityLevelPayload['pipeWarps'][number] = {
       from: {
-        x: pw.from.x,
-        y: pw.from.y,
-        width: pw.from.width,
-        height: pw.from.height,
+        x: clampNum(Number(pw.from?.x ?? 0), 0, EDITOR_MAX_LEVEL_WIDTH * 16, 0),
+        y: clampNum(Number(pw.from?.y ?? 0), 0, 240, 0),
+        width: clampNum(Number(pw.from?.width ?? 16), 8, 64, 16),
+        height: clampNum(Number(pw.from?.height ?? 16), 8, 64, 16),
       },
       toLevel: String(pw.toLevel || '').slice(0, 64),
-      toPos: { x: pw.toPos.x, y: pw.toPos.y },
+      toPos: {
+        x: clampNum(Number(pw.toPos?.x ?? 0), 0, EDITOR_MAX_LEVEL_WIDTH * 16, 0),
+        y: clampNum(Number(pw.toPos?.y ?? 0), 0, 240, 0),
+      },
       type: warpType,
     };
     if (typeof pw.targetHex === 'string' && pw.targetHex.trim()) {
@@ -365,10 +368,12 @@ export function buildCommunityLevelDocument(
     .trim()
     .slice(0, COMMUNITY_AUTHOR_MAX_LEN) || 'Jogador';
   const rawAuthorPhoto = (author.photoUrl || '').trim().slice(0, COMMUNITY_PHOTO_MAX_LEN);
-  const authorPhotoUrl = /^https:\/\/.+/i.test(rawAuthorPhoto) ? rawAuthorPhoto : '';
+  const authorPhotoUrl = /^https:\/\/.+/i.test(rawAuthorPhoto)
+    ? `https://${rawAuthorPhoto.slice(8)}`
+    : '';
   const rawBg = (sanitized.bgColor || THEME_DEFAULT_BG[theme]).trim().slice(0, 24);
   const bgColor = /^#[0-9a-fA-F]{3,8}$/.test(rawBg) ? rawBg : THEME_DEFAULT_BG[theme];
-  const musicTrack = (sanitized.musicTrack || 'auto').trim().slice(0, 24);
+  const musicTrack = (sanitized.musicTrack || 'auto').trim().slice(0, 24) || 'auto';
   const timeLimit = Math.floor(clampNum(sanitized.timeLimit, 60, 999, 400));
   const enemySpeedMultiplier = Number(
     clampNum(sanitized.enemySpeedMultiplier ?? 1, 0.5, 3, 1).toFixed(2)
@@ -390,7 +395,9 @@ export function buildCommunityLevelDocument(
   const flagX = clampNum(sanitized.flagX ?? 999999, 0, 999999, 999999);
   const castleX = clampNum(sanitized.castleX ?? Math.max(64, (width - 6) * 16), 0, 999999, 999999);
   const dryFinishStartX =
-    typeof sanitized.dryFinishStartX === 'number' && Number.isFinite(sanitized.dryFinishStartX)
+    typeof sanitized.dryFinishStartX === 'number' &&
+    Number.isFinite(sanitized.dryFinishStartX) &&
+    sanitized.dryFinishStartX >= 0
       ? clampNum(sanitized.dryFinishStartX, 0, maxPixelX, -1)
       : -1;
 
@@ -456,14 +463,25 @@ export function buildCommunityLevelDocument(
     docObj.entryFacing = sanitized.entryFacing;
   }
   if (Array.isArray(sanitized.entryConditions) && sanitized.entryConditions.length > 0) {
-    docObj.entryConditions = sanitized.entryConditions.slice(0, 16).map(rule => ({
-      ...rule,
-      id: String(rule.id || '').slice(0, 64),
-      effects: Array.isArray(rule.effects) ? rule.effects.slice(0, 8) : [],
-      ...(typeof rule.label === 'string' && rule.label.trim()
-        ? { label: rule.label.trim().slice(0, 80) }
-        : {}),
-    }));
+    docObj.entryConditions = sanitized.entryConditions.slice(0, 16).map(rule => {
+      const cleanRule: StageEntryConditionRule = {
+        id: String(rule.id || '').slice(0, 64),
+        condition: rule.condition,
+        effects: Array.isArray(rule.effects) ? rule.effects.slice(0, 8) : [],
+      };
+      if (rule.power !== undefined) cleanRule.power = rule.power;
+      if (rule.switchColor !== undefined) cleanRule.switchColor = rule.switchColor;
+      if (typeof rule.coinThreshold === 'number' && Number.isFinite(rule.coinThreshold)) {
+        cleanRule.coinThreshold = rule.coinThreshold;
+      }
+      if (rule.blockTypeForCoins !== undefined) {
+        cleanRule.blockTypeForCoins = rule.blockTypeForCoins;
+      }
+      if (typeof rule.label === 'string' && rule.label.trim()) {
+        cleanRule.label = rule.label.trim().slice(0, 80);
+      }
+      return cleanRule;
+    });
   }
   const cleanMidi = sanitizeCustomMidiBgm(sanitized.customMidiBgm);
   if (cleanMidi) {

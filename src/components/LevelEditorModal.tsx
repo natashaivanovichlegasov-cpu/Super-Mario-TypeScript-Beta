@@ -73,6 +73,8 @@ import {
   HelpCircle,
   Search,
   Coins,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import { signInWithGoogle, signOutGoogle, subscribeAuth } from '../firebase.ts';
@@ -673,6 +675,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const [showScreenGuides, setShowScreenGuides] = useState(true);
   const [showHexCoordsOverlay, setShowHexCoordsOverlay] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
+  const [showPaletteRail, setShowPaletteRail] = useState(true);
   const [paletteSearch, setPaletteSearch] = useState('');
   const [showSpritesLayer, setShowSpritesLayer] = useState(true);
   const [showExitsOverlay, setShowExitsOverlay] = useState(true);
@@ -4807,27 +4810,27 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/92 animate-in fade-in duration-150 select-none">
-      <div className="relative w-full max-w-6xl bg-stone-900 border-2 border-amber-500/70 rounded-xl shadow-2xl p-3 sm:p-5 text-stone-100 max-h-[95vh] flex flex-col gap-3 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-1 sm:p-1.5 bg-black/92 animate-in fade-in duration-150 select-none">
+      <div className="relative w-full max-w-[99vw] xl:max-w-[1680px] bg-stone-900 border-2 border-amber-500/70 rounded-lg shadow-2xl p-1.5 sm:p-2.5 text-stone-100 h-[98vh] max-h-[98vh] flex flex-col gap-1.5 overflow-hidden">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-stone-800 shrink-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Hammer className="w-5 h-5 text-amber-400" />
-            <div>
-              <h2 className="text-sm sm:text-base font-['Press_Start_2P',monospace] text-amber-400">
-                {editorSurface === 'world' ? 'EDITOR DO MUNDO (SMB3)' : 'EDITOR DE FASES'}
-              </h2>
-              <p className="text-[10px] sm:text-xs text-stone-400 font-mono">
-                {editorSurface === 'world'
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-stone-800 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Hammer className="w-4 h-4 text-amber-400 shrink-0" />
+            <h2
+              title={
+                editorSurface === 'world'
                   ? 'Edite ilhas, nós e caminhos retos do Modo World via JSON'
-                  : 'Memória temporária (sessão atual) • Fases do editor não registram recordes'}
-              </p>
-            </div>
-            <div className="flex items-center gap-1 bg-stone-950 border border-stone-700 rounded-lg p-0.5 ml-1">
+                  : 'Memória temporária (sessão atual) • Fases do editor não registram recordes'
+              }
+              className="text-xs sm:text-sm font-['Press_Start_2P',monospace] text-amber-400 whitespace-nowrap"
+            >
+              {editorSurface === 'world' ? 'EDITOR DO MUNDO (SMB3)' : 'EDITOR DE FASES'}
+            </h2>
+            <div className="flex items-center gap-0.5 bg-stone-950 border border-stone-700 rounded p-0.5">
               <button
                 type="button"
                 onClick={() => setEditorSurface('level')}
-                className={`px-2.5 py-1 rounded text-[10px] font-['Press_Start_2P',monospace] flex items-center gap-1 cursor-pointer transition ${
+                className={`px-2 py-0.5 rounded text-[9px] font-['Press_Start_2P',monospace] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                   editorSurface === 'level'
                     ? 'bg-amber-500 text-stone-950 font-bold'
                     : 'text-stone-300 hover:bg-stone-800'
@@ -4839,7 +4842,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <button
                 type="button"
                 onClick={() => setEditorSurface('world')}
-                className={`px-2.5 py-1 rounded text-[10px] font-['Press_Start_2P',monospace] flex items-center gap-1 cursor-pointer transition ${
+                className={`px-2 py-0.5 rounded text-[9px] font-['Press_Start_2P',monospace] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                   editorSurface === 'world'
                     ? 'bg-emerald-500 text-stone-950 font-bold'
                     : 'text-stone-300 hover:bg-stone-800'
@@ -4851,14 +4854,14 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1">
             {statusNotice && (
-              <span className="px-2.5 py-1 rounded bg-emerald-950/90 border border-emerald-500/60 text-emerald-300 text-[11px] font-mono">
+              <span className="px-2 py-0.5 rounded bg-emerald-950/90 border border-emerald-500/60 text-emerald-300 text-[10px] font-mono">
                 {statusNotice}
               </span>
             )}
             {statusError && (
-              <span className="px-2.5 py-1 rounded bg-red-950/90 border border-red-500/70 text-red-200 text-[11px] font-mono">
+              <span className="px-2 py-0.5 rounded bg-red-950/90 border border-red-500/70 text-red-200 text-[10px] font-mono">
                 {statusError}
               </span>
             )}
@@ -4868,72 +4871,72 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   type="button"
                   onClick={handleToggleImmortality}
                   title="Permite jogar esta fase sem morrer para inimigos, lava, buracos ou tempo"
-                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded border font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                     localImmortality
                       ? 'bg-purple-950/90 border-purple-400 text-purple-200 shadow-lg shadow-purple-950/50'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
                   }`}
                 >
-                  <Shield className={`w-3.5 h-3.5 ${localImmortality ? 'text-purple-300 fill-purple-400/30' : 'text-stone-400'}`} />
+                  <Shield className={`w-3 h-3 ${localImmortality ? 'text-purple-300 fill-purple-400/30' : 'text-stone-400'}`} />
                   <span>IMORTAL: {localImmortality ? 'ON' : 'OFF'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowHeaderPanel(v => !v)}
                   title="Configurações Lunar Magic: Música, Paleta de Céu, Tempo, Velocidade e Colunas"
-                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded border font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                     showHeaderPanel
                       ? 'bg-sky-950/90 border-sky-400 text-sky-200'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
                   }`}
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-sky-400" />
+                  <SlidersHorizontal className="w-3 h-3 text-sky-400" />
                   <span>HEADER</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowExitsPanel(v => !v)}
                   title="Inspetor de Saídas de Tela, Canos Warp e Portas"
-                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded border font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                     showExitsPanel || (currentLevel.pipeWarps?.length ?? 0) > 0
                       ? 'bg-purple-950/90 border-purple-400 text-purple-200'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
                   }`}
                 >
-                  <ArrowRightLeft className="w-3.5 h-3.5 text-purple-400" />
+                  <ArrowRightLeft className="w-3 h-3 text-purple-400" />
                   <span>SAÍDAS ({currentLevel.pipeWarps?.length ?? 0})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowSpritesPanel(v => !v)}
                   title="Lista e Gerenciador de Sprites, Inimigos e Plataformas (Lunar Magic)"
-                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded border font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                     showSpritesPanel
                       ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
                   }`}
                 >
-                  <List className="w-3.5 h-3.5 text-emerald-400" />
+                  <List className="w-3 h-3 text-emerald-400" />
                   <span>SPRITES ({currentLevel.enemies.length + (currentLevel.floatingPlatforms?.length ?? 0)})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowStatsPanel(v => !v)}
                   title="Estatísticas da Fase & Orçamento de Entidades (Lunar Magic)"
-                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded border font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                     showStatsPanel
                       ? 'bg-cyan-950/90 border-cyan-400 text-cyan-200'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
                   }`}
                 >
-                  <BarChart3 className="w-3.5 h-3.5 text-cyan-400" />
+                  <BarChart3 className="w-3 h-3 text-cyan-400" />
                   <span>STATS</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowValidatorPanel(v => !v)}
                   title="Validador de Jogabilidade (Lunar Magic) — Verifica Meta, Spawn, Chave/Fechadura, Bowser e Warps"
-                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded border font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                     showValidatorPanel
                       ? 'bg-emerald-950/90 border-emerald-400 text-emerald-200'
                       : validationErrorCount > 0
@@ -4944,7 +4947,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   }`}
                 >
                   <CheckCircle2
-                    className={`w-3.5 h-3.5 ${
+                    className={`w-3 h-3 ${
                       validationErrorCount > 0
                         ? 'text-red-400'
                         : validationIssues.length > 0
@@ -4968,26 +4971,26 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     });
                   }}
                   title="Inspetor Bruto JSON / Hex por Tela (Lunar Magic)"
-                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded border font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                     showJsonHexPanel
                       ? 'bg-indigo-950/90 border-indigo-400 text-indigo-200'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
                   }`}
                 >
-                  <Code2 className="w-3.5 h-3.5 text-indigo-400" />
+                  <Code2 className="w-3 h-3 text-indigo-400" />
                   <span>JSON/HEX</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowCampaignPanel(v => !v)}
                   title="Montar campanha personalizada em sequência com suas fases editadas"
-                  className={`px-3 py-2 rounded-lg border font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition ${
+                  className={`px-2 py-1 rounded border font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
                     showCampaignPanel || campaignLevels.length > 0
                       ? 'bg-amber-950/90 border-amber-400 text-amber-200'
                       : 'bg-stone-800 hover:bg-stone-700 border-stone-600 text-stone-300'
                   }`}
                 >
-                  <ListOrdered className="w-3.5 h-3.5 text-amber-400" />
+                  <ListOrdered className="w-3 h-3 text-amber-400" />
                   <span>CAMPANHA ({campaignLevels.length})</span>
                 </button>
                 {campaignLevels.length > 0 && (
@@ -4995,9 +4998,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     type="button"
                     onClick={handleRequestPlayCampaign}
                     title="Jogar campanha personalizada do 1º ao último mapa na ordem definida"
-                    className="px-3.5 py-2 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] font-bold shadow-lg flex items-center gap-1.5 cursor-pointer"
+                    className="px-2.5 py-1 rounded bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] font-bold shadow-lg flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
-                    <Crown className="w-3.5 h-3.5 fill-stone-950" />
+                    <Crown className="w-3 h-3 fill-stone-950" />
                     <span>JOGAR CAMPANHA</span>
                   </button>
                 )}
@@ -5008,9 +5011,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 type="button"
                 onClick={onBackToMainMenu}
                 title="Voltar para o menu inicial"
-                className="px-3 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] flex items-center gap-1.5 cursor-pointer transition"
+                className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-['Press_Start_2P',monospace] text-[8px] sm:text-[9px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
               >
-                <Home className="w-3.5 h-3.5 text-amber-400" />
+                <Home className="w-3 h-3 text-amber-400" />
                 <span>MENU INICIAL</span>
               </button>
             )}
@@ -5018,9 +5021,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               <button
                 type="button"
                 onClick={handleRequestPlayLevel}
-                className="px-4 py-2 rounded-lg bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-500 hover:to-green-400 text-stone-950 font-['Press_Start_2P',monospace] text-[10px] font-bold shadow-lg flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 rounded bg-gradient-to-r from-emerald-600 to-green-500 hover:from-emerald-500 hover:to-green-400 text-stone-950 font-['Press_Start_2P',monospace] text-[9px] font-bold shadow-lg flex items-center gap-1 cursor-pointer whitespace-nowrap"
               >
-                <Play className="w-3.5 h-3.5 fill-stone-950" />
+                <Play className="w-3 h-3 fill-stone-950" />
                 JOGAR FASE
               </button>
             )}
@@ -5028,9 +5031,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               type="button"
               onClick={onClose}
               title="Fechar editor"
-              className="p-1.5 rounded-lg hover:bg-stone-800 text-stone-400 hover:text-white transition cursor-pointer"
+              className="p-1 rounded hover:bg-stone-800 text-stone-400 hover:text-white transition cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -5119,256 +5122,252 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         ) : (
           <>
         {/* Slot & Level Metadata Bar */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 bg-stone-950/75 border border-stone-800 rounded-lg p-2.5 shrink-0 text-xs">
+        <div className="flex flex-wrap items-center gap-1 bg-stone-950/75 border border-stone-800 rounded p-1.5 shrink-0 text-[11px] font-mono">
           {/* Temporary memory slots */}
-          <div className="lg:col-span-5 flex flex-wrap items-center gap-1.5">
-            <select
-              value={currentLevel.id}
-              onChange={e => onUpdateCustomLevels(customLevels, e.target.value)}
-              className="flex-1 min-w-[130px] bg-stone-900 border border-stone-700 rounded px-2 py-1.5 font-mono text-xs text-amber-300 font-bold"
-            >
-              {customLevels.map(lvl => (
-                <option key={lvl.id} value={lvl.id}>
-                  {lvl.name} ({lvl.theme} • {lvl.width}t)
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleNewBlankLevel}
-              title="Nova fase em branco"
-              className="px-2 py-1.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-emerald-300 flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Nova
-            </button>
-            <button
-              type="button"
-              onClick={handleDuplicateLevel}
-              title="Duplicar fase atual"
-              className="p-1.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-sky-300 cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={handleDeleteLevel}
-              title="Excluir fase atual"
-              className="p-1.5 rounded bg-stone-800 hover:bg-red-950 border border-stone-700 hover:border-red-600 text-red-400 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <select
+            value={currentLevel.id}
+            onChange={e => onUpdateCustomLevels(customLevels, e.target.value)}
+            className="w-36 sm:w-44 bg-stone-900 border border-stone-700 rounded px-1.5 py-0.5 text-[11px] text-amber-300 font-bold"
+          >
+            {customLevels.map(lvl => (
+              <option key={lvl.id} value={lvl.id}>
+                {lvl.name} ({lvl.theme} • {lvl.width}t)
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleNewBlankLevel}
+            title="Nova fase em branco"
+            className="px-1.5 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-emerald-300 flex items-center gap-1 cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-3 h-3" />
+            Nova
+          </button>
+          <button
+            type="button"
+            onClick={handleDuplicateLevel}
+            title="Duplicar fase atual"
+            className="p-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-sky-300 cursor-pointer"
+          >
+            <Copy className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={handleDeleteLevel}
+            title="Excluir fase atual"
+            className="p-1 rounded bg-stone-800 hover:bg-red-950 border border-stone-700 hover:border-red-600 text-red-400 cursor-pointer"
+          >
+            <Trash2 className="w-3 h-3" />
+          </button>
 
-          {/* Stage properties */}
-          <div className="lg:col-span-7 flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            maxLength={16}
+            value={currentLevel.name}
+            onFocus={() => {
+              nameUndoArmedRef.current = true;
+            }}
+            onBlur={() => {
+              nameUndoArmedRef.current = true;
+            }}
+            onChange={e => {
+              const nextName = e.target.value.toUpperCase();
+              const shouldPush = nameUndoArmedRef.current;
+              nameUndoArmedRef.current = false;
+              updateCurrentLevel(
+                draft => {
+                  draft.name = nextName;
+                  return draft;
+                },
+                { recordUndo: shouldPush }
+              );
+            }}
+            placeholder="NOME DA FASE"
+            className="w-28 bg-stone-900 border border-stone-700 rounded px-1.5 py-0.5 text-[11px] text-white"
+          />
+
+          <select
+            value={currentLevel.theme}
+            onChange={e => handleThemeChange(e.target.value as LevelData['theme'])}
+            className="bg-stone-900 border border-stone-700 rounded px-1.5 py-0.5 text-[11px] text-stone-200"
+          >
+            <option value="overworld">Superfície</option>
+            <option value="underground">Caverna</option>
+            <option value="underwater">Água</option>
+            <option value="ghost_house">Mansão Fantasma</option>
+            <option value="desert">Deserto</option>
+            <option value="snow">Neve / Gelo</option>
+            <option value="sky">Céu / Nuvens</option>
+            <option value="forest">Floresta</option>
+            <option value="volcano">Vulcão</option>
+            <option value="night">Noite Estrelada</option>
+            <option value="sunset">Pôr do Sol</option>
+            <option value="star_world">Star World</option>
+            <option value="castle">Castelo</option>
+          </select>
+
+          <select
+            value={currentLevel.width}
+            onChange={e => handleWidthChange(Number(e.target.value))}
+            className="bg-stone-900 border border-stone-700 rounded px-1.5 py-0.5 text-[11px] text-stone-200"
+          >
+            {![60, 100, 140, 180, 220, 240, 320, 480, 660, 720].includes(currentLevel.width) && (
+              <option value={currentLevel.width}>Atual ({currentLevel.width})</option>
+            )}
+            <option value={60}>Curta (60)</option>
+            <option value={100}>Média (100)</option>
+            <option value={140}>Longa (140)</option>
+            <option value={180}>Épica (180)</option>
+            <option value={220}>Gigante (220)</option>
+            <option value={240}>Grande (240)</option>
+            <option value={320}>Super Longa (320)</option>
+            <option value={480}>Dupla 2× (480)</option>
+            <option value={660}>Mega (660)</option>
+            <option value={720}>Tripla 3× (720 Máx)</option>
+          </select>
+
+          <label
+            title="Definir número exato de Telas Lunar Magic (16 cols/tela, máx 45 = 720 cols)"
+            className="flex items-center gap-1 bg-stone-900 border border-sky-700/50 rounded px-1.5 py-0.5 text-[10px] text-sky-200"
+          >
+            <span className="text-sky-400">Telas:</span>
             <input
-              type="text"
-              maxLength={16}
-              value={currentLevel.name}
-              onFocus={() => {
-                nameUndoArmedRef.current = true;
-              }}
-              onBlur={() => {
-                nameUndoArmedRef.current = true;
-              }}
+              type="number"
+              min={3}
+              max={45}
+              value={Math.max(3, Math.min(45, Math.ceil(currentLevel.width / 16)))}
               onChange={e => {
-                const nextName = e.target.value.toUpperCase();
-                const shouldPush = nameUndoArmedRef.current;
-                nameUndoArmedRef.current = false;
-                updateCurrentLevel(
-                  draft => {
-                    draft.name = nextName;
-                    return draft;
-                  },
-                  { recordUndo: shouldPush }
-                );
+                const screens = Math.max(3, Math.min(45, Number(e.target.value) || 4));
+                handleWidthChange(Math.max(40, Math.min(EDITOR_MAX_LEVEL_WIDTH, screens * 16)));
               }}
-              placeholder="NOME DA FASE"
-              className="w-32 bg-stone-900 border border-stone-700 rounded px-2 py-1.5 font-mono text-xs text-white"
+              className="w-10 bg-stone-950 border border-stone-700 rounded px-1 py-0 text-center text-sky-200 tabular-nums"
             />
+          </label>
 
-            <select
-              value={currentLevel.theme}
-              onChange={e => handleThemeChange(e.target.value as LevelData['theme'])}
-              className="bg-stone-900 border border-stone-700 rounded px-2 py-1.5 font-mono text-xs text-stone-200"
-            >
-              <option value="overworld">Superfície</option>
-              <option value="underground">Caverna</option>
-              <option value="underwater">Água</option>
-              <option value="ghost_house">Mansão Fantasma</option>
-              <option value="desert">Deserto</option>
-              <option value="snow">Neve / Gelo</option>
-              <option value="sky">Céu / Nuvens</option>
-              <option value="forest">Floresta</option>
-              <option value="volcano">Vulcão</option>
-              <option value="night">Noite Estrelada</option>
-              <option value="sunset">Pôr do Sol</option>
-              <option value="star_world">Star World</option>
-              <option value="castle">Castelo</option>
-            </select>
-
-            <select
-              value={currentLevel.width}
-              onChange={e => handleWidthChange(Number(e.target.value))}
-              className="bg-stone-900 border border-stone-700 rounded px-2 py-1.5 font-mono text-xs text-stone-200"
-            >
-              {![60, 100, 140, 180, 220, 240, 320, 480, 660, 720].includes(currentLevel.width) && (
-                <option value={currentLevel.width}>Atual ({currentLevel.width})</option>
-              )}
-              <option value={60}>Curta (60)</option>
-              <option value={100}>Média (100)</option>
-              <option value={140}>Longa (140)</option>
-              <option value={180}>Épica (180)</option>
-              <option value={220}>Gigante (220)</option>
-              <option value={240}>Grande (240)</option>
-              <option value={320}>Super Longa (320)</option>
-              <option value={480}>Dupla 2× (480)</option>
-              <option value={660}>Mega (660)</option>
-              <option value={720}>Tripla 3× (720 Máx)</option>
-            </select>
-
-            <label
-              title="Definir número exato de Telas Lunar Magic (16 cols/tela, máx 45 = 720 cols)"
-              className="flex items-center gap-1 bg-stone-900 border border-sky-700/50 rounded px-1.5 py-1 font-mono text-[11px] text-sky-200"
-            >
-              <span className="text-[10px] text-sky-400">Telas:</span>
+          <div className="flex flex-wrap items-center gap-1 ml-auto">
+            <div className="flex items-center gap-1 bg-stone-900 border border-purple-500/50 rounded px-1 py-0.5">
+              <span className="text-[10px] text-purple-300 font-bold">HEX:</span>
               <input
-                type="number"
-                min={3}
-                max={45}
-                value={Math.max(3, Math.min(45, Math.ceil(currentLevel.width / 16)))}
-                onChange={e => {
-                  const screens = Math.max(3, Math.min(45, Number(e.target.value) || 4));
-                  handleWidthChange(Math.max(40, Math.min(EDITOR_MAX_LEVEL_WIDTH, screens * 16)));
-                }}
-                className="w-11 bg-stone-950 border border-stone-700 rounded px-1 py-0.5 text-center text-sky-200"
+                type="text"
+                maxLength={6}
+                value={hexStageLoaderInput}
+                onChange={e => setHexStageLoaderInput(e.target.value.toUpperCase())}
+                placeholder="0105"
+                title="Digite o código hexadecimal do arquivo JSON (ex: 0105, 00C5, 00D0, 00D2)"
+                className="w-11 bg-stone-950 border border-stone-700 rounded px-1 py-0 text-[10px] text-amber-300 uppercase"
               />
-            </label>
-
-            <div className="flex flex-wrap items-center gap-1.5 ml-auto">
-              <div className="flex items-center gap-1 bg-stone-900 border border-purple-500/50 rounded px-1.5 py-0.5">
-                <span className="text-[10px] text-purple-300 font-bold">HEX:</span>
-                <input
-                  type="text"
-                  maxLength={6}
-                  value={hexStageLoaderInput}
-                  onChange={e => setHexStageLoaderInput(e.target.value.toUpperCase())}
-                  placeholder="0105"
-                  title="Digite o código hexadecimal do arquivo JSON (ex: 0105, 00C5, 00D0, 00D2)"
-                  className="w-12 bg-stone-950 border border-stone-700 rounded px-1 py-0.5 font-mono text-[11px] text-amber-300 uppercase"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleLoadHexLevelIntoEditor(hexStageLoaderInput)}
-                  title="Procurar e abrir fase pelo código hexadecimal JSON"
-                  className="px-1.5 py-0.5 rounded bg-purple-900/90 hover:bg-purple-800 text-purple-100 text-[10px] font-bold cursor-pointer"
-                >
-                  Abrir
-                </button>
-              </div>
-              <Download className="w-3.5 h-3.5 text-stone-400" />
-              <select
-                value=""
-                onChange={e => {
-                  if (e.target.value) handleImportTemplate(e.target.value);
-                }}
-                className="bg-stone-900 border border-stone-700 rounded px-2 py-1.5 font-mono text-xs text-amber-200 max-w-[205px]"
+              <button
+                type="button"
+                onClick={() => handleLoadHexLevelIntoEditor(hexStageLoaderInput)}
+                title="Procurar e abrir fase pelo código hexadecimal JSON"
+                className="px-1.5 py-0 rounded bg-purple-900/90 hover:bg-purple-800 text-purple-100 text-[10px] font-bold cursor-pointer"
               >
-                <option value="">Lista Hex / Importar Base...</option>
-                <optgroup label="Lista de Fases por Hexadecimal (JSON)">
-                  {CORE_HEX_LEVELS.map(item => (
+                Abrir
+              </button>
+            </div>
+            <Download className="w-3 h-3 text-stone-400 hidden sm:block" />
+            <select
+              value=""
+              onChange={e => {
+                if (e.target.value) handleImportTemplate(e.target.value);
+              }}
+              className="bg-stone-900 border border-stone-700 rounded px-1.5 py-0.5 text-[11px] text-amber-200 max-w-[165px]"
+            >
+              <option value="">Lista Hex / Base...</option>
+              <optgroup label="Lista de Fases por Hexadecimal (JSON)">
+                {CORE_HEX_LEVELS.map(item => (
+                  <option key={item.hexId} value={`hex:${item.hexId}`}>
+                    [{item.hexId}] {item.label}
+                  </option>
+                ))}
+              </optgroup>
+              {EXAMPLE_HEX_LEVELS.length > 0 && (
+                <optgroup label={`Mapas Exemplo Hex 0200–02FE (${EXAMPLE_HEX_LEVELS.length} JSONs)`}>
+                  {EXAMPLE_HEX_LEVELS.map(item => (
                     <option key={item.hexId} value={`hex:${item.hexId}`}>
                       [{item.hexId}] {item.label}
                     </option>
                   ))}
                 </optgroup>
-                {EXAMPLE_HEX_LEVELS.length > 0 && (
-                  <optgroup label={`Mapas Exemplo Hex 0200–02FE (${EXAMPLE_HEX_LEVELS.length} JSONs)`}>
-                    {EXAMPLE_HEX_LEVELS.map(item => (
-                      <option key={item.hexId} value={`hex:${item.hexId}`}>
-                        [{item.hexId}] {item.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label="Modo World (JSON)">
-                  {WORLD_STAGE_JSON_REGISTRY.map(entry => (
-                    <option key={entry.key} value={`world:${entry.key}`}>
-                      [{entry.hexId}] {entry.label}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Fases Clássicas">
-                  <option value="world-1-1">Mundo 1-1</option>
-                  <option value="world-1-2">Mundo 1-2</option>
-                  <option value="world-2-2">Mundo 2-2 (Água)</option>
-                  <option value="world-ghost">Mansão de Fantasmas</option>
-                  <option value="world-1-4">Mundo 1-4 (Castelo)</option>
-                  <option value="secret-vault">Cofre Secreto</option>
-                </optgroup>
-              </select>
+              )}
+              <optgroup label="Modo World (JSON)">
+                {WORLD_STAGE_JSON_REGISTRY.map(entry => (
+                  <option key={entry.key} value={`world:${entry.key}`}>
+                    [{entry.hexId}] {entry.label}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Fases Clássicas">
+                <option value="world-1-1">Mundo 1-1</option>
+                <option value="world-1-2">Mundo 1-2</option>
+                <option value="world-2-2">Mundo 2-2 (Água)</option>
+                <option value="world-ghost">Mansão de Fantasmas</option>
+                <option value="world-1-4">Mundo 1-4 (Castelo)</option>
+                <option value="secret-vault">Cofre Secreto</option>
+              </optgroup>
+            </select>
 
-              <button
-                type="button"
-                onClick={handleExportLevelFile}
-                title="Baixar arquivo JSON desta fase"
-                className="px-2.5 py-1.5 rounded bg-sky-950/90 hover:bg-sky-900 border border-sky-500/60 text-sky-200 font-mono text-xs flex items-center gap-1 cursor-pointer transition"
-              >
-                <FileDown className="w-3.5 h-3.5 text-sky-400" />
-                <span>Exportar</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportWorldModeJson}
-                title="Exportar JSON pronto para importar/usar no Modo World (com HEX e Bioma)"
-                className={`px-2.5 py-1.5 rounded border font-mono text-xs flex items-center gap-1 cursor-pointer transition ${
-                  worldReadiness.isReady
-                    ? 'bg-emerald-950/90 hover:bg-emerald-900 border-emerald-400/70 text-emerald-200'
-                    : 'bg-amber-950/80 hover:bg-amber-900 border-amber-500/60 text-amber-200'
-                }`}
-              >
-                <Globe className="w-3.5 h-3.5" />
-                <span>Exportar JSON p/ Modo World</span>
-              </button>
+            <button
+              type="button"
+              onClick={handleExportLevelFile}
+              title="Baixar arquivo JSON desta fase"
+              className="px-1.5 py-0.5 rounded bg-sky-950/90 hover:bg-sky-900 border border-sky-500/60 text-sky-200 text-[10px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
+            >
+              <FileDown className="w-3 h-3 text-sky-400" />
+              <span>Exportar</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleExportWorldModeJson}
+              title="Exportar JSON pronto para importar/usar no Modo World (com HEX e Bioma)"
+              className={`px-1.5 py-0.5 rounded border text-[10px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
+                worldReadiness.isReady
+                  ? 'bg-emerald-950/90 hover:bg-emerald-900 border-emerald-400/70 text-emerald-200'
+                  : 'bg-amber-950/80 hover:bg-amber-900 border-amber-500/60 text-amber-200'
+              }`}
+            >
+              <Globe className="w-3 h-3" />
+              <span>Exportar JSON p/ Modo World</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                title="Carregar fase de um arquivo JSON (.smb.json / .json)"
-                className="px-2.5 py-1.5 rounded bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-200 font-mono text-xs flex items-center gap-1 cursor-pointer transition"
-              >
-                <Upload className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Upload</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setCloudTitleInput(currentLevel.name || '');
-                  setCloudError('');
-                  setCloudSuccess('');
-                  setShowCloudPublishModal(true);
-                }}
-                title="Enviar esta fase ou um arquivo JSON para a nuvem Firebase (com Login Google)"
-                className="px-2.5 py-1.5 rounded bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-400/70 text-indigo-100 font-mono text-xs flex items-center gap-1 cursor-pointer transition"
-              >
-                <CloudUpload className="w-3.5 h-3.5 text-amber-300" />
-                <span>Publicar Nuvem</span>
-              </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              title="Carregar fase de um arquivo JSON (.smb.json / .json)"
+              className="px-1.5 py-0.5 rounded bg-emerald-950/90 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-200 text-[10px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
+            >
+              <Upload className="w-3 h-3 text-emerald-400" />
+              <span>Upload</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCloudTitleInput(currentLevel.name || '');
+                setCloudError('');
+                setCloudSuccess('');
+                setShowCloudPublishModal(true);
+              }}
+              title="Enviar esta fase ou um arquivo JSON para a nuvem Firebase (com Login Google)"
+              className="px-1.5 py-0.5 rounded bg-indigo-950/90 hover:bg-indigo-900 border border-indigo-400/70 text-indigo-100 text-[10px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
+            >
+              <CloudUpload className="w-3 h-3 text-amber-300" />
+              <span>Publicar Nuvem</span>
+            </button>
 
-              <button
-                type="button"
-                onClick={() => midiFileInputRef.current?.click()}
-                title="Importar arquivo .mid / .midi como música BGM desta fase (em fase de testes)"
-                className={`px-2.5 py-1.5 rounded border font-mono text-xs flex items-center gap-1 cursor-pointer transition ${
-                  currentLevel.customMidiBgm
-                    ? 'bg-fuchsia-950/90 hover:bg-fuchsia-900 border-fuchsia-400/80 text-fuchsia-200'
-                    : 'bg-stone-800 hover:bg-stone-700 border-fuchsia-500/50 text-fuchsia-200'
-                }`}
-              >
-                <Music className="w-3.5 h-3.5 text-fuchsia-400" />
-                <span>{currentLevel.customMidiBgm ? 'MIDI (Testes) ✓' : 'Importar .MIDI'}</span>
-              </button>
+            <button
+              type="button"
+              onClick={() => midiFileInputRef.current?.click()}
+              title="Importar arquivo .mid / .midi como música BGM desta fase (em fase de testes)"
+              className={`px-1.5 py-0.5 rounded border text-[10px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap ${
+                currentLevel.customMidiBgm
+                  ? 'bg-fuchsia-950/90 hover:bg-fuchsia-900 border-fuchsia-400/80 text-fuchsia-200'
+                  : 'bg-stone-800 hover:bg-stone-700 border-fuchsia-500/50 text-fuchsia-200'
+              }`}
+            >
+              <Music className="w-3 h-3 text-fuchsia-400" />
+              <span>{currentLevel.customMidiBgm ? 'MIDI (Testes) ✓' : 'Importar .MIDI'}</span>
+            </button>
 
               <input
                 ref={fileInputRef}
@@ -5413,7 +5412,6 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 }}
                 className="hidden"
               />
-            </div>
           </div>
         </div>
 
@@ -8300,8 +8298,20 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         )}
 
         {/* Tool Tabs & Quick Actions */}
-        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-1 shrink-0">
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setShowPaletteRail(v => !v)}
+              title={showPaletteRail ? 'Ocultar painel de paleta para ampliar tela' : 'Mostrar painel de paleta'}
+              className={`p-1 rounded border text-[10px] cursor-pointer transition ${
+                showPaletteRail
+                  ? 'bg-amber-500/20 border-amber-400/70 text-amber-200'
+                  : 'bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700'
+              }`}
+            >
+              {showPaletteRail ? <PanelLeftClose className="w-3.5 h-3.5" /> : <PanelLeftOpen className="w-3.5 h-3.5" />}
+            </button>
             {(
               [
                 { id: 'blocks', label: 'Blocos & Terreno', icon: Layers },
@@ -8315,126 +8325,129 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 border transition cursor-pointer ${
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (!showPaletteRail) setShowPaletteRail(true);
+                  }}
+                  className={`px-2 py-1 rounded text-[11px] font-mono font-bold flex items-center gap-1 border transition cursor-pointer whitespace-nowrap ${
                     activeTab === tab.id
                       ? 'bg-amber-500/20 border-amber-400 text-amber-300'
                       : 'bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3 h-3" />
                   {tab.label}
                 </button>
               );
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
+          <div className="flex flex-wrap items-center gap-1 text-[11px] font-mono">
             {/* Lunar Magic Paint Modes */}
-            <div className="flex items-center gap-1 bg-stone-950/70 border border-stone-700/80 rounded-lg p-0.5">
+            <div className="flex items-center gap-0.5 bg-stone-950/70 border border-stone-700/80 rounded p-0.5">
               <button
                 type="button"
                 onClick={() => setToolMode('pencil')}
                 title="Pincel (1x1)"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'pencil'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <Pencil className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Pincel</span>
+                <Pencil className="w-3 h-3" />
+                <span className="hidden 2xl:inline">Pincel</span>
               </button>
               <button
                 type="button"
                 onClick={() => setToolMode('rect')}
                 title="Retângulo Preenchido (R - Arraste para preencher ou apagar em área)"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'rect'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <Square className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Retângulo</span>
+                <Square className="w-3 h-3" />
+                <span className="hidden 2xl:inline">Retângulo</span>
               </button>
               <button
                 type="button"
                 onClick={() => setToolMode('frame')}
                 title="Moldura Oca (F - Arraste para desenhar ou apagar bordas/caixas vazias)"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'frame'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <Frame className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Moldura</span>
+                <Frame className="w-3 h-3" />
+                <span className="hidden 2xl:inline">Moldura</span>
               </button>
               <button
                 type="button"
                 onClick={() => setToolMode('line')}
                 title="Linha Reta (L - Arraste entre dois pontos para traçar blocos/moedas)"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'line'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <Slash className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Linha</span>
+                <Slash className="w-3 h-3" />
+                <span className="hidden 2xl:inline">Linha</span>
               </button>
               <button
                 type="button"
                 onClick={() => setToolMode('fill')}
                 title="Balde de Tinta (G - Flood Fill)"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'fill'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <PaintBucket className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Balde</span>
+                <PaintBucket className="w-3 h-3" />
+                <span className="hidden 2xl:inline">Balde</span>
               </button>
               <button
                 type="button"
                 onClick={() => setToolMode('eyedropper')}
                 title="Conta-gotas (I ou Alt+Clique no mapa)"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'eyedropper'
                     ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <Pipette className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Pegar</span>
+                <Pipette className="w-3 h-3" />
+                <span className="hidden 2xl:inline">Pegar</span>
               </button>
               <button
                 type="button"
                 onClick={() => setToolMode('inspect')}
                 title="Inspecionar Célula / Map16 (S ou Shift+Clique para editar moedas/invisível/plataforma/inimigo sem pintar)"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'inspect'
                     ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <Crosshair className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Inspecionar</span>
+                <Crosshair className="w-3 h-3" />
+                <span className="hidden 2xl:inline">Inspecionar</span>
               </button>
               <button
                 type="button"
                 onClick={() => setToolMode('copy')}
                 title="Copiar Região (M - Arraste para capturar carimbo)"
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer ${
                   toolMode === 'copy'
                     ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <Copy className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">Copiar</span>
+                <Copy className="w-3 h-3" />
+                <span className="hidden 2xl:inline">Copiar</span>
               </button>
               <button
                 type="button"
@@ -8445,20 +8458,20 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     ? `Colar Carimbo (${regionClipboard.width}x${regionClipboard.height})`
                     : 'Copie uma região primeiro'
                 }
-                className={`px-2 py-1 rounded flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`px-1.5 py-0.5 rounded flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                   toolMode === 'paste'
                     ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/60'
                     : 'text-stone-300 hover:bg-stone-800'
                 }`}
               >
-                <ClipboardPaste className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">
+                <ClipboardPaste className="w-3 h-3" />
+                <span className="hidden 2xl:inline">
                   {regionClipboard ? `Colar ${regionClipboard.width}x${regionClipboard.height}` : 'Colar'}
                 </span>
               </button>
             </div>
 
-            <div className="flex items-center gap-0.5 bg-stone-950/70 border border-stone-700/80 rounded-lg p-0.5" title="Camada Ativa (Lunar Magic)">
+            <div className="flex items-center gap-0.5 bg-stone-950/70 border border-stone-700/80 rounded p-0.5" title="Camada Ativa (Lunar Magic)">
               {(
                 [
                   { id: 'all', label: 'Todas' },
@@ -8470,7 +8483,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   key={layer.id}
                   type="button"
                   onClick={() => setActiveLayer(layer.id)}
-                  className={`px-1.5 py-1 rounded text-[10px] cursor-pointer ${
+                  className={`px-1.5 py-0.5 rounded text-[10px] cursor-pointer ${
                     activeLayer === layer.id
                       ? 'bg-sky-500/25 text-sky-200 border border-sky-400/60 font-bold'
                       : 'text-stone-400 hover:bg-stone-800'
@@ -8486,7 +8499,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               onClick={handleUndo}
               disabled={!canUndo}
               title="Desfazer última ação (Ctrl+Z)"
-              className="px-2 py-1.5 rounded border bg-stone-800 hover:bg-stone-700 disabled:opacity-40 disabled:cursor-not-allowed border-stone-700 text-stone-200 flex items-center gap-1 cursor-pointer"
+              className="p-1 rounded border bg-stone-800 hover:bg-stone-700 disabled:opacity-40 disabled:cursor-not-allowed border-stone-700 text-stone-200 flex items-center cursor-pointer"
             >
               <Undo2 className="w-3.5 h-3.5 text-amber-300" />
             </button>
@@ -8495,7 +8508,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               onClick={handleRedo}
               disabled={!canRedo}
               title="Refazer ação desfeita (Ctrl+Y)"
-              className="px-2 py-1.5 rounded border bg-stone-800 hover:bg-stone-700 disabled:opacity-40 disabled:cursor-not-allowed border-stone-700 text-stone-200 flex items-center gap-1 cursor-pointer"
+              className="p-1 rounded border bg-stone-800 hover:bg-stone-700 disabled:opacity-40 disabled:cursor-not-allowed border-stone-700 text-stone-200 flex items-center cursor-pointer"
             >
               <Redo2 className="w-3.5 h-3.5 text-sky-300" />
             </button>
@@ -8503,25 +8516,26 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               type="button"
               onClick={() => setSelectedBrushId('mario_start')}
               title="Início (Mário) — Posicionar spawn e configurar entrada normal ou saída de cano"
-              className={`px-2 py-1.5 rounded border flex items-center gap-1 cursor-pointer ${
+              className={`px-1.5 py-0.5 rounded border flex items-center gap-1 text-[10px] cursor-pointer whitespace-nowrap ${
                 selectedBrushId === 'mario_start'
                   ? 'bg-emerald-950 border-emerald-400 text-emerald-300'
                   : 'bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700'
               }`}
             >
-              <UserCheck className="w-3.5 h-3.5" />
+              <UserCheck className="w-3 h-3" />
               <span className="hidden sm:inline">Início (Mário)</span>
             </button>
             <button
               type="button"
               onClick={() => setSelectedBrushId('erase')}
-              className={`px-2 py-1.5 rounded border flex items-center gap-1 cursor-pointer ${
+              title="Borracha (E)"
+              className={`px-1.5 py-0.5 rounded border flex items-center gap-1 text-[10px] cursor-pointer whitespace-nowrap ${
                 selectedBrushId === 'erase'
                   ? 'bg-red-950 border-red-400 text-red-300'
                   : 'bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700'
               }`}
             >
-              <Eraser className="w-3.5 h-3.5" />
+              <Eraser className="w-3 h-3" />
               <span className="hidden sm:inline">Apagar</span>
             </button>
 
@@ -8530,55 +8544,55 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               type="button"
               onClick={() => setShowScreenGuides(v => !v)}
               title="Divisões de Tela Lunar Magic (T00, T01...)"
-              className={`p-1.5 rounded border cursor-pointer ${
+              className={`p-1 rounded border cursor-pointer ${
                 showScreenGuides
                   ? 'bg-sky-950 border-sky-400/70 text-sky-300'
                   : 'bg-stone-900 border-stone-700 text-stone-500'
               }`}
             >
-              <Columns className="w-4 h-4" />
+              <Columns className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setShowSpritesLayer(v => !v)}
               title="Mostrar/ocultar camada de Sprites (inimigos, moedas, plataformas)"
-              className={`p-1.5 rounded border cursor-pointer ${
+              className={`p-1 rounded border cursor-pointer ${
                 showSpritesLayer
                   ? 'bg-emerald-950 border-emerald-400/70 text-emerald-300'
                   : 'bg-stone-900 border-stone-700 text-stone-500'
               }`}
             >
-              <Eye className="w-4 h-4" />
+              <Eye className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setShowExitsOverlay(v => !v)}
               title="Mostrar/ocultar marcadores de Saídas e Warps"
-              className={`p-1.5 rounded border cursor-pointer ${
+              className={`p-1 rounded border cursor-pointer ${
                 showExitsOverlay
                   ? 'bg-purple-950 border-purple-400/70 text-purple-300'
                   : 'bg-stone-900 border-stone-700 text-stone-500'
               }`}
             >
-              <Milestone className="w-4 h-4" />
+              <Milestone className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setShowGrid(g => !g)}
               title="Mostrar/ocultar grade"
-              className={`p-1.5 rounded border cursor-pointer ${
+              className={`p-1 rounded border cursor-pointer ${
                 showGrid
                   ? 'bg-stone-800 border-amber-500/50 text-amber-300'
                   : 'bg-stone-900 border-stone-700 text-stone-500'
               }`}
             >
-              <Grid className="w-4 h-4" />
+              <Grid className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setShowHexCoordsOverlay(v => !v)}
               title="Régua de Coordenadas Hex (X:00..FF / Y:0..E) no canvas"
-              className={`px-1.5 py-1 rounded border text-[10px] font-bold cursor-pointer ${
+              className={`px-1.5 py-0.5 rounded border text-[10px] font-bold cursor-pointer ${
                 showHexCoordsOverlay
                   ? 'bg-amber-950 border-amber-400/70 text-amber-200'
                   : 'bg-stone-900 border-stone-700 text-stone-400 hover:bg-stone-800'
@@ -8590,35 +8604,35 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               type="button"
               onClick={() => setShowShortcutsHelp(v => !v)}
               title="Atalhos de Teclado do Editor (Lunar Magic)"
-              className={`p-1.5 rounded border cursor-pointer ${
+              className={`p-1 rounded border cursor-pointer ${
                 showShortcutsHelp
                   ? 'bg-cyan-950 border-cyan-400/70 text-cyan-200'
                   : 'bg-stone-900 border-stone-700 text-stone-400 hover:bg-stone-800'
               }`}
             >
-              <HelpCircle className="w-4 h-4" />
+              <HelpCircle className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setCellSize(s => (s === 32 ? 24 : 16))}
               title="Diminuir zoom"
-              className="p-1.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 cursor-pointer"
+              className="p-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 cursor-pointer"
             >
-              <ZoomOut className="w-4 h-4" />
+              <ZoomOut className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setCellSize(s => (s === 16 ? 24 : 32))}
               title="Aumentar zoom"
-              className="p-1.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 cursor-pointer"
+              className="p-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 cursor-pointer"
             >
-              <ZoomIn className="w-4 h-4" />
+              <ZoomIn className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
         {showShortcutsHelp && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 bg-cyan-950/35 border border-cyan-500/45 rounded-lg text-[10px] font-mono text-cyan-100 shrink-0">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 px-2 py-1 bg-cyan-950/35 border border-cyan-500/45 rounded text-[10px] font-mono text-cyan-100 shrink-0">
             <span className="font-bold text-cyan-300">Atalhos LM:</span>
             <span><strong className="text-amber-300">B</strong> Lápis</span>
             <span><strong className="text-amber-300">R</strong> Retângulo</span>
@@ -8636,334 +8650,548 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           </div>
         )}
 
-        {/* Contextual Tool Bar: Início (Mário) — Stage Entry Configuration */}
-        {selectedBrushId === 'mario_start' && (
-          <div className="flex flex-wrap items-center gap-2.5 px-3 py-2 bg-emerald-950/35 border border-emerald-500/60 rounded-lg text-[11px] font-mono shrink-0">
-            <div className="flex items-center gap-1.5 text-emerald-300 font-bold">
-              <UserCheck className="w-4 h-4" />
-              <span>Início (Mário) — Entrada no Mapa:</span>
-            </div>
-            <span className="text-stone-300">
-              Pos ({Math.floor(currentLevel.marioStart.x / 16)},{Math.floor(currentLevel.marioStart.y / 16)}) [
-              {formatHexCoord(Math.floor(currentLevel.marioStart.x / 16))},
-              {formatHexCoord(Math.floor(currentLevel.marioStart.y / 16))}]
-            </span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() =>
-                  updateCurrentLevel(
-                    draft => {
-                      draft.entryType = undefined;
-                      return draft;
-                    },
-                    { recordUndo: true }
-                  )
-                }
-                className={`px-2.5 py-1 rounded border cursor-pointer ${
-                  currentLevel.entryType !== 'pipe'
-                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 font-bold'
-                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
-                }`}
-              >
-                Normal (Padrão)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  updateCurrentLevel(
-                    draft => {
-                      draft.entryType = 'pipe';
-                      if (!draft.entryPipeDir) draft.entryPipeDir = 'up';
-                      return draft;
-                    },
-                    { recordUndo: true }
-                  )
-                }
-                className={`px-2.5 py-1 rounded border cursor-pointer ${
-                  currentLevel.entryType === 'pipe'
-                    ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 font-bold'
-                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
-                }`}
-              >
-                Saída de Cano
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <span className="text-stone-400">Olhar Inicial:</span>
-              <button
-                type="button"
-                onClick={() =>
-                  updateCurrentLevel(
-                    draft => {
-                      draft.entryFacing = undefined;
-                      return draft;
-                    },
-                    { recordUndo: true }
-                  )
-                }
-                className={`px-2 py-1 rounded border cursor-pointer ${
-                  currentLevel.entryFacing !== 'left'
-                    ? 'bg-sky-500/25 border-sky-400 text-sky-100 font-bold'
-                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
-                }`}
-              >
-                ▶ Direita
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  updateCurrentLevel(
-                    draft => {
-                      draft.entryFacing = 'left';
-                      return draft;
-                    },
-                    { recordUndo: true }
-                  )
-                }
-                className={`px-2 py-1 rounded border cursor-pointer ${
-                  currentLevel.entryFacing === 'left'
-                    ? 'bg-amber-500/25 border-amber-400 text-amber-100 font-bold'
-                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
-                }`}
-              >
-                ◀ Esquerda
-              </button>
-            </div>
-
-            {currentLevel.entryType === 'pipe' && (
-              <>
-                <div className="flex flex-wrap items-center gap-1">
-                  <span className="text-stone-400">Direção:</span>
-                  {(
-                    [
-                      { dir: 'up', label: '↑ Sobe' },
-                      { dir: 'down', label: '↓ Desce' },
-                      { dir: 'right', label: '→ Direita' },
-                      { dir: 'left', label: '← Esquerda' },
-                    ] as const
-                  ).map(opt => (
+        {/* Main Workspace Split: Collapsible Compact Left Palette Rail + Maximized Canvas Area */}
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-1.5">
+          {showPaletteRail && (
+            <aside className="w-full md:w-52 lg:w-60 shrink-0 flex flex-col gap-1 bg-stone-950/80 border border-stone-800 rounded-lg p-1.5 max-h-36 md:max-h-none min-h-0">
+              <div className="relative flex items-center shrink-0">
+                <Search className="w-3 h-3 text-stone-400 absolute left-2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={paletteSearch}
+                  onChange={e => setPaletteSearch(e.target.value)}
+                  placeholder="Buscar bloco, inimigo, item..."
+                  className="w-full pl-6 pr-5 py-0.5 rounded bg-stone-900 border border-stone-700 text-[10px] font-mono text-stone-100 placeholder:text-stone-500 focus:outline-hidden focus:border-amber-400"
+                />
+                {paletteSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setPaletteSearch('')}
+                    title="Limpar busca"
+                    className="absolute right-1.5 text-stone-400 hover:text-stone-200 cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+              {paletteQuery && (
+                <span className="text-[9px] font-mono text-amber-300 shrink-0">
+                  {visiblePalette.length} resultado(s) em todas as abas
+                </span>
+              )}
+              <div className="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-1 pr-0.5 content-start">
+                {visiblePalette.map(opt => {
+                  const isSelected = selectedBrushId === opt.id;
+                  const isThemeLocked = Boolean(opt.requiresTheme && currentLevel.theme !== opt.requiresTheme);
+                  return (
                     <button
-                      key={opt.dir}
+                      key={opt.id}
                       type="button"
-                      onClick={() =>
-                        updateCurrentLevel(
-                          draft => {
-                            draft.entryType = 'pipe';
-                            draft.entryPipeDir = opt.dir;
-                            return draft;
-                          },
-                          { recordUndo: true }
-                        )
+                      title={
+                        isThemeLocked
+                          ? 'Exclusiva do tema Mansão Fantasma'
+                          : opt.requiresTheme === 'ghost_house'
+                          ? 'Exclusiva de Mansões Fantasmas — acione com Cima (↑) na frente da porta'
+                          : opt.label
                       }
-                      className={`px-2 py-1 rounded border cursor-pointer ${
-                        (currentLevel.entryPipeDir || 'up') === opt.dir
-                          ? 'bg-amber-500/25 border-amber-400 text-amber-200 font-bold'
-                          : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                      onClick={() => {
+                        if (isThemeLocked) {
+                          notifyError('Portas são exclusivas de Mansões Fantasmas! Selecione o tema Mansão Fantasma.');
+                          return;
+                        }
+                        if (paletteQuery) {
+                          setActiveTab(opt.tab);
+                        }
+                        setSelectedBrushId(opt.id);
+                      }}
+                      className={`px-1.5 py-1 rounded border text-[10px] font-mono flex items-center gap-1.5 text-left transition ${
+                        isThemeLocked
+                          ? 'bg-stone-900/60 border-stone-800 text-stone-500 opacity-55 cursor-not-allowed'
+                          : isSelected
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200 ring-1 ring-amber-400/50 cursor-pointer'
+                          : 'bg-stone-800/90 hover:bg-stone-700 border-stone-700 text-stone-300 cursor-pointer'
                       }`}
                     >
-                      {opt.label}
+                      {opt.id === 'erase' ? (
+                        <Eraser className="w-4 h-4 text-red-400 shrink-0" />
+                      ) : (
+                        <SpriteIcon getCanvas={opt.preview} size={16} />
+                      )}
+                      <span className="truncate">{opt.label}</span>
+                      {isThemeLocked && (
+                        <span className="ml-auto text-[8px] px-1 py-0 rounded bg-purple-950/80 border border-purple-700/50 text-purple-300 shrink-0">
+                          Só Mansão
+                        </span>
+                      )}
                     </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const dir = currentLevel.entryPipeDir || 'up';
-                    updateCurrentLevel(
-                      draft => {
-                        const sx = Math.max(0, Math.min(draft.width - 2, Math.floor(draft.marioStart.x / 16)));
-                        const sy = Math.max(0, Math.min(draft.height - 2, Math.floor(draft.marioStart.y / 16)));
-                        const makeTile = (type: TileType): BlockTile => ({
-                          type,
-                          content: 'none',
-                          bumpOffset: 0,
-                          bumpVel: 0,
-                        });
-                        if (dir === 'up') {
-                          const topY = Math.min(12, Math.max(2, sy + 1));
-                          draft.marioStart = { x: sx * 16, y: (topY - 1) * 16 };
-                          draft.tiles[topY - 1][sx] = null;
-                          draft.tiles[topY][sx] = makeTile('pipe_top_left');
-                          draft.tiles[topY][sx + 1] = makeTile('pipe_top_right');
-                          for (let py = topY + 1; py <= 12; py++) {
-                            draft.tiles[py][sx] = makeTile('pipe_body_left');
-                            draft.tiles[py][sx + 1] = makeTile('pipe_body_right');
-                          }
-                        } else if (dir === 'down') {
-                          const lipTy = Math.max(1, Math.min(11, sy - 1));
-                          draft.marioStart = { x: sx * 16, y: (lipTy + 1) * 16 };
-                          draft.tiles[lipTy + 1][sx] = null;
-                          draft.tiles[lipTy][sx] = makeTile('pipe_top_left');
-                          draft.tiles[lipTy][sx + 1] = makeTile('pipe_top_right');
-                          for (let py = 0; py < lipTy; py++) {
-                            draft.tiles[py][sx] = makeTile('pipe_body_left');
-                            draft.tiles[py][sx + 1] = makeTile('pipe_body_right');
-                          }
-                        } else if (dir === 'right') {
-                          const alignedSx = Math.max(2, Math.min(draft.width - 2, sx));
-                          const topTy = Math.max(1, Math.min(11, sy - 1));
-                          draft.marioStart = { x: alignedSx * 16, y: (topTy + 1) * 16 };
-                          draft.tiles[topTy + 1][alignedSx] = null;
-                          const mouthTx = alignedSx - 1;
-                          draft.tiles[topTy][mouthTx] = makeTile('pipe_horiz_right_top');
-                          draft.tiles[topTy + 1][mouthTx] = makeTile('pipe_horiz_right_bottom');
-                          if (mouthTx - 1 >= 0) {
-                            for (let py = Math.max(1, topTy - 1); py <= 12; py++) {
-                              if (!draft.tiles[py][mouthTx - 1]) {
-                                draft.tiles[py][mouthTx - 1] = makeTile('pipe_body_left');
-                              }
-                            }
-                          }
-                        } else {
-                          const alignedSx = Math.max(0, Math.min(draft.width - 3, sx));
-                          const topTy = Math.max(1, Math.min(11, sy - 1));
-                          draft.marioStart = { x: alignedSx * 16, y: (topTy + 1) * 16 };
-                          draft.tiles[topTy + 1][alignedSx] = null;
-                          const mouthTx = alignedSx + 1;
-                          draft.tiles[topTy][mouthTx] = makeTile('pipe_horiz_top');
-                          draft.tiles[topTy + 1][mouthTx] = makeTile('pipe_horiz_bottom');
-                          if (mouthTx + 1 < draft.width) {
-                            for (let py = Math.max(1, topTy - 1); py <= 12; py++) {
-                              if (!draft.tiles[py][mouthTx + 1]) {
-                                draft.tiles[py][mouthTx + 1] = makeTile('pipe_body_right');
-                              }
-                            }
-                          }
-                        }
-                        return draft;
-                      },
-                      { recordUndo: true }
-                    );
-                    notify(`Cano de entrada (${dir.toUpperCase()}) criado na posição do Mário!`);
-                  }}
-                  title="Gera automaticamente os blocos do cano alinhados ao Início (Mário)"
-                  className="px-2.5 py-1 rounded bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-400/70 text-emerald-100 font-bold cursor-pointer ml-auto"
-                >
-                  Criar Cano no Início
-                </button>
-              </>
-            )}
-          </div>
-        )}
+                  );
+                })}
+              </div>
+            </aside>
+          )}
 
-        {/* Sub-options for ? Block content & Invisible block flag */}
-        {(activeTab === 'items' || activeTab === 'blocks') && (
-          <div className="flex flex-wrap items-center gap-3 px-3 py-1.5 bg-stone-950/60 border border-stone-800 rounded-lg text-[11px] font-mono shrink-0">
-            <div className="flex items-center gap-1.5">
-              <span className="text-stone-400">Conteúdo do bloco ?:</span>
-              <select
-                value={questionContent}
-                onChange={e => {
-                  setQuestionContent(e.target.value as ItemContent);
-                  setSelectedBrushId('tile_question');
-                }}
-                className="bg-stone-900 border border-stone-700 rounded px-2 py-1 text-amber-300"
-              >
-                {ITEM_CONTENT_OPTIONS.map(opt => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <label className="flex items-center gap-1.5 cursor-pointer text-stone-300">
-              <input
-                type="checkbox"
-                checked={invisibleBlock}
-                onChange={e => setInvisibleBlock(e.target.checked)}
-                className="accent-amber-400"
-              />
-              <EyeOff className="w-3.5 h-3.5 text-amber-400" />
-              Bloco Invisível (Tijolo / ?)
-            </label>
-            {(() => {
-              const selTile =
-                selectedTileCoord &&
-                currentLevel.tiles[selectedTileCoord.ty]?.[selectedTileCoord.tx];
-              const isEditingPlacedMsg = Boolean(selTile && selTile.type === 'message_block');
-              const showMsgInput = selectedBrushId === 'tile_message_block' || isEditingPlacedMsg;
-              if (!showMsgInput) return null;
-              const currentMsgText = isEditingPlacedMsg
-                ? selTile?.message || ''
-                : messageBlockDraft;
-              return (
-                <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 rounded bg-stone-900/95 border border-amber-500/50">
-                  <span className="text-amber-300 font-bold">
-                    {isEditingPlacedMsg && selectedTileCoord
-                      ? `Caixa (${selectedTileCoord.tx},${selectedTileCoord.ty}):`
-                      : 'Mensagem Nova Caixa:'}
-                  </span>
-                  <input
-                    type="text"
-                    maxLength={MESSAGE_BLOCK_MAX_LEN}
-                    value={currentMsgText}
-                    onChange={e => {
-                      const nextMsg = e.target.value.slice(0, MESSAGE_BLOCK_MAX_LEN);
-                      if (isEditingPlacedMsg && selectedTileCoord) {
+          {/* Right Column: Contextual Options + Expanded Tile Canvas + Bottom Bar */}
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-1">
+            {/* Contextual Tool Bar: Início (Mário) — Stage Entry Configuration */}
+            {selectedBrushId === 'mario_start' && (
+              <div className="flex flex-wrap items-center gap-1.5 px-2 py-1 bg-emerald-950/35 border border-emerald-500/60 rounded text-[10px] font-mono shrink-0">
+                <div className="flex items-center gap-1 text-emerald-300 font-bold">
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Início (Mário) — Entrada no Mapa:</span>
+                </div>
+                <span className="text-stone-300 tabular-nums">
+                  ({Math.floor(currentLevel.marioStart.x / 16)},{Math.floor(currentLevel.marioStart.y / 16)}) [
+                  {formatHexCoord(Math.floor(currentLevel.marioStart.x / 16))},
+                  {formatHexCoord(Math.floor(currentLevel.marioStart.y / 16))}]
+                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCurrentLevel(
+                        draft => {
+                          draft.entryType = undefined;
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      )
+                    }
+                    className={`px-2 py-0.5 rounded border cursor-pointer ${
+                      currentLevel.entryType !== 'pipe'
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 font-bold'
+                        : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                    }`}
+                  >
+                    Normal (Padrão)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCurrentLevel(
+                        draft => {
+                          draft.entryType = 'pipe';
+                          if (!draft.entryPipeDir) draft.entryPipeDir = 'up';
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      )
+                    }
+                    className={`px-2 py-0.5 rounded border cursor-pointer ${
+                      currentLevel.entryType === 'pipe'
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-100 font-bold'
+                        : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                    }`}
+                  >
+                    Saída de Cano
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1">
+                  <span className="text-stone-400">Olhar:</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCurrentLevel(
+                        draft => {
+                          draft.entryFacing = undefined;
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      )
+                    }
+                    className={`px-1.5 py-0.5 rounded border cursor-pointer ${
+                      currentLevel.entryFacing !== 'left'
+                        ? 'bg-sky-500/25 border-sky-400 text-sky-100 font-bold'
+                        : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                    }`}
+                  >
+                    ▶ Dir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateCurrentLevel(
+                        draft => {
+                          draft.entryFacing = 'left';
+                          return draft;
+                        },
+                        { recordUndo: true }
+                      )
+                    }
+                    className={`px-1.5 py-0.5 rounded border cursor-pointer ${
+                      currentLevel.entryFacing === 'left'
+                        ? 'bg-amber-500/25 border-amber-400 text-amber-100 font-bold'
+                        : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                    }`}
+                  >
+                    ◀ Esq
+                  </button>
+                </div>
+
+                {currentLevel.entryType === 'pipe' && (
+                  <>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-stone-400">Dir:</span>
+                      {(
+                        [
+                          { dir: 'up', label: '↑' },
+                          { dir: 'down', label: '↓' },
+                          { dir: 'right', label: '→' },
+                          { dir: 'left', label: '←' },
+                        ] as const
+                      ).map(opt => (
+                        <button
+                          key={opt.dir}
+                          type="button"
+                          onClick={() =>
+                            updateCurrentLevel(
+                              draft => {
+                                draft.entryType = 'pipe';
+                                draft.entryPipeDir = opt.dir;
+                                return draft;
+                              },
+                              { recordUndo: true }
+                            )
+                          }
+                          className={`px-1.5 py-0.5 rounded border cursor-pointer ${
+                            (currentLevel.entryPipeDir || 'up') === opt.dir
+                              ? 'bg-amber-500/25 border-amber-400 text-amber-200 font-bold'
+                              : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const dir = currentLevel.entryPipeDir || 'up';
                         updateCurrentLevel(
                           draft => {
-                            const t = draft.tiles[selectedTileCoord.ty]?.[selectedTileCoord.tx];
-                            if (t && t.type === 'message_block') {
-                              t.message = nextMsg;
+                            const sx = Math.max(0, Math.min(draft.width - 2, Math.floor(draft.marioStart.x / 16)));
+                            const sy = Math.max(0, Math.min(draft.height - 2, Math.floor(draft.marioStart.y / 16)));
+                            const makeTile = (type: TileType): BlockTile => ({
+                              type,
+                              content: 'none',
+                              bumpOffset: 0,
+                              bumpVel: 0,
+                            });
+                            if (dir === 'up') {
+                              const topY = Math.min(12, Math.max(2, sy + 1));
+                              draft.marioStart = { x: sx * 16, y: (topY - 1) * 16 };
+                              draft.tiles[topY - 1][sx] = null;
+                              draft.tiles[topY][sx] = makeTile('pipe_top_left');
+                              draft.tiles[topY][sx + 1] = makeTile('pipe_top_right');
+                              for (let py = topY + 1; py <= 12; py++) {
+                                draft.tiles[py][sx] = makeTile('pipe_body_left');
+                                draft.tiles[py][sx + 1] = makeTile('pipe_body_right');
+                              }
+                            } else if (dir === 'down') {
+                              const lipTy = Math.max(1, Math.min(11, sy - 1));
+                              draft.marioStart = { x: sx * 16, y: (lipTy + 1) * 16 };
+                              draft.tiles[lipTy + 1][sx] = null;
+                              draft.tiles[lipTy][sx] = makeTile('pipe_top_left');
+                              draft.tiles[lipTy][sx + 1] = makeTile('pipe_top_right');
+                              for (let py = 0; py < lipTy; py++) {
+                                draft.tiles[py][sx] = makeTile('pipe_body_left');
+                                draft.tiles[py][sx + 1] = makeTile('pipe_body_right');
+                              }
+                            } else if (dir === 'right') {
+                              const alignedSx = Math.max(2, Math.min(draft.width - 2, sx));
+                              const topTy = Math.max(1, Math.min(11, sy - 1));
+                              draft.marioStart = { x: alignedSx * 16, y: (topTy + 1) * 16 };
+                              draft.tiles[topTy + 1][alignedSx] = null;
+                              const mouthTx = alignedSx - 1;
+                              draft.tiles[topTy][mouthTx] = makeTile('pipe_horiz_right_top');
+                              draft.tiles[topTy + 1][mouthTx] = makeTile('pipe_horiz_right_bottom');
+                              if (mouthTx - 1 >= 0) {
+                                for (let py = Math.max(1, topTy - 1); py <= 12; py++) {
+                                  if (!draft.tiles[py][mouthTx - 1]) {
+                                    draft.tiles[py][mouthTx - 1] = makeTile('pipe_body_left');
+                                  }
+                                }
+                              }
+                            } else {
+                              const alignedSx = Math.max(0, Math.min(draft.width - 3, sx));
+                              const topTy = Math.max(1, Math.min(11, sy - 1));
+                              draft.marioStart = { x: alignedSx * 16, y: (topTy + 1) * 16 };
+                              draft.tiles[topTy + 1][alignedSx] = null;
+                              const mouthTx = alignedSx + 1;
+                              draft.tiles[topTy][mouthTx] = makeTile('pipe_horiz_top');
+                              draft.tiles[topTy + 1][mouthTx] = makeTile('pipe_horiz_bottom');
+                              if (mouthTx + 1 < draft.width) {
+                                for (let py = Math.max(1, topTy - 1); py <= 12; py++) {
+                                  if (!draft.tiles[py][mouthTx + 1]) {
+                                    draft.tiles[py][mouthTx + 1] = makeTile('pipe_body_right');
+                                  }
+                                }
+                              }
                             }
                             return draft;
                           },
                           { recordUndo: true }
                         );
-                      } else {
-                        setMessageBlockDraft(nextMsg);
-                      }
+                        notify(`Cano de entrada (${dir.toUpperCase()}) criado na posição do Mário!`);
+                      }}
+                      title="Gera automaticamente os blocos do cano alinhados ao Início (Mário)"
+                      className="px-2 py-0.5 rounded bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-400/70 text-emerald-100 font-bold cursor-pointer ml-auto"
+                    >
+                      Criar Cano no Início
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+
+            {/* Sub-options for ? Block content & Invisible block flag */}
+            {(activeTab === 'items' || activeTab === 'blocks') && (
+              <div className="flex flex-wrap items-center gap-2 px-2 py-1 bg-stone-950/60 border border-stone-800 rounded text-[10px] font-mono shrink-0">
+                <div className="flex items-center gap-1">
+                  <span className="text-stone-400">Bloco ?:</span>
+                  <select
+                    value={questionContent}
+                    onChange={e => {
+                      setQuestionContent(e.target.value as ItemContent);
+                      setSelectedBrushId('tile_question');
                     }}
-                    placeholder="Digite até 127 caracteres para a Caixa de Mensagem..."
-                    className="w-64 sm:w-80 bg-stone-950 border border-stone-700 rounded px-2 py-0.5 text-stone-100"
-                  />
-                  <span
-                    className={`text-[10px] font-bold ${
-                      currentMsgText.length >= MESSAGE_BLOCK_MAX_LEN
-                        ? 'text-red-400'
-                        : 'text-emerald-300'
-                    }`}
+                    className="bg-stone-900 border border-stone-700 rounded px-1.5 py-0.5 text-amber-300"
                   >
-                    {currentMsgText.length}/{MESSAGE_BLOCK_MAX_LEN}
-                  </span>
+                    {ITEM_CONTENT_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-              );
-            })()}
-            {activeTab === 'items' &&
-              (selectedBrushId === 'pipe_warp_map' ||
-                selectedBrushId === 'pipe_warp_horiz' ||
-                selectedBrushId === 'pipe_warp_horiz_left') && (() => {
-                const isHexWarp =
-                  warpPipeTargetMapId === '__HEX__' || warpPipeTargetMapId.startsWith('hex:');
-                const currentHexStr = warpPipeTargetMapId.startsWith('hex:')
-                  ? warpPipeTargetMapId.slice(4)
-                  : warpPipeTargetHex;
-                const hexStatus = isHexWarp ? inspectHexLevelTarget(currentHexStr) : null;
-                return (
-                  <div className="flex flex-wrap items-center gap-1.5 ml-auto">
-                    <span className="text-purple-300">Destino Warp:</span>
+                <label className="flex items-center gap-1 cursor-pointer text-stone-300">
+                  <input
+                    type="checkbox"
+                    checked={invisibleBlock}
+                    onChange={e => setInvisibleBlock(e.target.checked)}
+                    className="accent-amber-400"
+                  />
+                  <EyeOff className="w-3 h-3 text-amber-400" />
+                  Bloco Invisível (Tijolo / ?)
+                </label>
+                {(() => {
+                  const selTile =
+                    selectedTileCoord &&
+                    currentLevel.tiles[selectedTileCoord.ty]?.[selectedTileCoord.tx];
+                  const isEditingPlacedMsg = Boolean(selTile && selTile.type === 'message_block');
+                  const showMsgInput = selectedBrushId === 'tile_message_block' || isEditingPlacedMsg;
+                  if (!showMsgInput) return null;
+                  const currentMsgText = isEditingPlacedMsg
+                    ? selTile?.message || ''
+                    : messageBlockDraft;
+                  return (
+                    <div className="flex flex-wrap items-center gap-1 px-1.5 py-0.5 rounded bg-stone-900/95 border border-amber-500/50">
+                      <span className="text-amber-300 font-bold">
+                        {isEditingPlacedMsg && selectedTileCoord
+                          ? `Caixa (${selectedTileCoord.tx},${selectedTileCoord.ty}):`
+                          : 'Mensagem:'}
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={MESSAGE_BLOCK_MAX_LEN}
+                        value={currentMsgText}
+                        onChange={e => {
+                          const nextMsg = e.target.value.slice(0, MESSAGE_BLOCK_MAX_LEN);
+                          if (isEditingPlacedMsg && selectedTileCoord) {
+                            updateCurrentLevel(
+                              draft => {
+                                const t = draft.tiles[selectedTileCoord.ty]?.[selectedTileCoord.tx];
+                                if (t && t.type === 'message_block') {
+                                  t.message = nextMsg;
+                                }
+                                return draft;
+                              },
+                              { recordUndo: true }
+                            );
+                          } else {
+                            setMessageBlockDraft(nextMsg);
+                          }
+                        }}
+                        placeholder="Até 127 chars..."
+                        className="w-48 sm:w-64 bg-stone-950 border border-stone-700 rounded px-1.5 py-0.5 text-stone-100"
+                      />
+                      <span
+                        className={`text-[9px] font-bold tabular-nums ${
+                          currentMsgText.length >= MESSAGE_BLOCK_MAX_LEN
+                            ? 'text-red-400'
+                            : 'text-emerald-300'
+                        }`}
+                      >
+                        {currentMsgText.length}/{MESSAGE_BLOCK_MAX_LEN}
+                      </span>
+                    </div>
+                  );
+                })()}
+                {activeTab === 'items' &&
+                  (selectedBrushId === 'pipe_warp_map' ||
+                    selectedBrushId === 'pipe_warp_horiz' ||
+                    selectedBrushId === 'pipe_warp_horiz_left') && (() => {
+                    const isHexWarp =
+                      warpPipeTargetMapId === '__HEX__' || warpPipeTargetMapId.startsWith('hex:');
+                    const currentHexStr = warpPipeTargetMapId.startsWith('hex:')
+                      ? warpPipeTargetMapId.slice(4)
+                      : warpPipeTargetHex;
+                    const hexStatus = isHexWarp ? inspectHexLevelTarget(currentHexStr) : null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-1 ml-auto">
+                        <span className="text-purple-300">Warp:</span>
+                        <select
+                          value={warpPipeTargetMapId}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setWarpPipeTargetMapId(val);
+                            if (val.startsWith('hex:')) {
+                              setWarpPipeTargetHex(val.slice(4));
+                            }
+                          }}
+                          className="bg-stone-900 border border-purple-500/50 rounded px-1.5 py-0.5 text-purple-200 max-w-[155px]"
+                        >
+                          <option value="__HEX__">Digitar Código HEX (JSON)</option>
+                          <option value={currentLevel.id}>Esta mesma fase ({currentLevel.name})</option>
+                          {customLevels.filter(l => l.id !== currentLevel.id).length > 0 && (
+                            <optgroup label="Meus Mapas do Editor">
+                              {customLevels
+                                .filter(l => l.id !== currentLevel.id)
+                                .map(l => (
+                                  <option key={l.id} value={l.id}>
+                                    {l.name} ({l.theme})
+                                  </option>
+                                ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="Fases Hexadecimais (JSON)">
+                            {CORE_HEX_LEVELS.map(item => (
+                              <option key={item.hexId} value={`hex:${item.hexId}`}>
+                                [{item.hexId}] {item.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                          {EXAMPLE_HEX_LEVELS.length > 0 && (
+                            <optgroup label={`Mapas Exemplo Hex (${EXAMPLE_HEX_LEVELS.length} JSONs)`}>
+                              {EXAMPLE_HEX_LEVELS.map(item => (
+                                <option key={item.hexId} value={`hex:${item.hexId}`}>
+                                  [{item.hexId}] {item.label}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          <optgroup label="Sub-Áreas & Mapas Clássicos">
+                            <option value="secret-vault">Cofre Secreto (Bônus)</option>
+                            <option value="smw-wiki-1-secret">Caverna da Chave (SMW)</option>
+                            <option value="world-1-1">Mundo 1-1</option>
+                            <option value="world-1-2">Mundo 1-2 (Caverna)</option>
+                            <option value="world-2-2">Mundo 2-2 (Água)</option>
+                            <option value="world-ghost">Mansão de Fantasmas</option>
+                            <option value="world-1-4">Mundo 1-4 (Castelo)</option>
+                          </optgroup>
+                        </select>
+                        {isHexWarp && (
+                          <input
+                            type="text"
+                            maxLength={6}
+                            value={currentHexStr}
+                            onChange={e => {
+                              const v = e.target.value.toUpperCase();
+                              setWarpPipeTargetHex(v);
+                              setWarpPipeTargetMapId('__HEX__');
+                            }}
+                            placeholder="00D0"
+                            title="Código hexadecimal do arquivo JSON"
+                            className="w-12 bg-stone-900 border border-purple-500/60 rounded px-1 py-0.5 text-amber-200 uppercase"
+                          />
+                        )}
+                        <select
+                          value={warpPipeEntryMode}
+                          onChange={e => setWarpPipeEntryMode(e.target.value as 'normal' | 'pipe')}
+                          title="Como Mario aparece no mapa de destino"
+                          className="bg-stone-900 border border-stone-700 rounded px-1 py-0.5 text-emerald-200"
+                        >
+                          <option value="pipe">Entrada: Cano</option>
+                          <option value="normal">Entrada: Normal</option>
+                        </select>
+                        {warpPipeEntryMode === 'pipe' && (
+                          <select
+                            value={warpPipeDestDir}
+                            onChange={e =>
+                              setWarpPipeDestDir(e.target.value as 'up' | 'down' | 'left' | 'right')
+                            }
+                            title="Direção de saída no cano de destino"
+                            className="bg-stone-900 border border-stone-700 rounded px-1 py-0.5 text-amber-200"
+                          >
+                            <option value="up">Sai ↑</option>
+                            <option value="down">Sai ↓</option>
+                            <option value="right">Sai →</option>
+                            <option value="left">Sai ←</option>
+                          </select>
+                        )}
+                        <label className="flex items-center gap-0.5 text-stone-300">
+                          <span>HxX:</span>
+                          <input
+                            type="text"
+                            maxLength={4}
+                            value={formatHexCoord(warpPipeDestX)}
+                            onChange={e => {
+                              const parsed = parseHexCoord(e.target.value, EDITOR_MAX_LEVEL_WIDTH);
+                              if (parsed !== null) setWarpPipeDestX(parsed);
+                            }}
+                            className="w-8 bg-stone-900 border border-stone-700 rounded px-1 py-0.5 text-amber-200 uppercase text-center"
+                          />
+                        </label>
+                        <label className="flex items-center gap-0.5 text-stone-300">
+                          <span>HxY:</span>
+                          <input
+                            type="text"
+                            maxLength={3}
+                            value={formatHexCoord(warpPipeDestY)}
+                            onChange={e => {
+                              const parsed = parseHexCoord(e.target.value, 14);
+                              if (parsed !== null) setWarpPipeDestY(parsed);
+                            }}
+                            className="w-8 bg-stone-900 border border-stone-700 rounded px-1 py-0.5 text-amber-200 uppercase text-center"
+                          />
+                        </label>
+                        {hexStatus && (
+                          <span
+                            className={`px-1 py-0.5 rounded text-[9px] ${
+                              hexStatus.valid
+                                ? 'bg-emerald-950 text-emerald-300 border border-emerald-600/40'
+                                : 'bg-amber-950 text-amber-300 border border-amber-500/40'
+                            }`}
+                          >
+                            {hexStatus.valid ? hexStatus.sourceFile : 'Inválido → W-1 (0105)'}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+                {activeTab === 'items' && currentLevel.theme === 'ghost_house' && (
+                  <div className="flex flex-wrap items-center gap-1 ml-auto">
+                    <span className="text-purple-300">Porta (Outro Mapa):</span>
                     <select
-                      value={warpPipeTargetMapId}
+                      value={doorTargetMapId}
                       onChange={e => {
                         const val = e.target.value;
-                        setWarpPipeTargetMapId(val);
+                        setDoorTargetMapId(val);
                         if (val.startsWith('hex:')) {
-                          setWarpPipeTargetHex(val.slice(4));
+                          setDoorTargetHex(val.slice(4));
                         }
+                        setSelectedBrushId('ghost_door_map');
                       }}
-                      className="bg-stone-900 border border-purple-500/50 rounded px-2 py-1 text-purple-200 max-w-[180px]"
+                      className="bg-stone-900 border border-purple-500/50 rounded px-1.5 py-0.5 text-purple-200 max-w-[155px]"
                     >
                       <option value="__HEX__">Digitar Código HEX (JSON)</option>
-                      <option value={currentLevel.id}>Esta mesma fase ({currentLevel.name})</option>
                       {customLevels.filter(l => l.id !== currentLevel.id).length > 0 && (
                         <optgroup label="Meus Mapas do Editor">
                           {customLevels
                             .filter(l => l.id !== currentLevel.id)
                             .map(l => (
                               <option key={l.id} value={l.id}>
-                                {l.name} ({l.theme})
+                                {l.name} ({l.theme === 'ghost_house' ? 'Mansão' : l.theme})
                               </option>
                             ))}
                         </optgroup>
@@ -8994,268 +9222,58 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         <option value="world-1-4">Mundo 1-4 (Castelo)</option>
                       </optgroup>
                     </select>
-                    {isHexWarp && (
+                    {(doorTargetMapId === '__HEX__' || doorTargetMapId.startsWith('hex:')) && (
                       <input
                         type="text"
                         maxLength={6}
-                        value={currentHexStr}
+                        value={doorTargetMapId.startsWith('hex:') ? doorTargetMapId.slice(4) : doorTargetHex}
                         onChange={e => {
-                          const v = e.target.value.toUpperCase();
-                          setWarpPipeTargetHex(v);
-                          setWarpPipeTargetMapId('__HEX__');
+                          setDoorTargetHex(e.target.value.toUpperCase());
+                          setDoorTargetMapId('__HEX__');
+                          setSelectedBrushId('ghost_door_map');
                         }}
-                        placeholder="00D0"
-                        title="Código hexadecimal do arquivo JSON"
-                        className="w-14 bg-stone-900 border border-purple-500/60 rounded px-1.5 py-1 text-amber-200 uppercase"
+                        placeholder="00D2"
+                        className="w-12 bg-stone-900 border border-purple-500/60 rounded px-1 py-0.5 text-amber-200 uppercase"
                       />
-                    )}
-                    <select
-                      value={warpPipeEntryMode}
-                      onChange={e => setWarpPipeEntryMode(e.target.value as 'normal' | 'pipe')}
-                      title="Como Mario aparece no mapa de destino"
-                      className="bg-stone-900 border border-stone-700 rounded px-1.5 py-1 text-emerald-200"
-                    >
-                      <option value="pipe">Entrada: Por Cano</option>
-                      <option value="normal">Entrada: Normal</option>
-                    </select>
-                    {warpPipeEntryMode === 'pipe' && (
-                      <select
-                        value={warpPipeDestDir}
-                        onChange={e =>
-                          setWarpPipeDestDir(e.target.value as 'up' | 'down' | 'left' | 'right')
-                        }
-                        title="Direção de saída no cano de destino"
-                        className="bg-stone-900 border border-stone-700 rounded px-1.5 py-1 text-amber-200"
-                      >
-                        <option value="up">Sai ↑</option>
-                        <option value="down">Sai ↓</option>
-                        <option value="right">Sai →</option>
-                        <option value="left">Sai ←</option>
-                      </select>
-                    )}
-                    <label className="flex items-center gap-1 text-stone-300">
-                      <span>HxX:</span>
-                      <input
-                        type="text"
-                        maxLength={4}
-                        value={formatHexCoord(warpPipeDestX)}
-                        onChange={e => {
-                          const parsed = parseHexCoord(e.target.value, EDITOR_MAX_LEVEL_WIDTH);
-                          if (parsed !== null) setWarpPipeDestX(parsed);
-                        }}
-                        className="w-9 bg-stone-900 border border-stone-700 rounded px-1 py-1 text-amber-200 uppercase text-center"
-                      />
-                    </label>
-                    <label className="flex items-center gap-1 text-stone-300">
-                      <span>HxY:</span>
-                      <input
-                        type="text"
-                        maxLength={3}
-                        value={formatHexCoord(warpPipeDestY)}
-                        onChange={e => {
-                          const parsed = parseHexCoord(e.target.value, 14);
-                          if (parsed !== null) setWarpPipeDestY(parsed);
-                        }}
-                        className="w-9 bg-stone-900 border border-stone-700 rounded px-1 py-1 text-amber-200 uppercase text-center"
-                      />
-                    </label>
-                    {hexStatus && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] ${
-                          hexStatus.valid
-                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-600/40'
-                            : 'bg-amber-950 text-amber-300 border border-amber-500/40'
-                        }`}
-                      >
-                        {hexStatus.valid ? hexStatus.sourceFile : 'Inválido → W-1 (0105)'}
-                      </span>
                     )}
                   </div>
-                );
-              })()}
-            {activeTab === 'items' && currentLevel.theme === 'ghost_house' && (
-              <div className="flex flex-wrap items-center gap-1.5 ml-auto">
-                <span className="text-purple-300">Destino da Porta (Outro Mapa):</span>
-                <select
-                  value={doorTargetMapId}
-                  onChange={e => {
-                    const val = e.target.value;
-                    setDoorTargetMapId(val);
-                    if (val.startsWith('hex:')) {
-                      setDoorTargetHex(val.slice(4));
-                    }
-                    setSelectedBrushId('ghost_door_map');
-                  }}
-                  className="bg-stone-900 border border-purple-500/50 rounded px-2 py-1 text-purple-200 max-w-[180px]"
-                >
-                  <option value="__HEX__">Digitar Código HEX (JSON)</option>
-                  {customLevels.filter(l => l.id !== currentLevel.id).length > 0 && (
-                    <optgroup label="Meus Mapas do Editor">
-                      {customLevels
-                        .filter(l => l.id !== currentLevel.id)
-                        .map(l => (
-                          <option key={l.id} value={l.id}>
-                            {l.name} ({l.theme === 'ghost_house' ? 'Mansão' : l.theme})
-                          </option>
-                        ))}
-                    </optgroup>
-                  )}
-                  <optgroup label="Fases Hexadecimais (JSON)">
-                    {CORE_HEX_LEVELS.map(item => (
-                      <option key={item.hexId} value={`hex:${item.hexId}`}>
-                        [{item.hexId}] {item.label}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {EXAMPLE_HEX_LEVELS.length > 0 && (
-                    <optgroup label={`Mapas Exemplo Hex (${EXAMPLE_HEX_LEVELS.length} JSONs)`}>
-                      {EXAMPLE_HEX_LEVELS.map(item => (
-                        <option key={item.hexId} value={`hex:${item.hexId}`}>
-                          [{item.hexId}] {item.label}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                  <optgroup label="Sub-Áreas & Mapas Clássicos">
-                    <option value="secret-vault">Cofre Secreto (Bônus)</option>
-                    <option value="smw-wiki-1-secret">Caverna da Chave (SMW)</option>
-                    <option value="world-1-1">Mundo 1-1</option>
-                    <option value="world-1-2">Mundo 1-2 (Caverna)</option>
-                    <option value="world-2-2">Mundo 2-2 (Água)</option>
-                    <option value="world-ghost">Mansão de Fantasmas</option>
-                    <option value="world-1-4">Mundo 1-4 (Castelo)</option>
-                  </optgroup>
-                </select>
-                {(doorTargetMapId === '__HEX__' || doorTargetMapId.startsWith('hex:')) && (
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={doorTargetMapId.startsWith('hex:') ? doorTargetMapId.slice(4) : doorTargetHex}
-                    onChange={e => {
-                      setDoorTargetHex(e.target.value.toUpperCase());
-                      setDoorTargetMapId('__HEX__');
-                      setSelectedBrushId('ghost_door_map');
-                    }}
-                    placeholder="00D2"
-                    className="w-14 bg-stone-900 border border-purple-500/60 rounded px-1.5 py-1 text-amber-200 uppercase"
-                  />
                 )}
               </div>
             )}
-          </div>
-        )}
 
-        {activeTab === 'enemies' && (
-          <div className="flex flex-wrap items-center gap-3 px-3 py-1.5 bg-stone-950/60 border border-stone-800 rounded-lg text-[11px] font-mono shrink-0">
-            <span className="text-stone-400">Direção Inicial do Inimigo (Lunar Magic):</span>
-            <button
-              type="button"
-              onClick={() => setEnemyFacing('left')}
-              className={`px-2 py-1 rounded border cursor-pointer ${
-                enemyFacing === 'left'
-                  ? 'bg-amber-500/20 border-amber-400 text-amber-200'
-                  : 'bg-stone-900 border-stone-700 text-stone-300'
-              }`}
-            >
-              ◀ Esquerda
-            </button>
-            <button
-              type="button"
-              onClick={() => setEnemyFacing('right')}
-              className={`px-2 py-1 rounded border cursor-pointer ${
-                enemyFacing === 'right'
-                  ? 'bg-sky-500/20 border-sky-400 text-sky-200'
-                  : 'bg-stone-900 border-stone-700 text-stone-300'
-              }`}
-            >
-              ▶ Direita
-            </button>
-          </div>
-        )}
-
-        {/* Palette Quick Search + Palette Buttons */}
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="relative flex items-center w-full sm:w-56">
-            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2 pointer-events-none" />
-            <input
-              type="text"
-              value={paletteSearch}
-              onChange={e => setPaletteSearch(e.target.value)}
-              placeholder="Buscar bloco, inimigo ou item..."
-              className="w-full pl-7 pr-6 py-1 rounded bg-stone-950 border border-stone-700 text-[11px] font-mono text-stone-100 placeholder:text-stone-500 focus:outline-hidden focus:border-amber-400"
-            />
-            {paletteSearch && (
-              <button
-                type="button"
-                onClick={() => setPaletteSearch('')}
-                title="Limpar busca"
-                className="absolute right-1.5 text-stone-400 hover:text-stone-200 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+            {activeTab === 'enemies' && (
+              <div className="flex flex-wrap items-center gap-2 px-2 py-1 bg-stone-950/60 border border-stone-800 rounded text-[10px] font-mono shrink-0">
+                <span className="text-stone-400">Direção Inicial do Inimigo:</span>
+                <button
+                  type="button"
+                  onClick={() => setEnemyFacing('left')}
+                  className={`px-1.5 py-0.5 rounded border cursor-pointer ${
+                    enemyFacing === 'left'
+                      ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                      : 'bg-stone-900 border-stone-700 text-stone-300'
+                  }`}
+                >
+                  ◀ Esquerda
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEnemyFacing('right')}
+                  className={`px-1.5 py-0.5 rounded border cursor-pointer ${
+                    enemyFacing === 'right'
+                      ? 'bg-sky-500/20 border-sky-400 text-sky-200'
+                      : 'bg-stone-900 border-stone-700 text-stone-300'
+                  }`}
+                >
+                  ▶ Direita
+                </button>
+              </div>
             )}
-          </div>
-          {paletteQuery && (
-            <span className="text-[10px] font-mono text-amber-300">
-              {visiblePalette.length} resultado(s) em todas as abas
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1 shrink-0">
-          {visiblePalette.map(opt => {
-            const isSelected = selectedBrushId === opt.id;
-            const isThemeLocked = Boolean(opt.requiresTheme && currentLevel.theme !== opt.requiresTheme);
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                title={
-                  isThemeLocked
-                    ? 'Exclusiva do tema Mansão Fantasma'
-                    : opt.requiresTheme === 'ghost_house'
-                    ? 'Exclusiva de Mansões Fantasmas — acione com Cima (↑) na frente da porta'
-                    : opt.label
-                }
-                onClick={() => {
-                  if (isThemeLocked) {
-                    notifyError('Portas são exclusivas de Mansões Fantasmas! Selecione o tema Mansão Fantasma.');
-                    return;
-                  }
-                  if (paletteQuery) {
-                    setActiveTab(opt.tab);
-                  }
-                  setSelectedBrushId(opt.id);
-                }}
-                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-mono flex items-center gap-2 transition ${
-                  isThemeLocked
-                    ? 'bg-stone-900/60 border-stone-800 text-stone-500 opacity-55 cursor-not-allowed'
-                    : isSelected
-                    ? 'bg-amber-500/20 border-amber-400 text-amber-200 ring-1 ring-amber-400/50 cursor-pointer'
-                    : 'bg-stone-800/90 hover:bg-stone-700 border-stone-700 text-stone-300 cursor-pointer'
-                }`}
-              >
-                {opt.id === 'erase' ? (
-                  <Eraser className="w-5 h-5 text-red-400" />
-                ) : (
-                  <SpriteIcon getCanvas={opt.preview} size={22} />
-                )}
-                <span>{opt.label}</span>
-                {isThemeLocked && (
-                  <span className="text-[9px] px-1 py-0.5 rounded bg-purple-950/80 border border-purple-700/50 text-purple-300">
-                    Só Mansão
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
 
-        {/* Scrollable Tile Canvas (Viewport-windowed backing store <= 2048px — R1.16.1IZ.4) */}
-        <div className="flex-1 min-h-0 flex flex-col gap-1.5">
-          <div
-            ref={scrollContainerRef}
-            className="flex-1 min-h-[240px] overflow-x-auto overflow-y-auto rounded-lg border-2 border-stone-700 bg-stone-950"
-          >
+            {/* Scrollable Tile Canvas (Viewport-windowed backing store <= 2048px — R1.16.1IZ.4) */}
+            <div
+              ref={scrollContainerRef}
+              className="flex-1 min-h-[280px] overflow-x-auto overflow-y-auto rounded-lg border-2 border-stone-700 bg-stone-950"
+            >
             <div
               ref={canvasWrapperRef}
               className="relative inline-block"
@@ -9680,8 +9698,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             );
           })()}
 
-          {/* Lunar Magic Screen Navigator + Test From Screen + Interactive Minimap Strip */}
-          <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-stone-950/90 border border-stone-800 shrink-0 text-[10px] font-mono">
+          {/* Lunar Magic Screen Navigator + Test From Screen */}
+          <div className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-stone-950/90 border border-stone-800 shrink-0 text-[10px] font-mono">
             <button
               type="button"
               disabled={activeScreenIdx <= 0}
@@ -9696,10 +9714,10 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               title="Tela anterior (PageUp)"
               className="p-0.5 rounded bg-stone-900 hover:bg-stone-800 disabled:opacity-35 border border-stone-700 text-sky-300 cursor-pointer shrink-0"
             >
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-3 h-3" />
             </button>
             <span className="text-sky-300 font-bold shrink-0">TELAS ({Math.ceil(currentLevel.width / 16)}):</span>
-            <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto flex-nowrap py-0.5">
+            <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto flex-nowrap">
               {Array.from({ length: Math.ceil(currentLevel.width / 16) }, (_, scr) => (
                 <button
                   key={scr}
@@ -9714,7 +9732,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       });
                     }
                   }}
-                  className={`px-1.5 py-0.5 rounded border shrink-0 cursor-pointer ${
+                  className={`px-1.5 py-0 rounded border shrink-0 cursor-pointer tabular-nums ${
                     activeScreenIdx === scr
                       ? 'bg-sky-500/30 border-sky-400 text-sky-100 font-bold'
                       : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-300'
@@ -9739,51 +9757,74 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               title="Próxima tela (PageDown)"
               className="p-0.5 rounded bg-stone-900 hover:bg-stone-800 disabled:opacity-35 border border-stone-700 text-sky-300 cursor-pointer shrink-0"
             >
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-3 h-3" />
             </button>
             <button
               type="button"
               onClick={() => launchPlayFromScreen(activeScreenIdx)}
               title={`Testar fase começando diretamente na Tela T${String(activeScreenIdx).padStart(2, '0')}`}
-              className="shrink-0 px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/60 text-white font-bold flex items-center gap-1 cursor-pointer"
+              className="shrink-0 px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/60 text-white font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
             >
-              <Play className="w-3 h-3 fill-white" />
+              <Play className="w-2.5 h-2.5 fill-white" />
               <span>Testar Desta Tela (T{String(activeScreenIdx).padStart(2, '0')})</span>
             </button>
           </div>
 
-          {/* Lunar Magic Interactive Minimap Strip */}
-          <div className="flex items-center gap-2 px-2 py-1 rounded bg-stone-950 border border-stone-800 shrink-0">
-            <span className="text-[10px] font-mono text-sky-300 font-bold shrink-0">MINIMAPA</span>
+          {/* Combined Minimap + Quick Jump Row */}
+          <div className="flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-stone-950 border border-stone-800 shrink-0 text-[10px] font-mono">
+            <span className="text-sky-300 font-bold shrink-0">MINIMAPA</span>
             <canvas
               ref={minimapCanvasRef}
               width={600}
-              height={26}
+              height={20}
               onPointerDown={handleMinimapJump}
               onPointerMove={e => {
                 if (e.buttons === 1) handleMinimapJump(e);
               }}
               title="Clique ou arraste no minimapa para navegar pela fase"
-              className="w-full h-[26px] rounded border border-stone-700 cursor-pointer touch-none"
+              className="flex-1 min-w-0 h-[18px] rounded border border-stone-700 cursor-pointer touch-none"
               style={{ imageRendering: 'pixelated' }}
             />
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => scrollToFraction(0)}
+                className="px-1.5 py-0 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 cursor-pointer"
+              >
+                Início
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToFraction(0.5)}
+                className="px-1.5 py-0 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 cursor-pointer"
+              >
+                Meio
+              </button>
+              <button
+                type="button"
+                onClick={() => scrollToFraction(1)}
+                className="px-1.5 py-0 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 cursor-pointer"
+              >
+                Final
+              </button>
+            </div>
           </div>
 
-          {/* Navigation Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-stone-400 shrink-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-1.5">
-                <Pencil className="w-3.5 h-3.5 text-amber-400" />
-                <span>
-                  Ferramenta: <strong className="text-amber-300">{activeOption.label}</strong>
-                  {hoverCell
-                    ? ` • Célula (${hoverCell.tx}, ${hoverCell.ty}) [0x${formatHexCoord(hoverCell.tx)}, 0x${formatHexCoord(hoverCell.ty)} • T${String(Math.floor(hoverCell.tx / 16)).padStart(2, '0')}]`
-                    : ' • Clique/arraste para editar • Shift+Clique inspeciona • Botão direito apaga'}
-                </span>
-              </div>
+          {/* Compact Status Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono text-stone-400 shrink-0 leading-tight">
+            <div className="flex items-center gap-1 min-w-0 truncate">
+              <Pencil className="w-3 h-3 text-amber-400 shrink-0" />
+              <span className="truncate">
+                <strong className="text-amber-300">{activeOption.label}</strong>
+                {hoverCell
+                  ? ` • (${hoverCell.tx},${hoverCell.ty}) [0x${formatHexCoord(hoverCell.tx)},0x${formatHexCoord(hoverCell.ty)} · T${String(Math.floor(hoverCell.tx / 16)).padStart(2, '0')}]`
+                  : ' • Arraste p/ editar • Shift+Clique inspeciona • Dir. apaga'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
               <span
                 title="Limite seguro de entidades para proteger a memória volátil do navegador"
-                className={`px-2 py-0.5 rounded border text-[10px] ${
+                className={`px-1.5 py-0 rounded border tabular-nums ${
                   atEntityLimit
                     ? 'bg-red-950/90 border-red-500/70 text-red-200'
                     : nearEntityLimit
@@ -9791,39 +9832,16 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     : 'bg-stone-900 border-stone-700 text-stone-300'
                 }`}
               >
-                Entidades: {entityCounts.total}/{EDITOR_MAX_TOTAL_ENTITIES} (Inimigos {entityCounts.enemies}/{EDITOR_MAX_ENEMIES} • Moedas {entityCounts.coins}/{EDITOR_MAX_COINS} • Plat. {entityCounts.floatingPlatforms}/{EDITOR_MAX_FLOATING_PLATFORMS})
+                Ent: {entityCounts.total}/{EDITOR_MAX_TOTAL_ENTITIES} (Inim {entityCounts.enemies}/{EDITOR_MAX_ENEMIES} • Moed {entityCounts.coins}/{EDITOR_MAX_COINS} • Plat {entityCounts.floatingPlatforms}/{EDITOR_MAX_FLOATING_PLATFORMS})
               </span>
               {!levelHasGoal && (
-                <span className="px-2 py-0.5 rounded bg-amber-950/90 border border-amber-500/60 text-amber-300 flex items-center gap-1 text-[10px]">
+                <span className="px-1.5 py-0 rounded bg-amber-950/90 border border-amber-500/60 text-amber-300 flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3 text-amber-400 shrink-0" />
                   Sem final (Poste ou Machado)
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5">
-              <span>Ir para:</span>
-              <button
-                type="button"
-                onClick={() => scrollToFraction(0)}
-                className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 cursor-pointer"
-              >
-                Início
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToFraction(0.5)}
-                className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 cursor-pointer"
-              >
-                Meio
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToFraction(1)}
-                className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 cursor-pointer"
-              >
-                Final
-              </button>
-            </div>
+          </div>
           </div>
         </div>
           </>
