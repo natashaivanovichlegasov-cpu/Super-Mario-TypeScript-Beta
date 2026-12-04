@@ -263,6 +263,10 @@ export class SpriteAtlas {
       marioVx?: number;
       isSpinning?: boolean;
       spinTimer?: number;
+      isCarrying?: boolean;
+      onYoshi?: boolean;
+      yoshiTongue?: boolean;
+      isCrouchingOnYoshi?: boolean;
     } = {}
   ): HTMLCanvasElement {
     const isW = character === 'wazzima';
@@ -272,9 +276,34 @@ export class SpriteAtlas {
     const marioVx = options.marioVx || 0;
     const isSpinning = !!options.isSpinning;
     const spinTimer = options.spinTimer || 0;
+    const isCarrying = !!options.isCarrying;
+    const onYoshi = !!options.onYoshi;
+    const yoshiTongue = !!options.yoshiTongue;
+    const isCrouchingOnYoshi = !!options.isCrouchingOnYoshi;
 
     if (state === 'dead') {
       return isW ? this.wazzimaSmallDead : this.marioSmallDead;
+    }
+
+    if (
+      onYoshi &&
+      state !== 'pole_slide' &&
+      !isStatue &&
+      tailWhipTimer <= 0 &&
+      !isSpinning
+    ) {
+      return this.getDerivedYoshiRiderSprite(character, power, state, isCrouchingOnYoshi, yoshiTongue);
+    }
+
+    if (
+      isCarrying &&
+      !onYoshi &&
+      state !== 'pole_slide' &&
+      !isStatue &&
+      tailWhipTimer <= 0 &&
+      !isSpinning
+    ) {
+      return this.getDerivedCarryingSprite(character, power, state, animFrame, marioVx);
     }
 
     if (power === 'tanooki') {
@@ -546,7 +575,14 @@ export class SpriteAtlas {
   // Yoshi Mount Sprites (20x20 facing right)
   public yoshiIdle!: HTMLCanvasElement;
   public yoshiWalk!: HTMLCanvasElement;
+  public yoshiJump!: HTMLCanvasElement;
   public yoshiTongue!: HTMLCanvasElement;
+
+  private derivedCharacterCache: Map<string, HTMLCanvasElement> = new Map();
+  private characterSpriteConfig: {
+    palettes: Record<string, Record<string, string>>;
+    patterns: Record<string, string[]>;
+  } | null = null;
 
   // Particles & Projectiles
   public fireballFrames: HTMLCanvasElement[] = [];
@@ -851,8 +887,8 @@ export class SpriteAtlas {
       '................',
     ];
 
-    // Small Mario Dead
-    const smallDead = [
+    // Small Mario Slide (clinging to flagpole)
+    const smallSlide = [
       '.....RRRRR......',
       '....RRRRRRRRR...',
       '....BBBSSBS.....',
@@ -860,12 +896,32 @@ export class SpriteAtlas {
       '...BBSBBSSBSS...',
       '...BBBSSSSBBBB..',
       '.....SSSSSSS....',
-      '....RRRRRRR.....',
-      '..SSRRBRRRRSS...',
-      '.SSSRRRBBRRRSSS.',
-      '.SSSRRRRRRRRSSS.',
-      '..SSRRRRRRRRSS..',
+      '....RRRRRRRSS...',
+      '...RRRRRBRRRS...',
+      '...RRRRRBBRRSS..',
       '....BBBBBBBB....',
+      '....BBBBBBBB....',
+      '...BBBB..BBBB...',
+      '...BBBB..BBBB...',
+      '....BBB...BBB...',
+      '................',
+    ];
+
+    // Small Mario Dead (Classic front-facing shocked KO pose)
+    const smallDead = [
+      '.....RRRRRR.....',
+      '....RRRRRRRR....',
+      '....BBBBBBBB....',
+      '...BBSSBBSSBB...',
+      '...BSSBBBBSSB...',
+      '...BSSSSSSSSB...',
+      '....SSBBBBSS....',
+      '..SS.SSSSSS.SS..',
+      '.SSSRRRRRRRRSSS.',
+      '.SS.RRBRRBRR.SS.',
+      '....RRRRRRRR....',
+      '....BBBBBBBB....',
+      '...BBBBBBBBBB...',
       '...BBBB..BBBB...',
       '..BBBB....BBBB..',
       '..BBB......BBB..',
@@ -883,7 +939,7 @@ export class SpriteAtlas {
     this.marioSmallRun3 = makeSprite(smallRun3, smallMarioPalette);
     this.marioSmallJump = makeSprite(smallJump, smallMarioPalette);
     this.marioSmallSkid = makeSprite(smallSkid, smallMarioPalette);
-    this.marioSmallSlide = makeSprite(smallRun1, smallMarioPalette);
+    this.marioSmallSlide = makeSprite(smallSlide, smallMarioPalette);
     this.marioSmallDead = makeSprite(smallDead, smallMarioPalette);
 
     // WazzimaGiygg ("Mario Verde") Small Sprites
@@ -899,7 +955,7 @@ export class SpriteAtlas {
     this.wazzimaSmallRun3 = makeSprite(smallRun3, wazzimaSmallPalette);
     this.wazzimaSmallJump = makeSprite(smallJump, wazzimaSmallPalette);
     this.wazzimaSmallSkid = makeSprite(smallSkid, wazzimaSmallPalette);
-    this.wazzimaSmallSlide = makeSprite(smallRun1, wazzimaSmallPalette);
+    this.wazzimaSmallSlide = makeSprite(smallSlide, wazzimaSmallPalette);
     this.wazzimaSmallDead = makeSprite(smallDead, wazzimaSmallPalette);
 
     // Super Mario (16x32)
@@ -978,12 +1034,12 @@ export class SpriteAtlas {
       '..BBBB....BBBB..',
       '..BBBB.....BBB..',
       '..BBBB.....BBB..',
-      '.BBBBB.....BBB..',
-      '.BBBBB.....BBB..',
-      '................',
-      '................',
-      '................',
-      '................',
+      '..BBBB.....BBB..',
+      '..BBBB.....BBB..',
+      '.BBBBB.....BBBB.',
+      '.BBBBB.....BBBB.',
+      '.BBBBBB...BBBBB.',
+      'BBBBB......BBBB.',
       '................',
     ];
 
@@ -1010,15 +1066,15 @@ export class SpriteAtlas {
       '....BBBBBBB.....',
       '....BBBBBBB.....',
       '....BBBBBBB.....',
+      '...BBBBBBB......',
+      '...BBBBBBB......',
       '...BBBBBB.......',
       '...BBBBBB.......',
       '..BBBBBBB.......',
       '..BBBBBBB.......',
       '..BBBBBB........',
       '..BBBBBB........',
-      '................',
-      '................',
-      '................',
+      '..BBBBBBB.......',
       '................',
     ];
 
@@ -1045,15 +1101,15 @@ export class SpriteAtlas {
       '.....BBBBBBBB...',
       '......BBBBBBB...',
       '......BBBBBBB...',
+      '......BBBBBBB...',
+      '.......BBBBBB...',
       '.......BBBBBB...',
       '.......BBBBBB...',
       '........BBBBB...',
       '........BBBBB...',
-      '........BBBB....',
-      '................',
-      '................',
-      '................',
-      '................',
+      '.......BBBBBB...',
+      '.......BBBBBBB..',
+      '........BBBBBB..',
       '................',
     ];
 
@@ -1092,7 +1148,81 @@ export class SpriteAtlas {
       '................',
     ];
 
+    const superSkid = [
+      '....RRRRR.......',
+      '...RRRRRRRRR....',
+      '...RRRRRRRRR....',
+      '...BBBSSBS......',
+      '..BBSBSSSBS.....',
+      '..BBSBSSSBS.....',
+      '..BBSBBSSBSS....',
+      '..BBBSSSSBBBB...',
+      '....SSSSSSS.....',
+      '....SSSSSSS.....',
+      '...RRRRBRRRR....',
+      '..RRRRRRBRRRSS..',
+      '.SSRRRRRBRRRSSS.',
+      '.SSSRRRRBRRRSS..',
+      '..SSBBBBBBBB....',
+      '...BBBBBBBBBB...',
+      '...BBBBBBBBBB...',
+      '...BBBBBBBBBB...',
+      '....BBBBBBBB....',
+      '....BBBBBBBB....',
+      '....BBBB.BBBB...',
+      '...BBBB...BBBB..',
+      '...BBBB...BBBB..',
+      '..BBBB.....BBBB.',
+      '..BBBB.....BBBB.',
+      '..BBBB.....BBBB.',
+      '.BBBB.......BBBB',
+      '.BBBB.......BBBB',
+      '.BBBBB.....BBBBB',
+      '.BBBBBB....BBBBB',
+      'BBBBBB......BBBB',
+      '................',
+    ];
+
+    const superSlide = [
+      '.....RRRRR......',
+      '....RRRRRRRRR...',
+      '....RRRRRRRRR...',
+      '....BBBSSBS.....',
+      '...BBSBSSSBS....',
+      '...BBSBSSSBS....',
+      '...BBSBBSSBSS...',
+      '...BBBSSSSBBBB..',
+      '.....SSSSSSS....',
+      '.....SSSSSSS....',
+      '....RRRRBRRRSS..',
+      '...RRRRRBRRRSS..',
+      '...RRRRRBRRRSS..',
+      '....RRRRRRRRSS..',
+      '....RRRRRRRRSS..',
+      '.....BBBBBBBSS..',
+      '....BBBBBBBB....',
+      '....BBBBBBBB....',
+      '...BBBBBBBBBB...',
+      '...BBBB..BBBB...',
+      '...BBBB..BBBB...',
+      '..BBBB....BBBB..',
+      '..BBBB....BBBB..',
+      '...BBB.....BBB..',
+      '...BBB.....BBB..',
+      '....BBB....BBB..',
+      '....BBBB...BBBB.',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ];
+
     const superCrouch = [
+      '................',
+      '................',
+      '................',
+      '................',
       '................',
       '................',
       '................',
@@ -1121,10 +1251,6 @@ export class SpriteAtlas {
       '.BBBBBBBBBBBBBB.',
       'BBBBBBBBBBBBBBBB',
       'BBBBBBBBBBBBBBBB',
-      '................',
-      '................',
-      '................',
-      '................',
     ];
 
     this.marioSuperIdle = makeSprite(superIdle, superPalette, 16, 32);
@@ -1132,9 +1258,9 @@ export class SpriteAtlas {
     this.marioSuperRun2 = makeSprite(superRun2, superPalette, 16, 32);
     this.marioSuperRun3 = makeSprite(superRun3, superPalette, 16, 32);
     this.marioSuperJump = makeSprite(superJump, superPalette, 16, 32);
-    this.marioSuperSkid = makeSprite(superRun1, superPalette, 16, 32);
+    this.marioSuperSkid = makeSprite(superSkid, superPalette, 16, 32);
     this.marioSuperCrouch = makeSprite(superCrouch, superPalette, 16, 32);
-    this.marioSuperSlide = makeSprite(superRun1, superPalette, 16, 32);
+    this.marioSuperSlide = makeSprite(superSlide, superPalette, 16, 32);
 
     // Fire Mario uses Fire Palette
     this.marioFireIdle = makeSprite(superIdle, superFirePalette, 16, 32);
@@ -1142,9 +1268,9 @@ export class SpriteAtlas {
     this.marioFireRun2 = makeSprite(superRun2, superFirePalette, 16, 32);
     this.marioFireRun3 = makeSprite(superRun3, superFirePalette, 16, 32);
     this.marioFireJump = makeSprite(superJump, superFirePalette, 16, 32);
-    this.marioFireSkid = makeSprite(superRun1, superFirePalette, 16, 32);
+    this.marioFireSkid = makeSprite(superSkid, superFirePalette, 16, 32);
     this.marioFireCrouch = makeSprite(superCrouch, superFirePalette, 16, 32);
-    this.marioFireSlide = makeSprite(superRun1, superFirePalette, 16, 32);
+    this.marioFireSlide = makeSprite(superSlide, superFirePalette, 16, 32);
 
     // WazzimaGiygg ("Mario Verde") Super and Fire Sprites
     const wazzimaSuperPalette = {
@@ -1164,24 +1290,29 @@ export class SpriteAtlas {
     this.wazzimaSuperRun2 = makeSprite(superRun2, wazzimaSuperPalette, 16, 32);
     this.wazzimaSuperRun3 = makeSprite(superRun3, wazzimaSuperPalette, 16, 32);
     this.wazzimaSuperJump = makeSprite(superJump, wazzimaSuperPalette, 16, 32);
-    this.wazzimaSuperSkid = makeSprite(superRun1, wazzimaSuperPalette, 16, 32);
+    this.wazzimaSuperSkid = makeSprite(superSkid, wazzimaSuperPalette, 16, 32);
     this.wazzimaSuperCrouch = makeSprite(superCrouch, wazzimaSuperPalette, 16, 32);
-    this.wazzimaSuperSlide = makeSprite(superRun1, wazzimaSuperPalette, 16, 32);
+    this.wazzimaSuperSlide = makeSprite(superSlide, wazzimaSuperPalette, 16, 32);
 
     this.wazzimaFireIdle = makeSprite(superIdle, wazzimaFirePalette, 16, 32);
     this.wazzimaFireRun1 = makeSprite(superRun1, wazzimaFirePalette, 16, 32);
     this.wazzimaFireRun2 = makeSprite(superRun2, wazzimaFirePalette, 16, 32);
     this.wazzimaFireRun3 = makeSprite(superRun3, wazzimaFirePalette, 16, 32);
     this.wazzimaFireJump = makeSprite(superJump, wazzimaFirePalette, 16, 32);
-    this.wazzimaFireSkid = makeSprite(superRun1, wazzimaFirePalette, 16, 32);
+    this.wazzimaFireSkid = makeSprite(superSkid, wazzimaFirePalette, 16, 32);
     this.wazzimaFireCrouch = makeSprite(superCrouch, wazzimaFirePalette, 16, 32);
-    this.wazzimaFireSlide = makeSprite(superRun1, wazzimaFirePalette, 16, 32);
+    this.wazzimaFireSlide = makeSprite(superSlide, wazzimaFirePalette, 16, 32);
 
     // Femboy Power-up Sprites (Pastel pink & white outfit + cute hair ribbon bow)
-    const makeFemboySprite = (pattern: string[], palette: Record<string, string>, isCrouch = false) => {
+    const makeFemboySprite = (
+      pattern: string[],
+      palette: Record<string, string>,
+      opts: boolean | { bowY?: number; stripeY?: number | null } = false
+    ) => {
       const canvas = makeSprite(pattern, palette, 16, 32);
       const c = canvas.getContext('2d')!;
-      const bowY = isCrouch ? 8 : 0;
+      const bowY = typeof opts === 'boolean' ? (opts ? 12 : 0) : (opts.bowY ?? 0);
+      const stripeY = typeof opts === 'boolean' ? (opts ? null : 25) : (opts.stripeY === undefined ? 25 : opts.stripeY);
       // Cute pink & white bow on cap
       c.fillStyle = '#ff1f96';
       c.fillRect(3, bowY, 2, 2);
@@ -1189,10 +1320,10 @@ export class SpriteAtlas {
       c.fillStyle = '#ffffff';
       c.fillRect(5, bowY, 2, 2);
       // Striped thigh-high highlight
-      if (!isCrouch) {
+      if (stripeY !== null) {
         c.fillStyle = '#ff66b8';
-        c.fillRect(3, 25, 3, 1);
-        c.fillRect(9, 25, 3, 1);
+        c.fillRect(3, stripeY, 3, 1);
+        c.fillRect(9, stripeY, 3, 1);
       }
       return canvas;
     };
@@ -1216,18 +1347,18 @@ export class SpriteAtlas {
     this.marioFemboyRun2 = makeFemboySprite(superRun2, femboyMarioPalette);
     this.marioFemboyRun3 = makeFemboySprite(superRun3, femboyMarioPalette);
     this.marioFemboyJump = makeFemboySprite(superJump, femboyMarioPalette);
-    this.marioFemboySkid = makeFemboySprite(superRun1, femboyMarioPalette);
+    this.marioFemboySkid = makeFemboySprite(superSkid, femboyMarioPalette);
     this.marioFemboyCrouch = makeFemboySprite(superCrouch, femboyMarioPalette, true);
-    this.marioFemboySlide = makeFemboySprite(superRun1, femboyMarioPalette);
+    this.marioFemboySlide = makeFemboySprite(superSlide, femboyMarioPalette);
 
     this.wazzimaFemboyIdle = makeFemboySprite(superIdle, femboyWazzimaPalette);
     this.wazzimaFemboyRun1 = makeFemboySprite(superRun1, femboyWazzimaPalette);
     this.wazzimaFemboyRun2 = makeFemboySprite(superRun2, femboyWazzimaPalette);
     this.wazzimaFemboyRun3 = makeFemboySprite(superRun3, femboyWazzimaPalette);
     this.wazzimaFemboyJump = makeFemboySprite(superJump, femboyWazzimaPalette);
-    this.wazzimaFemboySkid = makeFemboySprite(superRun1, femboyWazzimaPalette);
+    this.wazzimaFemboySkid = makeFemboySprite(superSkid, femboyWazzimaPalette);
     this.wazzimaFemboyCrouch = makeFemboySprite(superCrouch, femboyWazzimaPalette, true);
-    this.wazzimaFemboySlide = makeFemboySprite(superRun1, femboyWazzimaPalette);
+    this.wazzimaFemboySlide = makeFemboySprite(superSlide, femboyWazzimaPalette);
 
     // Cape Power-Up Sprites (Flowing golden cape behind Mario / WazzimaGiygg)
     const makeCapeSprite = (
@@ -1309,9 +1440,9 @@ export class SpriteAtlas {
     this.marioCapeGlide2 = makeCapeSprite(superJump, superPalette, 'glide2');
     this.marioCapeSpin1 = makeCapeSprite(superRun2, superPalette, 'spin1');
     this.marioCapeSpin2 = makeCapeSprite(superRun3, superPalette, 'spin2');
-    this.marioCapeSkid = makeCapeSprite(superRun1, superPalette, 'run');
+    this.marioCapeSkid = makeCapeSprite(superSkid, superPalette, 'run');
     this.marioCapeCrouch = makeCapeSprite(superCrouch, superPalette, 'crouch');
-    this.marioCapeSlide = makeCapeSprite(superRun1, superPalette, 'idle');
+    this.marioCapeSlide = makeCapeSprite(superSlide, superPalette, 'idle');
 
     this.wazzimaCapeIdle = makeCapeSprite(superIdle, wazzimaSuperPalette, 'idle');
     this.wazzimaCapeRun1 = makeCapeSprite(superRun1, wazzimaSuperPalette, 'run');
@@ -1322,9 +1453,9 @@ export class SpriteAtlas {
     this.wazzimaCapeGlide2 = makeCapeSprite(superJump, wazzimaSuperPalette, 'glide2');
     this.wazzimaCapeSpin1 = makeCapeSprite(superRun2, wazzimaSuperPalette, 'spin1');
     this.wazzimaCapeSpin2 = makeCapeSprite(superRun3, wazzimaSuperPalette, 'spin2');
-    this.wazzimaCapeSkid = makeCapeSprite(superRun1, wazzimaSuperPalette, 'run');
+    this.wazzimaCapeSkid = makeCapeSprite(superSkid, wazzimaSuperPalette, 'run');
     this.wazzimaCapeCrouch = makeCapeSprite(superCrouch, wazzimaSuperPalette, 'crouch');
-    this.wazzimaCapeSlide = makeCapeSprite(superRun1, wazzimaSuperPalette, 'idle');
+    this.wazzimaCapeSlide = makeCapeSprite(superSlide, wazzimaSuperPalette, 'idle');
 
     // Tanooki Mario Palette
     const tanookiPalette: Record<string, string> = {
@@ -1701,7 +1832,79 @@ export class SpriteAtlas {
       '................',
     ];
 
+    const tanookiSkid = [
+      '.EE......EE.....',
+      'ETTE....ETTE....',
+      '.TTT....TTT.....',
+      '...TTTTTT.......',
+      '..TTTTTTTTTT....',
+      '..DDBSSBD.......',
+      '.DDSBSSBSBD.....',
+      '.DDSBSSBSBD.....',
+      '.DDSBBSSBSSD....',
+      '.DDDSSSSDDDD....',
+      '...SSSSSSSS.....',
+      '...TTTTRTTT.....',
+      '..TTTTTRTTTTSS..',
+      '.TTCCCCDCCCCTSS.',
+      '.SSSTTTTTTTTSS..',
+      '..SSTTTTTTTT....',
+      '..SSTTTTTTTT....',
+      '...TTTTTTTT.....',
+      '...TTTTTTTT.....',
+      '..DTTTTTTTTD....',
+      '.DDTTTTTTTTDD...',
+      '.DD.TTT.TTT.DD..',
+      '....TTT.TTT.....',
+      '...TTT...TTT....',
+      '...TTT...TTT....',
+      '..TTTT...TTTT...',
+      '..BBBB...BBBB...',
+      '.BBBB.....BBBB..',
+      '.BBBBB...BBBBB..',
+      'BBBBBB...BBBBBB.',
+      'BBBBBB...BBBBBB.',
+      '................',
+    ];
+
+    const tanookiSlide = [
+      '..EE......EE....',
+      '.ETTE....ETTE...',
+      '..TTT....TTT....',
+      '....TTTTTT......',
+      '...TTTTTTTTTT...',
+      '...DDBSSBD......',
+      '..DDSBSSBSBD....',
+      '..DDSBSSBSBD....',
+      '..DDSBBSSBSSD...',
+      '..DDDSSSSDDDD...',
+      '....SSSSSSSS....',
+      '....TTTTRTTTSS..',
+      '...TTTTTRTTTSS..',
+      '...TTCCCCDCCSS..',
+      '...TTTTTTTTTSS..',
+      '....TTTTTTTT....',
+      '....TTTTTTTT....',
+      '...DTTTTTTTTD...',
+      '..DD.TTTTTTT....',
+      '..DD.TT..TT.....',
+      '....TTT..TTT....',
+      '....TTT..TTT....',
+      '...BBBB..BBBB...',
+      '...BBBB..BBBB...',
+      '....BBBB..BBBB..',
+      '....BBBB..BBBB..',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+    ];
+
     const tanookiCrouch = [
+      '................',
+      '................',
       '................',
       '................',
       '................',
@@ -1732,8 +1935,6 @@ export class SpriteAtlas {
       'TTTTTTTTTTTTTDD.',
       'BBBBBBBBBBBB.DD.',
       'BBBBBBBBBBBB....',
-      '................',
-      '................',
     ];
 
     this.marioTanookiIdle = makeSprite(tanookiIdle, tanookiPalette, 16, 32);
@@ -1741,9 +1942,9 @@ export class SpriteAtlas {
     this.marioTanookiRun2 = makeSprite(tanookiRun2, tanookiPalette, 16, 32);
     this.marioTanookiRun3 = makeSprite(tanookiRun3, tanookiPalette, 16, 32);
     this.marioTanookiJump = makeSprite(tanookiJump, tanookiPalette, 16, 32);
-    this.marioTanookiSkid = makeSprite(tanookiRun1, tanookiPalette, 16, 32);
+    this.marioTanookiSkid = makeSprite(tanookiSkid, tanookiPalette, 16, 32);
     this.marioTanookiCrouch = makeSprite(tanookiCrouch, tanookiPalette, 16, 32);
-    this.marioTanookiSlide = makeSprite(tanookiRun1, tanookiPalette, 16, 32);
+    this.marioTanookiSlide = makeSprite(tanookiSlide, tanookiPalette, 16, 32);
     this.marioTanookiTailSpin1 = makeSprite(tanookiTailSpin1, tanookiPalette, 16, 32);
     this.marioTanookiTailSpin2 = makeSprite(tanookiTailSpin2, tanookiPalette, 16, 32);
     this.marioTanookiTailSpin3 = makeSprite(tanookiTailSpin3, tanookiPalette, 16, 32);
@@ -1769,9 +1970,9 @@ export class SpriteAtlas {
     this.wazzimaTanookiRun2 = makeSprite(tanookiRun2, wazzimaTanookiPalette, 16, 32);
     this.wazzimaTanookiRun3 = makeSprite(tanookiRun3, wazzimaTanookiPalette, 16, 32);
     this.wazzimaTanookiJump = makeSprite(tanookiJump, wazzimaTanookiPalette, 16, 32);
-    this.wazzimaTanookiSkid = makeSprite(tanookiRun1, wazzimaTanookiPalette, 16, 32);
+    this.wazzimaTanookiSkid = makeSprite(tanookiSkid, wazzimaTanookiPalette, 16, 32);
     this.wazzimaTanookiCrouch = makeSprite(tanookiCrouch, wazzimaTanookiPalette, 16, 32);
-    this.wazzimaTanookiSlide = makeSprite(tanookiRun1, wazzimaTanookiPalette, 16, 32);
+    this.wazzimaTanookiSlide = makeSprite(tanookiSlide, wazzimaTanookiPalette, 16, 32);
     this.wazzimaTanookiTailSpin1 = makeSprite(tanookiTailSpin1, wazzimaTanookiPalette, 16, 32);
     this.wazzimaTanookiTailSpin2 = makeSprite(tanookiTailSpin2, wazzimaTanookiPalette, 16, 32);
     this.wazzimaTanookiTailSpin3 = makeSprite(tanookiTailSpin3, wazzimaTanookiPalette, 16, 32);
@@ -1779,6 +1980,530 @@ export class SpriteAtlas {
     this.wazzimaTanookiFlutter1 = makeSprite(tanookiFlutter1, wazzimaTanookiPalette, 16, 32);
     this.wazzimaTanookiFlutter2 = makeSprite(tanookiFlutter2, wazzimaTanookiPalette, 16, 32);
     this.wazzimaTanookiStatue = makeSprite(tanookiCrouch, statuePalette, 16, 32);
+
+    // Save pattern/palette config for cached Carrying & Yoshi Rider poses
+    this.characterSpriteConfig = {
+      palettes: {
+        'mario:small': smallMarioPalette,
+        'wazzima:small': wazzimaSmallPalette,
+        'mario:super': superPalette,
+        'wazzima:super': wazzimaSuperPalette,
+        'mario:fire': superFirePalette,
+        'wazzima:fire': wazzimaFirePalette,
+        'mario:femboy': femboyMarioPalette,
+        'wazzima:femboy': femboyWazzimaPalette,
+        'mario:cape': superPalette,
+        'wazzima:cape': wazzimaSuperPalette,
+        'mario:tanooki': tanookiPalette,
+        'wazzima:tanooki': wazzimaTanookiPalette,
+      },
+      patterns: {
+        smallIdle,
+        smallRun1,
+        smallRun2,
+        smallRun3,
+        smallJump,
+        smallSkid,
+        superIdle,
+        superRun1,
+        superRun2,
+        superRun3,
+        superJump,
+        superSkid,
+        superCrouch,
+        tanookiIdle,
+        tanookiRun1,
+        tanookiRun2,
+        tanookiRun3,
+        tanookiJump,
+        tanookiSkid,
+        tanookiCrouch,
+      },
+    };
+  }
+
+  private deriveCarryPattern(
+    basePattern: string[],
+    isSmall: boolean,
+    isCrouch: boolean,
+    isJump: boolean,
+    armChar: 'R' | 'T'
+  ): string[] {
+    const grid = basePattern.map(row => row.split(''));
+    const setPx = (x: number, y: number, ch: string) => {
+      if (y >= 0 && y < grid.length && x >= 0 && x < grid[y].length) {
+        grid[y][x] = ch;
+      }
+    };
+
+    if (isSmall) {
+      // Remove back-swinging arm and jump-raised hands
+      for (let y = 7; y <= 11; y++) {
+        for (let x = 0; x <= 3; x++) {
+          if (grid[y][x] === 'S') setPx(x, y, '.');
+        }
+      }
+      if (isJump) {
+        for (let y = 7; y <= 8; y++) {
+          for (let x = 11; x <= 15; x++) {
+            if (grid[y][x] === 'S') setPx(x, y, '.');
+          }
+        }
+      }
+      // Forward cradling sleeve & hands
+      for (let x = 10; x <= 12; x++) setPx(x, 9, 'R');
+      setPx(13, 9, 'S');
+      setPx(14, 9, 'S');
+      for (let x = 10; x <= 12; x++) setPx(x, 10, 'R');
+      setPx(13, 10, 'S');
+      setPx(14, 10, 'S');
+      setPx(15, 10, 'S');
+      setPx(11, 11, 'R');
+      setPx(12, 11, 'B');
+      setPx(13, 11, 'S');
+      setPx(14, 11, 'S');
+      return grid.map(r => r.join(''));
+    }
+
+    if (isCrouch) {
+      const armTop = armChar === 'T' ? 20 : 22;
+      for (let y = armTop - 1; y <= armTop + 3; y++) {
+        for (let x = 0; x <= 2; x++) {
+          if (grid[y] && grid[y][x] === 'S') setPx(x, y, '.');
+        }
+      }
+      for (let x = 10; x <= 12; x++) setPx(x, armTop, armChar);
+      setPx(13, armTop, 'S');
+      setPx(14, armTop, 'S');
+      for (let x = 10; x <= 12; x++) setPx(x, armTop + 1, armChar);
+      setPx(13, armTop + 1, 'S');
+      setPx(14, armTop + 1, 'S');
+      setPx(15, armTop + 1, 'S');
+      setPx(11, armTop + 2, armChar);
+      setPx(12, armTop + 2, armChar);
+      setPx(13, armTop + 2, 'S');
+      setPx(14, armTop + 2, 'S');
+      return grid.map(r => r.join(''));
+    }
+
+    // Tall standing / running / jumping / skidding
+    if (isJump) {
+      if (armChar === 'T') {
+        const ref = this.characterSpriteConfig?.patterns.tanookiIdle ?? basePattern;
+        for (let y = 11; y <= 16; y++) {
+          grid[y] = ref[y].split('');
+        }
+      } else {
+        const ref = this.characterSpriteConfig?.patterns.superIdle ?? basePattern;
+        for (let y = 9; y <= 16; y++) {
+          grid[y] = ref[y].split('');
+        }
+      }
+    }
+
+    // Clear trailing/back hand so arms focus forward on holding the object
+    for (let y = 11; y <= 18; y++) {
+      for (let x = 0; x <= 4; x++) {
+        if (grid[y][x] === 'S') {
+          setPx(x, y, x >= 3 ? armChar : '.');
+        }
+      }
+    }
+    // Draw outstretched sleeve + hands cradling item in front
+    for (let x = 10; x <= 12; x++) setPx(x, 13, armChar);
+    setPx(13, 13, 'S');
+    setPx(14, 13, 'S');
+    for (let x = 10; x <= 12; x++) setPx(x, 14, armChar);
+    setPx(13, 14, 'S');
+    setPx(14, 14, 'S');
+    setPx(15, 14, 'S');
+    for (let x = 10; x <= 12; x++) setPx(x, 15, armChar);
+    setPx(13, 15, 'S');
+    setPx(14, 15, 'S');
+    setPx(15, 15, 'S');
+    setPx(11, 16, armChar);
+    setPx(12, 16, armChar);
+    setPx(13, 16, 'S');
+    setPx(14, 16, 'S');
+
+    return grid.map(r => r.join(''));
+  }
+
+  private getDerivedCarryingSprite(
+    character: 'mario' | 'wazzima',
+    power: 'small' | 'super' | 'fire' | 'tanooki' | 'femboy' | 'cape',
+    state: string,
+    animFrame: number,
+    marioVx: number
+  ): HTMLCanvasElement {
+    const pose =
+      state === 'crouching' && power !== 'small'
+        ? 'crouch'
+        : state === 'jumping' || state === 'falling'
+        ? 'jump'
+        : state === 'skidding'
+        ? 'skid'
+        : Math.abs(marioVx) > 0.1 || state === 'castle_walk'
+        ? `run${(animFrame % 3) + 1}`
+        : 'idle';
+    const key = `carry:${character}:${power}:${pose}`;
+    const cached = this.derivedCharacterCache.get(key);
+    if (cached) return cached;
+
+    const cfg = this.characterSpriteConfig!;
+    const palette = cfg.palettes[`${character}:${power}`];
+    const isSmall = power === 'small';
+    const isTanooki = power === 'tanooki';
+    const prefix = isSmall ? 'small' : isTanooki ? 'tanooki' : 'super';
+    const patKey =
+      pose === 'crouch'
+        ? `${prefix}Crouch`
+        : pose === 'jump'
+        ? `${prefix}Jump`
+        : pose === 'skid'
+        ? `${prefix}Skid`
+        : pose === 'idle'
+        ? `${prefix}Idle`
+        : `${prefix}Run${pose.slice(3)}`;
+    const basePattern = cfg.patterns[patKey] ?? cfg.patterns[`${prefix}Idle`];
+    const pattern = this.deriveCarryPattern(
+      basePattern,
+      isSmall,
+      pose === 'crouch',
+      pose === 'jump',
+      isTanooki ? 'T' : 'R'
+    );
+
+    const h = isSmall ? 16 : 32;
+    const [canvas, ctx] = createOffscreen(16, h);
+    drawPixelGrid(ctx, pattern, palette);
+
+    if (power === 'femboy') {
+      const bowY = pose === 'crouch' ? 12 : 0;
+      ctx.fillStyle = '#ff1f96';
+      ctx.fillRect(3, bowY, 2, 2);
+      ctx.fillRect(7, bowY, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(5, bowY, 2, 2);
+      if (pose !== 'crouch') {
+        ctx.fillStyle = '#ff66b8';
+        ctx.fillRect(3, 25, 3, 1);
+        ctx.fillRect(9, 25, 3, 1);
+      }
+    } else if (power === 'cape') {
+      const capeGold = '#f8d800';
+      const capeHighlight = '#fff8a0';
+      const capeShade = '#d87800';
+      const capeBorder = '#402000';
+      if (pose === 'crouch') {
+        ctx.fillStyle = capeBorder;
+        ctx.fillRect(0, 21, 4, 10);
+        ctx.fillStyle = capeGold;
+        ctx.fillRect(1, 22, 3, 8);
+        ctx.fillStyle = capeShade;
+        ctx.fillRect(1, 27, 3, 3);
+      } else {
+        const xOff = pose === 'idle' ? 1 : 0;
+        ctx.fillStyle = capeBorder;
+        ctx.fillRect(xOff, 13, 5, 13);
+        ctx.fillStyle = capeGold;
+        ctx.fillRect(xOff, 14, 4, 11);
+        ctx.fillStyle = capeHighlight;
+        ctx.fillRect(xOff + 1, 15, 2, 4);
+        ctx.fillStyle = capeShade;
+        ctx.fillRect(xOff, 22, 4, 3);
+      }
+    }
+
+    this.derivedCharacterCache.set(key, canvas);
+    return canvas;
+  }
+
+  private getDerivedYoshiRiderSprite(
+    character: 'mario' | 'wazzima',
+    power: 'small' | 'super' | 'fire' | 'tanooki' | 'femboy' | 'cape',
+    state: string,
+    isCrouchingOnYoshi: boolean,
+    yoshiTongue: boolean
+  ): HTMLCanvasElement {
+    const isDuck = state === 'crouching' || isCrouchingOnYoshi;
+    const isJump = !isDuck && (state === 'jumping' || state === 'falling');
+    const key = `yoshi:${character}:${power}:${isDuck ? 'duck' : isJump ? 'jump' : 'ride'}:${yoshiTongue ? 1 : 0}`;
+    const cached = this.derivedCharacterCache.get(key);
+    if (cached) return cached;
+
+    const cfg = this.characterSpriteConfig!;
+    const palette = cfg.palettes[`${character}:${power}`];
+    const isSmall = power === 'small';
+    const isTanooki = power === 'tanooki';
+
+    let pattern: string[];
+    if (isSmall) {
+      if (isDuck) {
+        pattern = [
+          '................',
+          '................',
+          '................',
+          '.....RRRRR......',
+          '....RRRRRRRRR...',
+          '....BBBSSBS.....',
+          '...BBSBSSSBS....',
+          '...BBSBBSSBSS...',
+          '...BBBSSSSBBBB..',
+          '....RRRRRRRR....',
+          '...RRRRBBBBBSS..',
+          '....BBBBBBBBBB..',
+          '.....BBBBBBBBB..',
+          '.......BBBBBBB..',
+          '.......BBBBBB...',
+          '................',
+        ];
+      } else {
+        const baseHead = cfg.patterns.smallIdle.slice(0, 7);
+        const bodyRows = isJump
+          ? [
+              '..SSRRRRRRR.....',
+              '..SSRRRRRRRR....',
+              '...RRRRRRRBRRS..',
+              '....RRBBBBBBSS..',
+              '....BBBBBBBB....',
+              '.....BBBBBBBBB..',
+              '.......BBBBBBB..',
+              '.......BBBBBB...',
+              '................',
+            ]
+          : [
+              '....RRRRRRR.....',
+              '...RRRRRRRRR....',
+              '...RRRRRRRBRRS..',
+              '....RRBBBBBBSS..',
+              '....BBBBBBBB....',
+              '.....BBBBBBBBB..',
+              '.......BBBBBBB..',
+              '.......BBBBBB...',
+              '................',
+            ];
+        pattern = [...baseHead, ...bodyRows];
+      }
+    } else if (isTanooki) {
+      if (isDuck) {
+        pattern = [
+          '................',
+          '................',
+          '................',
+          '................',
+          '..EE......EE....',
+          '.ETTE....ETTE...',
+          '..TTT....TTT....',
+          '....TTTTTT......',
+          '...TTTTTTTTTT...',
+          '...DDBSSBD......',
+          '..DDSBSSBSBD....',
+          '..DDSBBSSBSS....',
+          '..DDDSSSSDDDD...',
+          '....SSSSSSSS....',
+          '...TTTTTTRTTT...',
+          '...TTTTTTRTTSS..',
+          '....TTCCCCCCTT..',
+          '...DDDDTTTTTTT..',
+          '..DDCDTTTTTTTT..',
+          '..DDCD.TTTTTTT..',
+          '...DDD.BBBBBBB..',
+          '.......BBBBBBB..',
+          '........BBBBBB..',
+          '........BBBBBB..',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+        ];
+      } else {
+        const baseHead = cfg.patterns.tanookiIdle.slice(0, 11);
+        const bodyRows = isJump
+          ? [
+              '..SSTTTTRTTT....',
+              '..SSTTTTTRTTTT..',
+              '...TTCCCCDCCSS..',
+              '...TTCCCCCCCSS..',
+              '....TTTTTTTT....',
+              '....TTTTTTTT....',
+              '...DDDDTTTTTT...',
+              '..DDCDTTTTTTTT..',
+              '..DDCD..TTTTTT..',
+              '...DDD..BBBBBB..',
+              '........BBBBBB..',
+              '........BBBBBBB.',
+              '........BBBBBB..',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+            ]
+          : [
+              '....TTTTRTTT....',
+              '...TTTTTRTTTT...',
+              '...TTCCCCDCCTS..',
+              '...TTCCCCCCCSS..',
+              '....TTTTTTTTSS..',
+              '....TTTTTTTT....',
+              '...DDDDTTTTTT...',
+              '..DDCDTTTTTTTT..',
+              '..DDCD..TTTTTT..',
+              '...DDD..BBBBBB..',
+              '........BBBBBB..',
+              '........BBBBBBB.',
+              '........BBBBBB..',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+            ];
+        pattern = [...baseHead, ...bodyRows];
+      }
+    } else {
+      // Super, Fire, Femboy, Cape seated on Yoshi
+      if (isDuck) {
+        pattern = [
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+          '.....RRRRR......',
+          '....RRRRRRRRR...',
+          '....RRRRRRRRR...',
+          '....BBBSSBS.....',
+          '...BBSBSSSBS....',
+          '...BBSBBSSBSS...',
+          '...BBBSSSSBBBB..',
+          '.....SSSSSSS....',
+          '....RRRRRRRR....',
+          '...RRRRRRRRRR...',
+          '...RRRRRRRRRSS..',
+          '....RRBBBBBBSS..',
+          '....BBBBBBBBBB..',
+          '.....BBBBBBBBB..',
+          '......BBBBBBBB..',
+          '.......BBBBBBB..',
+          '.......BBBBBBB..',
+          '........BBBBBB..',
+          '........BBBBBB..',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+          '................',
+        ];
+      } else {
+        const baseHead = cfg.patterns.superIdle.slice(0, 10);
+        const bodyRows = isJump
+          ? [
+              '..SSRRRRBRRR....',
+              '..SSRRRRRBRRRR..',
+              '...RRRRRRBRRRSS.',
+              '....RRRRRRRRRSS.',
+              '....BBBBBBBB....',
+              '....BBBBBBBB....',
+              '....BBBBBBBBB...',
+              '....BBBBBBBBBB..',
+              '.....BBBBBBBBB..',
+              '......BBBBBBBB..',
+              '.......BBBBBBB..',
+              '.......BBBBBBB..',
+              '........BBBBBB..',
+              '........BBBBBB..',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+            ]
+          : [
+              '....RRRRBRRR....',
+              '...RRRRRBRRRR...',
+              '...RRRRRRBRRRSS.',
+              '....RRRRRRRRRSS.',
+              '....RRRRRRRR....',
+              '....BBBBBBBB....',
+              '....BBBBBBBBB...',
+              '....BBBBBBBBBB..',
+              '.....BBBBBBBBB..',
+              '......BBBBBBBB..',
+              '.......BBBBBBB..',
+              '.......BBBBBBB..',
+              '........BBBBBB..',
+              '........BBBBBB..',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+              '................',
+            ];
+        pattern = [...baseHead, ...bodyRows];
+      }
+    }
+
+    if (yoshiTongue && !isDuck) {
+      pattern = pattern.map((row, idx) => {
+        if ((isSmall && idx >= 7 && idx <= 10) || (!isSmall && idx >= 10 && idx <= 16)) {
+          return '.' + row.slice(0, 15);
+        }
+        return row;
+      });
+    }
+
+    const h = isSmall ? 16 : 32;
+    const [canvas, ctx] = createOffscreen(16, h);
+    drawPixelGrid(ctx, pattern, palette);
+
+    if (power === 'femboy') {
+      const bowY = isDuck ? 5 : 0;
+      ctx.fillStyle = '#ff1f96';
+      ctx.fillRect(3, bowY, 2, 2);
+      ctx.fillRect(7, bowY, 2, 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(5, bowY, 2, 2);
+      ctx.fillStyle = '#ff66b8';
+      ctx.fillRect(6, 20, 4, 1);
+    } else if (power === 'cape') {
+      const capeGold = '#f8d800';
+      const capeHighlight = '#fff8a0';
+      const capeShade = '#d87800';
+      const capeBorder = '#402000';
+      const capeY = isDuck ? 14 : 12;
+      ctx.fillStyle = capeBorder;
+      ctx.fillRect(0, capeY, 5, 10);
+      ctx.fillStyle = capeGold;
+      ctx.fillRect(0, capeY + 1, 4, 8);
+      ctx.fillStyle = capeHighlight;
+      ctx.fillRect(1, capeY + 2, 2, 3);
+      ctx.fillStyle = capeShade;
+      ctx.fillRect(0, capeY + 7, 4, 2);
+    }
+
+    this.derivedCharacterCache.set(key, canvas);
+    return canvas;
   }
 
   private generateEnemies() {
@@ -3164,6 +3889,28 @@ export class SpriteAtlas {
       '...KKKKKK.KKKKKK....',
     ];
     const yoshiWalkPattern = [
+      '..........KKKK......',
+      '.........KWWWWK.....',
+      '........KWWKWWWK....',
+      '.......KGGWKWWGKKKK.',
+      '.......KGGGGLLGGGGGK',
+      '....KR.KGGGGGGGGGWWK',
+      '....KKKGGWWWWWWGGGGK',
+      '.....KRKWWWWWWGGGGKK',
+      '......KKGGWWWWKKKK..',
+      '....KKRRRRGGGKK.....',
+      '.KKGGGRRRRWWWGK.....',
+      'KKGGGGKKKKWWWGK.....',
+      '.KKGGGGGGGWWGGK.....',
+      '..KGGGGGGWWWWGK.....',
+      '...KKKGGGGGGDDKK....',
+      '....KGGDDGGGGK......',
+      '...KGGK...KGGKK.....',
+      '..KOOK....KOOOYK....',
+      '..KOOOYK...KKKKK....',
+      '..KKKKKK............',
+    ];
+    const yoshiJumpPattern = [
       '.........KKKK.......',
       '........KWWWWK......',
       '.......KWWKWWWK.....',
@@ -3179,21 +3926,21 @@ export class SpriteAtlas {
       'KKDGGGGGGGWWGGK.....',
       'KGGGGGGGGWWWWGK.....',
       '.KKKKGGGGGGDDKK.....',
-      '....KGGDDGGGGK......',
-      '.....KGGK.KGGK......',
-      '.....KOOK..KOOK.....',
-      '....KOOOYK.KOOOYK...',
-      '....KKKKKK.KKKKKK...',
+      '...KKGGDDGGGGKK.....',
+      '..KOOKK..KKOOOK.....',
+      '..KOOOYKKKOOOYK.....',
+      '..KKKKKKKKKKKKK.....',
+      '....................',
     ];
     const yoshiTonguePattern = [
-      '.........KKKK.......',
-      '........KWWWWK......',
-      '.......KWWKWWWK.....',
-      '......KGGWKWWGKKKK..',
-      '......KGGGGLLGGGGGK.',
-      '....KRKGGGGGGGGGGWWK',
+      '..........KKKK......',
+      '.........KWWWWK.....',
+      '........KWWKWWWK....',
+      '.......KGGWKWWGKKKK.',
+      '.......KGGGGLLGGGGGK',
+      '....KR.KGGGGGGGGGWWK',
       '....KKKGGWWWWWWPPPPK',
-      '.....KRKWWWWWWPPPPKK',
+      '.....KRKWWWWWWPPPPPP',
       '......KKGGWWWWKKKK..',
       '....KKRRRRGGGKK.....',
       '..KKGGRRRRWWWGK.....',
@@ -3215,6 +3962,10 @@ export class SpriteAtlas {
     const [cYoshiWalk, ctxYoshiWalk] = createOffscreen(20, 20);
     drawPixelGrid(ctxYoshiWalk, yoshiWalkPattern, yoshiPalette);
     this.yoshiWalk = cYoshiWalk;
+
+    const [cYoshiJump, ctxYoshiJump] = createOffscreen(20, 20);
+    drawPixelGrid(ctxYoshiJump, yoshiJumpPattern, yoshiPalette);
+    this.yoshiJump = cYoshiJump;
 
     const [cYoshiTongue, ctxYoshiTongue] = createOffscreen(20, 20);
     drawPixelGrid(ctxYoshiTongue, yoshiTonguePattern, yoshiPalette);

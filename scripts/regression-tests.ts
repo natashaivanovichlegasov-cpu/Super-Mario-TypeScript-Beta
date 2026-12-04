@@ -8658,6 +8658,166 @@ async function main() {
     assert.equal('label' in (edgeDoc.entryConditions?.[0] ?? {}), false);
   });
 
+  console.log('\n[19] Animações do Personagem (Carregar, Yoshi, Morte, Skid/Mastro) e Boos pós-morte...');
+
+  await test('Boos congelam imediatamente e param de perseguir o jogador após morrer (mesmo de costas)', () => {
+    const engine = createFreshEngine();
+    engine.enemies = [];
+    stepEngine(engine, 5);
+
+    engine.marioFacing = 'right';
+    const boo = makeEnemy(99501, 'boo', engine.marioX - 48, engine.marioY - 8);
+    boo.vx = 0;
+    boo.vy = 0;
+    engine.enemies.push(boo);
+
+    // Enquanto vivo e de costas, o Boo persegue Mario
+    engine.update(16.67);
+    assert.ok(boo.vx > 0, 'Boo deve perseguir jogador vivo quando ele está de costas');
+    const chasingX = boo.x;
+
+    // Ao morrer, o Boo deve congelar na posição atual durante todo o arco de morte
+    engine.killMario(false);
+    assert.equal(engine.marioState, 'dead');
+    engine.update(16.67);
+    assert.equal(boo.vx, 0, 'Boo não pode manter velocidade X após morte do jogador');
+    assert.equal(boo.vy, 0, 'Boo não pode manter velocidade Y após morte do jogador');
+    const frozenX = boo.x;
+    const frozenY = boo.y;
+    assert.ok(frozenX >= chasingX, 'Boo deve congelar no último ponto antes da morte');
+
+    stepEngine(engine, 60);
+    assert.equal(boo.x, frozenX, 'Boo não deve se mover horizontalmente durante animação de morte');
+    assert.equal(boo.y, frozenY, 'Boo não deve se mover verticalmente durante animação de morte');
+    assert.equal(boo.vx, 0);
+    assert.equal(boo.vy, 0);
+  });
+
+  await test('Morte limpa timers de pisca/transição, centraliza sprite 16x16 e mantém personagem visível ao morrer', () => {
+    const engine = createFreshEngine();
+    engine.enemies = [];
+    stepEngine(engine, 5);
+
+    engine.marioPower = 'super';
+    engine.marioY = 13 * 16 - 30;
+    const prevY = engine.marioY;
+    engine.marioInvulnerableTimer = 42;
+    engine.marioGrowthTimer = 8;
+    engine.marioShrinkTimer = 6;
+    engine.tailWhipTimer = 5;
+    engine.isStatue = true;
+    engine.isFluttering = true;
+
+    engine.killMario(false);
+    assert.equal(engine.marioState, 'dead');
+    assert.equal(engine.marioPower, 'small');
+    assert.equal(engine.marioY, prevY + 12, 'Sprite pequeno de morte deve ficar centralizado no corpo ao morrer grande');
+    assert.equal(engine.marioInvulnerableTimer, 0, 'Pisca de dano deve ser limpo na morte para não invisibilizar o sprite');
+    assert.equal(engine.marioGrowthTimer, 0);
+    assert.equal(engine.marioShrinkTimer, 0);
+    assert.equal(engine.tailWhipTimer, 0);
+    assert.equal(engine.isStatue, false);
+    assert.equal(engine.isFluttering, false);
+  });
+
+  await test('SpriteAtlas fornece poses dedicadas para carregar objetos, montar no Yoshi, skid, mastro e morte em todos os poderes', () => {
+    const engine = createFreshEngine();
+    const atlas = (engine as any).atlas as import('../src/game/sprites').SpriteAtlas;
+    assert.ok(atlas.yoshiIdle, 'yoshiIdle deve existir');
+    assert.ok(atlas.yoshiWalk, 'yoshiWalk deve existir');
+    assert.ok(atlas.yoshiJump, 'yoshiJump deve existir');
+    assert.ok(atlas.yoshiTongue, 'yoshiTongue deve existir');
+    assert.notEqual(atlas.yoshiJump, atlas.yoshiIdle);
+    assert.notEqual(atlas.yoshiWalk, atlas.yoshiIdle);
+
+    const characters = ['mario', 'wazzima'] as const;
+    const powers = ['small', 'super', 'fire', 'tanooki', 'femboy', 'cape'] as const;
+
+    for (const char of characters) {
+      for (const power of powers) {
+        const normalRun = atlas.getCharacterSprite(char, power, 'running', 1, { marioVx: 2.0 });
+        const carryRun = atlas.getCharacterSprite(char, power, 'running', 1, { marioVx: 2.0, isCarrying: true });
+        const normalJump = atlas.getCharacterSprite(char, power, 'jumping', 0);
+        const carryJump = atlas.getCharacterSprite(char, power, 'jumping', 0, { isCarrying: true });
+        assert.notEqual(carryRun, normalRun, `${char}/${power}: correr carregando deve usar pose dedicada`);
+        assert.notEqual(carryJump, normalJump, `${char}/${power}: pular carregando deve usar pose dedicada`);
+
+        const normalIdle = atlas.getCharacterSprite(char, power, 'idle', 0);
+        const yoshiRide = atlas.getCharacterSprite(char, power, 'idle', 0, { onYoshi: true });
+        const yoshiDuck = atlas.getCharacterSprite(char, power, 'crouching', 0, {
+          onYoshi: true,
+          isCrouchingOnYoshi: true,
+        });
+        assert.notEqual(yoshiRide, normalIdle, `${char}/${power}: montado no Yoshi deve usar pose sentada`);
+        assert.notEqual(yoshiDuck, yoshiRide, `${char}/${power}: agachar no Yoshi deve usar pose abaixada`);
+
+        const skidSprite = atlas.getCharacterSprite(char, power, 'skidding', 0, { marioVx: -1.5 });
+        const slideSprite = atlas.getCharacterSprite(char, power, 'pole_slide', 0);
+        assert.notEqual(skidSprite, normalRun, `${char}/${power}: derrapagem deve ter sprite dedicado`);
+        assert.notEqual(slideSprite, normalRun, `${char}/${power}: descida no mastro deve ter sprite dedicado`);
+      }
+    }
+  });
+
+  await test('Renderização segura de casco segurado à frente do personagem, Yoshi montado, agachamento e morte', () => {
+    const engine = createFreshEngine();
+    engine.enemies = [];
+    stepEngine(engine, 5);
+    const atlas = (engine as any).atlas as import('../src/game/sprites').SpriteAtlas;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 240;
+    const rawCtx = canvas.getContext('2d')!;
+    const drawnSprites: unknown[] = [];
+    const trackingCtx = new Proxy(rawCtx, {
+      get(target, prop, receiver) {
+        if (prop === 'drawImage') {
+          return (img: unknown, ...rest: unknown[]) => {
+            drawnSprites.push(img);
+            return (target.drawImage as (...args: unknown[]) => void)(img, ...rest);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    }) as CanvasRenderingContext2D;
+
+    // 1. Casco segurado deve ser desenhado DEPOIS do Mario (na frente das mãos)
+    const shell = makeEnemy(99510, 'koopa', engine.marioX + 10, engine.marioY);
+    shell.height = 16;
+    shell.state = 'shell_idle';
+    shell.stateTimer = 300;
+    engine.enemies.push(shell);
+    engine.controls.run = true;
+    engine.update(16.67);
+    assert.equal(engine.heldShellEnemyId, shell.id);
+
+    drawnSprites.length = 0;
+    engine.render(trackingCtx);
+    const carryIdx = drawnSprites.indexOf(
+      atlas.getCharacterSprite(engine.playerCharacter, engine.marioPower, engine.marioState, engine.marioAnimFrame, {
+        isCarrying: true,
+        marioVx: engine.marioVx,
+      })
+    );
+    const shellIdx = drawnSprites.lastIndexOf(atlas.koopaShell);
+    assert.ok(carryIdx !== -1, 'Sprite carregando deve ser desenhado');
+    assert.ok(shellIdx > carryIdx, 'Casco segurado deve renderizar à frente do personagem');
+
+    // 2. Montado no Yoshi + agachado + morto executam render sem erros
+    engine.controls.run = false;
+    engine.update(16.67);
+    engine.marioOnYoshi = true;
+    engine.marioPower = 'super';
+    engine.controls.down = true;
+    engine.update(16.67);
+    engine.render(trackingCtx);
+
+    engine.controls.down = false;
+    engine.killMario(false);
+    engine.render(trackingCtx);
+  });
+
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

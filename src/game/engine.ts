@@ -2407,8 +2407,28 @@ export class GameEngine {
         this.skidDustTimer = 0;
       }
 
-      // Crouch (Super/Fire/Tanooki)
-    const isCrouching = this.controls.down && this.marioGrounded && this.marioPower !== 'small';
+      // Crouch (Super/Fire/Tanooki/Femboy/Cape)
+    const wasCrouching = this.marioState === 'crouching';
+    let isCrouching = this.controls.down && this.marioGrounded && this.marioPower !== 'small';
+    let hasLowCeilingAbove = false;
+    if (wasCrouching && this.marioPower !== 'small') {
+      const standBox: Rect = {
+        x: this.marioX + 1,
+        y: this.marioY - 12,
+        width: 14,
+        height: 12,
+      };
+      hasLowCeilingAbove = this.getTilesIntersecting(standBox).some(t => this.isBlockTileSolid(t.tile));
+    }
+    if (!isCrouching && wasCrouching && this.marioPower !== 'small') {
+      if (hasLowCeilingAbove) {
+        isCrouching = true;
+      } else {
+        this.marioY -= 12;
+      }
+    } else if (isCrouching && !wasCrouching && this.marioPower !== 'small') {
+      this.marioY += 12;
+    }
     if (isCrouching) {
       this.marioState = 'crouching';
       this.marioVx *= 0.5; // firm brake while ducking
@@ -2427,6 +2447,9 @@ export class GameEngine {
       (spinPressed || (this.controls.down && jumpPressed && this.marioGrounded))
     ) {
       // Spin Jump key dismounts Yoshi anytime (even mid-air) with an authentic SMW Spin Jump; Crouch+Jump also dismounts
+      if (isCrouching && this.marioPower !== 'small' && !hasLowCeilingAbove) {
+        this.marioY -= 12;
+      }
       this.dismountYoshi(false);
       this.marioVy = (spinPressed ? -7.2 : -6.8) * jumpMult;
       this.marioGrounded = false;
@@ -2447,16 +2470,21 @@ export class GameEngine {
         this.isSpinJumping = false;
         this.spinJumpTimer = 0;
         if ((jumpPressed || spinPressed) && !this.isStatue) {
-          this.marioVy = (isRunning ? -2.9 : -2.55) * jumpMult;
-          this.marioGrounded = false;
-          this.marioState = 'jumping';
-          this.sound.playSwim();
-          this.particleSystem.emitBubble(
-            this.marioX + (this.marioFacing === 'right' ? 12 : 2),
-            this.marioY + 4,
-            3,
-            -0.65
-          );
+          if (isCrouching && this.marioPower !== 'small' && !hasLowCeilingAbove) {
+            this.marioY -= 12;
+          }
+          if (!(isCrouching && hasLowCeilingAbove)) {
+            this.marioVy = (isRunning ? -2.9 : -2.55) * jumpMult;
+            this.marioGrounded = false;
+            this.marioState = 'jumping';
+            this.sound.playSwim();
+            this.particleSystem.emitBubble(
+              this.marioX + (this.marioFacing === 'right' ? 12 : 2),
+              this.marioY + 4,
+              3,
+              -0.65
+            );
+          }
         }
 
         // Gentle ambient bubbles while swimming
@@ -2475,7 +2503,10 @@ export class GameEngine {
         const maxUnderwaterFall = this.controls.jump || isSpinHeld ? 1.1 : 1.65;
         if (this.marioVy > maxUnderwaterFall) this.marioVy = maxUnderwaterFall;
       } else {
-        if (spinPressed && this.marioGrounded && !this.isStatue) {
+        if (spinPressed && this.marioGrounded && !this.isStatue && !(isCrouching && hasLowCeilingAbove)) {
+          if (isCrouching && this.marioPower !== 'small') {
+            this.marioY -= 12;
+          }
           const capeLaunchMult =
             this.marioPower === 'cape' && Math.abs(this.marioVx) >= 2.5 ? 1.08 : 1;
           const spinImpulse = (isRunning ? -7.6 : -6.8) * jumpMult * capeLaunchMult;
@@ -2489,7 +2520,10 @@ export class GameEngine {
           this.isSpinJumping = true;
           this.spinJumpTimer = 0;
           this.sound.playSpinJump();
-        } else if (jumpPressed && this.marioGrounded && !this.isStatue) {
+        } else if (jumpPressed && this.marioGrounded && !this.isStatue && !(isCrouching && hasLowCeilingAbove)) {
+          if (isCrouching && this.marioPower !== 'small') {
+            this.marioY -= 12;
+          }
           const capeLaunchMult =
             this.marioPower === 'cape' && Math.abs(this.marioVx) >= 2.5 ? 1.12 : 1;
           const jumpImpulse = (isRunning ? -8.4 : -7.4) * jumpMult * capeLaunchMult;
@@ -3650,6 +3684,20 @@ export class GameEngine {
 
       // Boo (Haunted Ghost AI: freezes & blushes when Mario looks at it; floats toward Mario when facing away)
       if (e.type === 'boo') {
+        if (
+          this.marioState === 'dead' ||
+          this.isGameOver ||
+          this.marioState === 'castle_entered' ||
+          this.marioState === 'castle_walk' ||
+          this.marioState === 'pole_slide' ||
+          this.marioState === 'pipe_entering' ||
+          this.marioState === 'pipe_exiting'
+        ) {
+          e.vx = 0;
+          e.vy = 0;
+          e.animFrame = 0;
+          return;
+        }
         e.stateTimer++;
         const speedMult = this.level.enemySpeedMultiplier ?? 1;
         const marioCenterX = this.marioX + 8;
@@ -3679,24 +3727,14 @@ export class GameEngine {
           e.y += e.vy;
         }
 
-        const canCollideBoo =
-          this.marioState !== 'dead' &&
-          this.marioState !== 'pipe_entering' &&
-          this.marioState !== 'pipe_exiting' &&
-          this.marioState !== 'pole_slide' &&
-          this.marioState !== 'castle_walk' &&
-          this.marioState !== 'castle_entered';
-
-        if (canCollideBoo) {
-          const booHitbox: Rect = { x: e.x + 2, y: e.y + 2, width: 12, height: 12 };
-          if (this.rectsIntersect(marioBox, booHitbox)) {
-            const prevMarioBottom = marioBox.y + marioBox.height - this.marioVy;
-            const isSpinBounce =
-              this.isSpinJumping &&
-              this.marioVy >= -0.6 &&
-              prevMarioBottom <= e.y + 13;
-            this.marioHitEnemy(e, isSpinBounce);
-          }
+        const booHitbox: Rect = { x: e.x + 2, y: e.y + 2, width: 12, height: 12 };
+        if (this.rectsIntersect(marioBox, booHitbox)) {
+          const prevMarioBottom = marioBox.y + marioBox.height - this.marioVy;
+          const isSpinBounce =
+            this.isSpinJumping &&
+            this.marioVy >= -0.6 &&
+            prevMarioBottom <= e.y + 13;
+          this.marioHitEnemy(e, isSpinBounce);
         }
         return;
       }
@@ -4778,6 +4816,7 @@ export class GameEngine {
 
   public killMario(isPitFall: boolean = false) {
     if (this.marioState === 'dead') return;
+    const wasTall = this.getMarioHeight() > 16;
     this.releaseHeldObject(true);
     this.isSpinJumping = false;
     this.spinJumpTimer = 0;
@@ -4787,10 +4826,21 @@ export class GameEngine {
     }
     this.usedPSwitchKindsBeforeDeath.delete('p_switch_cyan');
     this.marioPower = 'small'; // Abyss or damage always removes power-ups
+    if (wasTall && !isPitFall) {
+      this.marioY += 12; // Keep 16x16 death sprite centered on Mario's body instead of snapping upward
+    }
     this.marioOnYoshi = false;
     this.yoshiTongueTimer = 0;
+    this.yoshiTongueCooldown = 0;
     this.stats.onYoshi = false;
     this.marioStarTimer = 0;
+    this.marioInvulnerableTimer = 0;
+    this.marioGrowthTimer = 0;
+    this.marioShrinkTimer = 0;
+    this.tailWhipTimer = 0;
+    this.marioFireThrowTimer = 0;
+    this.isStatue = false;
+    this.isFluttering = false;
     this.marioVx = 0;
     this.sound.stopMusic();
     this.sound.playDeath();
@@ -9668,6 +9718,7 @@ export class GameEngine {
     // 10. Mario / WazzimaGiygg (or Sonic Debug Placement Cursor)
     this.renderMario(ctx);
     this.renderCarryables(ctx, true);
+    this.renderHeldShell(ctx);
     if (this.isDebugMode && this.isDebugPlacementActive) {
       this.renderDebugCursor(ctx);
     }
@@ -11842,13 +11893,17 @@ export class GameEngine {
   private renderCarryables(ctx: CanvasRenderingContext2D, heldOnly: boolean) {
     if (this.carryables.length === 0) return;
     const camX = this.camera.renderX;
+    const heldBobY =
+      heldOnly && this.marioGrounded && Math.abs(this.marioVx) > 0.1 && this.marioAnimFrame === 1
+        ? -1
+        : 0;
     for (const obj of this.carryables) {
       if (obj.consumed) continue;
       const isHeld = this.heldCarryableId === obj.id;
       if (isHeld !== heldOnly) continue;
 
       const sx = Math.round(obj.x - camX);
-      const sy = Math.round(obj.y);
+      const sy = Math.round(obj.y) + (isHeld ? heldBobY : 0);
       if (sx < -24 || sx > GameEngine.NES_WIDTH + 24) continue;
 
       let sprite = this.atlas.itemKey;
@@ -11870,10 +11925,24 @@ export class GameEngine {
     }
   }
 
+  private renderHeldShell(ctx: CanvasRenderingContext2D) {
+    if (this.heldShellEnemyId === null) return;
+    const shell = this.enemies.find(e => e.id === this.heldShellEnemyId && e.alive);
+    if (!shell) return;
+    const camX = this.camera.renderX;
+    const ex = Math.round(shell.x - camX);
+    if (ex < -32 || ex > GameEngine.NES_WIDTH + 32) return;
+    const heldBobY =
+      this.marioGrounded && Math.abs(this.marioVx) > 0.1 && this.marioAnimFrame === 1 ? -1 : 0;
+    const sprite = shell.type === 'red_koopa' ? this.atlas.redKoopaShell : this.atlas.koopaShell;
+    ctx.drawImage(sprite, ex, Math.round(shell.y + 2) + heldBobY);
+  }
+
   private renderEnemies(ctx: CanvasRenderingContext2D) {
     const camX = this.camera.renderX;
     this.enemies.forEach(e => {
       if (!e.alive && e.state !== 'flipped' && e.state !== 'squashed') return;
+      if (this.heldShellEnemyId === e.id) return;
       const ex = Math.round(e.x - camX);
       if (ex < -32 || ex > GameEngine.NES_WIDTH + 32) return;
 
@@ -12743,8 +12812,9 @@ export class GameEngine {
       return;
     }
 
-    // Blinking during temporary post-damage invulnerability (only after growth/shrink freeze and when Starman is inactive)
+    // Blinking during temporary post-damage invulnerability (only when alive and after growth/shrink freeze)
     if (
+      this.marioState !== 'dead' &&
       this.marioStarTimer <= 0 &&
       this.marioGrowthTimer <= 0 &&
       this.marioShrinkTimer <= 0 &&
@@ -12900,6 +12970,9 @@ export class GameEngine {
       this.marioState !== 'pipe_entering' &&
       this.marioState !== 'pipe_exiting';
 
+    const carryingItem = this.isCarryingAnything();
+    const crouchingOnYoshi = this.marioOnYoshi && this.controls.down && this.marioGrounded;
+
     let spriteCanvas = this.atlas.getCharacterSprite(
       this.playerCharacter,
       this.marioPower,
@@ -12912,6 +12985,10 @@ export class GameEngine {
         marioVx: this.marioVx,
         isSpinning: activeSpin,
         spinTimer: this.spinJumpTimer,
+        isCarrying: carryingItem,
+        onYoshi: this.marioOnYoshi,
+        yoshiTongue: this.yoshiTongueTimer > 0,
+        isCrouchingOnYoshi: crouchingOnYoshi,
       }
     );
 
@@ -12926,17 +13003,27 @@ export class GameEngine {
     }
 
     if (this.marioOnYoshi) {
+      const isMovingOnYoshi = Math.abs(this.marioVx) > 0.12;
       const yoshiSprite =
         this.yoshiTongueTimer > 0
           ? this.atlas.yoshiTongue
-          : Math.abs(this.marioVx) > 0.2 && Math.floor(Date.now() / 110) % 2 === 1
+          : !this.marioGrounded
+          ? this.atlas.yoshiJump
+          : isMovingOnYoshi && this.marioAnimFrame === 1
           ? this.atlas.yoshiWalk
           : this.atlas.yoshiIdle;
-      const yoshiDrawY = my + this.getMarioHeight() - 20;
-      if (spriteCanvas) {
-        ctx.drawImage(spriteCanvas, mx, my - 7);
-      }
+      const yoshiDrawY = Math.round(my + this.getMarioHeight() - 20);
+      const yoshiStepBob =
+        this.marioGrounded && isMovingOnYoshi && this.marioAnimFrame === 1 && this.yoshiTongueTimer <= 0
+          ? 1
+          : 0;
+      const riderOffset = this.marioPower === 'small' ? -4 : -13;
+      const riderDrawY = yoshiDrawY + riderOffset + yoshiStepBob;
+
       ctx.drawImage(yoshiSprite, mx - 2, yoshiDrawY);
+      if (spriteCanvas) {
+        ctx.drawImage(spriteCanvas, mx - 1, riderDrawY);
+      }
       if (this.yoshiTongueTimer > 0) {
         const tongueProgress = Math.sin(((14 - this.yoshiTongueTimer) / 14) * Math.PI);
         const reach = Math.max(4, Math.round(26 * tongueProgress));
@@ -12947,6 +13034,9 @@ export class GameEngine {
         ctx.fillRect(mx + 17 + reach - 3, tongueY - 1, 4, 5);
       }
     } else if (spriteCanvas) {
+      const crouchOffset =
+        effectiveState === 'crouching' && this.marioPower !== 'small' ? -12 : 0;
+      const drawY = my + crouchOffset;
       if (activeSpin) {
         const spinStep = Math.floor(this.spinJumpTimer / 3) % 4;
         const spinScales =
@@ -12954,13 +13044,13 @@ export class GameEngine {
             ? [1, 0.86, -1, -0.86]
             : [1, 0.58, -1, -0.58];
         ctx.save();
-        ctx.translate(mx + 8, my);
+        ctx.translate(mx + 8, drawY);
         ctx.scale(spinScales[spinStep], 1);
-        ctx.translate(-(mx + 8), -my);
-        ctx.drawImage(spriteCanvas, mx, my);
+        ctx.translate(-(mx + 8), -drawY);
+        ctx.drawImage(spriteCanvas, mx, drawY);
         ctx.restore();
       } else {
-        ctx.drawImage(spriteCanvas, mx, my);
+        ctx.drawImage(spriteCanvas, mx, drawY);
       }
     }
 
@@ -13060,7 +13150,8 @@ export class GameEngine {
       );
 
       if (spriteCanvas) {
-        ctx.drawImage(spriteCanvas, px, py);
+        const remoteDrawY = rp.state === 'crouching' && rp.power !== 'small' ? py - 12 : py;
+        ctx.drawImage(spriteCanvas, px, remoteDrawY);
       }
 
       ctx.restore();
