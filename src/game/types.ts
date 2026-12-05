@@ -140,7 +140,17 @@ export type EnemyType =
   | 'monty_mole'
   | 'chargin_chuck'
   | 'rex'
-  | 'thwomp';
+  | 'thwomp'
+  | 'spike_top'
+  | 'bob_omb'
+  | 'para_goomba'
+  | 'swoop'
+  | 'pokey'
+  | 'lakitu'
+  | 'magikoopa'
+  | 'wiggler'
+  | 'torpedo_ted'
+  | 'boom_boom';
 
 export interface Enemy {
   id: number;
@@ -160,6 +170,8 @@ export interface Enemy {
   pipeOriginY?: number;
   homeY?: number;
   thwompPhase?: 'idle' | 'falling' | 'grounded' | 'rising';
+  swoopPhase?: 'hanging' | 'diving' | 'gliding';
+  enraged?: boolean;
   hp?: number;
   hitFlashTimer?: number;
   originX?: number;
@@ -477,6 +489,16 @@ export type DebugPlaceableId =
   | 'chargin_chuck'
   | 'rex'
   | 'thwomp'
+  | 'spike_top'
+  | 'bob_omb'
+  | 'para_goomba'
+  | 'swoop'
+  | 'pokey'
+  | 'lakitu'
+  | 'magikoopa'
+  | 'wiggler'
+  | 'torpedo_ted'
+  | 'boom_boom'
   | 'yoshi'
   | 'key'
   | 'keyhole'

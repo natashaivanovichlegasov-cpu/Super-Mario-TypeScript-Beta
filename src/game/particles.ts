@@ -118,6 +118,26 @@ export class ParticleSystem {
         return { primary: '#7838a8', secondary: '#b868e8', accent: '#fce078' };
       case 'thwomp':
         return { primary: '#607088', secondary: '#98acc8', accent: '#384458' };
+      case 'spike_top':
+        return { primary: '#c82820', secondary: '#f8f8f8', accent: '#384458' };
+      case 'bob_omb':
+        return { primary: '#202848', secondary: '#f8b820', accent: '#ff5020' };
+      case 'para_goomba':
+        return { primary: '#c84c0c', secondary: '#fcfcfc', accent: '#f0a870' };
+      case 'swoop':
+        return { primary: '#48a848', secondary: '#a868d8', accent: '#fcfcfc' };
+      case 'pokey':
+        return { primary: '#f0c020', secondary: '#78d840', accent: '#fcfcfc' };
+      case 'lakitu':
+        return { primary: '#fcfcfc', secondary: '#28a830', accent: '#fce078' };
+      case 'magikoopa':
+        return { primary: '#2858c8', secondary: '#68b8ff', accent: '#f868d8' };
+      case 'wiggler':
+        return { primary: '#f8b818', secondary: '#d83020', accent: '#fcfcfc' };
+      case 'torpedo_ted':
+        return { primary: '#283048', secondary: '#d82820', accent: '#fca030' };
+      case 'boom_boom':
+        return { primary: '#e07828', secondary: '#fce078', accent: '#d82800' };
       default:
         return { primary: '#fc9838', secondary: '#fffa50', accent: '#ffffff' };
     }
@@ -691,6 +711,24 @@ export class ParticleSystem {
       maxLife: 85,
       size,
     });
+  }
+
+  public emitSmokePuff(x: number, y: number) {
+    for (let i = 0; i < 4; i++) {
+      const angle = (Math.PI * 2 * i) / 4 + Math.random() * 0.5;
+      const speed = 0.7 + Math.random() * 0.9;
+      this.add({
+        type: 'smoke',
+        x,
+        y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 0.5,
+        life: 0,
+        maxLife: 22 + Math.floor(Math.random() * 6),
+        size: 5 + (i % 3),
+        color: i % 2 === 0 ? '#fcfcfc' : '#b8b8c8',
+      });
+    }
   }
 
   public emitScoreText(

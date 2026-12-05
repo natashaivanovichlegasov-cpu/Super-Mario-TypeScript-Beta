@@ -37,6 +37,30 @@
           "enum": ["mario", "wazzima"],
           "description": "Preferred multiplayer character"
         },
+        "lgpdConsentStatus": {
+          "type": "string",
+          "enum": ["pending", "accepted_all", "essential_only"],
+          "description": "LGPD & Marco Civil consent status selected by user"
+        },
+        "lgpdConsentVersion": {
+          "type": "string",
+          "description": "Legal policy version acknowledged by user",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "lgpdConsentAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest privacy consent update"
+        },
+        "allowPublicPhoto": {
+          "type": "boolean",
+          "description": "Whether Google profile photo may appear in public levels or rooms"
+        },
+        "anonymizePublicName": {
+          "type": "boolean",
+          "description": "Whether public author/player names are replaced with an anonymous alias"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -1087,6 +1111,76 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "ContentReport": {
+      "title": "ContentReport",
+      "description": "Marco Civil Art. 19/21 user report for community levels, MIDI tracks, or multiplayer chat containing illegal/abusive content or third-party personal data.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "description": "Unique report document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the reporting user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["community_level", "cloud_midi", "chat_message"],
+          "description": "Type of reported user-generated content"
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Identifier of the reported resource",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["personal_data_doxxing", "offensive_content", "illegal_content", "spam_abuse"],
+          "description": "Structured moderation reason under Marco Civil & LGPD"
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional brief explanation from reporter",
+          "minLength": 0,
+          "maxLength": 280
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "reviewed", "removed"],
+          "description": "Moderation lifecycle status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Report submission server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last moderation update server timestamp"
+        }
+      },
+      "required": [
+        "reportId",
+        "reporterUid",
+        "targetType",
+        "targetId",
+        "reason",
+        "details",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1129,6 +1223,10 @@
     "/midi_tracks/{trackId}": {
       "schema": { "$ref": "#/entities/CloudMidiTrack" },
       "description": "Cloud-hosted MIDI tracks stored in JSON format and compiled to .mid on download."
+    },
+    "/content_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ContentReport" },
+      "description": "Moderation reports for user-generated content under Marco Civil da Internet and LGPD."
     }
   }
 }

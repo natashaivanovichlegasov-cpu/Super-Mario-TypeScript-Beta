@@ -13,12 +13,20 @@ import { CheatMenuModal } from './CheatMenuModal.tsx';
 import { MultiplayerModal } from './MultiplayerModal.tsx';
 import { LevelEditorModal } from './LevelEditorModal.tsx';
 import { UpdatesModal, UpdatesModalFilter } from './UpdatesModal.tsx';
+import { LegalComplianceModal, LegalModalTab } from './LegalComplianceModal.tsx';
 import { AchievementsModal } from './AchievementsModal.tsx';
 import { SmwOverworldMap } from './SmwOverworldMap.tsx';
 import { WazzimaCommercialOverlay } from './WazzimaCommercialOverlay.tsx';
 import { EndingCreditsOverlay } from './EndingCreditsOverlay.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { OfflineIndicator } from './OfflineIndicator.tsx';
+import {
+  canPersistOptionalLocalData,
+  getLegalPrivacyPreferences,
+  LegalConsentStatus,
+  maskEmailForDisplay,
+  saveLegalPrivacyPreferences,
+} from '../game/legalCompliance.ts';
 import {
   LAST_COMMERCIAL_STORAGE_KEY,
   WazzimaCommercial,
@@ -122,9 +130,10 @@ import {
   LogIn,
   Upload,
   AlertTriangle,
+  Scale,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { signInWithGoogle, signOutGoogle, subscribeAuth } from '../firebase.ts';
+import { signInWithGoogle, signOutGoogle, subscribeAuth, syncUserPrivacyConsentToCloud } from '../firebase.ts';
 import {
   checkIsBureaucrat,
   fetchWorldOnlineStage,
@@ -2627,7 +2636,9 @@ export const GameCanvas: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(LAST_COMMERCIAL_STORAGE_KEY, activeCommercial.id);
+      if (canPersistOptionalLocalData()) {
+        localStorage.setItem(LAST_COMMERCIAL_STORAGE_KEY, activeCommercial.id);
+      }
     } catch {
       // Ignore storage errors in restricted environments
     }
@@ -2698,6 +2709,11 @@ export const GameCanvas: React.FC = () => {
   const [activeCommunityLevel, setActiveCommunityLevel] = useState<CommunityLevelRecord | null>(null);
   const [isUpdatesOpen, setIsUpdatesOpen] = useState(false);
   const [updatesFilter, setUpdatesFilter] = useState<UpdatesModalFilter>('all');
+  const [isLegalModalOpen, setIsLegalModalOpen] = useState(false);
+  const [legalModalTab, setLegalModalTab] = useState<LegalModalTab>('rules');
+  const [legalConsentStatus, setLegalConsentStatus] = useState<LegalConsentStatus>(
+    () => getLegalPrivacyPreferences().consentStatus
+  );
   const [isAchievementsOpen, setIsAchievementsOpen] = useState(false);
   const [achievements, setAchievements] = useState<AchievementProgressView[]>(() =>
     new AchievementManager().getViews()
@@ -2879,7 +2895,9 @@ export const GameCanvas: React.FC = () => {
     setTouchOverlayOnCanvas(prev => {
       const next = !prev;
       try {
-        localStorage.setItem('smb_touch_overlay_mode', String(next));
+        if (canPersistOptionalLocalData()) {
+          localStorage.setItem('smb_touch_overlay_mode', String(next));
+        }
       } catch {
         // ignore
       }
@@ -2891,7 +2909,9 @@ export const GameCanvas: React.FC = () => {
     setSmartTvMode(prev => {
       const next = !prev;
       try {
-        localStorage.setItem('smb_smart_tv_mode', String(next));
+        if (canPersistOptionalLocalData()) {
+          localStorage.setItem('smb_smart_tv_mode', String(next));
+        }
       } catch {
         // ignore
       }
@@ -2903,7 +2923,9 @@ export const GameCanvas: React.FC = () => {
     setSmartTvJumpWithUp(prev => {
       const next = !prev;
       try {
-        localStorage.setItem('smb_smart_tv_jump_up', String(next));
+        if (canPersistOptionalLocalData()) {
+          localStorage.setItem('smb_smart_tv_jump_up', String(next));
+        }
       } catch {
         // ignore
       }
@@ -2915,7 +2937,9 @@ export const GameCanvas: React.FC = () => {
     setSmartTvAutoRun(prev => {
       const next = !prev;
       try {
-        localStorage.setItem('smb_smart_tv_autorun', String(next));
+        if (canPersistOptionalLocalData()) {
+          localStorage.setItem('smb_smart_tv_autorun', String(next));
+        }
       } catch {
         // ignore
       }
@@ -3205,6 +3229,7 @@ export const GameCanvas: React.FC = () => {
         !isLevelEditorOpen &&
         !isCommunityOpen &&
         !isUpdatesOpen &&
+        !isLegalModalOpen &&
         !isAchievementsOpen;
       if (!canControlGameplay) {
         engine.controls.left = false;
@@ -3245,6 +3270,7 @@ export const GameCanvas: React.FC = () => {
       isLevelEditorOpen,
       isCommunityOpen,
       isUpdatesOpen,
+      isLegalModalOpen,
       isAchievementsOpen,
     ]
   );
@@ -3516,7 +3542,7 @@ export const GameCanvas: React.FC = () => {
   useEffect(() => {
     if (!smartTvMode || isCommercialOpen) return;
     const timer = window.setTimeout(() => {
-      if (isSettingsOpen || isLeaderboardOpen || isCheatMenuOpen || isMultiplayerOpen || isUpdatesOpen || isAchievementsOpen || isLevelEditorOpen || isCommunityOpen) {
+      if (isSettingsOpen || isLeaderboardOpen || isCheatMenuOpen || isMultiplayerOpen || isUpdatesOpen || isLegalModalOpen || isAchievementsOpen || isLevelEditorOpen || isCommunityOpen) {
         const dialog = document.querySelector<HTMLElement>('.fixed.inset-0.z-50');
         const firstBtn = dialog?.querySelector<HTMLElement>('button:not(:disabled)');
         firstBtn?.focus();
@@ -3553,6 +3579,7 @@ export const GameCanvas: React.FC = () => {
     isCheatMenuOpen,
     isMultiplayerOpen,
     isUpdatesOpen,
+    isLegalModalOpen,
     isAchievementsOpen,
     isLevelEditorOpen,
     isCommunityOpen,
@@ -3613,6 +3640,7 @@ export const GameCanvas: React.FC = () => {
           e.preventDefault();
           target?.blur();
           if (isCheatMenuOpen) setIsCheatMenuOpen(false);
+          else if (isLegalModalOpen) setIsLegalModalOpen(false);
           else if (isAchievementsOpen) setIsAchievementsOpen(false);
           else if (isUpdatesOpen) setIsUpdatesOpen(false);
           else if (isLeaderboardOpen) setIsLeaderboardOpen(false);
@@ -3631,6 +3659,7 @@ export const GameCanvas: React.FC = () => {
         isLevelEditorOpen ||
         isCommunityOpen ||
         isUpdatesOpen ||
+        isLegalModalOpen ||
         isAchievementsOpen ||
         isCheatMenuOpen;
 
@@ -3638,6 +3667,7 @@ export const GameCanvas: React.FC = () => {
         if (tv.isBack && !e.repeat) {
           e.preventDefault();
           if (isCheatMenuOpen) setIsCheatMenuOpen(false);
+          else if (isLegalModalOpen) setIsLegalModalOpen(false);
           else if (isAchievementsOpen) setIsAchievementsOpen(false);
           else if (isUpdatesOpen) setIsUpdatesOpen(false);
           else if (isLeaderboardOpen) setIsLeaderboardOpen(false);
@@ -4007,6 +4037,7 @@ export const GameCanvas: React.FC = () => {
     isLevelEditorOpen,
     isCommunityOpen,
     isUpdatesOpen,
+    isLegalModalOpen,
     isAchievementsOpen,
     isSmwMapOpen,
     smartTvMode,
@@ -4036,6 +4067,7 @@ export const GameCanvas: React.FC = () => {
       isLevelEditorOpen ||
       isCommunityOpen ||
       isUpdatesOpen ||
+      isLegalModalOpen ||
       isAchievementsOpen;
 
     if (
@@ -4124,6 +4156,7 @@ export const GameCanvas: React.FC = () => {
     isLevelEditorOpen,
     isCommunityOpen,
     isUpdatesOpen,
+    isLegalModalOpen,
     isAchievementsOpen,
     handleSelectAction,
   ]);
@@ -5593,11 +5626,82 @@ export const GameCanvas: React.FC = () => {
                 </div>
               </div>
 
-              {/* Compact Footer Attribution + Hidden Cheat Trigger */}
-              <div className="w-full max-w-xl flex flex-col items-center">
-                <p className="text-[10px] text-stone-500 font-mono leading-snug">
-                  Projeto não oficial de fãs (WazzimaGiygg). Jogo original pertence à Nintendo. Όχι, ο Χρόνος δεν είναι ο άρχοντας της γνώσης!
-                </p>
+              {/* Highlighted LGPD & Marco Civil Consent Notice (Art. 7º IX Marco Civil / Art. 8º LGPD) */}
+              {legalConsentStatus === 'pending' && (
+                <div className="w-full max-w-2xl mb-2 px-3 py-2 rounded-xl bg-emerald-950/90 border border-emerald-400/75 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-lg">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <Scale className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                    <p className="text-[10px] sm:text-[11px] font-mono text-emerald-100 leading-snug">
+                      <strong className="text-emerald-300">Privacidade (LGPD &amp; Marco Civil):</strong>{' '}
+                      Salvamos recordes/progresso no navegador apenas com seu consentimento. Login Google e nuvem são opcionais, sem cookies de anúncios ou retenção de IP.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = saveLegalPrivacyPreferences({
+                          consentStatus: 'accepted_all',
+                          allowLocalPersistence: true,
+                          allowPublicProfilePhoto: true,
+                          anonymizePublicName: false,
+                        });
+                        setLegalConsentStatus(next.consentStatus);
+                        if (authUser) void syncUserPrivacyConsentToCloud(next);
+                      }}
+                      className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-mono font-bold cursor-pointer"
+                    >
+                      Aceitar Tudo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = saveLegalPrivacyPreferences({
+                          consentStatus: 'essential_only',
+                          allowLocalPersistence: false,
+                          allowPublicProfilePhoto: false,
+                          anonymizePublicName: true,
+                        });
+                        setLegalConsentStatus(next.consentStatus);
+                        setSmwSaveSlots(loadSmwSaveSlots());
+                        if (authUser) void syncUserPrivacyConsentToCloud(next);
+                      }}
+                      className="px-2.5 py-1 rounded bg-sky-800 hover:bg-sky-700 border border-sky-400/60 text-sky-100 text-[10px] font-mono font-bold cursor-pointer"
+                    >
+                      Apenas Essencial
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLegalModalTab('privacy');
+                        setIsLegalModalOpen(true);
+                      }}
+                      className="px-2 py-1 rounded bg-stone-900 hover:bg-stone-800 border border-stone-600 text-stone-200 text-[10px] font-mono cursor-pointer"
+                    >
+                      Configurar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Compact Footer Attribution + LGPD/Marco Civil Link + Hidden Cheat Trigger */}
+              <div className="w-full max-w-2xl flex flex-col items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+                  <p className="text-[10px] text-stone-500 font-mono leading-snug">
+                    Projeto não oficial de fãs (WazzimaGiygg). Jogo original pertence à Nintendo. Όχι, ο Χρόνος δεν είναι ο άρχοντας της γνώσης!
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLegalModalTab('rules');
+                      setIsLegalModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-[10px] font-mono text-emerald-300 hover:text-emerald-200 underline underline-offset-2 cursor-pointer"
+                  >
+                    <Scale className="w-3 h-3" />
+                    <span>Privacidade · LGPD · Marco Civil</span>
+                  </button>
+                </div>
                 <input
                   type="text"
                   tabIndex={-1}
@@ -5720,6 +5824,17 @@ export const GameCanvas: React.FC = () => {
                 >
                   <ScrollText className="w-3.5 h-3.5 text-purple-300" />
                   NOVIDADES
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLegalModalTab('privacy');
+                    setIsLegalModalOpen(true);
+                  }}
+                  className="px-4 py-2.5 rounded-lg bg-emerald-950 hover:bg-emerald-900 border border-emerald-500/60 text-emerald-200 font-['Press_Start_2P',monospace] text-xs shadow flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Scale className="w-3.5 h-3.5 text-emerald-300" />
+                  PRIVACIDADE / LGPD
                 </button>
                 {isCustomLevelActive && (
                   <button
@@ -6587,7 +6702,7 @@ export const GameCanvas: React.FC = () => {
         currentEndlessSeedCode={stats.endlessSeedCode}
         onOpenCommunityMode={handleOpenCommunityMode}
         isSignedIn={Boolean(authUser)}
-        authDisplayName={authUser?.displayName || authUser?.email?.split('@')[0] || null}
+        authDisplayName={authUser?.displayName || maskEmailForDisplay(authUser?.email) || null}
         onSignInGoogle={async () => {
           const user = await signInWithGoogle();
           setAuthUser(user);
@@ -6604,6 +6719,10 @@ export const GameCanvas: React.FC = () => {
         onOpenDeveloperPage={() => {
           setIsSettingsOpen(false);
           setIsCheatMenuOpen(true);
+        }}
+        onOpenLegalModal={() => {
+          setLegalModalTab('privacy');
+          setIsLegalModalOpen(true);
         }}
       />
 
@@ -6781,6 +6900,36 @@ export const GameCanvas: React.FC = () => {
         isOpen={isUpdatesOpen}
         initialFilter={updatesFilter}
         onClose={() => setIsUpdatesOpen(false)}
+      />
+
+      {/* LGPD & Marco Civil da Internet Modal */}
+      <LegalComplianceModal
+        isOpen={isLegalModalOpen}
+        onClose={() => setIsLegalModalOpen(false)}
+        isSignedIn={Boolean(authUser)}
+        authUid={authUser?.uid ?? null}
+        authEmail={authUser?.email ?? null}
+        initialTab={legalModalTab}
+        onPrivacyPreferencesChanged={next => {
+          setLegalConsentStatus(next.consentStatus);
+          setSmwSaveSlots(loadSmwSaveSlots());
+        }}
+        onDataPurged={scope => {
+          setLegalConsentStatus('pending');
+          setSmwSaveSlots(loadSmwSaveSlots());
+          setSmwProgress(loadSmwBetaProgress());
+          setLastSavedRank(null);
+          if (engineRef.current) {
+            engineRef.current.resetLocalHighScore();
+            const cleared = engineRef.current.resetAchievements();
+            setAchievements(cleared);
+            setAchievementsSummary(engineRef.current.getAchievementSummary());
+            setStats({ ...engineRef.current.stats, highScore: 0, isNewHighScore: false });
+          }
+          if (scope === 'all') {
+            setIsBureaucrat(false);
+          }
+        }}
       />
 
       {/* Achievements Modal */}

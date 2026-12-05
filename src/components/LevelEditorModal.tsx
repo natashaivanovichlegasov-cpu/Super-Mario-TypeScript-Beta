@@ -112,6 +112,7 @@ import {
   TileType,
   WindMode,
 } from '../game/types.ts';
+import { EnemySpawnManager } from '../game/enemySpawnManager.ts';
 import {
   EDITOR_MAX_CARRYABLES,
   EDITOR_MAX_COINS,
@@ -1621,6 +1622,76 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         brush: { kind: 'enemy', enemyType: 'thwomp' },
         preview: () => atlas.thwompIdle,
       },
+      {
+        id: 'enemy_spike_top',
+        label: 'Spike Top (Espinho + Fogo)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'spike_top' },
+        preview: () => atlas.spikeTop1,
+      },
+      {
+        id: 'enemy_bob_omb',
+        label: 'Bob-omb (Explosivo)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'bob_omb' },
+        preview: () => atlas.bobOmb1,
+      },
+      {
+        id: 'enemy_para_goomba',
+        label: 'Para-Goomba (Alado)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'para_goomba' },
+        preview: () => atlas.paraGoomba1,
+      },
+      {
+        id: 'enemy_swoop',
+        label: 'Swoop (Morcego)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'swoop' },
+        preview: () => atlas.swoopHang,
+      },
+      {
+        id: 'enemy_pokey',
+        label: 'Pokey (Cacto Alto)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'pokey' },
+        preview: () => atlas.pokey1,
+      },
+      {
+        id: 'enemy_lakitu',
+        label: 'Lakitu (Nuvem Spiny)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'lakitu' },
+        preview: () => atlas.lakitu1,
+      },
+      {
+        id: 'enemy_magikoopa',
+        label: 'Magikoopa (Mago)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'magikoopa' },
+        preview: () => atlas.magikoopa1,
+      },
+      {
+        id: 'enemy_wiggler',
+        label: 'Wiggler (Fica Furiosa)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'wiggler' },
+        preview: () => atlas.wiggler1,
+      },
+      {
+        id: 'enemy_torpedo_ted',
+        label: 'Torpedo Ted (Aquático)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'torpedo_ted' },
+        preview: () => atlas.torpedoTed1,
+      },
+      {
+        id: 'enemy_boom_boom',
+        label: 'Boom Boom (Mini-Chefe 3HP)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'boom_boom' },
+        preview: () => atlas.boomBoom1,
+      },
 
       // Special Tools: Spawn, Yoshi, Goals, Eraser
       {
@@ -2025,17 +2096,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       }
 
       if (brush.kind === 'enemy') {
-        const isTall =
-          brush.enemyType === 'koopa' ||
-          brush.enemyType === 'red_koopa' ||
-          brush.enemyType === 'paratroopa' ||
-          brush.enemyType === 'hammer_bro' ||
-          brush.enemyType === 'dry_bones' ||
-          brush.enemyType === 'chargin_chuck' ||
-          brush.enemyType === 'rex';
-        const isLarge = brush.enemyType === 'bowser' || brush.enemyType === 'thwomp';
+        const { height: enemyHeight } = EnemySpawnManager.getEnemyDimensions(brush.enemyType);
         const spawnX = brush.enemyType === 'piranha' ? tx * 16 + 8 : tx * 16;
-        const spawnY = isTall || isLarge ? (ty + 1) * 16 - 24 : ty * 16;
+        const spawnY = enemyHeight > 16 ? (ty + 1) * 16 - enemyHeight : ty * 16;
         const remainingEnemies = currentLevel.enemies.filter(
           e => !(Math.abs(e.x - spawnX) < 12 && Math.abs(e.y - spawnY) < 16)
         ).length;
@@ -2397,21 +2460,13 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         }
 
         if (brush.kind === 'enemy') {
-          const isTall =
-            brush.enemyType === 'koopa' ||
-            brush.enemyType === 'red_koopa' ||
-            brush.enemyType === 'paratroopa' ||
-            brush.enemyType === 'hammer_bro' ||
-            brush.enemyType === 'dry_bones' ||
-            brush.enemyType === 'chargin_chuck' ||
-            brush.enemyType === 'rex';
-          const isLarge = brush.enemyType === 'bowser' || brush.enemyType === 'thwomp';
+          const { height: enemyHeight } = EnemySpawnManager.getEnemyDimensions(brush.enemyType);
           let spawnX = tx * 16;
           let spawnY = ty * 16;
           if (brush.enemyType === 'piranha') {
             spawnX = tx * 16 + 8;
-          } else if (isTall || isLarge) {
-            spawnY = (ty + 1) * 16 - 24;
+          } else if (enemyHeight > 16) {
+            spawnY = Math.max(0, (ty + 1) * 16 - enemyHeight);
           }
           draft.enemies = draft.enemies.filter(
             e => !(Math.abs(e.x - spawnX) < 12 && Math.abs(e.y - spawnY) < 16)
@@ -3865,6 +3920,42 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             break;
           case 'thwomp':
             sprite = atlas.thwompIdle;
+            w = 24;
+            h = 24;
+            break;
+          case 'spike_top':
+            sprite = atlas.spikeTop1;
+            break;
+          case 'bob_omb':
+            sprite = atlas.bobOmb1;
+            break;
+          case 'para_goomba':
+            sprite = atlas.paraGoomba1;
+            break;
+          case 'swoop':
+            sprite = atlas.swoopHang;
+            break;
+          case 'pokey':
+            sprite = atlas.pokey1;
+            h = 32;
+            break;
+          case 'lakitu':
+            sprite = atlas.lakitu1;
+            h = 24;
+            break;
+          case 'magikoopa':
+            sprite = atlas.magikoopa1;
+            h = 24;
+            break;
+          case 'wiggler':
+            sprite = atlas.wiggler1;
+            w = 24;
+            break;
+          case 'torpedo_ted':
+            sprite = atlas.torpedoTed1;
+            break;
+          case 'boom_boom':
+            sprite = atlas.boomBoom1;
             w = 24;
             h = 24;
             break;

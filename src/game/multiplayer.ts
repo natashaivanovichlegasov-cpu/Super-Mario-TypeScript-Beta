@@ -24,6 +24,12 @@ import {
   updatePreferredCharacter,
 } from '../firebase.ts';
 import {
+  canPersistOptionalLocalData,
+  getSafePublicDisplayName,
+  getSafePublicPhotoUrl,
+  sanitizePublicTextForLgpdAndMarcoCivil,
+} from './legalCompliance.ts';
+import {
   FirebaseRoomSummary,
   FirebaseUserSummary,
   LevelData,
@@ -302,12 +308,16 @@ export class MultiplayerClient {
 
     this.unsubAuth = subscribeAuth((user: User | null) => {
       if (user) {
-        const displayName = (user.displayName || user.email?.split('@')[0] || 'Jogador').slice(0, 32);
+        const displayName = getSafePublicDisplayName({
+          displayName: user.displayName,
+          fallback: 'Jogador',
+          maxLength: 32,
+        });
         this.authUser = {
           uid: user.uid,
           displayName,
           email: user.email || '',
-          photoUrl: /^https:\/\/.+/i.test((user.photoURL || '').trim()) ? (user.photoURL || '').trim().slice(0, 300) : '',
+          photoUrl: getSafePublicPhotoUrl(user.photoURL),
         };
         this.playerId = user.uid;
         if (this.playerName === 'WazzimaGiygg' || this.playerName === 'Mario') {
@@ -567,7 +577,7 @@ export class MultiplayerClient {
       if (nextHz !== this.syncRateHz) {
         this.syncRateHz = nextHz;
         syncRateUpdated = true;
-        if (typeof window !== 'undefined') {
+        if (typeof window !== 'undefined' && canPersistOptionalLocalData()) {
           try {
             window.localStorage.setItem(SYNC_RATE_STORAGE_KEY, String(nextHz));
           } catch {
@@ -579,7 +589,7 @@ export class MultiplayerClient {
     if (options.adaptiveScaling !== undefined && options.adaptiveScaling !== this.adaptiveScaling) {
       this.adaptiveScaling = options.adaptiveScaling;
       syncRateUpdated = true;
-      if (typeof window !== 'undefined') {
+      if (typeof window !== 'undefined' && canPersistOptionalLocalData()) {
         try {
           window.localStorage.setItem(ADAPTIVE_SCALING_STORAGE_KEY, String(options.adaptiveScaling));
         } catch {
@@ -1270,8 +1280,12 @@ export class MultiplayerClient {
     return {
       uid: this.authUser?.uid || this.playerId,
       roomId: this.roomId,
-      name: (this.playerName || this.authUser?.displayName || 'Jogador').slice(0, 32),
-      photoUrl: /^https:\/\/.+/i.test((this.authUser?.photoUrl || '').trim()) ? (this.authUser?.photoUrl || '').trim().slice(0, 300) : '',
+      name: getSafePublicDisplayName({
+        displayName: this.playerName || this.authUser?.displayName,
+        fallback: 'Jogador',
+        maxLength: 32,
+      }),
+      photoUrl: getSafePublicPhotoUrl(this.authUser?.photoUrl),
       character: this.character,
       x: Number(clamp(e?.marioX ?? 40, -100, 20000).toFixed(1)),
       y: Number(clamp(e?.marioY ?? 192, -200, 1000).toFixed(1)),
@@ -2406,7 +2420,7 @@ export class MultiplayerClient {
   }
 
   public async sendChatMessage(text: string) {
-    const clean = text.trim().slice(0, 120);
+    const clean = sanitizePublicTextForLgpdAndMarcoCivil(text, 120);
     if (!this.connected || !clean) return;
     this.touchRoomActivity();
 
@@ -2427,7 +2441,11 @@ export class MultiplayerClient {
       await setDoc(doc(db, 'rooms', this.roomId, 'messages', msgId), {
         uid: this.authUser.uid,
         roomId: this.roomId,
-        name: (this.playerName || this.authUser.displayName).slice(0, 32),
+        name: getSafePublicDisplayName({
+          displayName: this.playerName || this.authUser.displayName,
+          fallback: 'Jogador',
+          maxLength: 32,
+        }),
         character: this.character,
         text: clean,
         createdAt: serverTimestamp(),

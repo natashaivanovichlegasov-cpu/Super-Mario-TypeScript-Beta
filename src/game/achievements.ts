@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { canPersistOptionalLocalData } from './legalCompliance.ts';
+
 export type AchievementMetric =
   | 'goombas_defeated'
   | 'level_clear_under_60s'
@@ -210,9 +212,23 @@ export class AchievementManager {
   private persist(): void {
     try {
       if (!this.storage) return;
+      const isGlobalLocalStorage =
+        typeof localStorage !== 'undefined' && this.storage === localStorage;
+      if (isGlobalLocalStorage && !canPersistOptionalLocalData()) {
+        return;
+      }
       this.storage.setItem(ACHIEVEMENTS_STORAGE_KEY, JSON.stringify(this.state));
     } catch {
       // Ignore quota/storage errors in headless or restricted environments
+    }
+  }
+
+  public clearAll(): void {
+    this.state = createEmptyAchievementsState();
+    try {
+      this.storage?.removeItem(ACHIEVEMENTS_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
     }
   }
 

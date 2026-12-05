@@ -158,6 +158,7 @@ import {
   getLocalRepositoryStageTemplate,
   getLocalRepositoryWorldTemplate,
   getCanonicalWorldOnlineStageChoices,
+  buildWorldOnlineStageDocData,
   buildWorldOnlineWorldDocData,
   findNestedArrayPath,
   stripUndefinedDeep,
@@ -263,6 +264,25 @@ import {
   getCreditsTimingForDuration,
   resolveCreditsPhase,
 } from '../src/game/creditsData.ts';
+import {
+  ALL_GAME_LOCAL_STORAGE_KEYS,
+  buildPortableUserDataExportBundle,
+  canPersistOptionalLocalData,
+  GAME_DATA_INVENTORY,
+  getLegalPrivacyPreferences,
+  getSafePublicDisplayName,
+  getSafePublicPhotoUrl,
+  LEGAL_COMPLIANCE_RULES,
+  LEGAL_POLICY_VERSION,
+  LEGAL_PRIVACY_STORAGE_KEY,
+  maskEmailForDisplay,
+  OPTIONAL_GAME_LOCAL_STORAGE_KEYS,
+  purgeAllLocalGameData,
+  resetLegalPrivacyPreferencesForTest,
+  sanitizePublicTextForLgpdAndMarcoCivil,
+  saveLegalPrivacyPreferences,
+} from '../src/game/legalCompliance.ts';
+import { clearHighScores, getHighScores, saveNewScore } from '../src/game/scoreboard.ts';
 import { buildStraightPathSvgData } from '../src/components/Smb3WorldBoardSvg.tsx';
 import { GAME_UPDATES } from '../src/components/UpdatesModal.tsx';
 import {
@@ -1366,7 +1386,11 @@ async function runFirebaseAndPolicyIntegrityTests() {
       assert.ok(rules.includes(`'${key}'`), `Missing UserProfile key ${key} in firestore.rules`);
     }
     assert.ok(firebaseTs.includes('signInWithPopup(auth, googleProvider)'));
-    assert.ok(firebaseTs.includes("affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredCharacter', 'updatedAt'])") || rules.includes("affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredCharacter', 'updatedAt'])"));
+    assert.ok(
+      rules.includes("'displayName', 'photoUrl', 'preferredCharacter'") &&
+        rules.includes("'lgpdConsentStatus', 'lgpdConsentVersion', 'lgpdConsentAt'") &&
+        rules.includes("'allowPublicPhoto', 'anonymizePublicName', 'updatedAt'")
+    );
 
     // 3. RoomPlayer 23 keys in blueprint vs rules vs multiplayer.ts buildPlayerDocPayload
     const playerKeys = Object.keys(blueprint.entities.RoomPlayer.properties);
@@ -8861,6 +8885,733 @@ async function main() {
     engine.controls.down = false;
     engine.killMario(false);
     engine.render(trackingCtx);
+  });
+
+  await test('R1.04.LG.1: Catálogo de Regras da LGPD e Marco Civil da Internet + Inventário de Dados completos', () => {
+    assert.ok(LEGAL_POLICY_VERSION.length >= 4);
+    const lgpdRules = LEGAL_COMPLIANCE_RULES.filter(r => r.law === 'LGPD');
+    const marcoRules = LEGAL_COMPLIANCE_RULES.filter(r => r.law === 'Marco Civil');
+    assert.ok(lgpdRules.length >= 4, 'Deve documentar princípios, consentimento, direitos e segurança da LGPD');
+    assert.ok(marcoRules.length >= 4, 'Deve documentar transparência, sigilo, neutralidade e moderação do Marco Civil');
+
+    const allArticles = LEGAL_COMPLIANCE_RULES.map(r => r.article).join(' | ');
+    for (const expectedRef of ['Art. 6º', 'Art. 7º', 'Art. 18', 'Art. 46', 'Art. 9º', 'Arts. 19 e 21']) {
+      assert.ok(allArticles.includes(expectedRef), `Referência legal obrigatória ausente: ${expectedRef}`);
+    }
+
+    assert.ok(GAME_DATA_INVENTORY.some(e => e.location.includes('localStorage')));
+    assert.ok(GAME_DATA_INVENTORY.some(e => e.location.includes('Firestore')));
+    assert.ok(GAME_DATA_INVENTORY.some(e => e.location.includes('WebSocket')));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.04.LG.1'));
+  });
+
+  await test('R1.04.LG.1: Mascaramento de e-mail, anonimização e sanitização contra vazamento de PII (e-mail/CPF/HTML)', () => {
+    resetLegalPrivacyPreferencesForTest();
+
+    assert.equal(maskEmailForDisplay('natasha@example.com'), 'na***@example.com');
+    assert.equal(maskEmailForDisplay('a@b.com'), 'a***@b.com');
+    assert.equal(maskEmailForDisplay(null), '');
+
+    assert.equal(
+      getSafePublicDisplayName({ displayName: 'usuario@dominio.com', anonymize: false }),
+      'usuario',
+      'Nunca deve expor o domínio de e-mail como nome público'
+    );
+    assert.equal(
+      getSafePublicDisplayName({ displayName: 'WazzimaPlayer', anonymize: true }),
+      'Jogador Anônimo'
+    );
+
+    assert.equal(getSafePublicPhotoUrl('https://example.com/avatar.png', false), '');
+    assert.equal(
+      getSafePublicPhotoUrl('https://example.com/avatar.png', true),
+      'https://example.com/avatar.png'
+    );
+    assert.equal(getSafePublicPhotoUrl('javascript:alert(1)', true), '');
+
+    const dirtyText = 'Contato: fulano.teste@example.org | CPF 123.456.789-00 <script>alert(1)</script>';
+    const cleanText = sanitizePublicTextForLgpdAndMarcoCivil(dirtyText, 140);
+    assert.ok(!cleanText.includes('fulano.teste@example.org'));
+    assert.ok(!cleanText.includes('123.456.789-00'));
+    assert.ok(!cleanText.includes('<script>'));
+    assert.ok(cleanText.includes('[e-mail ocultado]'));
+    assert.ok(cleanText.includes('[cpf ocultado]'));
+
+    // Publicação de fase comunitária e MIDI respeitam sanitização e anonimato por padrão
+    saveLegalPrivacyPreferences({
+      consentStatus: 'essential_only',
+      allowLocalPersistence: true,
+      allowPublicProfilePhoto: false,
+      anonymizePublicName: true,
+    });
+    const lvl = createBlankCustomLevel('Fase fulano@example.org <ok>', 'overworld', 60);
+    const docData = buildCommunityLevelDocument(
+      lvl,
+      { uid: 'u1', displayName: 'Pessoa Real', photoUrl: 'https://example.com/a.png' },
+      { levelId: 'lvl_lgpd_test_1', description: 'CPF 111.222.333-44' }
+    );
+    assert.equal(docData.authorName, 'Jogador Anônimo');
+    assert.equal(docData.authorPhotoUrl, '');
+    assert.ok(!docData.title.includes('fulano@example.org'));
+    assert.ok(!docData.description.includes('111.222.333-44'));
+
+    const midiDoc = buildCloudMidiTrackDocument(
+      {
+        name: 'Track',
+        bpm: 120,
+        durationSec: 4,
+        experimental: true,
+        notes: [{ t: 0, d: 0.2, m: 60, v: 0.7, r: 0 }],
+      },
+      { uid: 'u1', displayName: 'secret@example.com' },
+      { trackId: 'midi_lgpd_test_1', titleOverride: 'Tema 999.888.777-66' }
+    );
+    assert.equal(midiDoc.ownerName, 'Jogador Anônimo');
+    assert.ok(!midiDoc.title.includes('999.888.777-66'));
+
+    resetLegalPrivacyPreferencesForTest();
+  });
+
+  await test('R1.04.LG.1: Bloqueio por Consentimento "Apenas Essencial", Portabilidade JSON e Eliminação Local', () => {
+    const storeMap = new Map<string, string>();
+    const memoryStorage: Storage = {
+      get length() {
+        return storeMap.size;
+      },
+      clear: () => storeMap.clear(),
+      getItem: (k: string) => (storeMap.has(k) ? storeMap.get(k)! : null),
+      key: (i: number) => Array.from(storeMap.keys())[i] ?? null,
+      removeItem: (k: string) => {
+        storeMap.delete(k);
+      },
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, String(v));
+      },
+    };
+
+    const prevGlobalStorage = (globalThis as any).localStorage;
+    const prevWindow = (globalThis as any).window;
+    (globalThis as any).localStorage = memoryStorage;
+    (globalThis as any).window = { ...(prevWindow || {}), localStorage: memoryStorage };
+
+    try {
+      resetLegalPrivacyPreferencesForTest();
+
+      // 1. Com consentimento aceito, dados opcionais persistem normalmente
+      saveLegalPrivacyPreferences(
+        {
+          consentStatus: 'accepted_all',
+          allowLocalPersistence: true,
+          allowPublicProfilePhoto: true,
+          anonymizePublicName: false,
+        },
+        memoryStorage
+      );
+      assert.equal(canPersistOptionalLocalData(memoryStorage), true);
+
+      const saved = saveNewScore(2500, 12, '1-1', 'WAZZIMA');
+      assert.ok(saved.scores.length === 1);
+      assert.equal(getHighScores().length, 1);
+
+      const slots = saveSmwToSlot(0, {
+        selectedIslandId: 'wikiworld',
+        selectedNodeId: 'wiki-1-overworld',
+        clearedNodeIds: ['wiki-1-overworld'],
+        storySeen: true,
+        yellowSwitchUnlocked: false,
+      });
+      assert.ok(slots[0] !== null);
+
+      const am = new AchievementManager();
+      am.recordMetric('coins_collected', 10);
+      assert.ok(storeMap.has('smb_achievements_v1'));
+
+      // 2. Portabilidade JSON inclui preferências e snapshot local antes da limpeza
+      const exportRaw = buildPortableUserDataExportBundle({ storage: memoryStorage });
+      const exportJson = JSON.parse(exportRaw);
+      assert.equal(exportJson.schema, 'super-mario-typescript-lgpd-portabilidade-v1');
+      assert.equal(exportJson.privacyPreferences.consentStatus, 'accepted_all');
+      assert.ok(exportJson.localData.smb_high_scores_v1);
+      assert.ok(exportJson.localData.smb_smw_save_slots_v1);
+
+      // 3. Trocar para "Apenas Essencial" remove chaves opcionais e bloqueia futuras gravações
+      const minPrefs = saveLegalPrivacyPreferences(
+        {
+          consentStatus: 'essential_only',
+          allowLocalPersistence: false,
+          allowPublicProfilePhoto: false,
+          anonymizePublicName: true,
+        },
+        memoryStorage
+      );
+      assert.equal(minPrefs.allowLocalPersistence, false);
+      assert.equal(canPersistOptionalLocalData(memoryStorage), false);
+      for (const optKey of OPTIONAL_GAME_LOCAL_STORAGE_KEYS) {
+        assert.equal(storeMap.has(optKey), false, `Chave opcional deveria ter sido removida: ${optKey}`);
+      }
+      assert.equal(storeMap.has(LEGAL_PRIVACY_STORAGE_KEY), true);
+
+      // Tentativas posteriores de gravar score/slots/conquistas não persistem no navegador
+      saveNewScore(9999, 50, '1-4', 'TESTE');
+      assert.equal(getHighScores().length, 0);
+      assert.equal(storeMap.has('smb_high_scores_v1'), false);
+
+      saveSmwToSlot(1, {
+        selectedIslandId: 'wikiworld',
+        selectedNodeId: 'wiki-2-caverna',
+        clearedNodeIds: [],
+        storySeen: true,
+        yellowSwitchUnlocked: false,
+      });
+      assert.equal(storeMap.has('smb_smw_save_slots_v1'), false);
+
+      am.recordMetric('coins_collected', 99);
+      assert.equal(storeMap.has('smb_achievements_v1'), false);
+
+      // 4. Limpeza total remove inclusive preferências e restaura estado inicial
+      clearHighScores();
+      purgeAllLocalGameData(memoryStorage);
+      for (const k of ALL_GAME_LOCAL_STORAGE_KEYS) {
+        assert.equal(storeMap.has(k), false);
+      }
+      assert.equal(getLegalPrivacyPreferences(memoryStorage).consentStatus, 'pending');
+    } finally {
+      resetLegalPrivacyPreferencesForTest();
+      if (prevGlobalStorage === undefined) delete (globalThis as any).localStorage;
+      else (globalThis as any).localStorage = prevGlobalStorage;
+      if (prevWindow === undefined) delete (globalThis as any).window;
+      else (globalThis as any).window = prevWindow;
+    }
+  });
+
+  await test('R1.04.LG.1: Integração completa em Firestore Rules, Blueprint, Client SDK, Servidor e UI', () => {
+    const blueprint = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8')
+    );
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    const firebaseSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/firebase.ts'), 'utf8');
+    const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf8');
+    const modalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LegalComplianceModal.tsx'), 'utf8');
+    const communityUiSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/CommunityLevelsModal.tsx'), 'utf8');
+    const mpUiSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MultiplayerModal.tsx'), 'utf8');
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+
+    assert.ok(blueprint.entities?.ContentReport);
+    assert.ok(blueprint.firestore?.['/content_reports/{reportId}']);
+    assert.ok(blueprint.entities?.UserProfile?.properties?.lgpdConsentStatus);
+
+    assert.ok(rulesSrc.includes('function isValidContentReport(data)'));
+    assert.ok(rulesSrc.includes('match /content_reports/{reportId}'));
+
+    assert.ok(firebaseSrc.includes('emailMasked:'));
+    assert.ok(!firebaseSrc.includes('provider.email'));
+    assert.ok(firebaseSrc.includes('syncUserPrivacyConsentToCloud'));
+
+    assert.ok(serverSrc.includes('Referrer-Policy'));
+    assert.ok(serverSrc.includes('Permissions-Policy'));
+    assert.ok(serverSrc.includes('/api/legal-notice'));
+    assert.ok(serverSrc.includes('sanitizeWsPublicText'));
+
+    assert.ok(modalSrc.includes('buildPortableUserDataExportBundle'));
+    assert.ok(modalSrc.includes('purgeAllUserCloudData'));
+    assert.ok(communityUiSrc.includes('submitContentReport'));
+    assert.ok(mpUiSrc.includes('maskEmailForDisplay'));
+    assert.ok(canvasSrc.includes('LegalComplianceModal'));
+    assert.ok(canvasSrc.includes('Apenas Essencial'));
+  });
+
+  await test('World Online: payload de smw-wiki-1-secret e mapas canônicos aderem estritamente a firestore.rules e firebase-blueprint.json', () => {
+    const blueprint = JSON.parse(
+      fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8')
+    );
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    const schema = blueprint.entities?.WorldOnlineStage;
+    assert.ok(schema, 'WorldOnlineStage deve existir em firebase-blueprint.json');
+    const requiredKeys: string[] = schema.required || [];
+    const allowedKeys = new Set<string>(Object.keys(schema.properties || {}));
+    const validThemes = new Set<string>(schema.properties?.theme?.enum || []);
+
+    const secretTpl = getLocalRepositoryStageTemplate('smw-wiki-1-secret');
+    assert.ok(secretTpl, 'Template local smw-wiki-1-secret deve existir');
+    const secretDoc = buildWorldOnlineStageDocData('smw-wiki-1-secret', secretTpl, {
+      sourceFilename: 'smw-wiki-1-secret.json',
+      uploadedByUid: 'test-bureaucrat-uid',
+      createdAt: { _sentinel: 'serverTimestamp' },
+      updatedAt: { _sentinel: 'serverTimestamp' },
+    }) as Record<string, any>;
+
+    for (const reqKey of requiredKeys) {
+      assert.ok(reqKey in secretDoc, `Campo obrigatório ausente em smw-wiki-1-secret: ${reqKey}`);
+    }
+    for (const k of Object.keys(secretDoc)) {
+      assert.ok(allowedKeys.has(k), `Campo não permitido em smw-wiki-1-secret: ${k}`);
+    }
+    assert.equal(secretDoc.mapKey, 'smw-wiki-1-secret');
+    assert.equal(secretDoc.height, 15);
+    assert.ok(secretDoc.width >= 20 && secretDoc.width <= 720);
+    assert.ok(validThemes.has(secretDoc.theme));
+    assert.ok(secretDoc.musicTrack.length >= 1 && secretDoc.musicTrack.length <= 24);
+    assert.ok(secretDoc.levelPayload.blocks.length <= 6400);
+
+    // Garante sanitização defensiva de musicTrack em branco e tema desconhecido
+    const edgeStage = createSmwWiki1SecretRoom();
+    (edgeStage as any).musicTrack = '   ';
+    (edgeStage as any).theme = 'tema_desconhecido';
+    const edgeDoc = buildWorldOnlineStageDocData('smw-wiki-1-secret', edgeStage, {
+      uploadedByUid: 'test-bureaucrat-uid',
+      createdAt: 1,
+      updatedAt: 1,
+    }) as Record<string, any>;
+    assert.equal(edgeDoc.musicTrack, 'auto');
+    assert.equal(edgeDoc.theme, 'overworld');
+
+    // Valida todos os estágios do registro oficial World Online
+    for (const reg of WORLD_STAGE_JSON_REGISTRY) {
+      const key = normalizeWorldOnlineKey(reg.key);
+      const tpl = getLocalRepositoryStageTemplate(key);
+      assert.ok(tpl, `Template ausente para ${key}`);
+      const doc = buildWorldOnlineStageDocData(key, tpl, {
+        sourceFilename: reg.filename,
+        uploadedByUid: 'test-bureaucrat-uid',
+        createdAt: 1,
+        updatedAt: 1,
+      }) as Record<string, any>;
+      for (const reqKey of requiredKeys) {
+        assert.ok(reqKey in doc, `${key}: campo obrigatório ausente ${reqKey}`);
+      }
+      for (const k of Object.keys(doc)) {
+        assert.ok(allowedKeys.has(k), `${key}: campo extra ${k}`);
+      }
+      assert.ok(rulesSrc.includes("match /world_online_stages/{mapKey}"));
+    }
+  });
+
+  await test('R1.05.EN.10: 10 novos inimigos e oponentes no jogo, editor, sprites e JSON round-trip', async () => {
+    const tenNewEnemies: (
+      | 'spike_top'
+      | 'bob_omb'
+      | 'para_goomba'
+      | 'swoop'
+      | 'pokey'
+      | 'lakitu'
+      | 'magikoopa'
+      | 'wiggler'
+      | 'torpedo_ted'
+      | 'boom_boom'
+    )[] = [
+      'spike_top',
+      'bob_omb',
+      'para_goomba',
+      'swoop',
+      'pokey',
+      'lakitu',
+      'magikoopa',
+      'wiggler',
+      'torpedo_ted',
+      'boom_boom',
+    ];
+
+    // 1. SpriteAtlas possui todos os novos sprites (27 canvases)
+    const atlas = SpriteAtlas.get();
+    const expectedSpriteFields: (keyof SpriteAtlas)[] = [
+      'spikeTop1',
+      'spikeTop2',
+      'bobOmb1',
+      'bobOmb2',
+      'bobOmbLit1',
+      'bobOmbLit2',
+      'paraGoomba1',
+      'paraGoomba2',
+      'swoopHang',
+      'swoopFly1',
+      'swoopFly2',
+      'pokey1',
+      'pokey2',
+      'lakitu1',
+      'lakitu2',
+      'magikoopa1',
+      'magikoopaCast',
+      'wiggler1',
+      'wiggler2',
+      'wigglerAngry1',
+      'wigglerAngry2',
+      'torpedoTed1',
+      'torpedoTed2',
+      'boomBoom1',
+      'boomBoom2',
+      'boomBoomSpin',
+    ];
+    for (const field of expectedSpriteFields) {
+      assert.ok(atlas[field], `SpriteAtlas deve possuir ${String(field)}`);
+    }
+
+    // 2. Dimensões, DEBUG_PLACEABLES, LevelEditorModal, EndingCreditsOverlay, UpdatesModal & JSON round-trip
+    const debugIds = new Set(GameEngine.DEBUG_PLACEABLES.map(p => p.id));
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    const creditsOverlaySrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/EndingCreditsOverlay.tsx'),
+      'utf8'
+    );
+    const updatesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/UpdatesModal.tsx'), 'utf8');
+    assert.ok(updatesSrc.includes('R1.05.EN.10'));
+
+    const levelWithAllTen = createBlankCustomLevel('DEZ INIMIGOS', 'castle', 50);
+    levelWithAllTen.enemies = tenNewEnemies.map((type, idx) => ({
+      type,
+      x: 120 + idx * 32,
+      y: type === 'pokey' ? 176 : type === 'lakitu' || type === 'swoop' ? 48 : 192,
+      facing: 'left' as const,
+    }));
+
+    const roundTripped = parseImportedLevelFile(serializeLevelToFileJson(levelWithAllTen));
+    assert.equal(roundTripped.enemies.length, 10, 'Todos os 10 novos inimigos devem sobreviver ao export/import JSON');
+
+    const worldDoc = buildWorldOnlineStageDocData('custom-10-enemies', levelWithAllTen, {
+      uploadedByUid: 'test-uid',
+      createdAt: 1,
+      updatedAt: 1,
+    }) as Record<string, any>;
+    assert.equal(worldDoc.levelPayload.enemies.length, 10);
+
+    for (const et of tenNewEnemies) {
+      assert.ok(debugIds.has(et), `DEBUG_PLACEABLES deve conter ${et}`);
+      assert.ok(editorSrc.includes(`'${et}'`), `LevelEditorModal deve conter ${et}`);
+      assert.ok(creditsOverlaySrc.includes(`case '${et}':`), `EndingCreditsOverlay deve mapear ${et}`);
+      assert.ok(roundTripped.enemies.some(e => e.type === et), `JSON round-trip deve preservar ${et}`);
+
+      const dims = EnemySpawnManager.getEnemyDimensions(et);
+      const lvl = createBlankCustomLevel(`SPAWN ${et}`, et === 'torpedo_ted' ? 'underwater' : 'overworld', 40);
+      lvl.enemies = [{ type: et, x: 160, y: 192, facing: 'left' }];
+      const eng = createFreshEngine();
+      eng.playCustomLevel(lvl, false);
+      eng.intermissionTimer = 0;
+      const spawned = eng.enemies.find(e => e.type === et);
+      assert.ok(spawned, `${et} deve spawnar corretamente na engine`);
+      assert.equal(spawned!.width, dims.width);
+      assert.equal(spawned!.height, dims.height);
+      if (et === 'boom_boom') {
+        assert.equal(spawned!.hp, 3, 'Boom Boom deve iniciar com 3 HP');
+      }
+      if (et === 'swoop') {
+        assert.equal(spawned!.swoopPhase, 'hanging');
+      }
+    }
+
+    // 3. Spike Top, Pokey e Torpedo Ted: Spin Jump quica seguro, pulo normal machuca; fireball só derrota Pokey
+    for (const spinyLike of ['spike_top', 'pokey', 'torpedo_ted'] as const) {
+      const eng = createFreshEngine();
+      eng.playCustomLevel(createBlankCustomLevel(`SPIN ${spinyLike}`, 'overworld', 40), false);
+      eng.intermissionTimer = 0;
+      assert.equal(eng.isSpinBounceProtectedEnemy(spinyLike), true);
+      const dims = EnemySpawnManager.getEnemyDimensions(spinyLike);
+      eng.marioPower = 'super';
+      eng.enemies = [
+        {
+          id: 8001,
+          type: spinyLike,
+          x: 160,
+          y: 208 - dims.height,
+          vx: -0.6,
+          vy: 0,
+          width: dims.width,
+          height: dims.height,
+          alive: true,
+          state: 'walk',
+          stateTimer: 0,
+          facing: 'left',
+          animFrame: 0,
+          animTimer: 0,
+        },
+      ];
+      eng.marioX = 160;
+      eng.marioY = 208 - dims.height - 32;
+      eng.marioGrounded = false;
+      eng.marioVy = 2.6;
+      eng.isSpinJumping = true;
+      stepEngine(eng, 3);
+      assert.equal(eng.marioPower, 'super', `Spin Jump em ${spinyLike} não deve dar dano`);
+      assert.ok(eng.marioVy < 0, `Spin Jump em ${spinyLike} deve quicar para cima`);
+
+      // Teste de fireball
+      const fbEng = createFreshEngine();
+      fbEng.playCustomLevel(createBlankCustomLevel(`FB ${spinyLike}`, 'overworld', 40), false);
+      fbEng.intermissionTimer = 0;
+      fbEng.enemies = [
+        {
+          id: 8002,
+          type: spinyLike,
+          x: 160,
+          y: 208 - dims.height,
+          vx: 0,
+          vy: 0,
+          width: dims.width,
+          height: dims.height,
+          alive: true,
+          state: 'walk',
+          stateTimer: 0,
+          facing: 'left',
+          animFrame: 0,
+          animTimer: 0,
+        },
+      ];
+      fbEng.fireballs = [
+        { id: 1, x: 158, y: 208 - Math.floor(dims.height / 2), vx: 3, vy: 0, alive: true, exploding: false, explodeTimer: 0 },
+      ];
+      stepEngine(fbEng, 3);
+      if (spinyLike === 'pokey') {
+        assert.equal(fbEng.enemies.filter(e => e.alive).length, 0, 'Pokey deve ser derrotado por fireball');
+      } else {
+        assert.equal(fbEng.enemies[0].alive, true, `${spinyLike} deve ser imune a fireball`);
+      }
+    }
+
+    // 4. Bob-omb: pisão acende pavio (120 frames); ao zerar detona quebrando tijolo próximo e derrotando inimigo
+    const bobLvl = createBlankCustomLevel('BOB TEST', 'overworld', 40);
+    // Coloca tijolo em tx=11, ty=12 (x=176..192, y=192..208) adjacente ao Bob-omb
+    bobLvl.tiles[12][11] = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    const bobEng = createFreshEngine();
+    bobEng.playCustomLevel(bobLvl, false);
+    bobEng.intermissionTimer = 0;
+    bobEng.enemies = [
+      {
+        id: 8010,
+        type: 'bob_omb',
+        x: 160,
+        y: 192,
+        vx: -0.5,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+      {
+        id: 8011,
+        type: 'goomba',
+        x: 140,
+        y: 192,
+        vx: 0,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+    ];
+    bobEng.marioX = 160;
+    bobEng.marioY = 174;
+    bobEng.marioGrounded = false;
+    bobEng.marioVy = 2.6;
+    stepEngine(bobEng, 3);
+    const litBomb = bobEng.enemies.find(e => e.id === 8010);
+    assert.ok(litBomb && litBomb.state === 'shell_idle', 'Pisão deve acender o pavio do Bob-omb');
+    // Afasta o Mario para não interferir e avança até o fim do pavio
+    bobEng.marioX = 48;
+    bobEng.marioY = 176;
+    litBomb!.stateTimer = 2;
+    stepEngine(bobEng, 4);
+    assert.equal(bobEng.level.tiles[12][11], null, 'Explosão do Bob-omb deve quebrar bloco brick adjacente');
+    assert.equal(bobEng.enemies.some(e => e.id === 8011 && e.alive), false, 'Explosão do Bob-omb deve derrotar inimigo no raio');
+
+    // 5. Para-Goomba perde as asas e vira Goomba no 1º pisão
+    const pgEng = createFreshEngine();
+    pgEng.playCustomLevel(createBlankCustomLevel('PARA GOOMBA', 'overworld', 40), false);
+    pgEng.intermissionTimer = 0;
+    pgEng.enemies = [
+      {
+        id: 8020,
+        type: 'para_goomba',
+        x: 160,
+        y: 192,
+        vx: -0.6,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+    ];
+    pgEng.marioX = 160;
+    pgEng.marioY = 174;
+    pgEng.marioGrounded = false;
+    pgEng.marioVy = 2.6;
+    stepEngine(pgEng, 3);
+    assert.equal(pgEng.enemies[0].type, 'goomba', '1º pisão no Para-Goomba deve transformá-lo em Goomba comum');
+
+    // 6. Wiggler fica furioso após 1º pisão e não machuca em pisões seguintes
+    const wigEng = createFreshEngine();
+    wigEng.playCustomLevel(createBlankCustomLevel('WIGGLER TEST', 'overworld', 40), false);
+    wigEng.intermissionTimer = 0;
+    wigEng.marioPower = 'super';
+    wigEng.enemies = [
+      {
+        id: 8030,
+        type: 'wiggler',
+        x: 160,
+        y: 192,
+        vx: -0.5,
+        vy: 0,
+        width: 24,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+    ];
+    wigEng.marioX = 160;
+    wigEng.marioY = 158;
+    wigEng.marioGrounded = false;
+    wigEng.marioVy = 2.6;
+    stepEngine(wigEng, 3);
+    assert.equal(wigEng.enemies[0].enraged, true, 'Wiggler deve ficar furioso após pisão');
+    assert.ok(Math.abs(wigEng.enemies[0].vx) >= 1.8, 'Wiggler furioso deve acelerar');
+    assert.equal(wigEng.marioPower, 'super');
+
+    // 7. Swoop: sai de 'hanging' para 'diving' quando Mario se aproxima e depois para 'gliding'
+    const swoopEng = createFreshEngine();
+    swoopEng.playCustomLevel(createBlankCustomLevel('SWOOP TEST', 'underground', 40), false);
+    swoopEng.intermissionTimer = 0;
+    swoopEng.enemies = [
+      {
+        id: 8040,
+        type: 'swoop',
+        x: 160,
+        y: 48,
+        vx: 0,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        swoopPhase: 'hanging',
+      },
+    ];
+    swoopEng.marioX = 136;
+    swoopEng.marioY = 176;
+    stepEngine(swoopEng, 2);
+    assert.equal(swoopEng.enemies[0].swoopPhase, 'diving');
+    stepEngine(swoopEng, 45);
+    assert.equal(swoopEng.enemies[0].swoopPhase, 'gliding');
+
+    // 8. Lakitu: arremessa Spiny quando fireTimer chega a zero
+    const lakEng = createFreshEngine();
+    lakEng.playCustomLevel(createBlankCustomLevel('LAKITU TEST', 'overworld', 40), false);
+    lakEng.intermissionTimer = 0;
+    lakEng.enemies = [
+      {
+        id: 8050,
+        type: 'lakitu',
+        x: 160,
+        y: 36,
+        vx: 0.8,
+        vy: 0,
+        width: 16,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        homeY: 36,
+        fireTimer: 1,
+      },
+    ];
+    lakEng.marioX = 120;
+    stepEngine(lakEng, 2);
+    assert.ok(lakEng.enemies.some(e => e.type === 'spiny' && e.alive), 'Lakitu deve arremessar Spiny real');
+
+    // 9. Magikoopa: lança projétil mágico e Capa deflete magicProjectiles
+    const magiEng = createFreshEngine();
+    magiEng.playCustomLevel(createBlankCustomLevel('MAGI TEST', 'castle', 40), false);
+    magiEng.intermissionTimer = 0;
+    magiEng.enemies = [
+      {
+        id: 8060,
+        type: 'magikoopa',
+        x: 160,
+        y: 184,
+        vx: 0.5,
+        vy: 0,
+        width: 16,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        originX: 160,
+        fireTimer: 1,
+      },
+    ];
+    magiEng.marioX = 110;
+    magiEng.marioY = 176;
+    stepEngine(magiEng, 2);
+    assert.ok(magiEng.magicProjectiles.length >= 1, 'Magikoopa deve disparar magia direcionada');
+    magiEng.marioPower = 'cape';
+    magiEng.marioY = 176;
+    magiEng.magicProjectiles[0].x = magiEng.marioX - 10;
+    magiEng.magicProjectiles[0].y = magiEng.marioY + 10;
+    magiEng.magicProjectiles[0].vx = -0.15;
+    magiEng.magicProjectiles[0].vy = 0;
+    magiEng.controls.run = true;
+    stepEngine(magiEng, 2);
+    assert.equal(magiEng.magicProjectiles.length, 0, 'Giro de Capa deve rebater magia do Magikoopa');
+
+    // 10. Boom Boom: mini-chefe de 3 HP derrotado após 3 acertos e concede +2500 pts
+    const boomEng = createFreshEngine();
+    boomEng.playCustomLevel(createBlankCustomLevel('BOOM BOOM', 'castle', 40), false);
+    boomEng.intermissionTimer = 0;
+    boomEng.enemies = [
+      {
+        id: 8070,
+        type: 'boom_boom',
+        x: 160,
+        y: 184,
+        vx: -1.1,
+        vy: 0,
+        width: 24,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        hp: 3,
+      },
+    ];
+    const scoreBefore = boomEng.stats.score;
+    for (let hit = 0; hit < 3; hit++) {
+      boomEng.enemies[0].hitFlashTimer = 0;
+      boomEng.marioX = boomEng.enemies[0].x + 4;
+      boomEng.marioY = boomEng.enemies[0].y - 18;
+      boomEng.marioGrounded = false;
+      boomEng.marioVy = 2.8;
+      stepEngine(boomEng, 3);
+    }
+    assert.equal(boomEng.enemies.filter(e => e.type === 'boom_boom' && e.alive).length, 0, 'Boom Boom deve morrer no 3º pisão');
+    assert.equal(boomEng.stats.score - scoreBefore, 3100, 'Boom Boom deve somar 300+300+2500 = 3100 pts');
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

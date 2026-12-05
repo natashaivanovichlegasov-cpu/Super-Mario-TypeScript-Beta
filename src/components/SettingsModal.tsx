@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck } from 'lucide-react';
+import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale } from '../game/types.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
 
@@ -53,6 +53,7 @@ interface SettingsModalProps {
   isDeveloperMode?: boolean;
   onSetDeveloperMode?: (enabled: boolean) => void;
   onOpenDeveloperPage?: () => void;
+  onOpenLegalModal?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -100,6 +101,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   isDeveloperMode = false,
   onSetDeveloperMode,
   onOpenDeveloperPage,
+  onOpenLegalModal,
 }) => {
   const [authBusy, setAuthBusy] = useState(false);
   const [authErr, setAuthErr] = useState('');
@@ -962,6 +964,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* LGPD & Marco Civil Privacy Controls */}
+          {onOpenLegalModal && (
+            <div className="bg-emerald-950/35 border border-emerald-500/45 rounded-lg p-3 flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Scale className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="font-bold text-emerald-300 text-xs">
+                    Privacidade, LGPD &amp; Marco Civil da Internet
+                  </div>
+                  <div className="text-[10px] text-stone-300 mt-0.5">
+                    Consulte regras legais, ajuste consentimentos, exporte dados (JSON) ou exclua registros locais/nuvem.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenLegalModal();
+                }}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Abrir Painel
+              </button>
+            </div>
+          )}
 
           {/* Quick Restart */}
           <div className="pt-2 flex justify-between gap-3">

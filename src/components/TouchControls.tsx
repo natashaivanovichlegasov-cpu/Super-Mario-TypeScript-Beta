@@ -5,6 +5,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { GamepadControls, ReservePowerItem } from '../game/types.ts';
+import { canPersistOptionalLocalData } from '../game/legalCompliance.ts';
 import {
   ArrowLeft,
   ArrowRight,
@@ -177,7 +178,9 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
       onControlChange('run', false);
     }
     try {
-      localStorage.setItem('smb_mobile_autorun', String(autoRunEnabled));
+      if (canPersistOptionalLocalData()) {
+        localStorage.setItem('smb_mobile_autorun', String(autoRunEnabled));
+      }
     } catch {
       // ignore
     }
@@ -190,7 +193,9 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     setHapticEnabled(next);
     if (next) triggerHaptic(20);
     try {
-      localStorage.setItem('smb_mobile_haptic', String(next));
+      if (canPersistOptionalLocalData()) {
+        localStorage.setItem('smb_mobile_haptic', String(next));
+      }
     } catch {
       // ignore
     }
@@ -209,7 +214,9 @@ export const TouchControls: React.FC<TouchControlsProps> = ({
     setControlSize(next);
     triggerHaptic(15);
     try {
-      localStorage.setItem('smb_mobile_size', next);
+      if (canPersistOptionalLocalData()) {
+        localStorage.setItem('smb_mobile_size', next);
+      }
     } catch {
       // ignore
     }

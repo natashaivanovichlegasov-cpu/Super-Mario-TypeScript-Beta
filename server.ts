@@ -14,6 +14,26 @@ const port = parseInt(process.env.PORT || '3000', 10);
 
 app.use(express.json({ limit: '16kb' }));
 
+// LGPD & Marco Civil da Internet privacy-by-design HTTP headers (zero IP/history retention)
+app.use((_req, res, next) => {
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  next();
+});
+
+function sanitizeWsPublicText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/[<>]/g, '')
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '[e-mail ocultado]')
+    .replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[cpf ocultado]')
+    .trim()
+    .slice(0, maxLen)
+    .trim();
+}
+
 // --- IN-MEMORY ROOMS STATE ---
 const MAX_ROOM_PLAYERS = 16;
 const ROOM_INACTIVITY_TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
@@ -150,7 +170,7 @@ wss.on('connection', (ws: WebSocket) => {
         const rawSender = typeof senderId === 'string' ? senderId.trim().replace(/[^a-zA-Z0-9_-]/g, '') : '';
         const cleanSenderId = rawSender.length >= 1 ? rawSender.slice(0, 128) : Math.random().toString(36).substring(2, 9);
         const character = payload?.character === 'wazzima' ? 'wazzima' : 'mario';
-        const rawName = typeof payload?.name === 'string' ? payload.name.trim().slice(0, 32) : '';
+        const rawName = sanitizeWsPublicText(payload?.name, 32);
         const name = rawName || (character === 'wazzima' ? 'WazzimaGiygg' : 'Mario');
 
         // Leave any previous room
@@ -305,7 +325,7 @@ wss.on('connection', (ws: WebSocket) => {
       } else if (type === 'chat' && clientInfo) {
         if (senderId && senderId !== clientInfo.id) return;
         if (roomId && String(roomId).trim().toUpperCase() !== clientInfo.roomId) return;
-        const cleanText = typeof payload?.text === 'string' ? payload.text.trim().slice(0, 120) : '';
+        const cleanText = sanitizeWsPublicText(payload?.text, 120);
         if (!cleanText) return;
         touchWsRoomActivity(clientInfo.roomId);
         broadcastToRoom(clientInfo.roomId, null, {
@@ -363,6 +383,16 @@ app.get('/api/rooms', (_req, res) => {
     };
   });
   res.json({ rooms: roomList });
+});
+
+app.get('/api/legal-notice', (_req, res) => {
+  res.json({
+    laws: ['LGPD (Lei 13.709/2018)', 'Marco Civil da Internet (Lei 12.965/2014)', 'Decreto 8.771/2016'],
+    dataRetention: 'volatile-ram-only',
+    piiLogged: false,
+    thirdPartyTrackers: false,
+    roomInactivityExpiryMinutes: 5,
+  });
 });
 
 // --- VITE MIDDLEWARE IN DEV / STATIC SERVE IN PROD ---

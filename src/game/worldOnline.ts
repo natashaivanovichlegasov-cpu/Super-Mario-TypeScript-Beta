@@ -602,34 +602,49 @@ export async function fetchWorldOnlineStage(mapKeyRaw: string): Promise<WorldOnl
   }
 }
 
-export async function uploadWorldOnlineStage(
+const VALID_WORLD_ONLINE_STAGE_THEMES = new Set<LevelData['theme']>([
+  'overworld',
+  'underground',
+  'underwater',
+  'castle',
+  'ghost_house',
+  'desert',
+  'snow',
+  'sky',
+  'forest',
+  'volcano',
+  'night',
+  'sunset',
+  'star_world',
+]);
+
+export function buildWorldOnlineStageDocData(
   mapKeyRaw: string,
   levelInput: LevelData,
-  options?: {
+  options: {
     sourceFilename?: string;
     smwNodeId?: string;
     smwWorldName?: string;
     bossName?: string;
     isFinalCastle?: boolean;
+    uploadedByUid: string;
+    createdAt: unknown;
+    updatedAt: unknown;
   }
-): Promise<{ mapKey: string; title: string; sourceFilename: string }> {
-  const user = auth.currentUser;
-  if (!user) {
-    throw new Error('Faça login com Google antes de enviar mapas para o World Online.');
-  }
+) {
   const mapKey = normalizeWorldOnlineKey(mapKeyRaw);
-  const path = `${WORLD_ONLINE_STAGES_COLLECTION}/${mapKey}`;
-
   const sanitized = sanitizeCustomLevelEntities(cloneLevelData(levelInput)).level;
-  const theme = sanitized.theme;
+  const theme: LevelData['theme'] = VALID_WORLD_ONLINE_STAGE_THEMES.has(sanitized.theme)
+    ? sanitized.theme
+    : 'overworld';
   const width = Math.floor(clampNum(sanitized.width, 20, EDITOR_MAX_LEVEL_WIDTH, 100));
   const title =
     (sanitized.name || mapKey.toUpperCase()).trim().slice(0, 32) || 'WORLD ONLINE STAGE';
   const sourceFilename =
-    (options?.sourceFilename || `${mapKey}.json`).trim().slice(0, 96) || `${mapKey}.json`;
+    (options.sourceFilename || `${mapKey}.json`).trim().slice(0, 96) || `${mapKey}.json`;
   const rawBg = (sanitized.bgColor || THEME_DEFAULT_BG[theme] || '#5c94fc').trim().slice(0, 24);
   const bgColor = /^#[0-9a-fA-F]{3,8}$/.test(rawBg) ? rawBg : (THEME_DEFAULT_BG[theme] || '#5c94fc');
-  const musicTrack = (sanitized.musicTrack || 'auto').trim().slice(0, 24);
+  const musicTrack = (sanitized.musicTrack || '').trim().slice(0, 24) || 'auto';
   const timeLimit = Math.floor(clampNum(sanitized.timeLimit, 60, 999, 400));
   const enemySpeedMultiplier = Number(
     clampNum(sanitized.enemySpeedMultiplier ?? 1, 0.5, 3, 1).toFixed(2)
@@ -660,20 +675,8 @@ export async function uploadWorldOnlineStage(
       ? clampNum(sanitized.dryFinishStartX, -1, maxPixelX, -1)
       : -1;
 
-  const docRef = doc(db, WORLD_ONLINE_STAGES_COLLECTION, mapKey);
-  let existingCreatedAt: unknown = serverTimestamp();
-  try {
-    const existingSnap = await getDocFromServer(docRef);
-    const existingCreated = existingSnap.exists() ? existingSnap.data()?.createdAt : undefined;
-    if (existingCreated instanceof Timestamp) {
-      existingCreatedAt = existingCreated;
-    }
-  } catch {
-    // ignore read failure; rules check will run on write
-  }
-
   const payload = stripUndefinedDeep(levelDataToFirestorePayload(sanitized));
-  const docData = stripUndefinedDeep({
+  return stripUndefinedDeep({
     mapKey,
     sourceFilename,
     title,
@@ -721,11 +724,11 @@ export async function uploadWorldOnlineStage(
     flagX,
     castleX,
     dryFinishStartX,
-    smwNodeId: String(options?.smwNodeId ?? sanitized.smwNodeId ?? '').slice(0, 64),
+    smwNodeId: String(options.smwNodeId ?? sanitized.smwNodeId ?? '').slice(0, 64),
     smwWorldName: String(
-      options?.smwWorldName ?? sanitized.smwWorldName ?? SMW_WORLD_ISLAND_NAME
+      options.smwWorldName ?? sanitized.smwWorldName ?? SMW_WORLD_ISLAND_NAME
     ).slice(0, 64),
-    bossName: String(options?.bossName ?? sanitized.bossName ?? '').slice(0, 48),
+    bossName: String(options.bossName ?? sanitized.bossName ?? '').slice(0, 48),
     biomeLabel: typeof sanitized.biomeLabel === 'string' && sanitized.biomeLabel.trim()
       ? sanitized.biomeLabel.trim().slice(0, 48)
       : undefined,
@@ -752,9 +755,47 @@ export async function uploadWorldOnlineStage(
       sanitized.cloudMidiTrackName.trim()
         ? sanitized.cloudMidiTrackName.trim().slice(0, 64)
         : undefined,
-    isFinalCastle: Boolean(options?.isFinalCastle ?? sanitized.isFinalCastle),
-    uploadedByUid: user.uid,
+    isFinalCastle: Boolean(options.isFinalCastle ?? sanitized.isFinalCastle),
+    uploadedByUid: options.uploadedByUid,
     levelPayload: payload,
+    createdAt: options.createdAt,
+    updatedAt: options.updatedAt,
+  });
+}
+
+export async function uploadWorldOnlineStage(
+  mapKeyRaw: string,
+  levelInput: LevelData,
+  options?: {
+    sourceFilename?: string;
+    smwNodeId?: string;
+    smwWorldName?: string;
+    bossName?: string;
+    isFinalCastle?: boolean;
+  }
+): Promise<{ mapKey: string; title: string; sourceFilename: string }> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Faça login com Google antes de enviar mapas para o World Online.');
+  }
+  const mapKey = normalizeWorldOnlineKey(mapKeyRaw);
+  const path = `${WORLD_ONLINE_STAGES_COLLECTION}/${mapKey}`;
+
+  const docRef = doc(db, WORLD_ONLINE_STAGES_COLLECTION, mapKey);
+  let existingCreatedAt: unknown = serverTimestamp();
+  try {
+    const existingSnap = await getDocFromServer(docRef);
+    const existingCreated = existingSnap.exists() ? existingSnap.data()?.createdAt : undefined;
+    if (existingCreated instanceof Timestamp) {
+      existingCreatedAt = existingCreated;
+    }
+  } catch {
+    // ignore read failure; rules check will run on write
+  }
+
+  const docData = buildWorldOnlineStageDocData(mapKey, levelInput, {
+    ...options,
+    uploadedByUid: user.uid,
     createdAt: existingCreatedAt,
     updatedAt: serverTimestamp(),
   });
@@ -766,7 +807,7 @@ export async function uploadWorldOnlineStage(
 
   try {
     await setDoc(docRef, docData);
-    return { mapKey, title, sourceFilename };
+    return { mapKey, title: docData.title, sourceFilename: docData.sourceFilename };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
     throw err;

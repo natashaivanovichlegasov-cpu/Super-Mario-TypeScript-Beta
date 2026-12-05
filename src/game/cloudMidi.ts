@@ -40,6 +40,10 @@ import {
   sanitizeCustomMidiBgm,
 } from './midiBgm.ts';
 import { LevelData } from './types.ts';
+import {
+  getSafePublicDisplayName,
+  sanitizePublicTextForLgpdAndMarcoCivil,
+} from './legalCompliance.ts';
 
 export const CLOUD_MIDI_COLLECTION = 'midi_tracks';
 export const CLOUD_MIDI_TITLE_MAX_LEN = 64;
@@ -136,13 +140,15 @@ export function buildCloudMidiTrackDocument(
   }
 
   const title =
-    (options.titleOverride || cleanBgm.name || 'MIDI BGM')
-      .trim()
-      .slice(0, CLOUD_MIDI_TITLE_MAX_LEN) || 'MIDI BGM';
-  const ownerName =
-    (owner.displayName || 'Jogador')
-      .trim()
-      .slice(0, CLOUD_MIDI_OWNER_NAME_MAX_LEN) || 'Jogador';
+    sanitizePublicTextForLgpdAndMarcoCivil(
+      options.titleOverride || cleanBgm.name || 'MIDI BGM',
+      CLOUD_MIDI_TITLE_MAX_LEN
+    ) || 'MIDI BGM';
+  const ownerName = getSafePublicDisplayName({
+    displayName: owner.displayName,
+    fallback: 'Jogador',
+    maxLength: CLOUD_MIDI_OWNER_NAME_MAX_LEN,
+  });
   const notes = cleanBgm.notes.slice(0, MIDI_MAX_NOTES).map(n => ({
     t: Number(Math.max(0, Math.min(MIDI_MAX_DURATION_SEC, n.t)).toFixed(3)),
     d: Number(Math.max(0.04, Math.min(8, n.d)).toFixed(3)),
@@ -210,7 +216,11 @@ export async function uploadCustomMidiJsonToCloud(
     bgm,
     {
       uid: user.uid,
-      displayName: user.displayName || user.email?.split('@')[0] || 'Jogador',
+      displayName: getSafePublicDisplayName({
+        displayName: user.displayName,
+        fallback: 'Jogador',
+        maxLength: CLOUD_MIDI_OWNER_NAME_MAX_LEN,
+      }),
     },
     {
       trackId,

@@ -5,6 +5,7 @@
 
 import { LevelData, SmwSwitchColor } from './types.ts';
 import { CustomMidiBgm, sanitizeCustomMidiBgm } from './midiBgm.ts';
+import { canPersistOptionalLocalData } from './legalCompliance.ts';
 import {
   cloneLevelData,
   createSecretVault,
@@ -1936,7 +1937,9 @@ export function saveSmwToSlot(
   current[idx] = nextSlot;
   try {
     const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
-    if (store) {
+    const isGlobalLocalStorage =
+      typeof localStorage !== 'undefined' && store === localStorage;
+    if (store && (!isGlobalLocalStorage || canPersistOptionalLocalData())) {
       store.setItem(SMW_SAVE_SLOTS_STORAGE_KEY, JSON.stringify(current));
     }
   } catch {
@@ -1955,13 +1958,27 @@ export function deleteSmwSlot(
   current[idx] = null;
   try {
     const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
-    if (store) {
+    const isGlobalLocalStorage =
+      typeof localStorage !== 'undefined' && store === localStorage;
+    if (store && (!isGlobalLocalStorage || canPersistOptionalLocalData())) {
       store.setItem(SMW_SAVE_SLOTS_STORAGE_KEY, JSON.stringify(current));
     }
   } catch {
     // Ignore storage errors
   }
   return current;
+}
+
+export function clearAllSmwSaveSlots(
+  storage?: Pick<Storage, 'removeItem'>
+): void {
+  try {
+    const store = storage ?? (typeof localStorage !== 'undefined' ? localStorage : undefined);
+    store?.removeItem(SMW_SAVE_SLOTS_STORAGE_KEY);
+    store?.removeItem(SMW_LEGACY_AUTOSAVE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function applySmwSlotToProgress(slot: SmwSaveSlotData): SmwBetaProgress {

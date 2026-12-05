@@ -5450,6 +5450,16 @@ const VALID_ENEMY_TYPES = new Set<EnemyType>([
   'chargin_chuck',
   'rex',
   'thwomp',
+  'spike_top',
+  'bob_omb',
+  'para_goomba',
+  'swoop',
+  'pokey',
+  'lakitu',
+  'magikoopa',
+  'wiggler',
+  'torpedo_ted',
+  'boom_boom',
 ]);
 
 export interface ExportedLevelFile {

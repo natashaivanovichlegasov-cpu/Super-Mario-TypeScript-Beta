@@ -9,6 +9,7 @@ import {
   Cloud,
   CloudUpload,
   FileDown,
+  Flag,
   Globe,
   Hammer,
   LogIn,
@@ -29,9 +30,11 @@ import {
   CommunityLevelRecord,
   deleteCommunityLevel,
   fetchPublishedCommunityLevels,
+  submitContentReport,
   subscribePublishedCommunityLevels,
   uploadJsonLevelToFirebase,
 } from '../game/communityLevels.ts';
+import { ContentReportReason, maskEmailForDisplay } from '../game/legalCompliance.ts';
 import { getExportLevelFilename, serializeLevelToFileJson } from '../game/levels.ts';
 import { LevelData } from '../game/types.ts';
 
@@ -147,6 +150,10 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
   const [jsonDescInput, setJsonDescInput] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [reportTarget, setReportTarget] = useState<CommunityLevelRecord | null>(null);
+  const [reportReason, setReportReason] = useState<ContentReportReason>('personal_data_doxxing');
+  const [reportDetails, setReportDetails] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -279,6 +286,31 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
     }
   };
 
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reportTarget) return;
+    setSubmittingReport(true);
+    setErrorMsg(null);
+    setStatusMsg(null);
+    try {
+      await submitContentReport({
+        targetType: 'community_level',
+        targetId: reportTarget.docId,
+        reason: reportReason,
+        details: reportDetails,
+      });
+      setStatusMsg(
+        `Denúncia registrada para moderação (Marco Civil Arts. 19 e 21) sobre "${reportTarget.title}".`
+      );
+      setReportTarget(null);
+      setReportDetails('');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Não foi possível registrar a denúncia.');
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
       <div className="w-full max-w-5xl max-h-[92dvh] bg-stone-950 border-2 border-indigo-400/70 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-stone-100">
@@ -310,7 +342,7 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
                   <UserCheck className="w-4 h-4 text-emerald-400" />
                 )}
                 <span className="text-emerald-200 max-w-[120px] truncate">
-                  {authUser.displayName || authUser.email?.split('@')[0]}
+                  {authUser.displayName || maskEmailForDisplay(authUser.email) || 'Jogador'}
                 </span>
                 <button
                   type="button"
@@ -590,6 +622,25 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
                         </button>
                       )}
 
+                      {!isMine && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!authUser) {
+                              setErrorMsg('Faça login com o Google para enviar uma denúncia de conteúdo.');
+                              return;
+                            }
+                            setReportTarget(record);
+                            setReportReason('personal_data_doxxing');
+                            setReportDetails('');
+                          }}
+                          title="Denunciar conteúdo irregular ou dados pessoais expostos (Marco Civil)"
+                          className="px-2 py-2 rounded-lg bg-stone-800 hover:bg-amber-950/80 border border-stone-600 hover:border-amber-500/70 text-amber-300 cursor-pointer"
+                        >
+                          <Flag className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
                       {isMine && !confirmingDelete && (
                         <button
                           type="button"
@@ -627,6 +678,58 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Inline Marco Civil Content Report Drawer */}
+        {reportTarget && (
+          <form
+            onSubmit={handleSubmitReport}
+            className="px-4 py-3 bg-stone-900 border-t-2 border-amber-500/70 flex flex-col gap-2 shrink-0"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-mono text-amber-300 font-bold">
+                <Flag className="w-4 h-4 text-amber-400 shrink-0" />
+                <span>
+                  Denunciar Fase (Marco Civil Arts. 19 e 21): {reportTarget.title}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReportTarget(null)}
+                className="text-xs font-mono text-stone-400 hover:text-white cursor-pointer"
+              >
+                Cancelar
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <select
+                value={reportReason}
+                onChange={e => setReportReason(e.target.value as ContentReportReason)}
+                className="px-2.5 py-1.5 rounded-lg bg-stone-950 border border-stone-700 text-xs font-mono text-stone-100"
+              >
+                <option value="personal_data_doxxing">Dados Pessoais / Doxxing (LGPD)</option>
+                <option value="offensive_content">Conteúdo Ofensivo / Ódio</option>
+                <option value="illegal_content">Conteúdo Ilícito (Marco Civil)</option>
+                <option value="spam_abuse">Spam / Abuso</option>
+              </select>
+              <input
+                type="text"
+                value={reportDetails}
+                onChange={e => setReportDetails(e.target.value.slice(0, 280))}
+                placeholder="Descreva objetivamente o problema (opcional, máx. 280 caracteres)..."
+                className="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-stone-950 border border-stone-700 text-xs font-mono text-stone-100"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="submit"
+                disabled={submittingReport}
+                className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-mono text-xs font-bold cursor-pointer disabled:opacity-50"
+              >
+                {submittingReport ? 'Enviando...' : 'Enviar Denúncia'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   );

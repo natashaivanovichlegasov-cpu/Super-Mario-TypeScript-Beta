@@ -18,7 +18,23 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../firebase.ts';
+import {
+  auth,
+  db,
+  deleteUserProfileDoc,
+  fetchUserProfileDoc,
+  handleFirestoreError,
+  OperationType,
+  signOutGoogle,
+} from '../firebase.ts';
+import {
+  ContentReportReason,
+  ContentReportTargetType,
+  getLegalPrivacyPreferences,
+  getSafePublicDisplayName,
+  getSafePublicPhotoUrl,
+  sanitizePublicTextForLgpdAndMarcoCivil,
+} from './legalCompliance.ts';
 import {
   cloneLevelData,
   hasValidStageGoal,
@@ -358,19 +374,28 @@ export function buildCommunityLevelDocument(
       : 'overworld';
 
   const width = Math.floor(clampNum(sanitized.width, 20, EDITOR_MAX_LEVEL_WIDTH, 100));
-  const title = (sanitized.name || 'FASE DA COMUNIDADE')
-    .trim()
-    .slice(0, COMMUNITY_TITLE_MAX_LEN) || 'FASE DA COMUNIDADE';
-  const description = (options.description || '')
-    .trim()
-    .slice(0, COMMUNITY_DESC_MAX_LEN);
-  const authorName = (author.displayName || 'Jogador')
-    .trim()
-    .slice(0, COMMUNITY_AUTHOR_MAX_LEN) || 'Jogador';
+  const title =
+    sanitizePublicTextForLgpdAndMarcoCivil(
+      sanitized.name || 'FASE DA COMUNIDADE',
+      COMMUNITY_TITLE_MAX_LEN
+    ) || 'FASE DA COMUNIDADE';
+  const description = sanitizePublicTextForLgpdAndMarcoCivil(
+    options.description || '',
+    COMMUNITY_DESC_MAX_LEN
+  );
+  const prefs = getLegalPrivacyPreferences();
+  const authorName = getSafePublicDisplayName({
+    displayName: author.displayName,
+    fallback: 'Jogador',
+    anonymize: prefs.anonymizePublicName,
+    maxLength: COMMUNITY_AUTHOR_MAX_LEN,
+  });
   const rawAuthorPhoto = (author.photoUrl || '').trim().slice(0, COMMUNITY_PHOTO_MAX_LEN);
-  const authorPhotoUrl = /^https:\/\/.+/i.test(rawAuthorPhoto)
-    ? `https://${rawAuthorPhoto.slice(8)}`
-    : '';
+  const photoAllowedByPrefs = prefs.consentStatus === 'pending' || prefs.allowPublicProfilePhoto;
+  const authorPhotoUrl =
+    photoAllowedByPrefs && /^https:\/\/.+/i.test(rawAuthorPhoto)
+      ? `https://${rawAuthorPhoto.slice(8)}`
+      : '';
   const rawBg = (sanitized.bgColor || THEME_DEFAULT_BG[theme]).trim().slice(0, 24);
   const bgColor = /^#[0-9a-fA-F]{3,8}$/.test(rawBg) ? rawBg : THEME_DEFAULT_BG[theme];
   const musicTrack = (sanitized.musicTrack || 'auto').trim().slice(0, 24) || 'auto';
@@ -779,8 +804,12 @@ export async function uploadLevelToFirebase(
     sanitized,
     {
       uid: user.uid,
-      displayName: user.displayName || user.email?.split('@')[0] || 'Jogador',
-      photoUrl: user.photoURL || '',
+      displayName: getSafePublicDisplayName({
+        displayName: user.displayName,
+        fallback: 'Jogador',
+        maxLength: COMMUNITY_AUTHOR_MAX_LEN,
+      }),
+      photoUrl: getSafePublicPhotoUrl(user.photoURL),
     },
     {
       levelId,
@@ -902,4 +931,104 @@ export async function recordCommunityLevelClear(docId: string): Promise<void> {
   } catch (error) {
     console.warn('Falha ao registrar conclusão da fase da comunidade:', path, error);
   }
+}
+
+export const CONTENT_REPORTS_COLLECTION = 'content_reports';
+
+export async function submitContentReport(input: {
+  targetType: ContentReportTargetType;
+  targetId: string;
+  reason: ContentReportReason;
+  details?: string;
+}): Promise<string> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Faça login com sua conta Google para enviar uma denúncia de moderação.');
+  }
+  if (user.emailVerified === false) {
+    throw new Error('Sua conta Google precisa estar com e-mail verificado para enviar denúncias.');
+  }
+  const cleanTargetId = input.targetId.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 128);
+  if (!cleanTargetId) {
+    throw new Error('Identificador de conteúdo inválido para denúncia.');
+  }
+  const reportId = generateCommunityLevelDocId('rep');
+  const cleanDetails = sanitizePublicTextForLgpdAndMarcoCivil(input.details || '', 280);
+  const path = `${CONTENT_REPORTS_COLLECTION}/${reportId}`;
+  try {
+    await setDoc(doc(db, CONTENT_REPORTS_COLLECTION, reportId), {
+      reportId,
+      reporterUid: user.uid,
+      targetType: input.targetType,
+      targetId: cleanTargetId,
+      reason: input.reason,
+      details: cleanDetails,
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return reportId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchUserCloudExportSummary(uid: string): Promise<{
+  profile: Record<string, unknown> | null;
+  levels: Array<Record<string, unknown>>;
+  midiTracks: Array<Record<string, unknown>>;
+}> {
+  const profile = await fetchUserProfileDoc(uid);
+  const levelsSnap = await getDocs(
+    query(collection(db, COMMUNITY_LEVELS_COLLECTION), where('authorUid', '==', uid), limit(100))
+  );
+  const midiSnap = await getDocs(
+    query(collection(db, 'midi_tracks'), where('ownerUid', '==', uid), limit(100))
+  );
+  return {
+    profile,
+    levels: levelsSnap.docs.map(d => ({ id: d.id, title: d.data()?.title, theme: d.data()?.theme })),
+    midiTracks: midiSnap.docs.map(d => ({ id: d.id, title: d.data()?.title, bpm: d.data()?.bpm })),
+  };
+}
+
+export async function purgeAllUserCloudData(): Promise<{
+  deletedLevels: number;
+  deletedMidis: number;
+  deletedProfile: boolean;
+}> {
+  const user = auth.currentUser;
+  if (!user) {
+    return { deletedLevels: 0, deletedMidis: 0, deletedProfile: false };
+  }
+  const uid = user.uid;
+  let deletedLevels = 0;
+  let deletedMidis = 0;
+  let deletedProfile = false;
+
+  const levelsSnap = await getDocs(
+    query(collection(db, COMMUNITY_LEVELS_COLLECTION), where('authorUid', '==', uid), limit(100))
+  );
+  for (const d of levelsSnap.docs) {
+    await deleteDoc(doc(db, COMMUNITY_LEVELS_COLLECTION, d.id));
+    deletedLevels += 1;
+  }
+
+  const midiSnap = await getDocs(
+    query(collection(db, 'midi_tracks'), where('ownerUid', '==', uid), limit(100))
+  );
+  for (const d of midiSnap.docs) {
+    await deleteDoc(doc(db, 'midi_tracks', d.id));
+    deletedMidis += 1;
+  }
+
+  try {
+    await deleteUserProfileDoc(uid);
+    deletedProfile = true;
+  } catch {
+    deletedProfile = false;
+  }
+
+  await signOutGoogle();
+  return { deletedLevels, deletedMidis, deletedProfile };
 }

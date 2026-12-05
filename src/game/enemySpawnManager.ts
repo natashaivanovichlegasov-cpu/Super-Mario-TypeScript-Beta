@@ -74,25 +74,40 @@ export class EnemySpawnManager {
 
     const maxDynamicActive = Math.min(12, 4 + cycleNumber * 2);
 
-    // Progressive enemy roster: faster types unlock as the cycle advances
+    // Progressive enemy roster: faster & tactical types unlock as stage/cycle advances
     const unlockedTypes: EnemyType[] = [];
     if (theme === 'underwater') {
       unlockedTypes.push('cheep_cheep', 'blooper');
       if (cycleNumber >= 2 || safeStage >= 3) {
-        unlockedTypes.push('fast_cheep');
+        unlockedTypes.push('fast_cheep', 'torpedo_ted');
       }
     } else if (theme === 'ghost_house') {
-      unlockedTypes.push('boo', 'dry_bones');
-    } else {
-      unlockedTypes.push('goomba', 'koopa', 'paratroopa');
+      unlockedTypes.push('boo', 'dry_bones', 'swoop');
       if (cycleNumber >= 2 || safeStage >= 3) {
-        unlockedTypes.push('red_koopa');
+        unlockedTypes.push('magikoopa');
+      }
+    } else {
+      unlockedTypes.push('goomba', 'koopa', 'paratroopa', 'para_goomba');
+      if (theme === 'desert') {
+        unlockedTypes.push('pokey');
+      }
+      if (theme === 'underground' || theme === 'volcano') {
+        unlockedTypes.push('swoop', 'spike_top');
+      }
+      if (theme === 'forest') {
+        unlockedTypes.push('wiggler');
+      }
+      if (cycleNumber >= 2 || safeStage >= 3) {
+        unlockedTypes.push('red_koopa', 'bob_omb');
       }
       if (cycleNumber >= 2 || safeStage >= 2 || theme === 'castle') {
-        unlockedTypes.push('hammer_bro');
+        unlockedTypes.push('hammer_bro', 'spike_top');
+      }
+      if (theme === 'castle' || cycleNumber >= 3) {
+        unlockedTypes.push('magikoopa');
       }
       if (cycleNumber >= 3 || (cycleNumber >= 2 && theme === 'castle')) {
-        unlockedTypes.push('bullet_bill');
+        unlockedTypes.push('bullet_bill', 'lakitu');
       }
     }
 
@@ -108,6 +123,32 @@ export class EnemySpawnManager {
       maxDynamicActive,
       unlockedTypes,
     };
+  }
+
+  public static getEnemyDimensions(type: EnemyType): { width: number; height: number } {
+    switch (type) {
+      case 'bowser':
+      case 'thwomp':
+      case 'boom_boom':
+        return { width: 24, height: 24 };
+      case 'chargin_chuck':
+        return { width: 18, height: 24 };
+      case 'pokey':
+        return { width: 16, height: 32 };
+      case 'wiggler':
+        return { width: 24, height: 16 };
+      case 'koopa':
+      case 'red_koopa':
+      case 'paratroopa':
+      case 'hammer_bro':
+      case 'dry_bones':
+      case 'rex':
+      case 'lakitu':
+      case 'magikoopa':
+        return { width: 16, height: 24 };
+      default:
+        return { width: 16, height: 16 };
+    }
   }
 
   public static getInitialVelocity(type: EnemyType, speedMult: number, direction: -1 | 1 = -1): number {
@@ -167,6 +208,36 @@ export class EnemySpawnManager {
       case 'thwomp':
         baseSpeed = 0;
         break;
+      case 'spike_top':
+        baseSpeed = 0.80;
+        break;
+      case 'bob_omb':
+        baseSpeed = 0.78;
+        break;
+      case 'para_goomba':
+        baseSpeed = 0.88;
+        break;
+      case 'swoop':
+        baseSpeed = 0;
+        break;
+      case 'pokey':
+        baseSpeed = 0.44;
+        break;
+      case 'lakitu':
+        baseSpeed = 0.95;
+        break;
+      case 'magikoopa':
+        baseSpeed = 0.55;
+        break;
+      case 'wiggler':
+        baseSpeed = 0.68;
+        break;
+      case 'torpedo_ted':
+        baseSpeed = 2.05;
+        break;
+      case 'boom_boom':
+        baseSpeed = 1.18;
+        break;
       default:
         baseSpeed = 0.7;
         break;
@@ -187,48 +258,97 @@ export class EnemySpawnManager {
 
     if (theme === 'underwater') {
       const r = rand();
-      const fastCheepWeight = cycleNumber >= 2 ? Math.min(0.48, 0.18 + (cycleNumber - 2) * 0.14) : stage >= 3 ? 0.14 : 0;
-      const blooperWeight = Math.min(0.38, 0.25 + (cycleNumber - 1) * 0.04);
-      if (r < fastCheepWeight) return 'fast_cheep';
-      if (r < fastCheepWeight + blooperWeight) return 'blooper';
+      const torpedoWeight = profile.unlockedTypes.includes('torpedo_ted') ? 0.16 : 0;
+      const fastCheepWeight = cycleNumber >= 2 ? Math.min(0.42, 0.16 + (cycleNumber - 2) * 0.12) : stage >= 3 ? 0.14 : 0;
+      const blooperWeight = Math.min(0.35, 0.24 + (cycleNumber - 1) * 0.04);
+      if (r < torpedoWeight) return 'torpedo_ted';
+      if (r < torpedoWeight + fastCheepWeight) return 'fast_cheep';
+      if (r < torpedoWeight + fastCheepWeight + blooperWeight) return 'blooper';
       return 'cheep_cheep';
     }
 
     if (theme === 'ghost_house') {
-      return allowAerial && rand() < 0.55 ? 'boo' : 'dry_bones';
+      const r = rand();
+      if (profile.unlockedTypes.includes('magikoopa') && r < 0.16) return 'magikoopa';
+      if (allowAerial && r < 0.36) return 'swoop';
+      return allowAerial && r < 0.68 ? 'boo' : 'dry_bones';
     }
 
     const r = rand();
     // Bullet Bill: fast horizontal threat unlocked in Cycle 3+ (and Cycle 2 Castle)
     const bulletChance =
       allowAerial && profile.unlockedTypes.includes('bullet_bill')
-        ? (forDynamic ? Math.min(0.34, 0.18 + (cycleNumber - 2) * 0.06) : Math.min(0.22, 0.10 + (cycleNumber - 2) * 0.04))
+        ? (forDynamic ? Math.min(0.28, 0.14 + (cycleNumber - 2) * 0.05) : Math.min(0.18, 0.08 + (cycleNumber - 2) * 0.04))
         : 0;
 
-    // Paratroopa: winged bouncing Koopa
+    // Lakitu: cloud rider throwing Spinys
+    const lakituChance =
+      allowAerial && !forDynamic && profile.unlockedTypes.includes('lakitu')
+        ? 0.08
+        : 0;
+
+    // Magikoopa: wizard in castles/late cycles
+    const magikoopaChance = profile.unlockedTypes.includes('magikoopa') ? 0.09 : 0;
+
+    // Paratroopa / Para-Goomba: winged bouncers
     const paratroopaChance =
       allowAerial && profile.unlockedTypes.includes('paratroopa')
-        ? Math.min(0.28, 0.14 + (cycleNumber - 1) * 0.05)
+        ? Math.min(0.22, 0.11 + (cycleNumber - 1) * 0.04)
+        : 0;
+    const paraGoombaChance =
+      allowAerial && profile.unlockedTypes.includes('para_goomba')
+        ? 0.10
+        : 0;
+
+    // Bob-omb / Spike Top / Theme specials
+    const bobOmbChance = profile.unlockedTypes.includes('bob_omb') ? 0.10 : 0;
+    const spikeTopChance = profile.unlockedTypes.includes('spike_top') ? 0.09 : 0;
+    const biomeSpecialChance =
+      profile.unlockedTypes.includes('pokey') ||
+      profile.unlockedTypes.includes('wiggler') ||
+      (allowAerial && profile.unlockedTypes.includes('swoop'))
+        ? 0.12
         : 0;
 
     // Hammer Brother: hammer-throwing Koopa elite
     const hammerBroChance = profile.unlockedTypes.includes('hammer_bro')
-      ? Math.min(0.22, 0.12 + (cycleNumber - 1) * 0.04)
+      ? Math.min(0.16, 0.09 + (cycleNumber - 1) * 0.03)
       : 0;
 
     // Red Koopa: fast ground runner unlocked from Stage 3+ / Cycle 2+
     const redKoopaChance = profile.unlockedTypes.includes('red_koopa')
-      ? Math.min(0.30, 0.15 + (cycleNumber - 1) * 0.06)
+      ? Math.min(0.22, 0.12 + (cycleNumber - 1) * 0.04)
       : 0;
 
     // Classic Green Koopa
-    const koopaChance = Math.max(0.14, 0.25 - (cycleNumber - 1) * 0.03);
+    const koopaChance = Math.max(0.12, 0.22 - (cycleNumber - 1) * 0.03);
 
-    if (r < bulletChance) return 'bullet_bill';
-    if (r < bulletChance + paratroopaChance) return 'paratroopa';
-    if (r < bulletChance + paratroopaChance + hammerBroChance) return 'hammer_bro';
-    if (r < bulletChance + paratroopaChance + hammerBroChance + redKoopaChance) return 'red_koopa';
-    if (r < bulletChance + paratroopaChance + hammerBroChance + redKoopaChance + koopaChance) return 'koopa';
+    let acc = bulletChance;
+    if (r < acc) return 'bullet_bill';
+    acc += lakituChance;
+    if (r < acc) return 'lakitu';
+    acc += magikoopaChance;
+    if (r < acc) return 'magikoopa';
+    acc += paratroopaChance;
+    if (r < acc) return 'paratroopa';
+    acc += paraGoombaChance;
+    if (r < acc) return 'para_goomba';
+    acc += bobOmbChance;
+    if (r < acc) return 'bob_omb';
+    acc += spikeTopChance;
+    if (r < acc) return 'spike_top';
+    acc += biomeSpecialChance;
+    if (r < acc) {
+      if (profile.unlockedTypes.includes('pokey')) return 'pokey';
+      if (profile.unlockedTypes.includes('wiggler')) return 'wiggler';
+      if (allowAerial && profile.unlockedTypes.includes('swoop')) return 'swoop';
+    }
+    acc += hammerBroChance;
+    if (r < acc) return 'hammer_bro';
+    acc += redKoopaChance;
+    if (r < acc) return 'red_koopa';
+    acc += koopaChance;
+    if (r < acc) return 'koopa';
     return 'goomba';
   }
 
@@ -238,7 +358,7 @@ export class EnemySpawnManager {
     tyTile: number,
     rand: () => number = Math.random
   ): { type: EnemyType; x: number; y: number } {
-    if (type === 'cheep_cheep' || type === 'fast_cheep' || type === 'blooper') {
+    if (type === 'cheep_cheep' || type === 'fast_cheep' || type === 'blooper' || type === 'torpedo_ted') {
       const swimY = (4 + Math.floor(rand() * 7)) * 16;
       return {
         type,
@@ -253,6 +373,22 @@ export class EnemySpawnManager {
         type,
         x: tx * 16,
         y: flightRow * 16,
+      };
+    }
+
+    if (type === 'lakitu') {
+      return {
+        type,
+        x: tx * 16,
+        y: 36,
+      };
+    }
+
+    if (type === 'swoop') {
+      return {
+        type,
+        x: tx * 16,
+        y: Math.max(32, (tyTile - 5) * 16),
       };
     }
 
@@ -273,19 +409,12 @@ export class EnemySpawnManager {
       };
     }
 
-    if (
-      type === 'koopa' ||
-      type === 'red_koopa' ||
-      type === 'paratroopa' ||
-      type === 'hammer_bro' ||
-      type === 'dry_bones' ||
-      type === 'chargin_chuck' ||
-      type === 'rex'
-    ) {
+    const { height } = EnemySpawnManager.getEnemyDimensions(type);
+    if (height > 16) {
       return {
         type,
         x: tx * 16,
-        y: type === 'paratroopa' ? (tyTile - 2) * 16 : (tyTile - 1) * 16 + 8,
+        y: type === 'paratroopa' ? (tyTile - 2) * 16 : (tyTile + 1) * 16 - height,
       };
     }
 
@@ -417,21 +546,10 @@ export class EnemySpawnManager {
     const tx = Math.floor(spawnX / tileSize);
     if (tx < 2 || tx >= level.width - 4) return null;
 
-    const width = type === 'chargin_chuck' ? 18 : type === 'thwomp' ? 24 : 16;
-    const height =
-      type === 'koopa' ||
-      type === 'red_koopa' ||
-      type === 'paratroopa' ||
-      type === 'hammer_bro' ||
-      type === 'dry_bones' ||
-      type === 'chargin_chuck' ||
-      type === 'rex' ||
-      type === 'thwomp'
-        ? 24
-        : 16;
+    const { width, height } = EnemySpawnManager.getEnemyDimensions(type);
     const vx = EnemySpawnManager.getInitialVelocity(type, speedMult, -1);
 
-    if (type === 'cheep_cheep' || type === 'fast_cheep' || type === 'blooper') {
+    if (type === 'cheep_cheep' || type === 'fast_cheep' || type === 'blooper' || type === 'torpedo_ted') {
       const minY = 48;
       const maxY = 10 * tileSize;
       const clampedMarioY = Math.max(minY, Math.min(maxY, marioY));
@@ -455,8 +573,13 @@ export class EnemySpawnManager {
       };
     }
 
-    if (type === 'bullet_bill' || type === 'boo') {
-      const targetY = Math.max(56, Math.min(11 * tileSize, Math.round(marioY - 4 + (Math.random() - 0.5) * 28)));
+    if (type === 'bullet_bill' || type === 'boo' || type === 'lakitu' || type === 'swoop') {
+      const targetY =
+        type === 'lakitu'
+          ? 36
+          : type === 'swoop'
+          ? 44
+          : Math.max(56, Math.min(11 * tileSize, Math.round(marioY - 4 + (Math.random() - 0.5) * 28)));
       return {
         id: nextId(),
         type,
@@ -472,6 +595,10 @@ export class EnemySpawnManager {
         facing: 'left',
         animFrame: 0,
         animTimer: 0,
+        homeY: type === 'swoop' || type === 'lakitu' ? targetY : undefined,
+        swoopPhase: type === 'swoop' ? 'hanging' : undefined,
+        originX: spawnX,
+        fireTimer: type === 'lakitu' ? 95 : undefined,
       };
     }
 
@@ -493,7 +620,6 @@ export class EnemySpawnManager {
     }
 
     if (surfaceRow === -1) {
-      // Fallback: if over a pit/lava in Cycle 2+, spawn a paratroopa/bullet_bill instead of dropping a walker in void
       return null;
     }
 
@@ -519,11 +645,16 @@ export class EnemySpawnManager {
       facing: 'left',
       animFrame: 0,
       animTimer: 0,
-      hp: type === 'chargin_chuck' ? 3 : type === 'rex' ? 2 : undefined,
+      hp:
+        type === 'chargin_chuck' || type === 'boom_boom'
+          ? 3
+          : type === 'rex' || type === 'wiggler'
+          ? 2
+          : undefined,
       homeY: type === 'thwomp' ? spawnY : undefined,
       thwompPhase: type === 'thwomp' ? 'idle' : undefined,
       originX: spawnX,
-      fireTimer: type === 'hammer_bro' ? 42 : undefined,
+      fireTimer: type === 'hammer_bro' ? 42 : type === 'magikoopa' ? 68 : undefined,
     };
   }
 }

@@ -25,6 +25,30 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.05.EN.10',
+    version: 'R1.05.EN.10',
+    label: 'Expansão · 10 Novos Inimigos & Oponentes no Jogo e no Editor',
+    title: 'Novos Inimigos Clássicos, Armadilhas Táticas e Mini-Chefe no Modo Infinito, 7 Fases e Editor',
+    items: [
+      'Novos inimigos blindados e de terreno: Spike Top (imune a pisão comum e bolas de fogo, quica com Spin Jump), Pokey (cacto alto de 32px), Para-Goomba (perde as asas ao ser pisado) e Wiggler (fica furiosa e rápida após o primeiro pisão).',
+      'Novos atacantes táticos e aéreos: Bob-omb (acende o pavio ao pisar, pode ser carregada/chutada e explode blocos e inimigos próximos), Swoop (morcego de caverna que mergulha do teto), Lakitu (voa na nuvem lançando Spinys) e Magikoopa (dispara projéteis mágicos teleguiados rebatíveis com a Capa).',
+      'Novos desafios aquáticos e de castelo: Torpedo Ted (submarino veloz subaquático) e Boom Boom (mini-chefe com 3 HP que investe, salta e gira em contra-ataque), todos disponíveis na aba Inimigos do Editor e no menu Debug.',
+    ],
+  },
+  {
+    uid: 'R1.04.LG.1',
+    version: 'R1.04.LG.1',
+    label: 'Conformidade · Regras da LGPD e Marco Civil da Internet',
+    title: 'Adequação Legal e Técnica à LGPD (Lei 13.709/2018) e ao Marco Civil da Internet (Lei 12.965/2014)',
+    isFix: true,
+    items: [
+      'Novo Painel LGPD & Marco Civil acessível pela tela inicial, pausa e Opções com regras detalhadas, inventário completo de dados e aviso destacado de consentimento.',
+      'Consentimento granular e revogável: modo "Apenas Essencial" bloqueia gravações opcionais no navegador, apaga registros locais opcionais e oculta foto/nome público.',
+      'Direitos do titular (Art. 18 LGPD): exportação portátil em JSON, limpeza local e exclusão completa na nuvem (perfil, fases da comunidade e trilhas MIDI).',
+      'Segurança e Moderação (LGPD Art. 46 & Marco Civil Arts. 10/19/21): mascaramento de e-mail na UI/logs, filtro automático contra e-mail/CPF/HTML em textos públicos, botão de denúncia no Modo Comunidade e salas WebSocket em RAM volátil sem retenção de IP ou histórico.',
+    ],
+  },
+  {
     uid: 'R1.03.I0.5',
     version: 'R1.03.I0.5',
     label: 'Correção · Remoção do Bug da Vida Infinita (Infinito & 7 Fases)',

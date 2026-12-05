@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { multiplayerClient } from '../game/multiplayer.ts';
 import { MultiplayerStatus, PlayerCharacter } from '../game/types.ts';
+import { maskEmailForDisplay } from '../game/legalCompliance.ts';
 import {
   Users,
   Wifi,
@@ -266,7 +267,7 @@ export const MultiplayerModal: React.FC<MultiplayerModalProps> = ({ isOpen, onCl
                       {status.authUser.displayName}
                     </p>
                     <p className="text-[10px] text-slate-400 truncate">
-                      {status.authUser.email}
+                      {maskEmailForDisplay(status.authUser.email)}
                     </p>
                   </div>
                 </div>

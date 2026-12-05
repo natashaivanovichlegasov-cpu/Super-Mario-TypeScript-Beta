@@ -4,6 +4,10 @@
  */
 
 import { GameDifficulty, PlayerCharacter } from './types.ts';
+import {
+  canPersistOptionalLocalData,
+  sanitizePublicTextForLgpdAndMarcoCivil,
+} from './legalCompliance.ts';
 
 export interface ScoreEntry {
   id: string;
@@ -45,6 +49,7 @@ function safeGetItem(key: string): string | null {
 
 function safeSetItem(key: string, value: string): void {
   try {
+    if (!canPersistOptionalLocalData()) return;
     if (typeof window === 'undefined' || !window.localStorage) return;
     window.localStorage.setItem(key, value);
   } catch {
@@ -122,7 +127,7 @@ export function getLastPlayerName(): string {
 }
 
 export function saveLastPlayerName(name: string): void {
-  const clean = name.trim().toUpperCase().slice(0, 12);
+  const clean = sanitizePublicTextForLgpdAndMarcoCivil(name, 12).toUpperCase().slice(0, 12);
   if (clean) {
     safeSetItem(LAST_NAME_KEY, clean);
   }
@@ -137,7 +142,9 @@ export function saveNewScore(
 ): SaveScoreResult {
   const cleanScore = Math.max(0, Math.floor(score));
   const cleanCoins = Math.max(0, Math.floor(coins));
-  const cleanName = (playerName.trim() || 'JOGADOR').toUpperCase().slice(0, 12);
+  const cleanName = (sanitizePublicTextForLgpdAndMarcoCivil(playerName, 12) || 'JOGADOR')
+    .toUpperCase()
+    .slice(0, 12);
   const entryId = meta?.id || `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   const prevTop = getTopScore();
@@ -196,4 +203,5 @@ export function saveNewScore(
 export function clearHighScores(): void {
   safeRemoveItem(STORAGE_KEY);
   safeRemoveItem(HIGH_SCORE_KEY);
+  safeRemoveItem(LAST_NAME_KEY);
 }

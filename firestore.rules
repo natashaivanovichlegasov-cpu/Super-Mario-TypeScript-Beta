@@ -79,13 +79,36 @@ service cloud.firestore {
     // --- Validation Blueprints ---
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredCharacter', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoUrl', 'preferredCharacter', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoUrl', 'preferredCharacter',
+          'lgpdConsentStatus', 'lgpdConsentVersion', 'lgpdConsentAt',
+          'allowPublicPhoto', 'anonymizePublicName', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.uid)
         && data.uid == request.auth.uid
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
         && (!('photoUrl' in data) || isSafePhotoUrl(data.photoUrl))
         && data.preferredCharacter in ['mario', 'wazzima']
+        && (!('lgpdConsentStatus' in data) || data.lgpdConsentStatus in ['pending', 'accepted_all', 'essential_only'])
+        && (!('lgpdConsentVersion' in data) || (data.lgpdConsentVersion is string && data.lgpdConsentVersion.size() >= 1 && data.lgpdConsentVersion.size() <= 16))
+        && (!('lgpdConsentAt' in data) || data.lgpdConsentAt is timestamp)
+        && (!('allowPublicPhoto' in data) || data.allowPublicPhoto is bool)
+        && (!('anonymizePublicName' in data) || data.anonymizePublicName is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidContentReport(data) {
+      return data.keys().hasAll(['reportId', 'reporterUid', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['reportId', 'reporterUid', 'targetType', 'targetId', 'reason', 'details', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.reportId)
+        && isValidId(data.reporterUid)
+        && data.targetType in ['community_level', 'cloud_midi', 'chat_message']
+        && isValidId(data.targetId)
+        && data.reason in ['personal_data_doxxing', 'offensive_content', 'illegal_content', 'spam_abuse']
+        && data.details is string && data.details.size() <= 280
+        && data.status in ['open', 'reviewed', 'removed']
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -414,7 +437,12 @@ service cloud.firestore {
         && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'preferredCharacter', 'updatedAt']);
+        && (!('lgpdConsentAt' in incoming()) || incoming().lgpdConsentAt == request.time || ('lgpdConsentAt' in existing() && incoming().lgpdConsentAt == existing().lgpdConsentAt))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoUrl', 'preferredCharacter',
+          'lgpdConsentStatus', 'lgpdConsentVersion', 'lgpdConsentAt',
+          'allowPublicPhoto', 'anonymizePublicName', 'updatedAt'
+        ]);
       allow delete: if isVerified() && isOwner(userId) && isValidId(userId);
     }
 
@@ -657,6 +685,37 @@ service cloud.firestore {
         ]);
       allow delete: if isVerified() && isValidId(trackId)
         && (existing().ownerUid == request.auth.uid || isBureaucrat());
+    }
+
+    // Marco Civil da Internet (Arts. 19 & 21) & LGPD Moderation Reports
+    match /content_reports/{reportId} {
+      allow get: if isVerified() && isValidId(reportId)
+        && resource != null
+        && (isOwner(existing().reporterUid) || isBureaucrat());
+      allow list: if isVerified()
+        && (resource.data.reporterUid == request.auth.uid || isBureaucrat());
+      allow create: if isVerified() && isValidId(reportId)
+        && isValidContentReport(incoming())
+        && incoming().reportId == reportId
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBureaucrat() && isValidId(reportId)
+        && isValidContentReport(incoming())
+        && existing().status == 'open'
+        && incoming().status in ['reviewed', 'removed']
+        && incoming().reportId == existing().reportId
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().targetType == existing().targetType
+        && incoming().targetId == existing().targetId
+        && incoming().reason == existing().reason
+        && incoming().details == existing().details
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(reportId)
+        && (isOwner(existing().reporterUid) || isBureaucrat());
     }
   }
 }
