@@ -77,34 +77,37 @@ export class EnemySpawnManager {
     // Progressive enemy roster: faster & tactical types unlock as stage/cycle advances
     const unlockedTypes: EnemyType[] = [];
     if (theme === 'underwater') {
-      unlockedTypes.push('cheep_cheep', 'blooper');
+      unlockedTypes.push('cheep_cheep', 'blooper', 'urchin');
       if (cycleNumber >= 2 || safeStage >= 3) {
         unlockedTypes.push('fast_cheep', 'torpedo_ted');
       }
     } else if (theme === 'ghost_house') {
-      unlockedTypes.push('boo', 'dry_bones', 'swoop');
+      unlockedTypes.push('boo', 'dry_bones', 'swoop', 'shy_guy');
       if (cycleNumber >= 2 || safeStage >= 3) {
-        unlockedTypes.push('magikoopa');
+        unlockedTypes.push('magikoopa', 'fuzzy');
       }
     } else {
-      unlockedTypes.push('goomba', 'koopa', 'paratroopa', 'para_goomba');
+      unlockedTypes.push('goomba', 'galoomba', 'koopa', 'paratroopa', 'para_goomba', 'shy_guy');
       if (theme === 'desert') {
-        unlockedTypes.push('pokey');
+        unlockedTypes.push('pokey', 'boomerang_bro');
       }
       if (theme === 'underground' || theme === 'volcano') {
-        unlockedTypes.push('swoop', 'spike_top');
+        unlockedTypes.push('swoop', 'spike_top', 'fire_bro');
       }
       if (theme === 'forest') {
-        unlockedTypes.push('wiggler');
+        unlockedTypes.push('wiggler', 'fuzzy');
+      }
+      if (theme === 'sky' || theme === 'star_world') {
+        unlockedTypes.push('fuzzy', 'sumo_bro');
       }
       if (cycleNumber >= 2 || safeStage >= 3) {
-        unlockedTypes.push('red_koopa', 'bob_omb');
+        unlockedTypes.push('red_koopa', 'bob_omb', 'chain_chomp');
       }
       if (cycleNumber >= 2 || safeStage >= 2 || theme === 'castle') {
-        unlockedTypes.push('hammer_bro', 'spike_top');
+        unlockedTypes.push('hammer_bro', 'spike_top', 'fire_bro', 'boomerang_bro');
       }
       if (theme === 'castle' || cycleNumber >= 3) {
-        unlockedTypes.push('magikoopa');
+        unlockedTypes.push('magikoopa', 'koopatrol', 'sumo_bro');
       }
       if (cycleNumber >= 3 || (cycleNumber >= 2 && theme === 'castle')) {
         unlockedTypes.push('bullet_bill', 'lakitu');
@@ -131,7 +134,12 @@ export class EnemySpawnManager {
       case 'thwomp':
       case 'boom_boom':
         return { width: 24, height: 24 };
+      case 'bowser_jr':
+        return { width: 20, height: 24 };
+      case 'chain_chomp':
+        return { width: 20, height: 20 };
       case 'chargin_chuck':
+      case 'sumo_bro':
         return { width: 18, height: 24 };
       case 'pokey':
         return { width: 16, height: 32 };
@@ -145,6 +153,9 @@ export class EnemySpawnManager {
       case 'rex':
       case 'lakitu':
       case 'magikoopa':
+      case 'koopatrol':
+      case 'fire_bro':
+      case 'boomerang_bro':
         return { width: 16, height: 24 };
       default:
         return { width: 16, height: 16 };
@@ -238,6 +249,36 @@ export class EnemySpawnManager {
       case 'boom_boom':
         baseSpeed = 1.18;
         break;
+      case 'galoomba':
+        baseSpeed = 0.74;
+        break;
+      case 'chain_chomp':
+        baseSpeed = 0;
+        break;
+      case 'shy_guy':
+        baseSpeed = 0.88;
+        break;
+      case 'koopatrol':
+        baseSpeed = 0.92;
+        break;
+      case 'fire_bro':
+        baseSpeed = 0.54;
+        break;
+      case 'boomerang_bro':
+        baseSpeed = 0.56;
+        break;
+      case 'fuzzy':
+        baseSpeed = 0;
+        break;
+      case 'sumo_bro':
+        baseSpeed = 0.42;
+        break;
+      case 'urchin':
+        baseSpeed = 0;
+        break;
+      case 'bowser_jr':
+        baseSpeed = 1.24;
+        break;
       default:
         baseSpeed = 0.7;
         break;
@@ -258,20 +299,24 @@ export class EnemySpawnManager {
 
     if (theme === 'underwater') {
       const r = rand();
-      const torpedoWeight = profile.unlockedTypes.includes('torpedo_ted') ? 0.16 : 0;
-      const fastCheepWeight = cycleNumber >= 2 ? Math.min(0.42, 0.16 + (cycleNumber - 2) * 0.12) : stage >= 3 ? 0.14 : 0;
-      const blooperWeight = Math.min(0.35, 0.24 + (cycleNumber - 1) * 0.04);
+      const torpedoWeight = profile.unlockedTypes.includes('torpedo_ted') ? 0.14 : 0;
+      const urchinWeight = !forDynamic && profile.unlockedTypes.includes('urchin') ? 0.14 : 0;
+      const fastCheepWeight = cycleNumber >= 2 ? Math.min(0.38, 0.15 + (cycleNumber - 2) * 0.10) : stage >= 3 ? 0.12 : 0;
+      const blooperWeight = Math.min(0.32, 0.22 + (cycleNumber - 1) * 0.04);
       if (r < torpedoWeight) return 'torpedo_ted';
-      if (r < torpedoWeight + fastCheepWeight) return 'fast_cheep';
-      if (r < torpedoWeight + fastCheepWeight + blooperWeight) return 'blooper';
+      if (r < torpedoWeight + urchinWeight) return 'urchin';
+      if (r < torpedoWeight + urchinWeight + fastCheepWeight) return 'fast_cheep';
+      if (r < torpedoWeight + urchinWeight + fastCheepWeight + blooperWeight) return 'blooper';
       return 'cheep_cheep';
     }
 
     if (theme === 'ghost_house') {
       const r = rand();
-      if (profile.unlockedTypes.includes('magikoopa') && r < 0.16) return 'magikoopa';
-      if (allowAerial && r < 0.36) return 'swoop';
-      return allowAerial && r < 0.68 ? 'boo' : 'dry_bones';
+      if (profile.unlockedTypes.includes('magikoopa') && r < 0.14) return 'magikoopa';
+      if (profile.unlockedTypes.includes('fuzzy') && r < 0.28) return 'fuzzy';
+      if (allowAerial && r < 0.44) return 'swoop';
+      if (r < 0.56) return 'shy_guy';
+      return allowAerial && r < 0.78 ? 'boo' : 'dry_bones';
     }
 
     const r = rand();
@@ -310,18 +355,27 @@ export class EnemySpawnManager {
         ? 0.12
         : 0;
 
-    // Hammer Brother: hammer-throwing Koopa elite
+    // Hammer Brother / Fire Bro / Boomerang Bro / Sumo Bro / Koopatrol
     const hammerBroChance = profile.unlockedTypes.includes('hammer_bro')
-      ? Math.min(0.16, 0.09 + (cycleNumber - 1) * 0.03)
+      ? Math.min(0.14, 0.08 + (cycleNumber - 1) * 0.025)
       : 0;
+    const eliteBroChance =
+      profile.unlockedTypes.includes('fire_bro') ||
+      profile.unlockedTypes.includes('boomerang_bro') ||
+      profile.unlockedTypes.includes('koopatrol') ||
+      profile.unlockedTypes.includes('sumo_bro')
+        ? 0.11
+        : 0;
 
     // Red Koopa: fast ground runner unlocked from Stage 3+ / Cycle 2+
     const redKoopaChance = profile.unlockedTypes.includes('red_koopa')
-      ? Math.min(0.22, 0.12 + (cycleNumber - 1) * 0.04)
+      ? Math.min(0.18, 0.10 + (cycleNumber - 1) * 0.03)
       : 0;
 
-    // Classic Green Koopa
-    const koopaChance = Math.max(0.12, 0.22 - (cycleNumber - 1) * 0.03);
+    // Classic Green Koopa + Shy Guy + Galoomba
+    const koopaChance = Math.max(0.10, 0.18 - (cycleNumber - 1) * 0.025);
+    const galoombaChance = profile.unlockedTypes.includes('galoomba') ? 0.09 : 0;
+    const shyGuyChance = profile.unlockedTypes.includes('shy_guy') ? 0.08 : 0;
 
     let acc = bulletChance;
     if (r < acc) return 'bullet_bill';
@@ -345,10 +399,21 @@ export class EnemySpawnManager {
     }
     acc += hammerBroChance;
     if (r < acc) return 'hammer_bro';
+    acc += eliteBroChance;
+    if (r < acc) {
+      if (profile.unlockedTypes.includes('koopatrol') && rand() < 0.35) return 'koopatrol';
+      if (profile.unlockedTypes.includes('sumo_bro') && rand() < 0.35) return 'sumo_bro';
+      if (profile.unlockedTypes.includes('boomerang_bro') && rand() < 0.5) return 'boomerang_bro';
+      if (profile.unlockedTypes.includes('fire_bro')) return 'fire_bro';
+    }
     acc += redKoopaChance;
     if (r < acc) return 'red_koopa';
     acc += koopaChance;
     if (r < acc) return 'koopa';
+    acc += galoombaChance;
+    if (r < acc) return 'galoomba';
+    acc += shyGuyChance;
+    if (r < acc) return 'shy_guy';
     return 'goomba';
   }
 
@@ -358,7 +423,7 @@ export class EnemySpawnManager {
     tyTile: number,
     rand: () => number = Math.random
   ): { type: EnemyType; x: number; y: number } {
-    if (type === 'cheep_cheep' || type === 'fast_cheep' || type === 'blooper' || type === 'torpedo_ted') {
+    if (type === 'cheep_cheep' || type === 'fast_cheep' || type === 'blooper' || type === 'torpedo_ted' || type === 'urchin') {
       const swimY = (4 + Math.floor(rand() * 7)) * 16;
       return {
         type,
@@ -389,6 +454,14 @@ export class EnemySpawnManager {
         type,
         x: tx * 16,
         y: Math.max(32, (tyTile - 5) * 16),
+      };
+    }
+
+    if (type === 'fuzzy') {
+      return {
+        type,
+        x: tx * 16,
+        y: Math.max(48, (tyTile - 3) * 16),
       };
     }
 
@@ -549,7 +622,7 @@ export class EnemySpawnManager {
     const { width, height } = EnemySpawnManager.getEnemyDimensions(type);
     const vx = EnemySpawnManager.getInitialVelocity(type, speedMult, -1);
 
-    if (type === 'cheep_cheep' || type === 'fast_cheep' || type === 'blooper' || type === 'torpedo_ted') {
+    if (type === 'cheep_cheep' || type === 'fast_cheep' || type === 'blooper' || type === 'torpedo_ted' || type === 'urchin') {
       const minY = 48;
       const maxY = 10 * tileSize;
       const clampedMarioY = Math.max(minY, Math.min(maxY, marioY));
@@ -570,10 +643,11 @@ export class EnemySpawnManager {
         facing: 'left',
         animFrame: 0,
         animTimer: 0,
+        homeY: type === 'urchin' ? y : undefined,
       };
     }
 
-    if (type === 'bullet_bill' || type === 'boo' || type === 'lakitu' || type === 'swoop') {
+    if (type === 'bullet_bill' || type === 'boo' || type === 'lakitu' || type === 'swoop' || type === 'fuzzy') {
       const targetY =
         type === 'lakitu'
           ? 36
@@ -595,7 +669,7 @@ export class EnemySpawnManager {
         facing: 'left',
         animFrame: 0,
         animTimer: 0,
-        homeY: type === 'swoop' || type === 'lakitu' ? targetY : undefined,
+        homeY: type === 'swoop' || type === 'lakitu' || type === 'fuzzy' ? targetY : undefined,
         swoopPhase: type === 'swoop' ? 'hanging' : undefined,
         originX: spawnX,
         fireTimer: type === 'lakitu' ? 95 : undefined,
@@ -646,15 +720,22 @@ export class EnemySpawnManager {
       animFrame: 0,
       animTimer: 0,
       hp:
-        type === 'chargin_chuck' || type === 'boom_boom'
+        type === 'bowser_jr'
+          ? 4
+          : type === 'chargin_chuck' || type === 'boom_boom'
           ? 3
-          : type === 'rex' || type === 'wiggler'
+          : type === 'rex' || type === 'wiggler' || type === 'sumo_bro'
           ? 2
           : undefined,
-      homeY: type === 'thwomp' ? spawnY : undefined,
+      homeY: type === 'thwomp' || type === 'chain_chomp' ? spawnY : undefined,
       thwompPhase: type === 'thwomp' ? 'idle' : undefined,
       originX: spawnX,
-      fireTimer: type === 'hammer_bro' ? 42 : type === 'magikoopa' ? 68 : undefined,
+      fireTimer:
+        type === 'hammer_bro' || type === 'fire_bro' || type === 'boomerang_bro'
+          ? 42
+          : type === 'magikoopa' || type === 'sumo_bro' || type === 'bowser_jr'
+          ? 68
+          : undefined,
     };
   }
 }

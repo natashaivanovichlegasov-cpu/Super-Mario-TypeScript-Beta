@@ -507,6 +507,29 @@ export class SpriteAtlas {
   public boomBoom1!: HTMLCanvasElement;
   public boomBoom2!: HTMLCanvasElement;
   public boomBoomSpin!: HTMLCanvasElement;
+  public galoomba1!: HTMLCanvasElement;
+  public galoomba2!: HTMLCanvasElement;
+  public galoombaFlipped!: HTMLCanvasElement;
+  public chainChomp1!: HTMLCanvasElement;
+  public chainChomp2!: HTMLCanvasElement;
+  public shyGuy1!: HTMLCanvasElement;
+  public shyGuy2!: HTMLCanvasElement;
+  public koopatrol1!: HTMLCanvasElement;
+  public koopatrol2!: HTMLCanvasElement;
+  public koopatrolShell!: HTMLCanvasElement;
+  public fireBro1!: HTMLCanvasElement;
+  public fireBro2!: HTMLCanvasElement;
+  public boomerangBro1!: HTMLCanvasElement;
+  public boomerangBro2!: HTMLCanvasElement;
+  public fuzzy1!: HTMLCanvasElement;
+  public fuzzy2!: HTMLCanvasElement;
+  public sumoBro1!: HTMLCanvasElement;
+  public sumoBro2!: HTMLCanvasElement;
+  public urchin1!: HTMLCanvasElement;
+  public urchin2!: HTMLCanvasElement;
+  public bowserJr1!: HTMLCanvasElement;
+  public bowserJr2!: HTMLCanvasElement;
+  public bowserJrShell!: HTMLCanvasElement;
 
   // Tiles (16x16)
   public tileGround!: HTMLCanvasElement;
@@ -4614,6 +4637,691 @@ export class SpriteAtlas {
     const [bmS, ctxBmS] = createOffscreen(24, 24);
     drawPixelGrid(ctxBmS, boomBoomSpinPattern, boomBoomPalette);
     this.boomBoomSpin = bmS;
+
+    // Galoomba (SMW 16x16 rounded chestnut mushroom + flipped stun pose)
+    const galoombaPalette = {
+      '.': 'transparent',
+      'K': '#141020',
+      'B': '#a84400',
+      'L': '#d87020',
+      'S': '#f8d890',
+      'W': '#fcfcfc',
+    };
+    const galoombaPattern1 = [
+      '.....KKKKKK.....',
+      '...KKLLLLLLKK...',
+      '..KLLBBBBBBLLK..',
+      '.KLBBBBBBBBBBBK.',
+      '.KBBWWKBBKWWBBK.',
+      'KBBBWKKBBKKWBBBK',
+      'KBBBWWKBBKWWBBBK',
+      'KBBBBBBBBBBBBBBK',
+      'KBBBBSSSSSSBBBBK',
+      '.KBBSSSSSSSSBBK.',
+      '..KKSSSSSSSSKK..',
+      '...KSSKKKKSSK...',
+      '..KKBBK..KBBKK..',
+      '.KBBKK....KKBBK.',
+      '.KKKK......KKKK.',
+      '................',
+    ];
+    const galoombaPattern2 = [
+      '.....KKKKKK.....',
+      '...KKLLLLLLKK...',
+      '..KLLBBBBBBLLK..',
+      '.KLBBBBBBBBBBBK.',
+      '.KBBWWKBBKWWBBK.',
+      'KBBBWKKBBKKWBBBK',
+      'KBBBWWKBBKWWBBBK',
+      'KBBBBBBBBBBBBBBK',
+      'KBBBBSSSSSSBBBBK',
+      '.KBBSSSSSSSSBBK.',
+      '..KKSSSSSSSSKK..',
+      '...KSSKKKKSSK...',
+      '...KBBK..KBBKK..',
+      '...KKKK...KBBBK.',
+      '..........KKKK..',
+      '................',
+    ];
+    const galoombaFlippedPattern = [
+      '.KKKK......KKKK.',
+      '.KBBKK....KKBBK.',
+      '..KKBBK..KBBKK..',
+      '...KSSKKKKSSK...',
+      '..KKSSSSSSSSKK..',
+      '.KBBSSSSSSSSBBK.',
+      'KBBBBSSSSSSBBBBK',
+      'KBBBBBBBBBBBBBBK',
+      'KBBBWWKBBKWWBBBK',
+      'KBBBWKKBBKKWBBBK',
+      '.KBBWWKBBKWWBBK.',
+      '.KLBBBBBBBBBBBK.',
+      '..KLLBBBBBBLLK..',
+      '...KKLLLLLLKK...',
+      '.....KKKKKK.....',
+      '................',
+    ];
+    const [ga1, ctxGa1] = createOffscreen(16, 16);
+    drawPixelGrid(ctxGa1, galoombaPattern1, galoombaPalette);
+    this.galoomba1 = ga1;
+    const [ga2, ctxGa2] = createOffscreen(16, 16);
+    drawPixelGrid(ctxGa2, galoombaPattern2, galoombaPalette);
+    this.galoomba2 = ga2;
+    const [gaF, ctxGaF] = createOffscreen(16, 16);
+    drawPixelGrid(ctxGaF, galoombaFlippedPattern, galoombaPalette);
+    this.galoombaFlipped = gaF;
+
+    // Chain Chomp (20x20 snapping black iron sphere)
+    const chompPalette = {
+      '.': 'transparent',
+      'K': '#101018',
+      'D': '#282c40',
+      'G': '#687490',
+      'W': '#fcfcfc',
+      'R': '#d82820',
+    };
+    const chainChompPattern1 = [
+      '......KKKKKKKK......',
+      '....KKGGGGDDDDKK....',
+      '...KGGDDDDDDDDDDK...',
+      '..KGDDDDWWKDDWWDDK..',
+      '.KGDDDDWWKKDWWKKDDK.',
+      '.KDDDDDWWKKDWWKKDDK.',
+      'KDDDDDDDDDDDDDDDDDDK',
+      'KDDDDDDDDDDDDDDDDDDK',
+      'KDDDDKKWWKKWWKKWWWWK',
+      'KDDDKRRRRRRRRRRRRWWK',
+      'KDDKRRRRRRRRRRRRRRKK',
+      'KDDKRRRRRRRRRRRRWWK.',
+      'KDDDKWWKKWWKKWWWWK..',
+      '.KDDDDDDDDDDDDDDK...',
+      '.KDDDDDDDDDDDDDDK...',
+      '..KDDDDDDDDDDDDK....',
+      '...KDDDDDDDDDDK.....',
+      '....KKDDDDDDKK......',
+      '......KKKKKK........',
+      '....................',
+    ];
+    const chainChompPattern2 = [
+      '......KKKKKKKK......',
+      '....KKGGGGDDDDKK....',
+      '...KGGDDDDDDDDDDK...',
+      '..KGDDDDWWKDDWWDDK..',
+      '.KGDDDDWWKKDWWKKDDK.',
+      '.KDDDDDWWKKDWWKKDDK.',
+      'KDDDDDDDDDDDDDDDDDDK',
+      'KDDDDDDDDKKWWKKWWWWK',
+      'KDDDDDDDKRRRRRRRRWWK',
+      'KDDDDDDKRRRRRRRRRKK.',
+      'KDDDDDDKRRRRRRRRRKK.',
+      'KDDDDDDDKRRRRRRRRWWK',
+      'KDDDDDDDDKKWWKKWWWWK',
+      '.KDDDDDDDDDDDDDDK...',
+      '.KDDDDDDDDDDDDDDK...',
+      '..KDDDDDDDDDDDDK....',
+      '...KDDDDDDDDDDK.....',
+      '....KKDDDDDDKK......',
+      '......KKKKKK........',
+      '....................',
+    ];
+    const [chmp1, ctxChmp1] = createOffscreen(20, 20);
+    drawPixelGrid(ctxChmp1, chainChompPattern1, chompPalette);
+    this.chainChomp1 = chmp1;
+    const [chmp2, ctxChmp2] = createOffscreen(20, 20);
+    drawPixelGrid(ctxChmp2, chainChompPattern2, chompPalette);
+    this.chainChomp2 = chmp2;
+
+    // Shy Guy (16x16 hooded red tunic & white oval mask)
+    const shyGuyPalette = {
+      '.': 'transparent',
+      'K': '#141020',
+      'R': '#d82818',
+      'D': '#90140c',
+      'W': '#fcfcfc',
+      'S': '#c8d0e0',
+      'B': '#3050a8',
+    };
+    const shyGuyPattern1 = [
+      '.....KKKKKK.....',
+      '...KKRRRRRRKK...',
+      '..KRRRRRRRRRRK..',
+      '.KRRKWWWWWWKRRK.',
+      '.KRKWWWWWWWWKRK.',
+      '.KRKWWKKWWKKWRK.',
+      '.KRKWWKKWWKKWRK.',
+      '.KRKWWWWWWWWKRK.',
+      '.KRKSWWKKWWSKRK.',
+      '..KKKRRRRRRKKK..',
+      '..KRRRRBBBRRRK..',
+      '..KDRRRRRRRRDK..',
+      '..KDDKRRRRKDDK..',
+      '..KBBK....KBBK..',
+      '.KBBBK....KBBBK.',
+      '.KKKKK....KKKKK.',
+    ];
+    const shyGuyPattern2 = [
+      '.....KKKKKK.....',
+      '...KKRRRRRRKK...',
+      '..KRRRRRRRRRRK..',
+      '.KRRKWWWWWWKRRK.',
+      '.KRKWWWWWWWWKRK.',
+      '.KRKWWKKWWKKWRK.',
+      '.KRKWWKKWWKKWRK.',
+      '.KRKWWWWWWWWKRK.',
+      '.KRKSWWKKWWSKRK.',
+      '..KKKRRRRRRKKK..',
+      '..KRRRRBBBRRRK..',
+      '..KDRRRRRRRRDK..',
+      '..KDDKRRRRKDDK..',
+      '...KBBK..KBBKK..',
+      '...KKKK..KBBBK..',
+      '.........KKKKK..',
+    ];
+    const [sg1, ctxSg1] = createOffscreen(16, 16);
+    drawPixelGrid(ctxSg1, shyGuyPattern1, shyGuyPalette);
+    this.shyGuy1 = sg1;
+    const [sg2, ctxSg2] = createOffscreen(16, 16);
+    drawPixelGrid(ctxSg2, shyGuyPattern2, shyGuyPalette);
+    this.shyGuy2 = sg2;
+
+    // Koopatrol (16x24 horned steel-helmet armored knight + 16x16 shell)
+    const koopatrolPalette = {
+      '.': 'transparent',
+      'K': '#141020',
+      'M': '#7888a8',
+      'L': '#c8d4e8',
+      'D': '#404c68',
+      'W': '#fcfcfc',
+      'R': '#d82820',
+      'Y': '#f8d048',
+    };
+    const koopatrolPattern1 = [
+      '.......KK.......',
+      '......KLLK......',
+      '.....KLMMLK.....',
+      '....KMMMMMMK....',
+      '...KMMWWWWMMK...',
+      '..KMMWWKKWWMMK..',
+      '..KMDDDDDDDDMK..',
+      '...KKMMYYMMKK...',
+      '....KYYYYYYK....',
+      '...KKDDDDDDKK...',
+      '..KDDMMMMMMKKK..',
+      '.KDDMMLMMLLMMDK.',
+      '.KDMMLMMMMMMLDK.',
+      'KWWKMMMMMMMMDK..',
+      '.KKDMMMMMMMMDK..',
+      '.KDDMDDDDDDMDK..',
+      '..KDDDDDDDDDDK..',
+      '..KKKYYYYYYKKK..',
+      '...KYYK..KYYK...',
+      '..KMMK....KMMK..',
+      '..KDDK....KDDK..',
+      '.KDDDK....KDDDK.',
+      '.KKKKK....KKKKK.',
+      '................',
+    ];
+    const koopatrolPattern2 = [
+      '.......KK.......',
+      '......KLLK......',
+      '.....KLMMLK.....',
+      '....KMMMMMMK....',
+      '...KMMWWWWMMK...',
+      '..KMMWWKKWWMMK..',
+      '..KMDDDDDDDDMK..',
+      '...KKMMYYMMKK...',
+      '....KYYYYYYK....',
+      '...KKDDDDDDKK...',
+      '..KDDMMMMMMKKK..',
+      '.KDDMMLMMLLMMDK.',
+      '.KDMMLMMMMMMLDK.',
+      'KWWKMMMMMMMMDK..',
+      '.KKDMMMMMMMMDK..',
+      '.KDDMDDDDDDMDK..',
+      '..KDDDDDDDDDDK..',
+      '..KKKYYYYYYKKK..',
+      '...KYYK..KYYK...',
+      '...KMMK..KMMKK..',
+      '...KKKK...KDDK..',
+      '..........KDDDK.',
+      '..........KKKKK.',
+      '................',
+    ];
+    const koopatrolShellPattern = [
+      '................',
+      '.......KK.......',
+      '......KLLK......',
+      '....KKMMMMKK....',
+      '...KMMLMMLMMK...',
+      '..KMMMMMMMMMMK..',
+      '.KDMMLMMMMMMLDK.',
+      '.KDMMMMMMMMMMDK.',
+      'KWWKDDDDDDDDKWWK',
+      '.KKDDDDDDDDDDKK.',
+      '..KMMMMMMMMMMK..',
+      '..KYYYYYYYYYYK..',
+      '...KYYYYYYYYK...',
+      '....KKKKKKKK....',
+      '................',
+      '................',
+    ];
+    const [kp1, ctxKp1] = createOffscreen(16, 24);
+    drawPixelGrid(ctxKp1, koopatrolPattern1, koopatrolPalette);
+    this.koopatrol1 = kp1;
+    const [kp2, ctxKp2] = createOffscreen(16, 24);
+    drawPixelGrid(ctxKp2, koopatrolPattern2, koopatrolPalette);
+    this.koopatrol2 = kp2;
+    const [kpS, ctxKpS] = createOffscreen(16, 16);
+    drawPixelGrid(ctxKpS, koopatrolShellPattern, koopatrolPalette);
+    this.koopatrolShell = kpS;
+
+    // Fire Bro (16x24 red-helmeted fireball-spitting bro)
+    const fireBroPalette = {
+      '.': 'transparent',
+      'K': '#141020',
+      'R': '#d82818',
+      'O': '#fc9838',
+      'Y': '#f8d878',
+      'W': '#fcfcfc',
+    };
+    const fireBroPattern1 = [
+      '....KKKKKKKK....',
+      '...KRRRRRRRRK...',
+      '..KRRWWKKWWRRK..',
+      '..KRWWWKKWWWRK..',
+      '..KRYYYYYYYYRK..',
+      '..KYYYYKKYYYYK..',
+      '...KKYYYYYYKK...',
+      '..KKRRRRRRRRKK..',
+      '.KRROORRRROORRK.',
+      'KROOORRRRRROOORK',
+      'KRROORRRRRROORRK',
+      '.KRRRRRRRRRRRRK.',
+      '.KYYYYRRRRYYYYK.',
+      '..KYYRRRRRRYYK..',
+      '..KYYRRRRRRYYK..',
+      '...KKYYYYYYKK...',
+      '....KYYKKYYK....',
+      '....KYY..YYK....',
+      '...KRRK..KRRK...',
+      '..KRRRK..KRRRK..',
+      '..KKKKK..KKKKK..',
+      '................',
+      '................',
+      '................',
+    ];
+    const fireBroPattern2 = [
+      '....KKKKKKKK....',
+      '...KRRRRRRRRK...',
+      '..KRRWWKKWWRRK..',
+      '..KRWWWKKWWWRK..',
+      '..KRYYYYYYYYRK..',
+      '..KYYYYKKYYYYK..',
+      '...KKYYYYYYKK...',
+      '..KKRRRRRRRRKK..',
+      '.KRROORRRROORRK.',
+      'KROOORRRRRROOORK',
+      'KRROORRRRRROORRK',
+      '.KRRRRRRRRRRRRK.',
+      '.KYYYYRRRRYYYYK.',
+      '..KYYRRRRRRYYK..',
+      '..KYYRRRRRRYYK..',
+      '...KKYYYYYYKK...',
+      '....KYYKKYYK....',
+      '....KYY..YYK....',
+      '....KRRKKRRKK...',
+      '....KKKKKRRRK...',
+      '........KKKKK...',
+      '................',
+      '................',
+      '................',
+    ];
+    const [fb1, ctxFb1] = createOffscreen(16, 24);
+    drawPixelGrid(ctxFb1, fireBroPattern1, fireBroPalette);
+    this.fireBro1 = fb1;
+    const [fb2, ctxFb2] = createOffscreen(16, 24);
+    drawPixelGrid(ctxFb2, fireBroPattern2, fireBroPalette);
+    this.fireBro2 = fb2;
+
+    // Boomerang Bro (16x24 blue-helmeted boomerang-throwing bro)
+    const boomerangBroPalette = {
+      '.': 'transparent',
+      'K': '#141020',
+      'B': '#2058c8',
+      'C': '#68b8ff',
+      'Y': '#f8d878',
+      'W': '#fcfcfc',
+    };
+    const boomerangBroPattern1 = [
+      '....KKKKKKKK....',
+      '...KBBBBBBBBK...',
+      '..KBBWWKKWWBBK..',
+      '..KBWWWKKWWWBK..',
+      '..KBYYYYYYYYBK..',
+      '..KYYYYKKYYYYK..',
+      '...KKYYYYYYKK...',
+      '..KKBBBBBBBBKK..',
+      '.KBBCCBBBBCCBBK.',
+      'KBCCCBBBBBBCCCBK',
+      'KBBCCBBBBBBCCBBK',
+      '.KBBBBBBBBBBBBK.',
+      '.KYYYYBBBBYYYYK.',
+      '..KYYBBBBBBYYK..',
+      '..KYYBBBBBBYYK..',
+      '...KKYYYYYYKK...',
+      '....KYYKKYYK....',
+      '....KYY..YYK....',
+      '...KBBK..KBBK...',
+      '..KBBBK..KBBBK..',
+      '..KKKKK..KKKKK..',
+      '................',
+      '................',
+      '................',
+    ];
+    const boomerangBroPattern2 = [
+      '....KKKKKKKK....',
+      '...KBBBBBBBBK...',
+      '..KBBWWKKWWBBK..',
+      '..KBWWWKKWWWBK..',
+      '..KBYYYYYYYYBK..',
+      '..KYYYYKKYYYYK..',
+      '...KKYYYYYYKK...',
+      '..KKBBBBBBBBKK..',
+      '.KBBCCBBBBCCBBK.',
+      'KBCCCBBBBBBCCCBK',
+      'KBBCCBBBBBBCCBBK',
+      '.KBBBBBBBBBBBBK.',
+      '.KYYYYBBBBYYYYK.',
+      '..KYYBBBBBBYYK..',
+      '..KYYBBBBBBYYK..',
+      '...KKYYYYYYKK...',
+      '....KYYKKYYK....',
+      '....KYY..YYK....',
+      '....KBBKKBBKK...',
+      '....KKKKKBBBK...',
+      '........KKKKK...',
+      '................',
+      '................',
+      '................',
+    ];
+    const [bb1, ctxBb1] = createOffscreen(16, 24);
+    drawPixelGrid(ctxBb1, boomerangBroPattern1, boomerangBroPalette);
+    this.boomerangBro1 = bb1;
+    const [bb2, ctxBb2] = createOffscreen(16, 24);
+    drawPixelGrid(ctxBb2, boomerangBroPattern2, boomerangBroPalette);
+    this.boomerangBro2 = bb2;
+
+    // Fuzzy (16x16 spiky grinning black void sprite)
+    const fuzzyPalette = {
+      '.': 'transparent',
+      'K': '#101018',
+      'G': '#485068',
+      'W': '#fcfcfc',
+      'R': '#d82820',
+    };
+    const fuzzyPattern1 = [
+      '.K....KK....K...',
+      '..KK.KGGK.KK....',
+      '..KGGKKKKGGK..K.',
+      'K.KKKKKKKKKK.KK.',
+      '.KKKKKKKKKKKKK..',
+      '.KKWWKKWWKKWWKK.',
+      'KKKWWKKWWKKWWKKK',
+      '.KKKKKKKKKKKKKK.',
+      'KKKWWWWWWWWWWKK.',
+      '.KKWRWRWRWRWKKK.',
+      '..KWWWWWWWWWWK..',
+      '.KKKKKKKKKKKKKK.',
+      'KK..KKKKKKK..KK.',
+      '...KK..KK..KK...',
+      '..K....K....K...',
+      '................',
+    ];
+    const fuzzyPattern2 = [
+      '...K...KK...K...',
+      '..KKK.KGGK.KKK..',
+      '.KGGKKKKKKKKGGK.',
+      '..KKKKKKKKKKKK..',
+      'KKKWWKKWWKKWWKK.',
+      '.KKWWKKWWKKWWKKK',
+      'KKKKKKKKKKKKKK..',
+      '.KKWWWWWWWWWWKKK',
+      'KKKWRWRWRWRWKK..',
+      '.KKWWWWWWWWWWK..',
+      '..KKKKKKKKKKKKK.',
+      '.KK.KKKKKKKK.KK.',
+      '.K...KK..KK...K.',
+      '.....K....K.....',
+      '................',
+      '................',
+    ];
+    const [fz1, ctxFz1] = createOffscreen(16, 16);
+    drawPixelGrid(ctxFz1, fuzzyPattern1, fuzzyPalette);
+    this.fuzzy1 = fz1;
+    const [fz2, ctxFz2] = createOffscreen(16, 16);
+    drawPixelGrid(ctxFz2, fuzzyPattern2, fuzzyPalette);
+    this.fuzzy2 = fz2;
+
+    // Sumo Bro (18x24 burly top-knotted castle lightning/fire stomper)
+    const sumoPalette = {
+      '.': 'transparent',
+      'K': '#141020',
+      'B': '#883810',
+      'O': '#e07828',
+      'Y': '#fce078',
+      'G': '#289830',
+      'W': '#fcfcfc',
+      'R': '#d82818',
+    };
+    const sumoPattern1 = [
+      '......KKKKKK......',
+      '.....KBBBBBBK.....',
+      '....KGGWWWWGGK....',
+      '...KGGGGGGGGGGK...',
+      '..KGGGWWKKWWGGGK..',
+      '..KGGWKKGGKKWGGK..',
+      '..KGGYYYYYYYYGGK..',
+      '...KKYYRRRRYYKK...',
+      '..KKOOOOOOOOOOKK..',
+      '.KOOOOOOOOOOOOOOK.',
+      'KOOYYYYYYYYYYYYOOK',
+      'KOYYYYYYYYYYYYYYOK',
+      'KKYYYYYYYYYYYYYYKK',
+      '.KYYYYYYYYYYYYYYK.',
+      '.KYYKKKKKKKKKKYYK.',
+      '.KYYKRRRRRRRRKYYK.',
+      '..KKKRRRRRRRRKKK..',
+      '...KYYYYKKYYYYK...',
+      '..KYYYK....KYYYK..',
+      '..KBBBK....KBBBK..',
+      '.KBBBBK....KBBBBK.',
+      '.KKKKKK....KKKKKK.',
+      '..................',
+      '..................',
+    ];
+    const sumoPattern2 = [
+      '......KKKKKK......',
+      '.....KBBBBBBK.....',
+      '....KGGWWWWGGK....',
+      '...KGGGGGGGGGGK...',
+      '..KGGGWWKKWWGGGK..',
+      '..KGGWKKGGKKWGGK..',
+      '..KGGYYYYYYYYGGK..',
+      '...KKYYRRRRYYKK...',
+      '..KKOOOOOOOOOOKK..',
+      '.KOOOOOOOOOOOOOOK.',
+      'KOOYYYYYYYYYYYYOOK',
+      'KOYYYYYYYYYYYYYYOK',
+      'KKYYYYYYYYYYYYYYKK',
+      '.KYYYYYYYYYYYYYYK.',
+      '.KYYKKKKKKKKKKYYK.',
+      '.KYYKRRRRRRRRKYYK.',
+      '..KKKRRRRRRRRKKK..',
+      '...KYYYYKKYYYYK...',
+      '...KYYYK..KYYYKK..',
+      '...KKKKK..KBBBBK..',
+      '..........KBBBBK..',
+      '..........KKKKKK..',
+      '..................',
+      '..................',
+    ];
+    const [sb1, ctxSb1] = createOffscreen(18, 24);
+    drawPixelGrid(ctxSb1, sumoPattern1, sumoPalette);
+    this.sumoBro1 = sb1;
+    const [sb2, ctxSb2] = createOffscreen(18, 24);
+    drawPixelGrid(ctxSb2, sumoPattern2, sumoPalette);
+    this.sumoBro2 = sb2;
+
+    // Urchin (16x16 spiky purple sea urchin)
+    const urchinPalette = {
+      '.': 'transparent',
+      'K': '#141020',
+      'P': '#8838b8',
+      'L': '#d888f8',
+      'W': '#fcfcfc',
+      'Y': '#fce078',
+    };
+    const urchinPattern1 = [
+      '.......KK.......',
+      '..K...KLLK...K..',
+      '..KK.KPPPPK.KK..',
+      '...KKPPPPPPKK...',
+      '.KKPPPPPPPPPPKK.',
+      'KLLPPWWKKWWPPLLK',
+      '.KKPPWKPPKWPPKK.',
+      'KKPPPWWKKWWPPPKK',
+      'KPPPPPPPPPPPPPPK',
+      '.KKPPPPPPPPPPKK.',
+      'KLLPPPPPPPPPPPLK',
+      '.KKPPPPPPPPPPKK.',
+      '...KKPPPPPPKK...',
+      '..KK.KPPPPK.KK..',
+      '..K...KLLK...K..',
+      '.......KK.......',
+    ];
+    const urchinPattern2 = [
+      '......KKKK......',
+      '.KK...KLLK...KK.',
+      '..KK.KPPPPK.KK..',
+      '..KPPPPPPPPPPK..',
+      'KLLPPPPPPPPPPPLK',
+      '.KKPPWWKKWWPPKK.',
+      '.KKPPWKPPKWPPKK.',
+      'KKPPPWWKKWWPPPKK',
+      'KPPPPPPPPPPPPPPK',
+      '.KKPPPPPPPPPPKK.',
+      'KLLPPPPPPPPPPPLK',
+      '..KPPPPPPPPPPK..',
+      '..KK.KPPPPK.KK..',
+      '.KK...KLLK...KK.',
+      '......KKKK......',
+      '................',
+    ];
+    const [ur1, ctxUr1] = createOffscreen(16, 16);
+    drawPixelGrid(ctxUr1, urchinPattern1, urchinPalette);
+    this.urchin1 = ur1;
+    const [ur2, ctxUr2] = createOffscreen(16, 16);
+    drawPixelGrid(ctxUr2, urchinPattern2, urchinPalette);
+    this.urchin2 = ur2;
+
+    // Bowser Jr. (20x24 spiky green shell mini-boss with white bandana bib)
+    const bowserJrPalette = {
+      '.': 'transparent',
+      'K': '#141020',
+      'G': '#28a830',
+      'L': '#78f868',
+      'Y': '#fce078',
+      'O': '#fc9838',
+      'W': '#fcfcfc',
+      'R': '#d82820',
+    };
+    const bowserJrPattern1 = [
+      '......KKKKKKKK......',
+      '.....KRRRRRRRRK.....',
+      '....KRRLLLLLLRRK....',
+      '...KLLGGGGGGGGLLK...',
+      '...KGGWWKGGKWWGGK...',
+      '...KGGWKKGGKKWGGK...',
+      '..KYYYGGGGGGGGYYYK..',
+      '..KYYYYYYYYYYYYYYK..',
+      '...KKWWWWWWWWWWKK...',
+      '..KWWWWKKWWKKWWWWK..',
+      '.KWKWWKWWKKWWKWWKWK.',
+      '.KGGWWWWWWWWWWWWGGK.',
+      'KLLGGGGGGGGGGGGGGLLK',
+      'KWWGGGGGGGGGGGGGGWWK',
+      '.KKGGGGGYYYYGGGGGGKK',
+      '..KGGGGYYYYYYGGGGK..',
+      '..KGGGGYYYYYYGGGGK..',
+      '...KKKKGGGGGGKKKK...',
+      '....KGGK....KGGK....',
+      '...KYYYK....KYYYK...',
+      '..KWWYYK....KWWYYK..',
+      '..KKKKKK....KKKKKK..',
+      '....................',
+      '....................',
+    ];
+    const bowserJrPattern2 = [
+      '......KKKKKKKK......',
+      '.....KRRRRRRRRK.....',
+      '....KRRLLLLLLRRK....',
+      '...KLLGGGGGGGGLLK...',
+      '...KGGWWKGGKWWGGK...',
+      '...KGGWKKGGKKWGGK...',
+      '..KYYYGGGGGGGGYYYK..',
+      '..KYYYYYYYYYYYYYYK..',
+      '...KKWWWWWWWWWWKK...',
+      '..KWWWWKKWWKKWWWWK..',
+      '.KWKWWKWWKKWWKWWKWK.',
+      '.KGGWWWWWWWWWWWWGGK.',
+      'KLLGGGGGGGGGGGGGGLLK',
+      'KWWGGGGGGGGGGGGGGWWK',
+      '.KKGGGGGYYYYGGGGGGKK',
+      '..KGGGGYYYYYYGGGGK..',
+      '..KGGGGYYYYYYGGGGK..',
+      '...KKKKGGGGGGKKKK...',
+      '....KGGK....KGGK....',
+      '....KYYYK...KYYYKK..',
+      '....KKKKK...KWWYYK..',
+      '............KKKKKK..',
+      '....................',
+      '....................',
+    ];
+    const bowserJrShellPattern = [
+      '....................',
+      '....................',
+      '......KK....KK......',
+      '.....KWWK..KWWK.....',
+      '....KGGGGGGGGGGK....',
+      '...KGGGGWWWWGGGGK...',
+      '..KGGGGGWWWWGGGGGK..',
+      '.KWWGGGGGGGGGGGGWWK.',
+      '.KWWGGGGGGGGGGGGWWK.',
+      '..KGGGGGGGGGGGGGGK..',
+      '..KYYYYYYYYYYYYYYK..',
+      '...KYYYYYYYYYYYYK...',
+      '....KKKKKKKKKKKK....',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+    ];
+    const [bj1, ctxBj1] = createOffscreen(20, 24);
+    drawPixelGrid(ctxBj1, bowserJrPattern1, bowserJrPalette);
+    this.bowserJr1 = bj1;
+    const [bj2, ctxBj2] = createOffscreen(20, 24);
+    drawPixelGrid(ctxBj2, bowserJrPattern2, bowserJrPalette);
+    this.bowserJr2 = bj2;
+    const [bjS, ctxBjS] = createOffscreen(20, 24);
+    drawPixelGrid(ctxBjS, bowserJrShellPattern, bowserJrPalette);
+    this.bowserJrShell = bjS;
 
     // Yoshi (SMW Green Dinosaur Mount 20x20 facing right)
     const yoshiPalette = {

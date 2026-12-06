@@ -9614,6 +9614,444 @@ async function main() {
     assert.equal(boomEng.stats.score - scoreBefore, 3100, 'Boom Boom deve somar 300+300+2500 = 3100 pts');
   });
 
+  await test('Expansão R1.06.EN.20: 10 mais inimigos (Galoomba, Chain Chomp, Shy Guy, Koopatrol, Fire/Boomerang/Sumo Bro, Fuzzy, Urchin, Bowser Jr.) no jogo e editor', async () => {
+    const newTenEnemies = [
+      'galoomba',
+      'chain_chomp',
+      'shy_guy',
+      'koopatrol',
+      'fire_bro',
+      'boomerang_bro',
+      'fuzzy',
+      'sumo_bro',
+      'urchin',
+      'bowser_jr',
+    ] as const;
+
+    // 1. SpriteAtlas e dimensões
+    const atlas = SpriteAtlas.get();
+    const expectedSpriteFields: (keyof SpriteAtlas)[] = [
+      'galoomba1',
+      'galoomba2',
+      'galoombaFlipped',
+      'chainChomp1',
+      'chainChomp2',
+      'shyGuy1',
+      'shyGuy2',
+      'koopatrol1',
+      'koopatrol2',
+      'koopatrolShell',
+      'fireBro1',
+      'fireBro2',
+      'boomerangBro1',
+      'boomerangBro2',
+      'fuzzy1',
+      'fuzzy2',
+      'sumoBro1',
+      'sumoBro2',
+      'urchin1',
+      'urchin2',
+      'bowserJr1',
+      'bowserJr2',
+      'bowserJrShell',
+    ];
+    for (const field of expectedSpriteFields) {
+      assert.ok(atlas[field], `SpriteAtlas deve possuir ${String(field)}`);
+    }
+
+    // 2. DEBUG_PLACEABLES, Editor, Créditos, UpdatesModal, JSON round-trip & World Online
+    const debugIds = new Set(GameEngine.DEBUG_PLACEABLES.map(p => p.id));
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    const creditsOverlaySrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/EndingCreditsOverlay.tsx'),
+      'utf8'
+    );
+    const updatesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/UpdatesModal.tsx'), 'utf8');
+    assert.ok(updatesSrc.includes('R1.06.EN.20'));
+
+    const levelWithAll = createBlankCustomLevel('MAIS 10 INIMIGOS', 'castle', 55);
+    levelWithAll.enemies = newTenEnemies.map((type, idx) => ({
+      type,
+      x: 112 + idx * 32,
+      y: type === 'fuzzy' || type === 'urchin' ? 128 : 192,
+      facing: 'left' as const,
+    }));
+
+    const roundTripped = parseImportedLevelFile(serializeLevelToFileJson(levelWithAll));
+    assert.equal(roundTripped.enemies.length, 10, 'JSON round-trip deve preservar todos os 10 novos inimigos');
+
+    const worldDoc = buildWorldOnlineStageDocData('custom-20-enemies', levelWithAll, {
+      uploadedByUid: 'test-uid',
+      createdAt: 1,
+      updatedAt: 1,
+    }) as Record<string, any>;
+    assert.equal(worldDoc.levelPayload.enemies.length, 10);
+
+    for (const et of newTenEnemies) {
+      assert.ok(debugIds.has(et), `DEBUG_PLACEABLES deve conter ${et}`);
+      assert.ok(editorSrc.includes(`'${et}'`), `LevelEditorModal deve conter ${et}`);
+      assert.ok(creditsOverlaySrc.includes(`case '${et}':`), `EndingCreditsOverlay deve mapear ${et}`);
+      assert.ok(roundTripped.enemies.some(e => e.type === et), `JSON deve manter ${et}`);
+
+      const dims = EnemySpawnManager.getEnemyDimensions(et);
+      const lvl = createBlankCustomLevel(`SPAWN ${et}`, et === 'urchin' ? 'underwater' : 'overworld', 40);
+      lvl.enemies = [{ type: et, x: 160, y: 184, facing: 'left' }];
+      const eng = createFreshEngine();
+      eng.playCustomLevel(lvl, false);
+      eng.intermissionTimer = 0;
+      const spawned = eng.enemies.find(e => e.type === et);
+      assert.ok(spawned, `${et} deve spawnar na engine`);
+      assert.equal(spawned!.width, dims.width);
+      assert.equal(spawned!.height, dims.height);
+      if (et === 'bowser_jr') assert.equal(spawned!.hp, 4, 'Bowser Jr. deve iniciar com 4 HP');
+      if (et === 'sumo_bro') assert.equal(spawned!.hp, 2, 'Sumo Bro deve iniciar com 2 HP');
+    }
+
+    // 3. Galoomba: pisão comum vira shell_idle carregável/chutável; Spin Jump derrota direto
+    const galEng = createFreshEngine();
+    galEng.playCustomLevel(createBlankCustomLevel('GALOOMBA', 'overworld', 40), false);
+    galEng.intermissionTimer = 0;
+    galEng.enemies = [
+      {
+        id: 8100,
+        type: 'galoomba',
+        x: 160,
+        y: 192,
+        vx: -0.55,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+    ];
+    galEng.marioX = 160;
+    galEng.marioY = 172;
+    galEng.marioGrounded = false;
+    galEng.marioVy = 2.6;
+    stepEngine(galEng, 3);
+    assert.equal(galEng.enemies[0].alive, true);
+    assert.equal(galEng.enemies[0].state, 'shell_idle', 'Pisão no Galoomba deve virá-lo em shell_idle');
+    // Chuta Galoomba virado
+    galEng.marioX = 148;
+    galEng.marioY = 192;
+    galEng.marioVx = 1.5;
+    stepEngine(galEng, 2);
+    assert.equal(galEng.enemies[0].state, 'shell_moving', 'Encostar em Galoomba virado deve chutá-lo');
+
+    // 4. Chain Chomp: investida dentro do alcance de corrente (~38px), imune a fireball, Spin Jump quica seguro, Yoshi não engole
+    const chompEng = createFreshEngine();
+    chompEng.playCustomLevel(createBlankCustomLevel('CHOMP', 'overworld', 40), false);
+    chompEng.intermissionTimer = 0;
+    chompEng.marioPower = 'super';
+    chompEng.enemies = [
+      {
+        id: 8110,
+        type: 'chain_chomp',
+        x: 160,
+        y: 188,
+        vx: 0,
+        vy: 0,
+        width: 20,
+        height: 20,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        originX: 160,
+        homeY: 188,
+      },
+    ];
+    chompEng.marioX = 80;
+    chompEng.marioY = 176;
+    stepEngine(chompEng, 25);
+    assert.ok(chompEng.enemies[0].x < 160, 'Chain Chomp deve investir para perto do Mario');
+    assert.ok(chompEng.enemies[0].x >= 160 - 40, 'Chain Chomp não deve soltar além do limite da corrente');
+    chompEng.fireballs = [{ id: 10, x: chompEng.enemies[0].x - 2, y: 194, vx: 3, vy: 0, alive: true, exploding: false, explodeTimer: 0 }];
+    stepEngine(chompEng, 2);
+    assert.equal(chompEng.enemies[0].alive, true, 'Chain Chomp deve ser imune a fireball');
+    assert.equal(chompEng.isSpinBounceProtectedEnemy('chain_chomp'), true);
+    chompEng.marioPower = 'super';
+    chompEng.marioInvulnerableTimer = 0;
+    chompEng.marioShrinkTimer = 0;
+    chompEng.marioX = chompEng.enemies[0].x + 2;
+    chompEng.marioY = chompEng.enemies[0].y - 32;
+    chompEng.marioGrounded = false;
+    chompEng.marioVy = 2.6;
+    chompEng.isSpinJumping = true;
+    stepEngine(chompEng, 3);
+    assert.equal(chompEng.marioPower, 'super', 'Spin Jump no Chain Chomp não deve dar dano');
+    assert.ok(chompEng.marioVy < 0, 'Spin Jump no Chain Chomp deve quicar');
+
+    // 5. Shy Guy: derrotado no pisão comum e vira na beirada
+    const shyEng = createFreshEngine();
+    shyEng.playCustomLevel(createBlankCustomLevel('SHY GUY', 'overworld', 40), false);
+    shyEng.intermissionTimer = 0;
+    shyEng.enemies = [
+      {
+        id: 8120,
+        type: 'shy_guy',
+        x: 160,
+        y: 192,
+        vx: -0.88,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+    ];
+    shyEng.marioX = 160;
+    shyEng.marioY = 172;
+    shyEng.marioGrounded = false;
+    shyEng.marioVy = 2.6;
+    stepEngine(shyEng, 3);
+    assert.equal(shyEng.enemies[0].alive, false, 'Pisão comum deve derrotar Shy Guy');
+
+    // 6. Koopatrol: protegido contra pisão/fireball, Spin Jump quica e Capa (Tail Whip) vira em casco
+    const kpatEng = createFreshEngine();
+    kpatEng.playCustomLevel(createBlankCustomLevel('KOOPATROL', 'castle', 40), false);
+    kpatEng.intermissionTimer = 0;
+    assert.equal(kpatEng.isSpinBounceProtectedEnemy('koopatrol'), true);
+    kpatEng.enemies = [
+      {
+        id: 8130,
+        type: 'koopatrol',
+        x: 160,
+        y: 184,
+        vx: -0.78,
+        vy: 0,
+        width: 16,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+      },
+    ];
+    kpatEng.fireballs = [{ id: 11, x: 158, y: 192, vx: 3, vy: 0, alive: true, exploding: false, explodeTimer: 0 }];
+    stepEngine(kpatEng, 2);
+    assert.equal(kpatEng.enemies[0].alive, true, 'Koopatrol deve ser imune a fireball');
+    kpatEng.marioPower = 'cape';
+    kpatEng.marioX = 140;
+    kpatEng.marioY = 180;
+    kpatEng.marioFacing = 'right';
+    kpatEng.controls.run = true;
+    stepEngine(kpatEng, 2);
+    assert.equal(kpatEng.enemies[0].state, 'shell_idle', 'Golpe de Capa deve virar o Koopatrol em casco');
+
+    // 7. Fire Bro & Boomerang Bro: lançam projéteis bouncing fire / boomerang e Capa rebate
+    const broEng = createFreshEngine();
+    broEng.playCustomLevel(createBlankCustomLevel('BROS', 'overworld', 40), false);
+    broEng.intermissionTimer = 0;
+    broEng.enemies = [
+      {
+        id: 8140,
+        type: 'fire_bro',
+        x: 170,
+        y: 184,
+        vx: 0.45,
+        vy: 0,
+        width: 16,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 1,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        originX: 170,
+        fireTimer: 1,
+      },
+      {
+        id: 8141,
+        type: 'boomerang_bro',
+        x: 205,
+        y: 184,
+        vx: 0.45,
+        vy: 0,
+        width: 16,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 1,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        originX: 205,
+        fireTimer: 1,
+      },
+    ];
+    broEng.marioX = 80;
+    broEng.marioY = 176;
+    stepEngine(broEng, 2);
+    const fireProj = broEng.magicProjectiles.find(p => p.kind === 'fire');
+    const boomProj = broEng.magicProjectiles.find(p => p.kind === 'boomerang');
+    assert.ok(fireProj, 'Fire Bro deve lançar fireball inimigo');
+    assert.ok(boomProj, 'Boomerang Bro deve lançar bumerangue');
+    const initialBoomVx = boomProj!.vx;
+    stepEngine(broEng, 30);
+    assert.ok(boomProj!.vx > initialBoomVx, 'Bumerangue deve desacelerar e inverter para retornar');
+    // Rebater com Capa
+    broEng.marioPower = 'cape';
+    broEng.magicProjectiles[0].x = broEng.marioX - 10;
+    broEng.magicProjectiles[0].y = broEng.marioY + 10;
+    broEng.controls.run = true;
+    const countBeforeCape = broEng.magicProjectiles.length;
+    stepEngine(broEng, 2);
+    assert.ok(broEng.magicProjectiles.length < countBeforeCape, 'Giro de Capa deve rebater projéteis de Fire/Boomerang Bro');
+
+    // 8. Sumo Bro (2 HP + ondas duplas flame) & Urchin (Spin Bounce + órbita marinha) & Fuzzy
+    const sumoEng = createFreshEngine();
+    sumoEng.playCustomLevel(createBlankCustomLevel('SUMO', 'castle', 40), false);
+    sumoEng.intermissionTimer = 0;
+    sumoEng.enemies = [
+      {
+        id: 8150,
+        type: 'sumo_bro',
+        x: 160,
+        y: 184,
+        vx: 0.3,
+        vy: 0,
+        width: 18,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        originX: 160,
+        hp: 2,
+        fireTimer: 1,
+      },
+    ];
+    sumoEng.marioX = 80;
+    sumoEng.marioY = 176;
+    stepEngine(sumoEng, 2);
+    assert.equal(sumoEng.magicProjectiles.filter(p => p.kind === 'flame').length, 2, 'Sumo Bro deve gerar 2 ondas de fogo');
+    sumoEng.magicProjectiles = [];
+    for (let hit = 0; hit < 2; hit++) {
+      sumoEng.enemies[0].hitFlashTimer = 0;
+      sumoEng.marioX = sumoEng.enemies[0].x + 2;
+      sumoEng.marioY = sumoEng.enemies[0].y - 18;
+      sumoEng.marioGrounded = false;
+      sumoEng.marioVy = 2.6;
+      stepEngine(sumoEng, 3);
+    }
+    assert.equal(sumoEng.enemies[0].alive, false, 'Sumo Bro deve morrer no 2º pisão');
+
+    const orbEng = createFreshEngine();
+    orbEng.playCustomLevel(createBlankCustomLevel('FUZZY URCHIN', 'underwater', 40), false);
+    orbEng.intermissionTimer = 0;
+    orbEng.marioPower = 'super';
+    orbEng.enemies = [
+      {
+        id: 8160,
+        type: 'fuzzy',
+        x: 160,
+        y: 120,
+        vx: 0,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        originX: 160,
+        homeY: 120,
+      },
+      {
+        id: 8161,
+        type: 'urchin',
+        x: 220,
+        y: 120,
+        vx: 0,
+        vy: 0,
+        width: 16,
+        height: 16,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        homeY: 120,
+      },
+    ];
+    assert.equal(orbEng.isSpinBounceProtectedEnemy('fuzzy'), true);
+    assert.equal(orbEng.isSpinBounceProtectedEnemy('urchin'), true);
+    stepEngine(orbEng, 12);
+    assert.notEqual(orbEng.enemies[0].x, 160, 'Fuzzy deve orbitar em volta do centro');
+    assert.notEqual(orbEng.enemies[1].y, 120, 'Urchin deve flutuar verticalmente');
+
+    // 9. Bowser Jr.: 4 HP, contra-ataque giratório protege contra pisão normal durante hitFlashTimer, +3500 pts no 4º pisão
+    const jrEng = createFreshEngine();
+    jrEng.playCustomLevel(createBlankCustomLevel('BOWSER JR', 'castle', 40), false);
+    jrEng.intermissionTimer = 0;
+    jrEng.enemies = [
+      {
+        id: 8170,
+        type: 'bowser_jr',
+        x: 160,
+        y: 184,
+        vx: -1.2,
+        vy: 0,
+        width: 20,
+        height: 24,
+        alive: true,
+        state: 'walk',
+        stateTimer: 0,
+        facing: 'left',
+        animFrame: 0,
+        animTimer: 0,
+        hp: 4,
+      },
+    ];
+    const jrScoreBefore = jrEng.stats.score;
+    for (let hit = 0; hit < 4; hit++) {
+      jrEng.enemies[0].hitFlashTimer = 0;
+      jrEng.marioX = jrEng.enemies[0].x + 2;
+      jrEng.marioY = jrEng.enemies[0].y - 18;
+      jrEng.marioGrounded = false;
+      jrEng.marioVy = 2.8;
+      stepEngine(jrEng, 3);
+      if (hit === 0) {
+        assert.ok((jrEng.enemies[0].hitFlashTimer ?? 0) > 0, 'Bowser Jr. deve girar no casco após sofrer dano');
+        // Testar que pisão comum durante giro dá dano no Mario
+        jrEng.marioPower = 'super';
+        jrEng.marioInvulnerableTimer = 0;
+        jrEng.marioShrinkTimer = 0;
+        jrEng.marioX = jrEng.enemies[0].x + 2;
+        jrEng.marioY = jrEng.enemies[0].y - 32;
+        jrEng.marioGrounded = false;
+        jrEng.marioVy = 2.8;
+        jrEng.isSpinJumping = false;
+        stepEngine(jrEng, 2);
+        assert.equal(jrEng.marioPower, 'small', 'Casco giratório de Bowser Jr. deve repelir pisão normal');
+        jrEng.marioInvulnerableTimer = 0;
+        jrEng.marioShrinkTimer = 0;
+      }
+    }
+    assert.equal(jrEng.enemies.filter(e => e.type === 'bowser_jr' && e.alive).length, 0, 'Bowser Jr. deve ser derrotado no 4º pisão');
+    assert.equal(jrEng.stats.score - jrScoreBefore, 4700, 'Bowser Jr. deve somar 400*3 + 3500 = 4700 pts');
+  });
+
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

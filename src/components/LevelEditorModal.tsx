@@ -1692,6 +1692,76 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         brush: { kind: 'enemy', enemyType: 'boom_boom' },
         preview: () => atlas.boomBoom1,
       },
+      {
+        id: 'enemy_galoomba',
+        label: 'Galoomba (Vira Casco)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'galoomba' },
+        preview: () => atlas.galoomba1,
+      },
+      {
+        id: 'enemy_chain_chomp',
+        label: 'Chain Chomp (Preso na Corrente)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'chain_chomp' },
+        preview: () => atlas.chainChomp1,
+      },
+      {
+        id: 'enemy_shy_guy',
+        label: 'Shy Guy (Máscara)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'shy_guy' },
+        preview: () => atlas.shyGuy1,
+      },
+      {
+        id: 'enemy_koopatrol',
+        label: 'Koopatrol (Armadura)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'koopatrol' },
+        preview: () => atlas.koopatrol1,
+      },
+      {
+        id: 'enemy_fire_bro',
+        label: 'Fire Bro (Bolas de Fogo)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'fire_bro' },
+        preview: () => atlas.fireBro1,
+      },
+      {
+        id: 'enemy_boomerang_bro',
+        label: 'Boomerang Bro (Bumerangue)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'boomerang_bro' },
+        preview: () => atlas.boomerangBro1,
+      },
+      {
+        id: 'enemy_fuzzy',
+        label: 'Fuzzy (Espinho Orbital)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'fuzzy' },
+        preview: () => atlas.fuzzy1,
+      },
+      {
+        id: 'enemy_sumo_bro',
+        label: 'Sumo Bro (Tremor + Chamas)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'sumo_bro' },
+        preview: () => atlas.sumoBro1,
+      },
+      {
+        id: 'enemy_urchin',
+        label: 'Urchin (Ouriço Marinho)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'urchin' },
+        preview: () => atlas.urchin1,
+      },
+      {
+        id: 'enemy_bowser_jr',
+        label: 'Bowser Jr. (Chefe 4HP)',
+        tab: 'enemies',
+        brush: { kind: 'enemy', enemyType: 'bowser_jr' },
+        preview: () => atlas.bowserJr1,
+      },
 
       // Special Tools: Spawn, Yoshi, Goals, Eraser
       {
@@ -3957,6 +4027,45 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
           case 'boom_boom':
             sprite = atlas.boomBoom1;
             w = 24;
+            h = 24;
+            break;
+          case 'galoomba':
+            sprite = atlas.galoomba1;
+            break;
+          case 'chain_chomp':
+            sprite = atlas.chainChomp1;
+            w = 20;
+            h = 20;
+            break;
+          case 'shy_guy':
+            sprite = atlas.shyGuy1;
+            break;
+          case 'koopatrol':
+            sprite = atlas.koopatrol1;
+            h = 24;
+            break;
+          case 'fire_bro':
+            sprite = atlas.fireBro1;
+            h = 24;
+            break;
+          case 'boomerang_bro':
+            sprite = atlas.boomerangBro1;
+            h = 24;
+            break;
+          case 'fuzzy':
+            sprite = atlas.fuzzy1;
+            break;
+          case 'sumo_bro':
+            sprite = atlas.sumoBro1;
+            w = 18;
+            h = 24;
+            break;
+          case 'urchin':
+            sprite = atlas.urchin1;
+            break;
+          case 'bowser_jr':
+            sprite = atlas.bowserJr1;
+            w = 20;
             h = 24;
             break;
         }

@@ -173,6 +173,26 @@ function getMonsterSprite(atlas: SpriteAtlas, type: EnemyType, tick: number): HT
       return f ? atlas.torpedoTed1 : atlas.torpedoTed2;
     case 'boom_boom':
       return f ? atlas.boomBoom1 : atlas.boomBoom2;
+    case 'galoomba':
+      return f ? atlas.galoomba1 : atlas.galoomba2;
+    case 'chain_chomp':
+      return f ? atlas.chainChomp1 : atlas.chainChomp2;
+    case 'shy_guy':
+      return f ? atlas.shyGuy1 : atlas.shyGuy2;
+    case 'koopatrol':
+      return f ? atlas.koopatrol1 : atlas.koopatrol2;
+    case 'fire_bro':
+      return f ? atlas.fireBro1 : atlas.fireBro2;
+    case 'boomerang_bro':
+      return f ? atlas.boomerangBro1 : atlas.boomerangBro2;
+    case 'fuzzy':
+      return f ? atlas.fuzzy1 : atlas.fuzzy2;
+    case 'sumo_bro':
+      return f ? atlas.sumoBro1 : atlas.sumoBro2;
+    case 'urchin':
+      return f ? atlas.urchin1 : atlas.urchin2;
+    case 'bowser_jr':
+      return f ? atlas.bowserJr1 : atlas.bowserJr2;
     default:
       return atlas.goombaWalk1;
   }

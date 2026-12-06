@@ -150,7 +150,17 @@ export type EnemyType =
   | 'magikoopa'
   | 'wiggler'
   | 'torpedo_ted'
-  | 'boom_boom';
+  | 'boom_boom'
+  | 'galoomba'
+  | 'chain_chomp'
+  | 'shy_guy'
+  | 'koopatrol'
+  | 'fire_bro'
+  | 'boomerang_bro'
+  | 'fuzzy'
+  | 'sumo_bro'
+  | 'urchin'
+  | 'bowser_jr';
 
 export interface Enemy {
   id: number;
@@ -499,6 +509,16 @@ export type DebugPlaceableId =
   | 'wiggler'
   | 'torpedo_ted'
   | 'boom_boom'
+  | 'galoomba'
+  | 'chain_chomp'
+  | 'shy_guy'
+  | 'koopatrol'
+  | 'fire_bro'
+  | 'boomerang_bro'
+  | 'fuzzy'
+  | 'sumo_bro'
+  | 'urchin'
+  | 'bowser_jr'
   | 'yoshi'
   | 'key'
   | 'keyhole'

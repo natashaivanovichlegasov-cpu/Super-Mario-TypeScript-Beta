@@ -25,6 +25,17 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.06.EN.20',
+    version: 'R1.06.EN.20',
+    label: 'Expansão · 10 Mais Inimigos & Oponentes no Jogo e no Editor (Total: 40)',
+    title: 'Novos Clássicos, Irmãos Elementais, Armadilhas Espinhosas e Bowser Jr. como Novo Oponente Chefe',
+    items: [
+      'Clássicos e blindados de patrulha: Galoomba (vira de cabeça para baixo ao pisar e pode ser carregado ou chutado), Shy Guy (patrulheiro de beiradas), Koopatrol (elmo blindado que resiste a pisão comum e bolas de fogo, virando casco no golpe de Capa) e Chain Chomp (corrente fixa com investida agressiva).',
+      'Trio elemental dos Bros e armadilhas de órbita: Fire Bro (lança bolas de fogo quicantes), Boomerang Bro (arremessa bumerangues que retornam em arco, rebatíveis pela Capa), Sumo Bro (2 HP com pisão sísmico e ondas duplas de fogo), Fuzzy (espinho orbital livre) e Urchin (ouriço marinho para fases aquáticas).',
+      'Novo Oponente Chefe: Bowser Jr. (4 HP), que alterna entre baforadas de fogo, saltos agressivos e giro no casco espinhoso após sofrer dano, recompensando 3500 pontos — todos disponíveis no Editor de Fases, no Menu Debug e nos Modos de Jogo.',
+    ],
+  },
+  {
     uid: 'R1.05.EN.10',
     version: 'R1.05.EN.10',
     label: 'Expansão · 10 Novos Inimigos & Oponentes no Jogo e no Editor',

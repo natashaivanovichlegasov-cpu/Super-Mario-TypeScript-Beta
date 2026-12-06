@@ -138,6 +138,26 @@ export class ParticleSystem {
         return { primary: '#283048', secondary: '#d82820', accent: '#fca030' };
       case 'boom_boom':
         return { primary: '#e07828', secondary: '#fce078', accent: '#d82800' };
+      case 'galoomba':
+        return { primary: '#a84400', secondary: '#fc9838', accent: '#fce078' };
+      case 'chain_chomp':
+        return { primary: '#181828', secondary: '#7888a0', accent: '#fcfcfc' };
+      case 'shy_guy':
+        return { primary: '#d82800', secondary: '#fcfcfc', accent: '#284898' };
+      case 'koopatrol':
+        return { primary: '#485878', secondary: '#98a8c8', accent: '#f8d848' };
+      case 'fire_bro':
+        return { primary: '#d82800', secondary: '#fc9838', accent: '#fce078' };
+      case 'boomerang_bro':
+        return { primary: '#2858c8', secondary: '#78b8ff', accent: '#fcfcfc' };
+      case 'fuzzy':
+        return { primary: '#181828', secondary: '#586078', accent: '#fcfcfc' };
+      case 'sumo_bro':
+        return { primary: '#c84c0c', secondary: '#fc9838', accent: '#fce058' };
+      case 'urchin':
+        return { primary: '#8838b8', secondary: '#d888f8', accent: '#fcfcfc' };
+      case 'bowser_jr':
+        return { primary: '#28a830', secondary: '#fce078', accent: '#fcfcfc' };
       default:
         return { primary: '#fc9838', secondary: '#fffa50', accent: '#ffffff' };
     }

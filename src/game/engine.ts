@@ -285,7 +285,17 @@ export class GameEngine {
   public fireballs: Fireball[] = [];
   public bossFireballs: { id: number; x: number; y: number; vx: number; animTimer: number }[] = [];
   public hammerProjectiles: { id: number; x: number; y: number; vx: number; vy: number; animTimer: number }[] = [];
-  public magicProjectiles: { id: number; x: number; y: number; vx: number; vy: number; animTimer: number }[] = [];
+  public magicProjectiles: {
+    id: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    animTimer: number;
+    kind?: 'magic' | 'fire' | 'boomerang' | 'flame';
+    originX?: number;
+    dir?: -1 | 1;
+  }[] = [];
   public floatingPlatforms: {
     id: number;
     originX: number;
@@ -476,6 +486,16 @@ export class GameEngine {
     { id: 'wiggler', label: 'WIGGLER', category: 'enemy' },
     { id: 'torpedo_ted', label: 'TORPEDO TED', category: 'enemy' },
     { id: 'boom_boom', label: 'BOOM BOOM (CHEFE)', category: 'enemy' },
+    { id: 'galoomba', label: 'GALOOMBA', category: 'enemy' },
+    { id: 'chain_chomp', label: 'CHAIN CHOMP', category: 'enemy' },
+    { id: 'shy_guy', label: 'SHY GUY', category: 'enemy' },
+    { id: 'koopatrol', label: 'KOOPATROL', category: 'enemy' },
+    { id: 'fire_bro', label: 'FIRE BRO', category: 'enemy' },
+    { id: 'boomerang_bro', label: 'BOOMERANG BRO', category: 'enemy' },
+    { id: 'fuzzy', label: 'FUZZY', category: 'enemy' },
+    { id: 'sumo_bro', label: 'SUMO BRO', category: 'enemy' },
+    { id: 'urchin', label: 'URCHIN (MARINHO)', category: 'enemy' },
+    { id: 'bowser_jr', label: 'BOWSER JR. (CHEFE)', category: 'enemy' },
     { id: 'yoshi', label: 'YOSHI', category: 'item' },
     { id: 'key', label: 'CHAVE SMW', category: 'item' },
     { id: 'keyhole', label: 'BURACO CHAVE', category: 'item' },
@@ -1147,22 +1167,32 @@ export class GameEngine {
       hp:
         e.type === 'bowser'
           ? bowserHp
+          : e.type === 'bowser_jr'
+          ? 4
           : e.type === 'chargin_chuck' || e.type === 'boom_boom'
           ? 3
-          : e.type === 'rex' || e.type === 'wiggler'
+          : e.type === 'rex' || e.type === 'wiggler' || e.type === 'sumo_bro'
           ? 2
           : undefined,
       hitFlashTimer: 0,
-      homeY: e.type === 'thwomp' || e.type === 'swoop' || e.type === 'lakitu' ? e.y : undefined,
+      homeY:
+        e.type === 'thwomp' ||
+        e.type === 'swoop' ||
+        e.type === 'lakitu' ||
+        e.type === 'chain_chomp' ||
+        e.type === 'fuzzy' ||
+        e.type === 'urchin'
+          ? e.y
+          : undefined,
       thwompPhase: e.type === 'thwomp' ? 'idle' : undefined,
       swoopPhase: e.type === 'swoop' ? 'hanging' : undefined,
       originX: e.x,
       fireTimer:
         e.type === 'bowser'
           ? 50
-          : e.type === 'hammer_bro'
+          : e.type === 'hammer_bro' || e.type === 'fire_bro' || e.type === 'boomerang_bro'
           ? 42
-          : e.type === 'magikoopa'
+          : e.type === 'magikoopa' || e.type === 'sumo_bro' || e.type === 'bowser_jr'
           ? 68
           : e.type === 'lakitu'
           ? 95
@@ -3593,11 +3623,16 @@ export class GameEngine {
     this.enemies.forEach(e => {
       if (!e.alive && e.state !== 'flipped' && e.state !== 'squashed') return;
 
-      // R1.19.1GX.5: Carried Koopa / Buzzy / Bob-omb shell follows Mario's hands and shields against contact enemies
+      // R1.19.1GX.5: Carried Koopa / Buzzy / Koopatrol / Galoomba / Bob-omb follows Mario's hands and shields against contact enemies
       if (this.heldShellEnemyId === e.id) {
         if (
           !e.alive ||
-          (e.type !== 'koopa' && e.type !== 'red_koopa' && e.type !== 'buzzy_beetle' && e.type !== 'bob_omb') ||
+          (e.type !== 'koopa' &&
+            e.type !== 'red_koopa' &&
+            e.type !== 'buzzy_beetle' &&
+            e.type !== 'bob_omb' &&
+            e.type !== 'galoomba' &&
+            e.type !== 'koopatrol') ||
           e.state !== 'shell_idle'
         ) {
           this.heldShellEnemyId = null;
@@ -3776,15 +3811,22 @@ export class GameEngine {
         return;
       }
 
-      // Koopa / Red Koopa / Buzzy Beetle stationary shell: wakes back up to patrol if left untouched
-      if ((e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') && e.state === 'shell_idle') {
+      // Koopa / Red Koopa / Buzzy Beetle / Koopatrol / Galoomba stationary shell or flipped stun: wakes back up if left untouched
+      if (
+        (e.type === 'koopa' ||
+          e.type === 'red_koopa' ||
+          e.type === 'buzzy_beetle' ||
+          e.type === 'koopatrol' ||
+          e.type === 'galoomba') &&
+        e.state === 'shell_idle'
+      ) {
         if (e.stateTimer > 0) {
           e.stateTimer--;
           if (e.stateTimer <= 0) {
             const speedMult = this.level.enemySpeedMultiplier ?? 1;
             const dir: -1 | 1 = this.marioX >= e.x ? 1 : -1;
             e.state = 'walk';
-            if (e.type !== 'buzzy_beetle') {
+            if (e.type !== 'buzzy_beetle' && e.type !== 'galoomba') {
               e.height = 24;
               e.y -= 8;
             }
@@ -3795,7 +3837,15 @@ export class GameEngine {
       }
 
       // Post-kick grace period for moving shells so kicking doesn't self-hit immediately
-      if ((e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') && e.state === 'shell_moving' && e.stateTimer > 0) {
+      if (
+        (e.type === 'koopa' ||
+          e.type === 'red_koopa' ||
+          e.type === 'buzzy_beetle' ||
+          e.type === 'koopatrol' ||
+          e.type === 'galoomba') &&
+        e.state === 'shell_moving' &&
+        e.stateTimer > 0
+      ) {
         e.stateTimer--;
       }
 
@@ -3996,6 +4046,111 @@ export class GameEngine {
           if (this.rectsIntersect(marioBox, lakituBox)) {
             const prevMarioBottom = marioBox.y + marioBox.height - this.marioVy;
             const isStomp = this.marioVy > 0 && prevMarioBottom <= e.y + (this.isSpinJumping ? 13 : 10);
+            this.marioHitEnemy(e, isStomp);
+          }
+        }
+        return;
+      }
+
+      // Chain Chomp (Tethered iron ball-and-chain chomper lunging toward Mario then pulling back)
+      if (e.type === 'chain_chomp') {
+        const anchorX = e.originX ?? e.x;
+        const anchorY = e.homeY ?? e.y;
+        if (e.originX === undefined) e.originX = anchorX;
+        if (e.homeY === undefined) e.homeY = anchorY;
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        e.stateTimer++;
+        e.animTimer++;
+        if (e.animTimer % 6 === 0) e.animFrame = (e.animFrame + 1) % 2;
+
+        const cycle = e.stateTimer % Math.max(72, Math.round(108 / Math.sqrt(speedMult)));
+        const dirToMario: -1 | 1 = this.marioX + 8 >= anchorX + 10 ? 1 : -1;
+        e.facing = dirToMario > 0 ? 'right' : 'left';
+        const maxReach = 38;
+        if (cycle < 18) {
+          // Lunge rapidly toward Mario along chain leash
+          e.x += dirToMario * 2.4 * speedMult;
+          e.y = anchorY - Math.sin((cycle / 18) * Math.PI) * 14;
+        } else if (cycle < 34) {
+          // Hold at extended lunge snapping jaws
+          e.y = anchorY - 2;
+        } else {
+          // Pull cleanly back toward anchor post
+          const dxAnchor = anchorX - e.x;
+          e.x += Math.sign(dxAnchor) * Math.min(Math.abs(dxAnchor), 1.4);
+          e.y = anchorY;
+        }
+        e.x = Math.max(anchorX - maxReach, Math.min(anchorX + maxReach, e.x));
+
+        const canCollide =
+          this.marioState !== 'dead' &&
+          this.marioState !== 'pipe_entering' &&
+          this.marioState !== 'pipe_exiting' &&
+          this.marioState !== 'pole_slide' &&
+          this.marioState !== 'castle_walk' &&
+          this.marioState !== 'castle_entered';
+        if (canCollide) {
+          const chompBox: Rect = { x: e.x + 2, y: e.y + 2, width: 16, height: 16 };
+          if (this.rectsIntersect(marioBox, chompBox)) {
+            const prevMarioBottom = marioBox.y + marioBox.height - this.marioVy;
+            const isStomp = this.marioVy > 0 && prevMarioBottom <= e.y + (this.isSpinJumping ? 14 : 9);
+            this.marioHitEnemy(e, isStomp);
+          }
+        }
+        return;
+      }
+
+      // Fuzzy (Spiky black void sprite orbiting sinuously through air/blocks around anchor)
+      if (e.type === 'fuzzy') {
+        const anchorX = e.originX ?? e.x;
+        const anchorY = e.homeY ?? e.y;
+        if (e.originX === undefined) e.originX = anchorX;
+        if (e.homeY === undefined) e.homeY = anchorY;
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        e.stateTimer++;
+        e.animTimer++;
+        if (e.animTimer % 5 === 0) e.animFrame = (e.animFrame + 1) % 2;
+        const t = e.stateTimer * 0.052 * Math.sqrt(speedMult);
+        e.x = anchorX + Math.sin(t) * 28;
+        e.y = Math.max(24, Math.min(12 * GameEngine.TILE_SIZE, anchorY + Math.cos(t * 1.35) * 18));
+        const canCollide =
+          this.marioState !== 'dead' &&
+          this.marioState !== 'pipe_entering' &&
+          this.marioState !== 'pipe_exiting' &&
+          this.marioState !== 'pole_slide' &&
+          this.marioState !== 'castle_walk' &&
+          this.marioState !== 'castle_entered';
+        if (canCollide) {
+          const fuzzyBox: Rect = { x: e.x + 2, y: e.y + 2, width: 12, height: 12 };
+          if (this.rectsIntersect(marioBox, fuzzyBox)) {
+            const prevMarioBottom = marioBox.y + marioBox.height - this.marioVy;
+            const isStomp = this.marioVy > 0 && prevMarioBottom <= e.y + (this.isSpinJumping ? 13 : 9);
+            this.marioHitEnemy(e, isStomp);
+          }
+        }
+        return;
+      }
+
+      // Urchin (Floating spiky sea urchin bobbing vertically underwater)
+      if (e.type === 'urchin') {
+        const homeY = e.homeY ?? e.y;
+        if (e.homeY === undefined) e.homeY = homeY;
+        e.stateTimer++;
+        e.animTimer++;
+        if (e.animTimer % 9 === 0) e.animFrame = (e.animFrame + 1) % 2;
+        e.y = Math.max(28, Math.min(11 * GameEngine.TILE_SIZE, homeY + Math.sin(e.stateTimer * 0.045) * 18));
+        const canCollide =
+          this.marioState !== 'dead' &&
+          this.marioState !== 'pipe_entering' &&
+          this.marioState !== 'pipe_exiting' &&
+          this.marioState !== 'pole_slide' &&
+          this.marioState !== 'castle_walk' &&
+          this.marioState !== 'castle_entered';
+        if (canCollide) {
+          const urchinBox: Rect = { x: e.x + 2, y: e.y + 2, width: 12, height: 12 };
+          if (this.rectsIntersect(marioBox, urchinBox)) {
+            const prevMarioBottom = marioBox.y + marioBox.height - this.marioVy;
+            const isStomp = this.marioVy > 0 && prevMarioBottom <= e.y + (this.isSpinJumping ? 13 : 9);
             this.marioHitEnemy(e, isStomp);
           }
         }
@@ -4271,22 +4426,22 @@ export class GameEngine {
       const animRate =
         e.type === 'wiggler' && e.enraged
           ? 4
-          : e.type === 'paratroopa' || e.type === 'para_goomba' || e.type === 'boom_boom'
+          : e.type === 'paratroopa' || e.type === 'para_goomba' || e.type === 'boom_boom' || e.type === 'bowser_jr'
           ? 6
-          : e.type === 'red_koopa' || e.type === 'monty_mole' || e.type === 'chargin_chuck'
+          : e.type === 'red_koopa' || e.type === 'monty_mole' || e.type === 'chargin_chuck' || e.type === 'shy_guy' || e.type === 'koopatrol'
           ? 7
-          : e.type === 'hammer_bro' || e.type === 'rex' || e.type === 'magikoopa'
+          : e.type === 'hammer_bro' || e.type === 'fire_bro' || e.type === 'boomerang_bro' || e.type === 'sumo_bro' || e.type === 'rex' || e.type === 'magikoopa'
           ? 8
           : 10;
       if (e.animTimer % animRate === 0) {
         e.animFrame = (e.animFrame + 1) % 2;
       }
 
-      if (e.type === 'hammer_bro' || e.type === 'magikoopa') {
+      if (e.type === 'hammer_bro' || e.type === 'fire_bro' || e.type === 'boomerang_bro' || e.type === 'sumo_bro' || e.type === 'magikoopa') {
         e.stateTimer++;
         e.facing = this.marioX + 7 >= e.x + 8 ? 'right' : 'left';
         const patrolCenter = e.originX ?? e.x;
-        const patrolSpan = e.type === 'magikoopa' ? 42 : 22;
+        const patrolSpan = e.type === 'magikoopa' ? 42 : e.type === 'sumo_bro' ? 18 : 22;
         if (e.x <= patrolCenter - patrolSpan && e.vx < 0) {
           e.vx = Math.abs(e.vx);
         } else if (e.x >= patrolCenter + patrolSpan && e.vx > 0) {
@@ -4317,14 +4472,14 @@ export class GameEngine {
           e.facing = dir > 0 ? 'right' : 'left';
           e.vx = dir * 1.85 * speedMult;
         }
-      } else if (e.type === 'boom_boom' && e.state === 'walk') {
+      } else if ((e.type === 'boom_boom' || e.type === 'bowser_jr') && e.state === 'walk') {
         e.stateTimer++;
         const speedMult = this.level.enemySpeedMultiplier ?? 1;
         const spinning = Boolean(e.hitFlashTimer && e.hitFlashTimer > 0);
-        if (Math.abs(this.marioX - e.x) < 190 && e.stateTimer % 20 === 0) {
+        if (Math.abs(this.marioX - e.x) < 195 && e.stateTimer % 20 === 0) {
           const dir: -1 | 1 = this.marioX >= e.x ? 1 : -1;
           e.facing = dir > 0 ? 'right' : 'left';
-          e.vx = dir * (spinning ? 2.15 : 1.38) * speedMult;
+          e.vx = dir * (spinning ? 2.35 : e.type === 'bowser_jr' ? 1.32 : 1.38) * speedMult;
         }
       } else if (e.type === 'para_goomba' && e.state === 'walk') {
         e.stateTimer++;
@@ -4356,7 +4511,7 @@ export class GameEngine {
             e.x = (t.tileX + 1) * GameEngine.TILE_SIZE;
           }
           e.vx = -e.vx;
-          if (e.type !== 'hammer_bro' && e.type !== 'magikoopa') {
+          if (e.type !== 'hammer_bro' && e.type !== 'fire_bro' && e.type !== 'boomerang_bro' && e.type !== 'sumo_bro' && e.type !== 'magikoopa') {
             e.facing = e.vx > 0 ? 'right' : 'left';
           }
           if (e.state === 'shell_moving') {
@@ -4366,14 +4521,14 @@ export class GameEngine {
         }
       }
 
-      // Apply Gravity (Paratroopas glide in high bouncing arcs; Para-Goombas flutter gently; Hammer Bros hop cleanly)
+      // Apply Gravity (Paratroopas glide in high bouncing arcs; Para-Goombas flutter gently; Bros hop cleanly)
       const prevEnemyY = e.y;
       const enemyGravity =
         e.type === 'paratroopa'
           ? 0.21
           : e.type === 'para_goomba'
           ? 0.24
-          : e.type === 'hammer_bro' || e.type === 'magikoopa'
+          : e.type === 'hammer_bro' || e.type === 'fire_bro' || e.type === 'boomerang_bro' || e.type === 'magikoopa'
           ? 0.30
           : 0.35;
       e.vy += enemyGravity;
@@ -4430,16 +4585,41 @@ export class GameEngine {
         e.vy = -3.9;
       }
 
-      // Boom Boom periodically leaps toward Mario during arena battle
-      if (e.type === 'boom_boom' && e.state === 'walk' && enemyGrounded) {
+      // Boom Boom & Bowser Jr. periodically leap toward Mario during arena battle
+      if ((e.type === 'boom_boom' || e.type === 'bowser_jr') && e.state === 'walk' && enemyGrounded) {
         const speedMult = this.level.enemySpeedMultiplier ?? 1;
-        const jumpEvery = Math.max(55, Math.round(90 / Math.sqrt(speedMult)));
-        if (e.stateTimer % jumpEvery === 0 && Math.abs(this.marioX - e.x) < 170) {
-          e.vy = -4.7;
+        const jumpEvery = Math.max(52, Math.round(88 / Math.sqrt(speedMult)));
+        if (e.stateTimer % jumpEvery === 0 && Math.abs(this.marioX - e.x) < 175) {
+          e.vy = -4.8;
         }
       }
 
-      // Hammer Brother & Magikoopa ranged attacks
+      // Bowser Jr. breathes ranged fireballs when standing
+      if (e.type === 'bowser_jr' && e.state === 'walk' && (!e.hitFlashTimer || e.hitFlashTimer <= 0)) {
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        if (e.fireTimer === undefined) e.fireTimer = 64;
+        e.fireTimer--;
+        if (e.fireTimer <= 0) {
+          e.fireTimer = Math.max(58, Math.round((95 + Math.random() * 25) / Math.sqrt(speedMult)));
+          if (Math.abs(this.marioX - e.x) < 200 && e.y < GameEngine.NES_HEIGHT - 16) {
+            const throwDir: -1 | 1 = this.marioX + 8 >= e.x + 10 ? 1 : -1;
+            this.sound.playBowserFire();
+            this.magicProjectiles.push({
+              id: this.nextEntityId++,
+              x: throwDir > 0 ? e.x + 16 : e.x - 4,
+              y: e.y + 8,
+              vx: throwDir * 2.0 * Math.min(1.3, Math.sqrt(speedMult)),
+              vy: -0.9,
+              animTimer: 0,
+              kind: 'fire',
+              originX: e.x,
+              dir: throwDir,
+            });
+          }
+        }
+      }
+
+      // Hammer Bro, Fire Bro, Boomerang Bro, Sumo Bro & Magikoopa ranged attacks
       if (e.type === 'hammer_bro' && e.state === 'walk') {
         const speedMult = this.level.enemySpeedMultiplier ?? 1;
         const hopInterval = Math.max(75, Math.round(135 / Math.sqrt(speedMult)));
@@ -4467,6 +4647,81 @@ export class GameEngine {
             });
           }
         }
+      } else if (e.type === 'fire_bro' && e.state === 'walk') {
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        if (enemyGrounded && e.stateTimer % 105 === 0) {
+          e.vy = -4.8;
+        }
+        if (e.fireTimer === undefined) e.fireTimer = 42;
+        e.fireTimer--;
+        if (e.fireTimer <= 0) {
+          e.fireTimer = Math.max(48, Math.round((78 + Math.random() * 24) / Math.sqrt(speedMult)));
+          if (Math.abs(this.marioX - e.x) < 210 && e.y < GameEngine.NES_HEIGHT - 16) {
+            const throwDir: -1 | 1 = this.marioX + 7 >= e.x + 8 ? 1 : -1;
+            this.sound.playFireball();
+            this.magicProjectiles.push({
+              id: this.nextEntityId++,
+              x: throwDir > 0 ? e.x + 12 : e.x - 4,
+              y: e.y + 8,
+              vx: throwDir * 2.15 * Math.min(1.3, Math.sqrt(speedMult)),
+              vy: -1.4,
+              animTimer: 0,
+              kind: 'fire',
+              originX: e.x,
+              dir: throwDir,
+            });
+          }
+        }
+      } else if (e.type === 'boomerang_bro' && e.state === 'walk') {
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        if (enemyGrounded && e.stateTimer % 110 === 0) {
+          e.vy = -4.9;
+        }
+        if (e.fireTimer === undefined) e.fireTimer = 48;
+        e.fireTimer--;
+        if (e.fireTimer <= 0) {
+          e.fireTimer = Math.max(64, Math.round((96 + Math.random() * 24) / Math.sqrt(speedMult)));
+          if (Math.abs(this.marioX - e.x) < 215 && e.y < GameEngine.NES_HEIGHT - 16) {
+            const throwDir: -1 | 1 = this.marioX + 7 >= e.x + 8 ? 1 : -1;
+            this.sound.playKick();
+            this.magicProjectiles.push({
+              id: this.nextEntityId++,
+              x: throwDir > 0 ? e.x + 12 : e.x - 4,
+              y: e.y + 4,
+              vx: throwDir * 2.55 * Math.min(1.25, Math.sqrt(speedMult)),
+              vy: -0.45,
+              animTimer: 0,
+              kind: 'boomerang',
+              originX: e.x,
+              dir: throwDir,
+            });
+          }
+        }
+      } else if (e.type === 'sumo_bro' && e.state === 'walk') {
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        if (e.fireTimer === undefined) e.fireTimer = 75;
+        e.fireTimer--;
+        if (e.fireTimer <= 0 && enemyGrounded) {
+          e.fireTimer = Math.max(76, Math.round(115 / Math.sqrt(speedMult)));
+          e.vy = -2.4;
+          if (Math.abs(this.marioX - e.x) < 220) {
+            this.triggerScreenShake(2.2, 6);
+            this.sound.playBridgeCollapse();
+            for (const fDir of [-1, 1] as const) {
+              this.magicProjectiles.push({
+                id: this.nextEntityId++,
+                x: e.x + (fDir > 0 ? 14 : -4),
+                y: e.y + e.height - 10,
+                vx: fDir * 1.85 * Math.min(1.25, Math.sqrt(speedMult)),
+                vy: 0,
+                animTimer: 0,
+                kind: 'flame',
+                originX: e.x,
+                dir: fDir,
+              });
+            }
+          }
+        }
       } else if (e.type === 'magikoopa' && e.state === 'walk') {
         const speedMult = this.level.enemySpeedMultiplier ?? 1;
         if (enemyGrounded && e.stateTimer % 120 === 0) {
@@ -4491,16 +4746,19 @@ export class GameEngine {
               vx: (dx / dist) * boltSpeed,
               vy: (dy / dist) * boltSpeed,
               animTimer: 0,
+              kind: 'magic',
             });
           }
         }
       }
 
-      // Red Koopa, Dry Bones, Spike Top & calm Wiggler smart ledge-turn AI
+      // Red Koopa, Dry Bones, Spike Top, Shy Guy, Koopatrol & calm Wiggler smart ledge-turn AI
       if (
         (e.type === 'red_koopa' ||
           e.type === 'dry_bones' ||
           e.type === 'spike_top' ||
+          e.type === 'shy_guy' ||
+          e.type === 'koopatrol' ||
           (e.type === 'wiggler' && !e.enraged)) &&
         e.state === 'walk' &&
         enemyGrounded
@@ -4573,6 +4831,9 @@ export class GameEngine {
         e.type !== 'paratroopa' &&
         e.type !== 'para_goomba' &&
         e.type !== 'hammer_bro' &&
+        e.type !== 'fire_bro' &&
+        e.type !== 'boomerang_bro' &&
+        e.type !== 'sumo_bro' &&
         e.type !== 'magikoopa'
       ) {
         // Walking ground enemies bump and reverse direction on contact with each other or idle shells
@@ -4587,12 +4848,18 @@ export class GameEngine {
             other.type === 'fast_cheep' ||
             other.type === 'bullet_bill' ||
             other.type === 'torpedo_ted' ||
+            other.type === 'urchin' ||
             other.type === 'paratroopa' ||
             other.type === 'para_goomba' ||
             other.type === 'hammer_bro' ||
+            other.type === 'fire_bro' ||
+            other.type === 'boomerang_bro' ||
+            other.type === 'sumo_bro' ||
             other.type === 'magikoopa' ||
             other.type === 'lakitu' ||
             other.type === 'swoop' ||
+            other.type === 'chain_chomp' ||
+            other.type === 'fuzzy' ||
             other.type === 'boo' ||
             other.type === 'thwomp'
           ) {
@@ -4653,13 +4920,22 @@ export class GameEngine {
           // Is Mario jumping/falling down on top of enemy?
           const prevMarioBottom = currentMarioBox.y + currentMarioBox.height - this.marioVy;
           const isShell =
-            (e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle' || e.type === 'bob_omb') &&
+            (e.type === 'koopa' ||
+              e.type === 'red_koopa' ||
+              e.type === 'buzzy_beetle' ||
+              e.type === 'bob_omb' ||
+              e.type === 'galoomba' ||
+              e.type === 'koopatrol') &&
             (e.state === 'shell_idle' || e.state === 'shell_moving');
           const isStomp =
             this.marioVy > 0 &&
             prevMarioBottom <= e.y + (isShell ? 12 : this.isSpinJumping ? 13 : 9);
           if (
-            (e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') &&
+            (e.type === 'koopa' ||
+              e.type === 'red_koopa' ||
+              e.type === 'buzzy_beetle' ||
+              e.type === 'galoomba' ||
+              e.type === 'koopatrol') &&
             e.state === 'shell_moving' &&
             e.stateTimer > 0 &&
             !isStomp
@@ -4693,7 +4969,11 @@ export class GameEngine {
       type === 'spike_top' ||
       type === 'pokey' ||
       type === 'torpedo_ted' ||
-      type === 'thwomp'
+      type === 'thwomp' ||
+      type === 'chain_chomp' ||
+      type === 'koopatrol' ||
+      type === 'fuzzy' ||
+      type === 'urchin'
     );
   }
 
@@ -4849,9 +5129,9 @@ export class GameEngine {
     }
 
     if (isStomp) {
-      // R1.19.1CU.5: SMW Spin Jump bounces safely off Boos, Piranha Plants, Bowser, Dry Bones, and future spiky enemies
+      // R1.19.1CU.5: SMW Spin Jump bounces safely off Boos, Piranha Plants, Bowser, Dry Bones, and spiky/armored enemies
       if (this.isSpinJumping) {
-        if (this.isSpinBounceProtectedEnemy(e.type) && e.type !== 'dry_bones') {
+        if ((this.isSpinBounceProtectedEnemy(e.type) && e.type !== 'dry_bones') || (e.type === 'bowser_jr' && Boolean(e.hitFlashTimer && e.hitFlashTimer > 0))) {
           this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
           this.triggerSpinBounce(e.x + e.width / 2, e.y, 'bounce');
           return;
@@ -4873,11 +5153,15 @@ export class GameEngine {
         }
         if (
           e.type === 'goomba' ||
+          e.type === 'galoomba' ||
+          e.type === 'shy_guy' ||
           e.type === 'para_goomba' ||
           e.type === 'koopa' ||
           e.type === 'red_koopa' ||
           e.type === 'paratroopa' ||
           e.type === 'hammer_bro' ||
+          e.type === 'fire_bro' ||
+          e.type === 'boomerang_bro' ||
           e.type === 'bullet_bill' ||
           e.type === 'buzzy_beetle' ||
           e.type === 'monty_mole' ||
@@ -4888,14 +5172,19 @@ export class GameEngine {
         ) {
           e.alive = false;
           e.state =
-            e.type === 'goomba' || e.type === 'para_goomba' || e.type === 'monty_mole' || e.type === 'rex'
+            e.type === 'goomba' ||
+            e.type === 'galoomba' ||
+            e.type === 'shy_guy' ||
+            e.type === 'para_goomba' ||
+            e.type === 'monty_mole' ||
+            e.type === 'rex'
               ? 'squashed'
               : 'flipped';
           e.vx = 0;
           e.vy = e.state === 'squashed' ? 0 : -4.2;
           this.spawnEnemyDefeatParticles(e.x, e.y, e.type, false, e.state === 'squashed' ? 'squash' : 'default');
           const minStep =
-            e.type === 'hammer_bro' || e.type === 'magikoopa'
+            e.type === 'hammer_bro' || e.type === 'fire_bro' || e.type === 'boomerang_bro' || e.type === 'magikoopa'
               ? 5
               : e.type === 'lakitu'
               ? 4
@@ -4939,16 +5228,19 @@ export class GameEngine {
           this.triggerSpinBounce(e.x + e.width / 2, e.y, 'stomp');
           return;
         }
-        if (e.type === 'chargin_chuck' || e.type === 'boom_boom') {
-          e.hp = (e.hp ?? 3) - 1;
-          e.hitFlashTimer = e.type === 'boom_boom' ? 26 : 14;
+        if (e.type === 'chargin_chuck' || e.type === 'boom_boom' || e.type === 'sumo_bro' || e.type === 'bowser_jr') {
+          const defaultHp = e.type === 'bowser_jr' ? 4 : e.type === 'sumo_bro' ? 2 : 3;
+          e.hp = (e.hp ?? defaultHp) - 1;
+          e.hitFlashTimer = e.type === 'boom_boom' || e.type === 'bowser_jr' ? 26 : 14;
           if (e.hp <= 0) {
             e.alive = false;
             e.state = 'flipped';
             e.vx = 0;
             e.vy = -4.5;
             this.spawnEnemyDefeatParticles(e.x, e.y, e.type);
-            if (e.type === 'boom_boom') {
+            if (e.type === 'bowser_jr') {
+              this.addScore(3500, e.x, e.y, 'BOWSER JR.!');
+            } else if (e.type === 'boom_boom') {
               this.addScore(2500, e.x, e.y, 'BOOM BOOM!');
             } else {
               this.awardStompCombo(e.x, e.y, 5);
@@ -4956,7 +5248,7 @@ export class GameEngine {
             this.recordEnemyDefeat(e.type);
           } else {
             this.spawnEnemyDefeatParticles(e.x, e.y, e.type);
-            this.addScore(e.type === 'boom_boom' ? 300 : 200, e.x, e.y);
+            this.addScore(e.type === 'bowser_jr' ? 400 : e.type === 'boom_boom' ? 300 : 200, e.x, e.y);
           }
           this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
           this.triggerSpinBounce(e.x + e.width / 2, e.y, 'stomp');
@@ -4964,7 +5256,13 @@ export class GameEngine {
         }
       }
 
-      if (e.type === 'goomba' || e.type === 'monty_mole' || e.type === 'swoop') {
+      if (e.type === 'bowser_jr' && e.hitFlashTimer && e.hitFlashTimer > 0) {
+        // Bowser Jr. spinning in his spiked shell repels normal stomps
+        this.damageMario();
+        return;
+      }
+
+      if (e.type === 'goomba' || e.type === 'shy_guy' || e.type === 'monty_mole' || e.type === 'swoop') {
         e.alive = false;
         e.state = e.type === 'swoop' ? 'flipped' : 'squashed';
         if (e.type === 'swoop') {
@@ -4977,6 +5275,33 @@ export class GameEngine {
         this.spawnEnemyDefeatParticles(e.x, e.y, e.type, false, e.state === 'squashed' ? 'squash' : 'default');
         this.awardStompCombo(e.x, e.y, e.type === 'monty_mole' ? 1 : 0);
         this.recordEnemyDefeat(e.type);
+      } else if (e.type === 'galoomba') {
+        if (e.state === 'walk') {
+          e.state = 'shell_idle';
+          e.stateTimer = 240;
+          e.vx = 0;
+          e.shellKillStreak = 0;
+          this.sound.playStomp();
+          this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
+          this.marioVy = -5.8;
+          this.spawnEnemyDefeatParticles(e.x, e.y, 'galoomba');
+          this.awardStompCombo(e.x, e.y);
+        } else if (e.state === 'shell_moving') {
+          e.state = 'shell_idle';
+          e.stateTimer = 240;
+          e.vx = 0;
+          this.sound.playStomp();
+          this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
+          this.marioVy = -5.5;
+        } else {
+          e.state = 'shell_moving';
+          e.stateTimer = 8;
+          e.shellKillStreak = 0;
+          e.vx = this.marioX + 7 < e.x + 8 ? 4.0 : -4.0;
+          this.sound.playKick();
+          this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
+          this.marioVy = -5.2;
+        }
       } else if (e.type === 'para_goomba') {
         const speedMult = this.level.enemySpeedMultiplier ?? 1;
         this.triggerLargeEnemyImpactShake(e);
@@ -5039,9 +5364,10 @@ export class GameEngine {
           this.awardStompCombo(e.x, e.y, 1);
           this.recordEnemyDefeat(e.type);
         }
-      } else if (e.type === 'chargin_chuck' || e.type === 'boom_boom') {
-        e.hp = (e.hp ?? 3) - 1;
-        e.hitFlashTimer = e.type === 'boom_boom' ? 28 : 14;
+      } else if (e.type === 'chargin_chuck' || e.type === 'boom_boom' || e.type === 'sumo_bro' || e.type === 'bowser_jr') {
+        const defaultHp = e.type === 'bowser_jr' ? 4 : e.type === 'sumo_bro' ? 2 : 3;
+        e.hp = (e.hp ?? defaultHp) - 1;
+        e.hitFlashTimer = e.type === 'bowser_jr' ? 32 : e.type === 'boom_boom' ? 28 : 14;
         this.sound.playStomp();
         this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
         this.marioVy = -6.2;
@@ -5052,14 +5378,16 @@ export class GameEngine {
           e.state = 'flipped';
           e.vy = -4.5;
           e.vx = 0;
-          if (e.type === 'boom_boom') {
+          if (e.type === 'bowser_jr') {
+            this.addScore(3500, e.x, e.y, 'BOWSER JR.!');
+          } else if (e.type === 'boom_boom') {
             this.addScore(2500, e.x, e.y, 'BOOM BOOM!');
           } else {
             this.awardStompCombo(e.x, e.y, 5);
           }
           this.recordEnemyDefeat(e.type);
         } else {
-          this.addScore(e.type === 'boom_boom' ? 300 : 200, e.x, e.y);
+          this.addScore(e.type === 'bowser_jr' ? 400 : e.type === 'boom_boom' ? 300 : 200, e.x, e.y);
         }
       } else if (e.type === 'bullet_bill') {
         e.alive = false;
@@ -5084,8 +5412,8 @@ export class GameEngine {
         this.marioVy = -6.0;
         this.spawnEnemyDefeatParticles(e.x, e.y, 'paratroopa');
         this.awardStompCombo(e.x, e.y);
-      } else if (e.type === 'hammer_bro') {
-        // Stomping a Hammer Brother defeats it for high points (1000+ pts)
+      } else if (e.type === 'hammer_bro' || e.type === 'fire_bro' || e.type === 'boomerang_bro') {
+        // Stomping any Bro defeats it for high points (1000+ pts)
         e.alive = false;
         e.state = 'flipped';
         e.vy = -5.0;
@@ -5093,7 +5421,7 @@ export class GameEngine {
         this.sound.playStomp();
         this.marioVy = -6.0;
         this.triggerLargeEnemyImpactShake(e);
-        this.spawnEnemyDefeatParticles(e.x, e.y, 'hammer_bro');
+        this.spawnEnemyDefeatParticles(e.x, e.y, e.type);
         this.awardStompCombo(e.x, e.y, 5);
         this.recordEnemyDefeat(e.type);
       } else if (e.type === 'bob_omb') {
@@ -5119,7 +5447,7 @@ export class GameEngine {
           this.marioY = Math.min(this.marioY, e.y - this.getMarioHeight());
           this.marioVy = -5.2;
         }
-      } else if (e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle') {
+      } else if (e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle' || (e.type === 'koopatrol' && (e.state === 'shell_idle' || e.state === 'shell_moving'))) {
         if (e.state === 'walk') {
           // Retreat into shell
           this.triggerLargeEnemyImpactShake(e);
@@ -5176,7 +5504,7 @@ export class GameEngine {
           this.awardStompCombo(e.x, e.y);
         }
       } else {
-        // Non-stompable enemies (Boo, Bowser, Spiny, Spike Top, Pokey, Torpedo Ted, Thwomp) damage Mario
+        // Non-stompable enemies damage Mario
         this.damageMario();
       }
     } else {
@@ -5184,8 +5512,16 @@ export class GameEngine {
       if (e.type === 'dry_bones' && e.state === 'shell_idle') {
         return;
       }
-      if ((e.type === 'koopa' || e.type === 'red_koopa' || e.type === 'buzzy_beetle' || e.type === 'bob_omb') && e.state === 'shell_idle') {
-        // Hold Run to pick up and carry Koopa/Buzzy shell or lit Bob-omb!
+      if (
+        (e.type === 'koopa' ||
+          e.type === 'red_koopa' ||
+          e.type === 'buzzy_beetle' ||
+          e.type === 'bob_omb' ||
+          e.type === 'galoomba' ||
+          e.type === 'koopatrol') &&
+        e.state === 'shell_idle'
+      ) {
+        // Hold Run to pick up and carry shell / lit Bob-omb / flipped Galoomba!
         if (
           this.controls.run &&
           !this.isCarryingAnything() &&
@@ -5200,7 +5536,7 @@ export class GameEngine {
           }
           return;
         }
-        // Kick shell / lit Bob-omb horizontally
+        // Kick shell / lit Bob-omb / flipped Galoomba horizontally
         e.state = 'shell_moving';
         if (e.type !== 'bob_omb') {
           e.stateTimer = 8; // Post-kick self-hit grace window
@@ -5801,7 +6137,10 @@ export class GameEngine {
             e.type === 'buzzy_beetle' ||
             e.type === 'spike_top' ||
             e.type === 'torpedo_ted' ||
-            e.type === 'thwomp'
+            e.type === 'thwomp' ||
+            e.type === 'chain_chomp' ||
+            e.type === 'koopatrol' ||
+            e.type === 'urchin'
           ) {
             this.sound.playBump();
             return;
@@ -5811,9 +6150,21 @@ export class GameEngine {
             this.recordEnemyDefeat('bob_omb');
             return;
           }
-          if (e.type === 'chargin_chuck' || e.type === 'rex' || e.type === 'boom_boom') {
-            e.hp = (e.hp ?? (e.type === 'chargin_chuck' || e.type === 'boom_boom' ? 3 : 2)) - 1;
-            e.hitFlashTimer = e.type === 'boom_boom' ? 18 : 10;
+          if (
+            e.type === 'chargin_chuck' ||
+            e.type === 'rex' ||
+            e.type === 'boom_boom' ||
+            e.type === 'sumo_bro' ||
+            e.type === 'bowser_jr'
+          ) {
+            const defaultHp =
+              e.type === 'bowser_jr'
+                ? 4
+                : e.type === 'chargin_chuck' || e.type === 'boom_boom'
+                ? 3
+                : 2;
+            e.hp = (e.hp ?? defaultHp) - 1;
+            e.hitFlashTimer = e.type === 'boom_boom' || e.type === 'bowser_jr' ? 18 : 10;
             this.sound.playKick();
             this.spawnEnemyDefeatParticles(fb.x, fb.y, e.type);
             if (e.hp > 0) {
@@ -5891,7 +6242,10 @@ export class GameEngine {
           if (fb.color === 'white') {
             this.spawnFemboyHeartParticle(e.x + e.width / 2, coinY);
           }
-          this.addScore(e.type === 'boom_boom' ? 2500 : 200, coinX, coinY, e.type === 'boom_boom' ? 'BOOM BOOM!' : 'MOEDA!');
+          const defeatScore = e.type === 'bowser_jr' ? 3500 : e.type === 'boom_boom' ? 2500 : 200;
+          const defeatLabel =
+            e.type === 'bowser_jr' ? 'BOWSER JR.!' : e.type === 'boom_boom' ? 'BOOM BOOM!' : 'MOEDA!';
+          this.addScore(defeatScore, coinX, coinY, defeatLabel);
           this.recordEnemyDefeat(e.type);
         }
       });
@@ -5985,8 +6339,51 @@ export class GameEngine {
     const marioBox = this.getMarioHitbox();
 
     this.magicProjectiles.forEach(m => {
-      m.x += m.vx;
-      m.y += m.vy;
+      if (m.kind === 'fire') {
+        m.x += m.vx;
+        const hitWall = this.getTilesIntersecting({ x: m.x + 1, y: m.y + 1, width: 7, height: 7 }).some(t =>
+          this.isBlockTileSolid(t.tile)
+        );
+        if (hitWall) {
+          m.y = GameEngine.NES_HEIGHT + 64;
+          return;
+        }
+        m.vy += 0.24;
+        if (m.vy > 4.2) m.vy = 4.2;
+        m.y += m.vy;
+        const tilesV = this.getTilesIntersecting({ x: m.x + 1, y: m.y + 1, width: 7, height: 7 });
+        for (const t of tilesV) {
+          if (this.isBlockTileSolid(t.tile)) {
+            if (m.vy > 0) {
+              m.y = t.tileY * GameEngine.TILE_SIZE - 8;
+              m.vy = -2.8;
+            } else {
+              m.y = GameEngine.NES_HEIGHT + 64;
+            }
+            break;
+          }
+        }
+      } else if (m.kind === 'boomerang') {
+        const bDir = m.dir ?? (m.vx >= 0 ? 1 : -1);
+        m.vx -= bDir * 0.055;
+        m.vy = Math.sin(m.animTimer * 0.14) * 0.75;
+        m.x += m.vx;
+        m.y += m.vy;
+        if (m.animTimer > 150) {
+          m.y = GameEngine.NES_HEIGHT + 64;
+          return;
+        }
+      } else if (m.kind === 'flame') {
+        m.x += m.vx;
+        if (m.animTimer > 75) {
+          m.y = GameEngine.NES_HEIGHT + 64;
+          return;
+        }
+      } else {
+        m.x += m.vx;
+        m.y += m.vy;
+      }
+
       m.animTimer++;
       if (canHitMario) {
         const magicBox: Rect = { x: m.x + 1, y: m.y + 1, width: 8, height: 8 };
@@ -5994,7 +6391,7 @@ export class GameEngine {
           if (this.marioStarTimer <= 0) {
             this.damageMario();
           } else {
-            this.spawnEnemyDefeatParticles(m.x, m.y, 'magikoopa');
+            this.spawnEnemyDefeatParticles(m.x, m.y, m.kind === 'flame' ? 'sumo_bro' : 'magikoopa');
             m.y = GameEngine.NES_HEIGHT + 64;
           }
         }
@@ -6752,19 +7149,29 @@ export class GameEngine {
       animFrame: 0,
       animTimer: 0,
       hp:
-        enemyType === 'chargin_chuck' || enemyType === 'boom_boom'
+        enemyType === 'bowser_jr'
+          ? 4
+          : enemyType === 'chargin_chuck' || enemyType === 'boom_boom'
           ? 3
-          : enemyType === 'rex' || enemyType === 'wiggler'
+          : enemyType === 'rex' || enemyType === 'wiggler' || enemyType === 'sumo_bro'
           ? 2
           : undefined,
-      homeY: enemyType === 'thwomp' || enemyType === 'swoop' || enemyType === 'lakitu' ? spawnY : undefined,
+      homeY:
+        enemyType === 'thwomp' ||
+        enemyType === 'swoop' ||
+        enemyType === 'lakitu' ||
+        enemyType === 'chain_chomp' ||
+        enemyType === 'fuzzy' ||
+        enemyType === 'urchin'
+          ? spawnY
+          : undefined,
       thwompPhase: enemyType === 'thwomp' ? 'idle' : undefined,
       swoopPhase: enemyType === 'swoop' ? 'hanging' : undefined,
       originX: px,
       fireTimer:
-        enemyType === 'hammer_bro'
+        enemyType === 'hammer_bro' || enemyType === 'fire_bro' || enemyType === 'boomerang_bro'
           ? 42
-          : enemyType === 'magikoopa'
+          : enemyType === 'magikoopa' || enemyType === 'sumo_bro' || enemyType === 'bowser_jr'
           ? 68
           : enemyType === 'lakitu'
           ? 95
@@ -7746,10 +8153,23 @@ export class GameEngine {
           this.sound.playBump();
           return;
         }
-        if (e.type === 'bowser' || e.type === 'chargin_chuck' || e.type === 'rex' || e.type === 'boom_boom') {
+        if (e.type === 'koopatrol' && e.state === 'walk') {
+          e.state = 'shell_idle';
+          e.stateTimer = 300;
+          e.vx = 0;
+          e.y += 8;
+          e.height = 16;
+          this.sound.playKick();
+          this.triggerScreenShake(2.2, 5);
+          this.spawnEnemyDefeatParticles(e.x, e.y, e.type, false, 'tail');
+          this.addScore(200, e.x, e.y);
+          return;
+        }
+        if (e.type === 'bowser' || e.type === 'chargin_chuck' || e.type === 'rex' || e.type === 'boom_boom' || e.type === 'sumo_bro' || e.type === 'bowser_jr') {
           if (e.hitFlashTimer && e.hitFlashTimer > 0) return;
-          e.hp = (e.hp ?? (e.type === 'bowser' ? 5 : e.type === 'chargin_chuck' || e.type === 'boom_boom' ? 3 : 2)) - 1;
-          e.hitFlashTimer = e.type === 'boom_boom' ? 22 : 14;
+          const defaultHp = e.type === 'bowser' ? 5 : e.type === 'bowser_jr' ? 4 : e.type === 'chargin_chuck' || e.type === 'boom_boom' ? 3 : 2;
+          e.hp = (e.hp ?? defaultHp) - 1;
+          e.hitFlashTimer = e.type === 'boom_boom' || e.type === 'bowser_jr' ? 22 : 14;
           this.sound.playKick();
           this.triggerScreenShake(2.5, 6);
           this.spawnEnemyDefeatParticles(e.x, e.y, e.type);
@@ -7759,6 +8179,8 @@ export class GameEngine {
             e.vy = -5.5;
             if (e.type === 'bowser') {
               this.addScore(5000, e.x, e.y, `${this.getBossDisplayName(e).toUpperCase()}!`);
+            } else if (e.type === 'bowser_jr') {
+              this.addScore(3500, e.x, e.y, 'BOWSER JR.!');
             } else if (e.type === 'boom_boom') {
               this.addScore(2500, e.x, e.y, 'BOOM BOOM!');
             } else {
@@ -8055,7 +8477,9 @@ export class GameEngine {
         (shell.type === 'koopa' ||
           shell.type === 'red_koopa' ||
           shell.type === 'buzzy_beetle' ||
-          shell.type === 'bob_omb') &&
+          shell.type === 'bob_omb' ||
+          shell.type === 'galoomba' ||
+          shell.type === 'koopatrol') &&
         shell.state === 'shell_idle'
       ) {
         if (forceDrop || this.controls.down) {
@@ -8500,12 +8924,14 @@ export class GameEngine {
     });
     this.items = this.items.filter(i => !i.collected);
 
-    // 2. Eat regular enemies (not Bowser, Boom Boom, ghosts, skeletons, or lava sparks)
+    // 2. Eat regular enemies (not Bowser, Boom Boom, Bowser Jr., Chain Chomp, ghosts, skeletons, or lava sparks)
     this.enemies.forEach(e => {
       if (
         !e.alive ||
         e.type === 'bowser' ||
         e.type === 'boom_boom' ||
+        e.type === 'bowser_jr' ||
+        e.type === 'chain_chomp' ||
         e.type === 'lava_bubble' ||
         e.type === 'boo' ||
         e.type === 'dry_bones'
@@ -12513,12 +12939,25 @@ export class GameEngine {
         ? shell.animFrame === 0
           ? this.atlas.bobOmbLit1
           : this.atlas.bobOmbLit2
+        : shell.type === 'galoomba'
+        ? this.atlas.galoombaFlipped
+        : shell.type === 'koopatrol'
+        ? this.atlas.koopatrolShell
         : shell.type === 'buzzy_beetle'
         ? this.atlas.buzzyShell
         : shell.type === 'red_koopa'
         ? this.atlas.redKoopaShell
         : this.atlas.koopaShell;
-    ctx.drawImage(sprite, ex, Math.round(shell.y + (shell.type === 'bob_omb' || shell.type === 'buzzy_beetle' ? 0 : 2)) + heldBobY);
+    ctx.drawImage(
+      sprite,
+      ex,
+      Math.round(
+        shell.y +
+          (shell.type === 'bob_omb' || shell.type === 'buzzy_beetle' || shell.type === 'galoomba' || shell.type === 'koopatrol'
+            ? 0
+            : 2)
+      ) + heldBobY
+    );
   }
 
   private renderEnemies(ctx: CanvasRenderingContext2D) {
@@ -12866,6 +13305,111 @@ export class GameEngine {
             ctx.drawImage(frame, ex, Math.round(e.y));
           }
         }
+      } else if (e.type === 'galoomba') {
+        if (e.state === 'squashed') {
+          ctx.drawImage(this.atlas.goombaSquashed, ex, Math.round(e.y + 1));
+        } else if (e.state === 'shell_idle' || e.state === 'shell_moving') {
+          ctx.drawImage(this.atlas.galoombaFlipped, ex, Math.round(e.y));
+        } else {
+          const frame = e.animFrame === 0 ? this.atlas.galoomba1 : this.atlas.galoomba2;
+          ctx.drawImage(frame, ex, Math.round(e.y));
+        }
+      } else if (e.type === 'chain_chomp') {
+        // Draw segmented iron chain back to anchor post
+        const anchorScreenX = Math.round((e.originX ?? e.x) - camX) + 8;
+        const anchorScreenY = Math.round(e.homeY ?? e.y) + 12;
+        const bodyCenterX = ex + 10;
+        const bodyCenterY = Math.round(e.y) + 10;
+        for (let i = 1; i <= 4; i++) {
+          const t = i / 5;
+          const lx = Math.round(anchorScreenX + (bodyCenterX - anchorScreenX) * t);
+          const ly = Math.round(anchorScreenY + (bodyCenterY - anchorScreenY) * t);
+          ctx.fillStyle = '#141020';
+          ctx.fillRect(lx - 2, ly - 2, 5, 5);
+          ctx.fillStyle = '#8898b0';
+          ctx.fillRect(lx - 1, ly - 1, 3, 3);
+        }
+        ctx.fillStyle = '#685848';
+        ctx.fillRect(anchorScreenX - 3, anchorScreenY + 2, 6, 6);
+        const frame = e.animFrame === 0 ? this.atlas.chainChomp1 : this.atlas.chainChomp2;
+        if (e.facing === 'right') {
+          ctx.drawImage(frame, ex, Math.round(e.y));
+        } else {
+          ctx.translate(ex + 20, Math.round(e.y));
+          ctx.scale(-1, 1);
+          ctx.drawImage(frame, 0, 0);
+        }
+      } else if (e.type === 'shy_guy') {
+        const frame = e.animFrame === 0 ? this.atlas.shyGuy1 : this.atlas.shyGuy2;
+        if (e.facing === 'right') {
+          ctx.translate(ex + 16, Math.round(e.y));
+          ctx.scale(-1, 1);
+          ctx.drawImage(frame, 0, 0);
+        } else {
+          ctx.drawImage(frame, ex, Math.round(e.y));
+        }
+      } else if (e.type === 'koopatrol') {
+        if (e.state === 'shell_idle' || e.state === 'shell_moving') {
+          ctx.drawImage(this.atlas.koopatrolShell, ex, Math.round(e.y));
+        } else {
+          const frame = e.animFrame === 0 ? this.atlas.koopatrol1 : this.atlas.koopatrol2;
+          if (e.facing === 'right') {
+            ctx.translate(ex + 16, Math.round(e.y));
+            ctx.scale(-1, 1);
+            ctx.drawImage(frame, 0, 0);
+          } else {
+            ctx.drawImage(frame, ex, Math.round(e.y));
+          }
+        }
+      } else if (e.type === 'fire_bro') {
+        const frame = e.animFrame === 0 ? this.atlas.fireBro1 : this.atlas.fireBro2;
+        if (e.facing === 'right') {
+          ctx.translate(ex + 16, Math.round(e.y));
+          ctx.scale(-1, 1);
+          ctx.drawImage(frame, 0, 0);
+        } else {
+          ctx.drawImage(frame, ex, Math.round(e.y));
+        }
+      } else if (e.type === 'boomerang_bro') {
+        const frame = e.animFrame === 0 ? this.atlas.boomerangBro1 : this.atlas.boomerangBro2;
+        if (e.facing === 'right') {
+          ctx.translate(ex + 16, Math.round(e.y));
+          ctx.scale(-1, 1);
+          ctx.drawImage(frame, 0, 0);
+        } else {
+          ctx.drawImage(frame, ex, Math.round(e.y));
+        }
+      } else if (e.type === 'fuzzy') {
+        const frame = e.animFrame === 0 ? this.atlas.fuzzy1 : this.atlas.fuzzy2;
+        ctx.drawImage(frame, ex, Math.round(e.y));
+      } else if (e.type === 'sumo_bro') {
+        if (!e.hitFlashTimer || Math.floor(e.hitFlashTimer / 2) % 2 === 0) {
+          const frame = e.animFrame === 0 ? this.atlas.sumoBro1 : this.atlas.sumoBro2;
+          if (e.facing === 'right') {
+            ctx.translate(ex + 18, Math.round(e.y));
+            ctx.scale(-1, 1);
+            ctx.drawImage(frame, 0, 0);
+          } else {
+            ctx.drawImage(frame, ex, Math.round(e.y));
+          }
+        }
+      } else if (e.type === 'urchin') {
+        const frame = e.animFrame === 0 ? this.atlas.urchin1 : this.atlas.urchin2;
+        ctx.drawImage(frame, ex, Math.round(e.y));
+      } else if (e.type === 'bowser_jr') {
+        const isSpinning = Boolean(e.hitFlashTimer && e.hitFlashTimer > 0);
+        const frame = isSpinning
+          ? this.atlas.bowserJrShell
+          : e.animFrame === 0
+          ? this.atlas.bowserJr1
+          : this.atlas.bowserJr2;
+        if (e.facing === 'right') {
+          ctx.translate(ex + 20, Math.round(e.y));
+          ctx.scale(-1, 1);
+          ctx.drawImage(frame, 0, 0);
+        } else {
+          ctx.drawImage(frame, ex, Math.round(e.y));
+        }
       }
 
       ctx.restore();
@@ -12926,13 +13470,28 @@ export class GameEngine {
       const mx = Math.round(m.x - camX);
       const my = Math.round(m.y);
       if (mx < -16 || mx > GameEngine.NES_WIDTH + 16 || my < -16 || my > GameEngine.NES_HEIGHT + 16) return;
-      const colors = ['#48f8f8', '#f858d8', '#fce058'];
       ctx.save();
-      ctx.fillStyle = colors[Math.floor(m.animTimer / 2) % colors.length];
-      ctx.fillRect(mx + 2, my + 1, 6, 8);
-      ctx.fillRect(mx + 1, my + 2, 8, 6);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(mx + 3, my + 3, 4, 4);
+      if (m.kind === 'fire' || m.kind === 'flame') {
+        ctx.fillStyle = Math.floor(m.animTimer / 2) % 2 === 0 ? '#fc5428' : '#fce058';
+        ctx.fillRect(mx + 1, my + 1, 8, 8);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(mx + 3, my + 3, 4, 4);
+      } else if (m.kind === 'boomerang') {
+        ctx.translate(mx + 5, my + 5);
+        ctx.rotate(m.animTimer * 0.35);
+        ctx.fillStyle = '#68b8ff';
+        ctx.fillRect(-5, -2, 10, 4);
+        ctx.fillRect(-2, -5, 4, 7);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-2, -2, 4, 3);
+      } else {
+        const colors = ['#48f8f8', '#f858d8', '#fce058'];
+        ctx.fillStyle = colors[Math.floor(m.animTimer / 2) % colors.length];
+        ctx.fillRect(mx + 2, my + 1, 6, 8);
+        ctx.fillRect(mx + 1, my + 2, 8, 6);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(mx + 3, my + 3, 4, 4);
+      }
       ctx.restore();
     });
   }
@@ -13423,6 +13982,42 @@ export class GameEngine {
         break;
       case 'boom_boom':
         sprite = this.atlas.boomBoom1;
+        drawY = cy - 8;
+        break;
+      case 'galoomba':
+        sprite = this.atlas.galoomba1;
+        break;
+      case 'chain_chomp':
+        sprite = this.atlas.chainChomp1;
+        drawY = cy - 4;
+        break;
+      case 'shy_guy':
+        sprite = this.atlas.shyGuy1;
+        break;
+      case 'koopatrol':
+        sprite = this.atlas.koopatrol1;
+        drawY = cy - 8;
+        break;
+      case 'fire_bro':
+        sprite = this.atlas.fireBro1;
+        drawY = cy - 8;
+        break;
+      case 'boomerang_bro':
+        sprite = this.atlas.boomerangBro1;
+        drawY = cy - 8;
+        break;
+      case 'fuzzy':
+        sprite = this.atlas.fuzzy1;
+        break;
+      case 'sumo_bro':
+        sprite = this.atlas.sumoBro1;
+        drawY = cy - 8;
+        break;
+      case 'urchin':
+        sprite = this.atlas.urchin1;
+        break;
+      case 'bowser_jr':
+        sprite = this.atlas.bowserJr1;
         drawY = cy - 8;
         break;
       case 'yoshi':
