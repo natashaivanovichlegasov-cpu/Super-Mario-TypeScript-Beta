@@ -101,6 +101,7 @@ export class SoundEngine {
   private customMidiNextIdx: number = 0;
   private activeMusicVoices: Set<{ stop: (atTime: number) => void; expiresAt: number }> = new Set();
   private static readonly MAX_ACTIVE_MUSIC_VOICES = 36;
+  private soundTestBypassMusicDisable: boolean = false;
 
   private constructor() {
     // Lazy init on first user touch/click
@@ -226,7 +227,7 @@ export class SoundEngine {
           if (
             !this.commercialSuspended &&
             !this.musicPaused &&
-            this.musicEnabled &&
+            (this.musicEnabled || this.soundTestBypassMusicDisable) &&
             this.currentTrack !== 'none' &&
             this.musicTimer === null &&
             this.customMidiTimer === null &&
@@ -291,7 +292,7 @@ export class SoundEngine {
       if (
         this.commercialSuspended ||
         this.musicPaused ||
-        !this.musicEnabled ||
+        !(this.musicEnabled || this.soundTestBypassMusicDisable) ||
         this.currentTrack === 'none'
       ) {
         return;
@@ -323,6 +324,7 @@ export class SoundEngine {
   }
 
   public toggleMusic(): boolean {
+    this.soundTestBypassMusicDisable = false;
     this.musicEnabled = !this.musicEnabled;
     if (!this.musicEnabled) {
       this.stopMusic();
@@ -1118,7 +1120,11 @@ export class SoundEngine {
       this.stopMusicSequence();
     } else if (this.musicPaused) {
       this.musicPaused = false;
-      if (!this.commercialSuspended && this.musicEnabled && this.currentTrack !== 'none') {
+      if (
+        !this.commercialSuspended &&
+        (this.musicEnabled || this.soundTestBypassMusicDisable) &&
+        this.currentTrack !== 'none'
+      ) {
         if (this.activeCustomMidi && this.activeCustomMidi.notes.length > 0) {
           this.startCustomMidiScheduler();
         } else {
@@ -1148,24 +1154,12 @@ export class SoundEngine {
     osc.stop(now + 0.22);
   }
 
-  public playCustomMidi(bgm: CustomMidiBgm) {
-    if (!bgm || bgm.notes.length === 0) return;
-    this.activeCustomMidi = bgm;
-    this.activeMidiSource = 'custom_midi';
-    this.currentTrack = 'custom_midi';
-    this.musicPaused = false;
-    if (!this.musicEnabled || this.commercialSuspended) return;
-    this.stopMusicSequence();
-    this.resume();
-    this.startCustomMidiScheduler();
-  }
-
-  public playMusic(track: RepoMusicTrack) {
+  private startTrackPlaybackInternal(track: RepoMusicTrack) {
     this.activeCustomMidi = null;
     this.activeMidiSource = 'none';
     this.currentTrack = track;
     this.musicPaused = false;
-    if (!this.musicEnabled || this.commercialSuspended) return;
+    if (!(this.musicEnabled || this.soundTestBypassMusicDisable) || this.commercialSuspended) return;
     this.stopMusicSequence();
     this.resume();
 
@@ -1214,7 +1208,53 @@ export class SoundEngine {
     }
   }
 
+  public playCustomMidi(bgm: CustomMidiBgm) {
+    if (!bgm || bgm.notes.length === 0) return;
+    this.soundTestBypassMusicDisable = false;
+    this.activeCustomMidi = bgm;
+    this.activeMidiSource = 'custom_midi';
+    this.currentTrack = 'custom_midi';
+    this.musicPaused = false;
+    if (!this.musicEnabled || this.commercialSuspended) return;
+    this.stopMusicSequence();
+    this.resume();
+    this.startCustomMidiScheduler();
+  }
+
+  public playMusic(track: RepoMusicTrack) {
+    this.soundTestBypassMusicDisable = false;
+    this.startTrackPlaybackInternal(track);
+  }
+
+  public playSoundTestMusic(track: RepoMusicTrack) {
+    if (this.commercialSuspended) return;
+    this.soundTestBypassMusicDisable = true;
+    this.startTrackPlaybackInternal(track);
+  }
+
+  public playSoundTestJingle(
+    jingleId: 'jingle_stage_clear' | 'jingle_keyhole_clear' | 'jingle_death' | 'jingle_game_over'
+  ) {
+    if (this.commercialSuspended) return;
+    this.soundTestBypassMusicDisable = false;
+    if (jingleId === 'jingle_stage_clear') {
+      this.playStageClear();
+    } else if (jingleId === 'jingle_keyhole_clear') {
+      this.playKeyholeClear();
+    } else if (jingleId === 'jingle_death') {
+      this.playDeath();
+    } else if (jingleId === 'jingle_game_over') {
+      this.playGameOver();
+    }
+  }
+
+  public stopSoundTest() {
+    this.soundTestBypassMusicDisable = false;
+    this.stopMusic();
+  }
+
   public stopMusic() {
+    this.soundTestBypassMusicDisable = false;
     this.activeCustomMidi = null;
     this.activeMidiSource = 'none';
     this.currentTrack = 'none';
@@ -1567,7 +1607,7 @@ export class SoundEngine {
     if (
       this.commercialSuspended ||
       this.musicPaused ||
-      !this.musicEnabled ||
+      !(this.musicEnabled || this.soundTestBypassMusicDisable) ||
       !this.ctx ||
       !this.musicGain ||
       !this.activeCustomMidi ||
@@ -1589,7 +1629,7 @@ export class SoundEngine {
       if (
         this.commercialSuspended ||
         this.musicPaused ||
-        !this.musicEnabled ||
+        !(this.musicEnabled || this.soundTestBypassMusicDisable) ||
         !this.ctx ||
         !this.musicGain ||
         this.currentTrack === 'none' ||
@@ -2063,7 +2103,7 @@ export class SoundEngine {
     if (
       this.commercialSuspended ||
       this.musicPaused ||
-      !this.musicEnabled ||
+      !(this.musicEnabled || this.soundTestBypassMusicDisable) ||
       !this.ctx ||
       !targetNode ||
       this.currentScore.length === 0

@@ -10452,6 +10452,28 @@ export class GameEngine {
     }
   }
 
+  public restoreLevelMusicAfterSoundTest() {
+    this.sound.stopSoundTest();
+    if (
+      !this.isGameStarted ||
+      this.marioState === 'dead' ||
+      this.isGameOver ||
+      this.isStageClear
+    ) {
+      return;
+    }
+    if (this.isEndingCreditsActive) {
+      this.sound.playMusic('credits');
+    } else if (this.marioStarTimer > 0) {
+      this.sound.playMusic('starman');
+    } else {
+      this.startLevelMusic(this.level.theme);
+    }
+    if (this.isPaused) {
+      this.sound.setMusicPaused(true);
+    }
+  }
+
   // --- COLLISION UTILS ---
   private getMarioHeight(): number {
     if (this.marioPower === 'small') return 16;

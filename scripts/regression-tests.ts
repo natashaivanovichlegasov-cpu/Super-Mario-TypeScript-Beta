@@ -194,6 +194,12 @@ import {
   resolveLevelCloudMidiForExecution,
 } from '../src/game/cloudMidi.ts';
 import { classifyGmInstrumentPatch, SoundEngine } from '../src/game/audio.ts';
+import {
+  formatSoundTestDuration,
+  getSoundTestCatalog,
+  SOUND_TEST_ENTRIES,
+  stepSoundTestIndex,
+} from '../src/game/soundTest.ts';
 import { formatFirebaseUploadError, OperationType } from '../src/firebase.ts';
 import { CameraSystem } from '../src/game/camera.ts';
 import { EnemySpawnManager } from '../src/game/enemySpawnManager.ts';
@@ -10301,6 +10307,62 @@ async function main() {
     assert.equal(classifyGmInstrumentPatch(0, 3), 'drums');
 
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.08.UP.MIDI'));
+  });
+
+  await test('R1.09.ST.2: Sound Test estilo Sonic 2 nas Opções cobre todas as 16 músicas + 4 fanfarras e integra áudio/UI', () => {
+    assert.equal(SOUND_TEST_ENTRIES.length, REPO_MIDI_TRACKS.length + 4);
+    const seenCodes = new Set<string>();
+    const seenTracks = new Set<string>();
+    for (const entry of SOUND_TEST_ENTRIES) {
+      assert.match(entry.code, /^[0-9A-F]{2}$/, `Código ${entry.code} deve ser hexadecimal de 2 dígitos`);
+      assert.equal(seenCodes.has(entry.code), false);
+      seenCodes.add(entry.code);
+      if (entry.kind === 'music') {
+        seenTracks.add(entry.track);
+      }
+    }
+    for (const track of REPO_MIDI_TRACKS) {
+      assert.ok(seenTracks.has(track), `Sound Test deve incluir a trilha ${track}`);
+    }
+
+    // Wrap-around de navegação ◀ / ▶ como no Sonic 2
+    assert.equal(stepSoundTestIndex(0, -1), SOUND_TEST_ENTRIES.length - 1);
+    assert.equal(stepSoundTestIndex(SOUND_TEST_ENTRIES.length - 1, 1), 0);
+    assert.equal(formatSoundTestDuration(102), '1:42');
+
+    // Catálogo detecta .mid quando presente e cai para chiptune quando MIDI desabilitado
+    const catalogWithMidi = getSoundTestCatalog();
+    assert.ok(catalogWithMidi.some(item => item.source === 'midi' && item.bpm !== null && item.durationSec !== null));
+    setRepositoryMidiDisabledForTest(true);
+    try {
+      const catalogFallback = getSoundTestCatalog();
+      assert.equal(
+        catalogFallback.filter(item => item.entry.kind === 'music').every(item => item.source === 'chiptune'),
+        true
+      );
+    } finally {
+      setRepositoryMidiDisabledForTest(false);
+    }
+
+    // SoundEngine preserva musicEnabled=false ao pré-visualizar e restaura ao parar
+    const snd = SoundEngine.get();
+    if (snd.getStatus().musicEnabled) {
+      snd.toggleMusic();
+    }
+    assert.equal(snd.getStatus().musicEnabled, false);
+    snd.playSoundTestMusic('overworld');
+    assert.equal(snd.getStatus().currentTrack, 'overworld');
+    assert.equal(snd.getStatus().musicEnabled, false, 'Sound Test não deve mutar toggle permanente do usuário');
+    snd.stopSoundTest();
+    assert.equal(snd.getStatus().currentTrack, 'none');
+    snd.toggleMusic();
+
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    assert.ok(settingsSrc.includes('SOUND TEST'));
+    assert.ok(settingsSrc.includes('ESTILO SONIC 2'));
+    assert.ok(settingsSrc.includes('TOCAR'));
+    assert.ok(settingsSrc.includes('PARAR'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.09.ST.2'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

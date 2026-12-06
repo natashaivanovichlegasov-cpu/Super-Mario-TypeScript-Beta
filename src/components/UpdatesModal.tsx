@@ -25,6 +25,17 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.09.ST.2',
+    version: 'R1.09.ST.2',
+    label: 'Novidade · Sound Test (Estilo Sonic 2) nas Opções',
+    title: 'Teste de Músicas e Fanfarras com Seletor Retrô nas Configurações',
+    items: [
+      'Adicionado o painel Sound Test (Estilo Sonic 2) dentro de Configurações → Áudio Retrô com seletor numérico hexadecimal (*00 a *13), setas ◀ ▶, lista rápida das 20 faixas e botões TOCAR / PARAR.',
+      'Reproduz todas as 16 músicas do jogo (Overworld, Caverna, Aquático, Castelo, Mansão, Deserto, Neve, Céu, Floresta, Vulcão, Noite, Pôr do Sol, Star World, Bônus, Starman e Créditos) mais 4 fanfarras clássicas, exibindo fonte (.MID com BPM/duração ou 8-BIT).',
+      'Ao fechar as Configurações, a prévia para automaticamente no menu ou restaura a trilha original da fase em andamento.',
+    ],
+  },
+  {
     uid: 'R1.08.UP.MIDI',
     version: 'R1.08.UP.MIDI',
     label: 'Correção & Áudio · Uploads na Nuvem Blindados + Sintetizador MIDI Polifônico',

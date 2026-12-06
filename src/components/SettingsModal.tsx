@@ -3,10 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useState } from 'react';
-import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale } from '../game/types.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
+import { SoundEngine } from '../game/audio.ts';
+import { formatSoundTestDuration, getSoundTestCatalog, stepSoundTestIndex } from '../game/soundTest.ts';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -54,6 +56,7 @@ interface SettingsModalProps {
   onSetDeveloperMode?: (enabled: boolean) => void;
   onOpenDeveloperPage?: () => void;
   onOpenLegalModal?: () => void;
+  onSoundTestPlayed?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -102,16 +105,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSetDeveloperMode,
   onOpenDeveloperPage,
   onOpenLegalModal,
+  onSoundTestPlayed,
 }) => {
   const [authBusy, setAuthBusy] = useState(false);
   const [authErr, setAuthErr] = useState('');
   const [endlessSeedInput, setEndlessSeedInput] = useState<string>(() =>
     currentEndlessSeedCode || formatEndlessSeed(Date.now())
   );
+  const [soundTestIdx, setSoundTestIdx] = useState<number>(0);
+  const [soundTestPlayingId, setSoundTestPlayingId] = useState<string | null>(null);
+  const [soundTestListOpen, setSoundTestListOpen] = useState<boolean>(false);
+
+  const soundTestCatalog = useMemo(() => getSoundTestCatalog(), []);
+  const selectedSoundItem = soundTestCatalog[soundTestIdx] || soundTestCatalog[0];
+
+  const handlePlaySoundTestItem = (idx: number) => {
+    const item = soundTestCatalog[idx];
+    if (!item) return;
+    setSoundTestIdx(idx);
+    const engine = SoundEngine.get();
+    onSoundTestPlayed?.();
+    if (item.entry.kind === 'music') {
+      engine.playSoundTestMusic(item.entry.track);
+      setSoundTestPlayingId(item.entry.track);
+    } else {
+      engine.playSoundTestJingle(item.entry.jingleId);
+      setSoundTestPlayingId(item.entry.jingleId);
+    }
+  };
+
+  const handleStopSoundTest = () => {
+    SoundEngine.get().stopSoundTest();
+    setSoundTestPlayingId(null);
+    onSoundTestPlayed?.();
+  };
 
   useEffect(() => {
     if (isOpen && currentEndlessSeedCode) {
       setEndlessSeedInput(currentEndlessSeedCode);
+    }
+    if (!isOpen) {
+      setSoundTestPlayingId(null);
     }
   }, [isOpen, currentEndlessSeedCode]);
 
@@ -625,6 +659,167 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="w-full h-2 bg-stone-700 rounded-lg appearance-none cursor-pointer accent-amber-500"
                 />
               </div>
+
+              {/* Sonic 2 Style Sound Test */}
+              {selectedSoundItem && (
+                <div className="pt-3 mt-1 border-t border-stone-700/70 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <Disc3 className={`w-4 h-4 text-cyan-400 shrink-0 ${soundTestPlayingId ? 'animate-spin' : ''}`} />
+                      <span className="font-['Press_Start_2P',monospace] text-[10px] text-cyan-300">
+                        SOUND TEST
+                      </span>
+                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-950/90 border border-cyan-500/40 text-cyan-200">
+                        ESTILO SONIC 2
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSoundTestListOpen(prev => !prev)}
+                      className="text-[10px] font-mono text-amber-300 hover:text-amber-200 underline cursor-pointer"
+                    >
+                      {soundTestListOpen ? 'Ocultar lista' : `Ver todas (${soundTestCatalog.length})`}
+                    </button>
+                  </div>
+
+                  {isMuted && (
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-red-950/60 border border-red-500/50 text-[10px] text-red-200">
+                      <span>Som geral está no MUDO — ative para ouvir a prévia.</span>
+                      <button
+                        type="button"
+                        onClick={onToggleMute}
+                        className="px-2 py-0.5 rounded bg-red-700 hover:bg-red-600 text-white font-bold shrink-0 cursor-pointer"
+                      >
+                        Ativar Som
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Classic Sonic 2 Hex Counter Deck */}
+                  <div className="bg-stone-950/85 border border-cyan-500/40 rounded-lg p-2.5 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label="Música anterior no Sound Test"
+                        onClick={() => setSoundTestIdx(prev => stepSoundTestIndex(prev, -1))}
+                        className="p-1.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-cyan-200 cursor-pointer shrink-0"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+
+                      <div className="px-2.5 py-1.5 rounded bg-black border border-amber-500/60 font-['Press_Start_2P',monospace] text-xs text-amber-300 tracking-wider shrink-0 shadow-inner">
+                        *{selectedSoundItem.entry.code}
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label="Próxima música no Sound Test"
+                        onClick={() => setSoundTestIdx(prev => stepSoundTestIndex(prev, 1))}
+                        className="p-1.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-cyan-200 cursor-pointer shrink-0"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+
+                      <div className="min-w-0 flex-1 pl-1">
+                        <div className="font-bold text-stone-100 text-xs truncate">
+                          {selectedSoundItem.entry.label}
+                        </div>
+                        <div className="text-[10px] text-stone-400 truncate flex items-center gap-1.5">
+                          <span className="uppercase font-mono text-cyan-300">
+                            {selectedSoundItem.source === 'midi'
+                              ? '.MID'
+                              : selectedSoundItem.source === 'chiptune'
+                              ? '8-BIT'
+                              : 'FANFARRA'}
+                          </span>
+                          {selectedSoundItem.bpm ? (
+                            <span className="font-mono text-stone-400">
+                              · {selectedSoundItem.bpm} BPM · {formatSoundTestDuration(selectedSoundItem.durationSec)}
+                            </span>
+                          ) : (
+                            <span className="truncate">· {selectedSoundItem.entry.subtitle}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        aria-label="Selecionar faixa do Sound Test"
+                        value={soundTestIdx}
+                        onChange={e => handlePlaySoundTestItem(Number(e.target.value))}
+                        className="flex-1 min-w-0 px-2 py-1.5 rounded bg-stone-900 border border-stone-700 text-[11px] text-stone-200 font-mono focus:border-cyan-400 focus:outline-none cursor-pointer"
+                      >
+                        {soundTestCatalog.map(item => (
+                          <option key={item.entry.code} value={item.entry.index}>
+                            *{item.entry.code} — {item.entry.label} ({item.source === 'midi' ? '.MID' : item.source === 'chiptune' ? '8-BIT' : 'SFX'})
+                          </option>
+                        ))}
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={() => handlePlaySoundTestItem(soundTestIdx)}
+                        className="px-2.5 py-1.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-['Press_Start_2P',monospace] text-[9px] flex items-center gap-1.5 cursor-pointer shrink-0 shadow"
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>TOCAR</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleStopSoundTest}
+                        className="px-2.5 py-1.5 rounded bg-stone-700 hover:bg-stone-600 text-stone-100 font-['Press_Start_2P',monospace] text-[9px] flex items-center gap-1 cursor-pointer shrink-0"
+                      >
+                        <Square className="w-3 h-3 fill-current" />
+                        <span>PARAR</span>
+                      </button>
+                    </div>
+
+                    {soundTestPlayingId && (
+                      <div className="text-[10px] font-mono text-emerald-300 flex items-center justify-between gap-2 pt-0.5">
+                        <span>
+                          Reproduzindo agora{!musicEnabled ? ' (prévia ativa com música de fundo desligada)' : '...'}
+                        </span>
+                        <span className="text-stone-400 shrink-0">Restaura ao fechar</span>
+                      </div>
+                    )}
+
+                    {soundTestListOpen && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 max-h-44 overflow-y-auto pt-1.5 border-t border-stone-800">
+                        {soundTestCatalog.map(item => {
+                          const entryId =
+                            item.entry.kind === 'music' ? item.entry.track : item.entry.jingleId;
+                          const isSelected = item.entry.index === soundTestIdx;
+                          const isPlaying = soundTestPlayingId === entryId;
+                          return (
+                            <button
+                              key={item.entry.code}
+                              type="button"
+                              onClick={() => handlePlaySoundTestItem(item.entry.index)}
+                              className={`px-2 py-1.5 rounded text-left text-[11px] flex items-center justify-between gap-1.5 transition cursor-pointer border ${
+                                isPlaying
+                                  ? 'bg-cyan-950/85 border-cyan-400 text-cyan-100'
+                                  : isSelected
+                                  ? 'bg-stone-800 border-amber-500/70 text-amber-100'
+                                  : 'bg-stone-900/75 hover:bg-stone-800 border-stone-800 text-stone-300'
+                              }`}
+                            >
+                              <span className="truncate font-medium">
+                                <span className="font-mono text-amber-300 mr-1">*{item.entry.code}</span>
+                                {item.entry.label}
+                              </span>
+                              <span className="text-[9px] font-mono text-cyan-300 shrink-0">
+                                {item.source === 'midi' ? '.MID' : item.source === 'chiptune' ? '8-BIT' : 'SFX'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 

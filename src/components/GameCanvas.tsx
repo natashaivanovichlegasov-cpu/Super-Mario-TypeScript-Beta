@@ -2618,6 +2618,8 @@ export const GameCanvas: React.FC = () => {
   const [isMultiplayerMatchOver, setIsMultiplayerMatchOver] = useState(false);
   const [multiplayerMatchResult, setMultiplayerMatchResult] = useState<MultiplayerMatchResult | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const soundTestDirtyRef = useRef(false);
+  const prevSettingsOpenRef = useRef(false);
   const [isLeaderboardOpen, setIsLeaderboardOpen] = useState(false);
   const [isCheatMenuOpen, setIsCheatMenuOpen] = useState(false);
   const [isCheatActive, setIsCheatActive] = useState(false);
@@ -2730,6 +2732,19 @@ export const GameCanvas: React.FC = () => {
   const [achievementToast, setAchievementToast] = useState<AchievementUnlockEvent | null>(null);
   const achievementToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isSmwMapOpen, setIsSmwMapOpen] = useState(false);
+
+  useEffect(() => {
+    if (prevSettingsOpenRef.current && !isSettingsOpen && soundTestDirtyRef.current) {
+      soundTestDirtyRef.current = false;
+      if (hasStarted && engineRef.current?.isGameStarted && !isSmwMapOpen) {
+        engineRef.current.restoreLevelMusicAfterSoundTest();
+      } else {
+        SoundEngine.get().stopSoundTest();
+      }
+      setSoundStatus(SoundEngine.get().getStatus());
+    }
+    prevSettingsOpenRef.current = isSettingsOpen;
+  }, [isSettingsOpen, hasStarted, isSmwMapOpen]);
   const [isSmwModeActive, setIsSmwModeActive] = useState(false);
   const [smwProgress, setSmwProgress] = useState<SmwBetaProgress>(() => loadSmwBetaProgress());
   const [smwJustClearedNodeId, setSmwJustClearedNodeId] = useState<string | null>(null);
@@ -6729,6 +6744,9 @@ export const GameCanvas: React.FC = () => {
         onOpenLegalModal={() => {
           setLegalModalTab('privacy');
           setIsLegalModalOpen(true);
+        }}
+        onSoundTestPlayed={() => {
+          soundTestDirtyRef.current = true;
         }}
       />
 
