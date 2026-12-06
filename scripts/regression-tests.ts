@@ -7634,16 +7634,16 @@ async function runEndingCreditsTests() {
         if (isSmwPortalNode(node)) continue;
         const stage = resolveWorldStageForNode(node, [], island.name);
         if (node.isSwitchPalace) {
-          if (node.id !== 'wiki-switch-yellow') {
-            assert.ok(
-              stage.width >= 124,
-              `${island.id}/${node.code}: palácio de botão deve ser expandido (${stage.width} >= 124)`
-            );
-          }
+          assert.equal(
+            stage.width,
+            720,
+            `${island.id}/${node.code}: palácio de botão deve estar maximizado em 720 colunas (atual: ${stage.width})`
+          );
         } else {
-          assert.ok(
-            stage.width >= 164,
-            `${island.id}/${node.code}: fase do Modo World deve ter largura >= 164 (atual: ${stage.width})`
+          assert.equal(
+            stage.width,
+            720,
+            `${island.id}/${node.code}: fase do Modo World deve estar maximizada em 720 colunas (atual: ${stage.width})`
           );
         }
         assert.equal(hasValidStageGoal(stage) || node.id === 'wiki-2-caverna', true);
@@ -7661,7 +7661,7 @@ async function runEndingCreditsTests() {
     }
     assert.ok(checkedWorldStages >= 50, `Esperado >= 50 nós jogáveis no Modo World (encontrados: ${checkedWorldStages})`);
 
-    // Todos os 8 biomas (0115..011C) devem ser grandes (>= 168) e únicos entre si
+    // Todos os 8 biomas (0115..011C) devem estar em 720 colunas e únicos entre si
     const biomeFactories = [
       createWorldDesertStage,
       createWorldSnowStage,
@@ -7675,7 +7675,7 @@ async function runEndingCreditsTests() {
     const biomeFps = new Set<string>();
     for (const factory of biomeFactories) {
       const bStage = factory();
-      assert.ok(bStage.width >= 168, `${bStage.hexId} deve ter largura >= 168 (atual: ${bStage.width})`);
+      assert.equal(bStage.width, 720, `${bStage.hexId} deve estar maximizado em 720 colunas (atual: ${bStage.width})`);
       const bFp = fingerprintStage(bStage);
       assert.equal(biomeFps.has(bFp), false, `${bStage.hexId} não pode compartilhar layout idêntico com outro bioma`);
       biomeFps.add(bFp);
@@ -10050,6 +10050,88 @@ async function main() {
     }
     assert.equal(jrEng.enemies.filter(e => e.type === 'bowser_jr' && e.alive).length, 0, 'Bowser Jr. deve ser derrotado no 4º pisão');
     assert.equal(jrEng.stats.score - jrScoreBefore, 4700, 'Bowser Jr. deve somar 400*3 + 3500 = 4700 pts');
+  });
+
+  await test('R1.07.WM.720: Todos os mapas do Modo World maximizados (720 colunas), dentro dos limites Firestore e populados com os 20 novos inimigos', () => {
+    const pack = getDefaultWorldMapJson();
+    const seenNewEnemies = new Set<string>();
+
+    const checkBudget = (stage: LevelData, label: string) => {
+      assert.equal(stage.width, 720, `${label}: largura deve ser exatamente 720 colunas`);
+      let blockCount = 0;
+      for (const row of stage.tiles) {
+        for (const t of row) {
+          if (t) blockCount++;
+        }
+      }
+      assert.ok(blockCount <= 6400, `${label}: blocos (${blockCount}) excede limite Firestore 6400`);
+      assert.ok(stage.enemies.length <= 200, `${label}: inimigos (${stage.enemies.length}) excede limite 200`);
+      assert.ok(stage.coins.length <= 300, `${label}: moedas (${stage.coins.length}) excede limite 300`);
+      assert.ok((stage.floatingPlatforms?.length ?? 0) <= 40, `${label}: plataformas excede limite 40`);
+      assert.ok((stage.checkpoints?.length ?? 0) <= 10, `${label}: checkpoints excede limite 10`);
+      assert.ok((stage.wCoins?.length ?? 0) <= 8, `${label}: wCoins excede limite 8`);
+      for (const e of stage.enemies) {
+        seenNewEnemies.add(e.type);
+      }
+    };
+
+    for (const island of pack.islands) {
+      for (const node of island.nodes) {
+        if (isSmwPortalNode(node)) continue;
+        const stage = resolveWorldStageForNode(node, [], island.name);
+        checkBudget(stage, `${island.id}/${node.code}`);
+      }
+    }
+
+    // 0200 (saída da Caverna) e 8 biomas hex também maximizados em 720 colunas
+    const res0200 = resolveHexLevelTarget('0200');
+    assert.equal(res0200.valid, true);
+    checkBudget(res0200.level, 'hex:0200');
+
+    for (const fn of [
+      createWorldDesertStage,
+      createWorldSnowStage,
+      createWorldSkyStage,
+      createWorldForestStage,
+      createWorldVolcanoStage,
+      createWorldNightStage,
+      createWorldSunsetStage,
+      createWorldStarWorldStage,
+    ]) {
+      const bStage = fn();
+      checkBudget(bStage, `biome:${bStage.hexId}`);
+    }
+
+    // Sub-área secreta W-1 mantém 32 colunas conforme contrato R1.19.29D.5
+    assert.equal(createSmwWiki1SecretRoom().width, 32);
+
+    const requiredNewRoster = [
+      'galoomba',
+      'chain_chomp',
+      'shy_guy',
+      'koopatrol',
+      'fire_bro',
+      'boomerang_bro',
+      'fuzzy',
+      'sumo_bro',
+      'urchin',
+      'bowser_jr',
+      'spike_top',
+      'bob_omb',
+      'para_goomba',
+      'swoop',
+      'pokey',
+      'lakitu',
+      'magikoopa',
+      'wiggler',
+      'torpedo_ted',
+      'boom_boom',
+    ];
+    for (const enemyType of requiredNewRoster) {
+      assert.ok(seenNewEnemies.has(enemyType), `Modo World deve incluir o novo inimigo/oponente ${enemyType}`);
+    }
+
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.07.WM.720'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

@@ -6329,35 +6329,254 @@ function createBiomeStageBuilder(opts: {
   };
 }
 
+function extendBiomeHorizon(
+  b: { level: LevelData } & BiomeStageHelpers,
+  cfg: {
+    topTile: TileType;
+    subTile: TileType;
+    platTile: TileType;
+    bridgeTile: TileType;
+    accentTile: TileType;
+    exclams: TileType[];
+    enemies: EnemyType[];
+    airEnemies: EnemyType[];
+    lavaPits?: boolean;
+    skyIslands?: boolean;
+    phaseOffset: number;
+    hasBoomBoom?: boolean;
+    hasBowserJr?: boolean;
+  }
+) {
+  const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc } = b;
+  const startExt = 154;
+  const endReserved = 24;
+  const sectors = 18;
+  const usable = level.width - startExt - endReserved;
+  const span = Math.floor(usable / sectors);
+
+  const enemyHeightOffset = (t: EnemyType): number => {
+    if (t === 'pokey') return 32;
+    if (
+      t === 'rex' ||
+      t === 'koopa' ||
+      t === 'red_koopa' ||
+      t === 'dry_bones' ||
+      t === 'hammer_bro' ||
+      t === 'chargin_chuck' ||
+      t === 'lakitu' ||
+      t === 'magikoopa' ||
+      t === 'boom_boom' ||
+      t === 'koopatrol' ||
+      t === 'fire_bro' ||
+      t === 'boomerang_bro' ||
+      t === 'sumo_bro' ||
+      t === 'bowser_jr'
+    ) {
+      return 24;
+    }
+    if (t === 'chain_chomp') return 20;
+    return 16;
+  };
+
+  for (let i = 0; i < sectors; i++) {
+    const sx = startExt + i * span;
+    const ex = i === sectors - 1 ? level.width - endReserved - 1 : sx + span - 1;
+    const mid = Math.floor((sx + ex) / 2);
+    const kind = (i * 3 + cfg.phaseOffset) % 6;
+    const exc = cfg.exclams[i % cfg.exclams.length];
+
+    if (cfg.skyIslands) {
+      clearGround(sx, ex, false);
+      if (kind === 0) {
+        addRow(sx + 2, sx + 9, 11, cfg.topTile);
+        addRow(sx + 12, sx + 17, 8, 'note_block');
+        addRow(sx + 20, ex - 2, 10, cfg.platTile);
+      } else if (kind === 1) {
+        addTurnRow(sx + 3, sx + 11, 9);
+        addRow(sx + 14, sx + 22, 6, cfg.topTile);
+        addRow(sx + 24, ex - 2, 11, cfg.platTile);
+      } else if (kind === 2) {
+        addRow(sx + 2, sx + 8, 10, cfg.topTile);
+        if ((level.floatingPlatforms?.length ?? 0) < 30) {
+          level.floatingPlatforms!.push({
+            x: (sx + 11) * 16,
+            y: 9 * 16,
+            width: 48,
+            axis: 'horizontal',
+            range: 48,
+            speed: 1.35,
+          });
+        }
+        addRow(sx + 20, ex - 2, 9, cfg.topTile);
+      } else if (kind === 3) {
+        addRow(sx + 2, sx + 6, 12, 'note_block');
+        addRow(sx + 9, sx + 18, 7, cfg.platTile);
+        addRow(sx + 21, ex - 2, 11, cfg.topTile);
+      } else if (kind === 4) {
+        fillGroundSpan(sx + 3, sx + 13, cfg.topTile, cfg.subTile, 12);
+        addTurnRow(sx + 16, sx + 23, 8);
+        addRow(sx + 25, ex - 2, 10, cfg.topTile);
+      } else {
+        addRow(sx + 2, sx + 10, 9, cfg.topTile);
+        addRow(sx + 13, sx + 16, 6, 'note_block');
+        if ((level.floatingPlatforms?.length ?? 0) < 30) {
+          level.floatingPlatforms!.push({
+            x: (sx + 19) * 16,
+            y: 10 * 16,
+            width: 48,
+            axis: 'vertical',
+            range: 42,
+            speed: 1.2,
+          });
+        }
+        addRow(sx + 25, ex - 2, 11, cfg.topTile);
+      }
+      if (i % 2 === 0) setTile(mid, 4, exc, getExclamBlockContent(exc));
+      if (i % 3 === 0) addCoinArc(sx + 4, 5, 5, 1);
+
+      const gEnemy = cfg.enemies[(i + cfg.phaseOffset) % cfg.enemies.length];
+      const topTarget = kind === 1 ? 6 : 10;
+      level.enemies.push({
+        type: gEnemy,
+        x: (sx + 22) * 16,
+        y: topTarget * 16 - enemyHeightOffset(gEnemy),
+        facing: 'left',
+      });
+      if (i % 2 === 0) {
+        const aEnemy = cfg.airEnemies[(i + cfg.phaseOffset) % cfg.airEnemies.length];
+        level.enemies.push({ type: aEnemy, x: mid * 16, y: 5 * 16, facing: 'left' });
+      }
+      continue;
+    }
+
+    // Grounded biomes: keep base floor with varied gaps, pyramids, bridges, pipes, canopies, plateaus
+    fillGroundSpan(sx, ex, cfg.topTile, cfg.subTile, 13);
+    if (kind === 0) {
+      // Stepped pyramid / high plateau
+      fillGroundSpan(sx + 3, sx + 14, cfg.topTile, cfg.subTile, 11);
+      addRow(sx + 6, sx + 11, 8, cfg.platTile);
+      clearGround(sx + 16, sx + 20, cfg.lavaPits);
+      addRow(sx + 17, sx + 19, 10, cfg.bridgeTile);
+      addTurnRow(sx + 22, ex - 3, 9);
+    } else if (kind === 1) {
+      // Pipe garden & elevated catwalk
+      placePipe(level.tiles, sx + 5, 12, 2 + (i % 2));
+      addRow(sx + 9, sx + 18, 8, cfg.platTile);
+      placePipe(level.tiles, sx + 21, 12, 3);
+    } else if (kind === 2) {
+      // Gorge with bridge + moving platform
+      clearGround(sx + 4, ex - 4, cfg.lavaPits);
+      addRow(sx + 4, sx + 11, 11, cfg.bridgeTile);
+      if ((level.floatingPlatforms?.length ?? 0) < 30) {
+        level.floatingPlatforms!.push({
+          x: (sx + 14) * 16,
+          y: 10 * 16,
+          width: 48,
+          axis: i % 2 === 0 ? 'horizontal' : 'vertical',
+          range: 44,
+          speed: 1.25,
+        });
+      }
+      addRow(sx + 22, ex - 4, 10, cfg.bridgeTile);
+    } else if (kind === 3) {
+      // Dual route pillars / canopy
+      for (let px = sx + 5; px <= ex - 5; px += 9) {
+        for (let py = 8; py <= 12; py++) setTile(px, py, cfg.accentTile);
+        addRow(px - 2, px + 2, 7, cfg.platTile);
+      }
+    } else if (kind === 4) {
+      // Turn-block gauntlet with note block
+      clearGround(sx + 7, sx + 14, cfg.lavaPits);
+      addTurnRow(sx + 7, sx + 14, 10);
+      addRow(sx + 16, sx + 19, 9, 'note_block');
+      fillGroundSpan(sx + 21, ex - 2, cfg.topTile, cfg.subTile, 11);
+    } else {
+      // Citadel terrace
+      addRow(sx + 4, sx + 12, 9, cfg.platTile);
+      setTile(sx + 8, 9, 'question', 'coin');
+      addRow(sx + 15, ex - 4, 7, cfg.accentTile);
+    }
+
+    if (i % 2 === 1) {
+      setTile(mid, 4, exc, getExclamBlockContent(exc));
+    }
+    if (i % 3 === 1) {
+      addCoinArc(sx + 6, 6, 5, 1);
+    }
+
+    const e1 = cfg.enemies[(i * 2 + cfg.phaseOffset) % cfg.enemies.length];
+    const e2 = cfg.enemies[(i * 2 + 1 + cfg.phaseOffset) % cfg.enemies.length];
+    if (kind !== 2) {
+      const y1 = kind === 0 ? 11 : kind === 5 ? 9 : 13;
+      level.enemies.push({ type: e1, x: (sx + 8) * 16, y: y1 * 16 - enemyHeightOffset(e1), facing: 'left' });
+      const y2 = kind === 4 ? 11 : 13;
+      level.enemies.push({ type: e2, x: (ex - 5) * 16, y: y2 * 16 - enemyHeightOffset(e2), facing: 'left' });
+    } else {
+      const a1 = cfg.airEnemies[(i + cfg.phaseOffset) % cfg.airEnemies.length];
+      level.enemies.push({ type: a1, x: mid * 16, y: 6 * 16, facing: 'left' });
+    }
+  }
+
+  // Optional elite guardians near the final gauntlet
+  if (cfg.hasBoomBoom) {
+    const bx = level.width - 54;
+    if (cfg.skyIslands) addRow(bx - 5, bx + 5, 11, cfg.topTile);
+    else fillGroundSpan(bx - 5, bx + 5, cfg.topTile, cfg.subTile, 13);
+    const groundY = cfg.skyIslands ? 11 : 13;
+    level.enemies.push({ type: 'boom_boom', x: bx * 16, y: groundY * 16 - 24, facing: 'left' });
+  }
+  if (cfg.hasBowserJr) {
+    const jx = level.width - 36;
+    if (cfg.skyIslands) addRow(jx - 5, jx + 5, 11, cfg.topTile);
+    else fillGroundSpan(jx - 5, jx + 5, cfg.topTile, cfg.subTile, 13);
+    const groundY = cfg.skyIslands ? 11 : 13;
+    level.enemies.push({ type: 'bowser_jr', x: jx * 16, y: groundY * 16 - 24, facing: 'left' });
+  }
+
+  // 3 evenly spaced checkpoints + 4 W-Coins across 720 tiles
+  const cpXs = [185, 385, 565];
+  level.checkpoints = cpXs.map(cpTx => {
+    if (cfg.skyIslands) addRow(cpTx - 3, cpTx + 3, 12, cfg.topTile);
+    else fillGroundSpan(cpTx - 2, cpTx + 3, cfg.topTile, cfg.subTile, 13);
+    const ry = cfg.skyIslands ? 11 : 12;
+    return { x: cpTx * 16, respawnPos: { x: cpTx * 16, y: ry * 16 }, visible: true };
+  });
+
+  level.wCoins = [
+    { x: 94 * 16 + 2, y: 3 * 16 },
+    { x: 265 * 16 + 2, y: 4 * 16 },
+    { x: 460 * 16 + 2, y: 4 * 16 },
+    { x: 640 * 16 + 2, y: 4 * 16 },
+  ];
+}
+
 export function createWorldDesertStage(): LevelData {
-  // Hex 0115 · Mundo 2-1: Dunas de Chronus — Piramides em degraus, ponte de blocos giratorios e plataformas moveis
+  // Hex 0115 · Mundo 2-1: Dunas de Chronus (720 colunas / 45 telas)
   const b = createBiomeStageBuilder({
     id: 'world-desert',
     hexId: '0115',
     name: 'DESERTO DOURADO',
     theme: 'desert',
-    biomeLabel: 'DUNAS DE CHRONUS · PIRAMIDES & ARENITO',
-    width: 172,
-    timeLimit: 400,
+    biomeLabel: 'DUNAS DE CHRONUS · PIRAMIDES & ARENITO (45 TELAS)',
+    width: EDITOR_MAX_LEVEL_WIDTH,
+    timeLimit: 840,
   });
   const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
-  fillGroundSpan(0, 171, 'sand_ground', 'sandstone_brick', 13);
-  addMessage(8, 9, 'Dunas de Chronus! Use o Pulo Carpado nos blocos giratorios e suba nas piramides!');
+  fillGroundSpan(0, 155, 'sand_ground', 'sandstone_brick', 13);
+  addMessage(8, 9, 'Dunas de Chronus (45 telas)! Enfrete Pokeys, Chain Chomps e Fire Bros pelas piramides!');
 
-  // Piramide 1 (colunas 16..28)
+  // Piramide 1 (16..28)
   fillGroundSpan(16, 28, 'sand_ground', 'sandstone_brick', 11);
   fillGroundSpan(19, 25, 'sand_ground', 'sandstone_brick', 9);
   fillGroundSpan(21, 23, 'sand_ground', 'sandstone_brick', 7);
   setTile(22, 4, 'exclam_yellow', getExclamBlockContent('exclam_yellow'));
   addCoinArc(19, 6, 7, 1);
 
-  // Primeiro desfiladeiro de areia com ponte de turn_block + plataforma movel (32..42)
   clearGround(32, 42);
   addTurnRow(34, 38, 10);
   level.floatingPlatforms!.push({ x: 39 * 16, y: 11 * 16, width: 48, axis: 'horizontal', range: 40, speed: 1.2 });
 
-  // Oásis de canos e arenito alto (46..72)
   placePipe(level.tiles, 48, 12, 2);
   placePipe(level.tiles, 58, 12, 3);
   addRow(51, 55, 8, 'sandstone_brick');
@@ -6365,88 +6584,80 @@ export function createWorldDesertStage(): LevelData {
   placePipe(level.tiles, 68, 12, 4);
   addCoinArc(60, 7, 6, 2);
 
-  // Checkpoint central
-  level.checkpoints = [{ x: 78 * 16, respawnPos: { x: 78 * 16, y: 12 * 16 }, visible: true }];
-
-  // Grande Pirâmide Escalonada com túnel inferior e topo [!] Verde (82..108)
   fillGroundSpan(84, 104, 'sand_ground', 'sandstone_brick', 11);
   addRow(88, 100, 8, 'sandstone_brick');
   setTile(94, 5, 'exclam_green', getExclamBlockContent('exclam_green'));
   setTile(90, 8, 'question', 'coin');
   setTile(98, 8, 'question', 'coin');
 
-  // Cânion Duplo com blocos musicais e plataforma vertical (110..128)
   clearGround(112, 125);
   addRow(113, 114, 10, 'note_block', 'none');
   addRow(117, 120, 8, 'sandstone_brick');
   level.floatingPlatforms!.push({ x: 122 * 16, y: 9 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.1 });
 
-  // Bastião final do deserto (128..148)
-  fillGroundSpan(132, 142, 'sand_ground', 'sandstone_brick', 10);
+  fillGroundSpan(132, 146, 'sand_ground', 'sandstone_brick', 10);
   addTurnRow(135, 139, 7);
-  addCoinArc(134, 5, 6, 1);
-
-  finishGoal('sandstone_brick', 'sand_ground', 'sandstone_brick');
-
-  level.wCoins = [
-    { x: 22 * 16 + 2, y: 3 * 16 },
-    { x: 53 * 16 + 2, y: 5 * 16 },
-    { x: 94 * 16 + 2, y: 3 * 16 },
-    { x: 137 * 16 + 2, y: 4 * 16 },
-  ];
 
   level.enemies = [
-    { type: 'koopa', x: 17 * 16, y: 10 * 16 },
-    { type: 'spiny', x: 26 * 16, y: 10 * 16 },
-    { type: 'monty_mole', x: 52 * 16, y: 12 * 16 },
-    { type: 'red_koopa', x: 63 * 16, y: 12 * 16 },
-    { type: 'hammer_bro', x: 92 * 16, y: 10 * 16 },
-    { type: 'spiny', x: 100 * 16, y: 10 * 16 },
-    { type: 'chargin_chuck', x: 134 * 16, y: 9 * 16 },
-    { type: 'monty_mole', x: 146 * 16, y: 12 * 16 },
+    { type: 'pokey', x: 17 * 16, y: 11 * 16 - 32 },
+    { type: 'shy_guy', x: 26 * 16, y: 11 * 16 - 16 },
+    { type: 'galoomba', x: 52 * 16, y: 13 * 16 - 16 },
+    { type: 'chain_chomp', x: 63 * 16, y: 13 * 16 - 20 },
+    { type: 'fire_bro', x: 92 * 16, y: 11 * 16 - 24 },
+    { type: 'pokey', x: 100 * 16, y: 11 * 16 - 32 },
+    { type: 'bob_omb', x: 134 * 16, y: 10 * 16 - 16 },
+    { type: 'spiny', x: 146 * 16, y: 13 * 16 - 16 },
   ];
 
+  extendBiomeHorizon(b, {
+    topTile: 'sand_ground',
+    subTile: 'sandstone_brick',
+    platTile: 'sandstone_brick',
+    bridgeTile: 'wood_plank',
+    accentTile: 'hard_block',
+    exclams: ['exclam_yellow', 'exclam_green'],
+    enemies: ['pokey', 'shy_guy', 'galoomba', 'chain_chomp', 'fire_bro', 'bob_omb', 'monty_mole', 'spiny'],
+    airEnemies: ['lakitu', 'para_goomba', 'paratroopa'],
+    phaseOffset: 0,
+    hasBoomBoom: true,
+  });
+
+  finishGoal('sandstone_brick', 'sand_ground', 'sandstone_brick');
   return level;
 }
 
 export function createWorldSnowStage(): LevelData {
-  // Hex 0116 · Submundo S5-1: Trilha Glacial — Lagos congelados, torres de neve, plataformas verticais e penhascos
+  // Hex 0116 · Submundo S5-1: Trilha Glacial (720 colunas / 45 telas)
   const b = createBiomeStageBuilder({
     id: 'world-snow',
     hexId: '0116',
     name: 'GELEIRA ALVA',
     theme: 'snow',
-    biomeLabel: 'TRILHA GLACIAL · NEVE & GELO ESCORREGADIO',
-    width: 178,
-    timeLimit: 400,
+    biomeLabel: 'TRILHA GLACIAL · NEVE & GELO (45 TELAS)',
+    width: EDITOR_MAX_LEVEL_WIDTH,
+    timeLimit: 840,
   });
   const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
-  fillGroundSpan(0, 177, 'snow_ground', 'ice_block', 13);
-  addMessage(7, 9, 'Cuidado com o gelo escorregadio! Controle seus saltos sobre os abismos glaciais.');
+  fillGroundSpan(0, 155, 'snow_ground', 'ice_block', 13);
+  addMessage(7, 9, 'Geleira Alva (45 telas)! Cuidado com Sumo Bros, Spike Tops e abismos de gelo!');
 
-  // Pista inicial de gelo (14..32)
   addRow(16, 28, 13, 'ice_block');
   addRow(20, 24, 9, 'ice_block');
   setTile(22, 6, 'exclam_pink', getExclamBlockContent('exclam_pink'));
   addCoinArc(18, 7, 8, 1);
 
-  // Abismo 1: ilhas estreitas de gelo (33..52)
   clearGround(33, 51);
   fillGroundSpan(36, 39, 'ice_block', 'ice_block', 12);
   addRow(42, 45, 10, 'snow_ground');
   addTurnRow(47, 50, 9);
 
-  // Montanha Nevada Alta (54..78)
   fillGroundSpan(56, 74, 'snow_ground', 'ice_block', 10);
   fillGroundSpan(61, 69, 'snow_ground', 'ice_block', 8);
   setTile(65, 5, 'question', 'coin');
   addRow(63, 67, 5, 'ice_block');
   placePipe(level.tiles, 77, 12, 3);
 
-  level.checkpoints = [{ x: 84 * 16, respawnPos: { x: 84 * 16, y: 12 * 16 }, visible: true }];
-
-  // Grande Abismo com elevadores verticais e note blocks (88..116)
   clearGround(90, 114);
   level.floatingPlatforms!.push(
     { x: 92 * 16, y: 11 * 16, width: 48, axis: 'vertical', range: 48, speed: 1.0 },
@@ -6454,55 +6665,55 @@ export function createWorldSnowStage(): LevelData {
     { x: 108 * 16, y: 10 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.15 }
   );
   setTile(102, 5, 'exclam_blue', getExclamBlockContent('exclam_blue'));
-  addCoinArc(96, 6, 9, 2);
 
-  // Patinação Final de Gelo com Chargin' Chuck e Rex (118..154)
-  addRow(120, 146, 13, 'ice_block');
+  addRow(120, 148, 13, 'ice_block');
   addTurnRow(126, 134, 9);
   addRow(140, 145, 9, 'snow_ground');
-  setTile(142, 6, 'question', 'coin');
-  setTile(143, 6, 'question', 'coin');
-
-  finishGoal('ice_block', 'snow_ground', 'ice_block');
-
-  level.wCoins = [
-    { x: 22 * 16 + 2, y: 4 * 16 },
-    { x: 65 * 16 + 2, y: 3 * 16 },
-    { x: 102 * 16 + 2, y: 3 * 16 },
-    { x: 130 * 16 + 2, y: 6 * 16 },
-  ];
 
   level.enemies = [
-    { type: 'koopa', x: 19 * 16, y: 12 * 16 },
-    { type: 'paratroopa', x: 43 * 16, y: 7 * 16 },
-    { type: 'rex', x: 64 * 16, y: 6 * 16 },
-    { type: 'spiny', x: 72 * 16, y: 9 * 16 },
-    { type: 'chargin_chuck', x: 126 * 16, y: 12 * 16 },
-    { type: 'spiny', x: 136 * 16, y: 12 * 16 },
-    { type: 'rex', x: 149 * 16, y: 11 * 16 },
+    { type: 'galoomba', x: 19 * 16, y: 13 * 16 - 16 },
+    { type: 'para_goomba', x: 43 * 16, y: 7 * 16 },
+    { type: 'sumo_bro', x: 64 * 16, y: 8 * 16 - 24 },
+    { type: 'spike_top', x: 72 * 16, y: 10 * 16 - 16 },
+    { type: 'chargin_chuck', x: 126 * 16, y: 13 * 16 - 24 },
+    { type: 'shy_guy', x: 136 * 16, y: 13 * 16 - 16 },
+    { type: 'koopatrol', x: 149 * 16, y: 13 * 16 - 24 },
   ];
 
+  extendBiomeHorizon(b, {
+    topTile: 'snow_ground',
+    subTile: 'ice_block',
+    platTile: 'ice_block',
+    bridgeTile: 'wood_plank',
+    accentTile: 'snow_ground',
+    exclams: ['exclam_pink', 'exclam_blue'],
+    enemies: ['galoomba', 'spike_top', 'sumo_bro', 'shy_guy', 'boomerang_bro', 'koopatrol', 'chain_chomp', 'buzzy_beetle'],
+    airEnemies: ['para_goomba', 'fuzzy', 'paratroopa'],
+    phaseOffset: 1,
+    hasBoomBoom: true,
+  });
+
+  finishGoal('ice_block', 'snow_ground', 'ice_block');
   return level;
 }
 
 export function createWorldSkyStage(): LevelData {
-  // Hex 0117 · Mundo 5-1: Mirante das Nuvens — Arquipelago aereo, trampolins musicais e gravidade lunar
+  // Hex 0117 · Mundo 5-1: Mirante das Nuvens (720 colunas / 45 telas)
   const b = createBiomeStageBuilder({
     id: 'world-sky',
     hexId: '0117',
     name: 'NUVENS NOTA',
     theme: 'sky',
-    biomeLabel: 'MIRANTE DAS NUVENS · TRAMPOLINS & GRAVIDADE SUAVE',
-    width: 182,
-    timeLimit: 400,
+    biomeLabel: 'MIRANTE DAS NUVENS · GRAVIDADE SUAVE (45 TELAS)',
+    width: EDITOR_MAX_LEVEL_WIDTH,
+    timeLimit: 840,
     lowGravity: true,
   });
   const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
   fillGroundSpan(0, 16, 'cloud_block', 'cloud_block', 13);
-  addMessage(8, 9, 'Bem-vindo ao Reino das Nuvens! Gravidade leve ativa — use os Blocos Musicais!');
+  addMessage(8, 9, 'Reino das Nuvens (45 telas)! Gravidade suave ativa com Para-Goombas e Lakitus!');
 
-  // Arquipélago de ilhas flutuantes sem chão contínuo (18..78)
   clearGround(17, 158);
   addRow(19, 25, 11, 'cloud_block');
   setTile(22, 11, 'note_block', 'coin', { coinsLeft: 4 });
@@ -6518,64 +6729,61 @@ export function createWorldSkyStage(): LevelData {
     { x: 74 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.1 }
   );
 
-  // Plataforma do Checkpoint no Céu (80..94)
   fillGroundSpan(80, 93, 'cloud_block', 'cloud_block', 12);
-  level.checkpoints = [{ x: 86 * 16, respawnPos: { x: 86 * 16, y: 11 * 16 }, visible: true }];
   addRow(84, 89, 8, 'note_block');
-
-  // Rota dupla nas alturas (96..132)
   addRow(96, 105, 11, 'cloud_block');
   addRow(99, 108, 6, 'note_block');
   setTile(103, 3, 'exclam_blue', getExclamBlockContent('exclam_blue'));
 
-  level.floatingPlatforms!.push(
-    { x: 111 * 16, y: 9 * 16, width: 48, axis: 'horizontal', range: 48, speed: 1.4 }
-  );
   addTurnRow(119, 128, 8);
   addRow(131, 140, 10, 'cloud_block');
   addRow(143, 148, 7, 'note_block');
   addRow(151, 157, 11, 'cloud_block');
-  addCoinArc(133, 6, 8, 2);
-
-  finishGoal('cloud_block', 'cloud_block', 'cloud_block');
-
-  level.wCoins = [
-    { x: 31 * 16 + 2, y: 3 * 16 },
-    { x: 68 * 16 + 2, y: 5 * 16 },
-    { x: 103 * 16 + 2, y: 2 * 16 },
-    { x: 145 * 16 + 2, y: 4 * 16 },
-  ];
 
   level.enemies = [
-    { type: 'paratroopa', x: 24 * 16, y: 7 * 16 },
-    { type: 'red_koopa', x: 40 * 16, y: 9 * 16 },
-    { type: 'paratroopa', x: 59 * 16, y: 8 * 16 },
-    { type: 'rex', x: 88 * 16, y: 10 * 16 },
-    { type: 'paratroopa', x: 102 * 16, y: 8 * 16 },
-    { type: 'chargin_chuck', x: 135 * 16, y: 9 * 16 },
-    { type: 'spiny', x: 154 * 16, y: 10 * 16 },
+    { type: 'para_goomba', x: 24 * 16, y: 7 * 16 },
+    { type: 'shy_guy', x: 40 * 16, y: 10 * 16 - 16 },
+    { type: 'lakitu', x: 59 * 16, y: 4 * 16 },
+    { type: 'boomerang_bro', x: 88 * 16, y: 12 * 16 - 24 },
+    { type: 'fuzzy', x: 102 * 16, y: 5 * 16 },
+    { type: 'sumo_bro', x: 135 * 16, y: 10 * 16 - 24 },
+    { type: 'para_goomba', x: 154 * 16, y: 8 * 16 },
   ];
 
+  extendBiomeHorizon(b, {
+    topTile: 'cloud_block',
+    subTile: 'cloud_block',
+    platTile: 'note_block',
+    bridgeTile: 'cloud_block',
+    accentTile: 'cloud_block',
+    exclams: ['exclam_pink', 'exclam_blue'],
+    enemies: ['shy_guy', 'boomerang_bro', 'sumo_bro', 'magikoopa', 'fire_bro', 'galoomba'],
+    airEnemies: ['para_goomba', 'lakitu', 'fuzzy', 'paratroopa'],
+    skyIslands: true,
+    phaseOffset: 2,
+    hasBoomBoom: true,
+  });
+
+  finishGoal('cloud_block', 'cloud_block', 'cloud_block');
   return level;
 }
 
 export function createWorldForestStage(): LevelData {
-  // Hex 0118 · Mundo 4-1: Vale Verdejante — Copa das arvores em madeira vs trilhas de musgo e tocas
+  // Hex 0118 · Mundo 4-1: Vale Verdejante (720 colunas / 45 telas)
   const b = createBiomeStageBuilder({
     id: 'world-forest',
     hexId: '0118',
     name: 'BOSQUE VERDE',
     theme: 'forest',
-    biomeLabel: 'VALE VERDEJANTE · COPAS DE MADEIRA & MUSGO',
-    width: 176,
-    timeLimit: 400,
+    biomeLabel: 'VALE VERDEJANTE · COPAS & MUSGO (45 TELAS)',
+    width: EDITOR_MAX_LEVEL_WIDTH,
+    timeLimit: 840,
   });
   const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
-  fillGroundSpan(0, 175, 'grass_ground', 'dirt', 13);
-  addMessage(7, 9, 'Vale Verdejante! Suba pelas copas de madeira para encontrar rotas altas e blocos [!].');
+  fillGroundSpan(0, 155, 'grass_ground', 'dirt', 13);
+  addMessage(7, 9, 'Vale Verdejante (45 telas)! Wigglers, Galoombas e Boomerang Bros patrulham as copas!');
 
-  // Árvore 1 e copa dupla (15..40)
   for (let y = 8; y <= 12; y++) {
     setTile(18, y, 'moss_stone');
     setTile(19, y, 'moss_stone');
@@ -6585,24 +6793,17 @@ export function createWorldForestStage(): LevelData {
   setTile(32, 2, 'exclam_red', getExclamBlockContent('exclam_red'));
   addCoinArc(29, 3, 7, 1);
 
-  // Lago de musgo com ponte de madeira e blocos giratórios (42..58)
   clearGround(43, 55);
   addRow(43, 47, 11, 'wood_plank');
   addTurnRow(49, 53, 10);
   level.floatingPlatforms!.push({ x: 54 * 16, y: 11 * 16, width: 48, axis: 'vertical', range: 36, speed: 1.0 });
 
-  // Clareira de canos e colina de terra (60..84)
   placePipe(level.tiles, 63, 12, 3);
   fillGroundSpan(68, 79, 'grass_ground', 'dirt', 11);
   placePipe(level.tiles, 73, 10, 2);
 
-  level.checkpoints = [{ x: 85 * 16, respawnPos: { x: 85 * 16, y: 12 * 16 }, visible: true }];
-
-  // Grande Floresta Suspensa com rota superior de madeira e inferior com Monty Moles (89..136)
   for (let x = 92; x <= 128; x += 12) {
-    for (let y = 7; y <= 12; y++) {
-      setTile(x, y, 'moss_stone');
-    }
+    for (let y = 7; y <= 12; y++) setTile(x, y, 'moss_stone');
     addRow(x - 4, x + 4, 6, 'wood_plank');
   }
   setTile(104, 3, 'exclam_pink', getExclamBlockContent('exclam_pink'));
@@ -6611,61 +6812,60 @@ export function createWorldForestStage(): LevelData {
   clearGround(134, 144);
   addRow(136, 142, 10, 'bridge');
 
-  finishGoal('wood_plank', 'grass_ground', 'dirt');
-
-  level.wCoins = [
-    { x: 32 * 16 + 2, y: 4 * 16 },
-    { x: 51 * 16 + 2, y: 7 * 16 },
-    { x: 104 * 16 + 2, y: 4 * 16 },
-    { x: 139 * 16 + 2, y: 7 * 16 },
-  ];
-
   level.enemies = [
-    { type: 'goomba', x: 22 * 16, y: 12 * 16 },
-    { type: 'monty_mole', x: 34 * 16, y: 12 * 16 },
-    { type: 'rex', x: 70 * 16, y: 9 * 16 },
-    { type: 'chargin_chuck', x: 96 * 16, y: 12 * 16 },
-    { type: 'monty_mole', x: 110 * 16, y: 12 * 16 },
-    { type: 'paratroopa', x: 120 * 16, y: 4 * 16 },
-    { type: 'rex', x: 147 * 16, y: 11 * 16 },
+    { type: 'galoomba', x: 22 * 16, y: 13 * 16 - 16 },
+    { type: 'wiggler', x: 34 * 16, y: 13 * 16 - 16 },
+    { type: 'shy_guy', x: 70 * 16, y: 11 * 16 - 16 },
+    { type: 'boomerang_bro', x: 96 * 16, y: 13 * 16 - 24 },
+    { type: 'chain_chomp', x: 110 * 16, y: 13 * 16 - 20 },
+    { type: 'para_goomba', x: 120 * 16, y: 4 * 16 },
+    { type: 'wiggler', x: 147 * 16, y: 13 * 16 - 16 },
   ];
 
+  extendBiomeHorizon(b, {
+    topTile: 'grass_ground',
+    subTile: 'dirt',
+    platTile: 'wood_plank',
+    bridgeTile: 'bridge',
+    accentTile: 'moss_stone',
+    exclams: ['exclam_red', 'exclam_pink'],
+    enemies: ['wiggler', 'galoomba', 'shy_guy', 'boomerang_bro', 'chain_chomp', 'rex', 'monty_mole'],
+    airEnemies: ['para_goomba', 'lakitu', 'fuzzy'],
+    phaseOffset: 3,
+  });
+
+  finishGoal('wood_plank', 'grass_ground', 'dirt');
   return level;
 }
 
 export function createWorldVolcanoStage(): LevelData {
-  // Hex 0119 · Mundo 7-1: Muralha de Magma — Lagos de lava, pontes suspensas, Thwomps e erupcoes
+  // Hex 0119 · Mundo 7-1: Muralha de Magma (720 colunas / 45 telas)
   const b = createBiomeStageBuilder({
     id: 'world-volcano',
     hexId: '0119',
     name: 'CRATERA VULCAO',
     theme: 'volcano',
-    biomeLabel: 'MURALHA DE MAGMA · OBSIDIANA & LAVA',
-    width: 192,
-    timeLimit: 420,
+    biomeLabel: 'MURALHA DE MAGMA · OBSIDIANA & LAVA (45 TELAS)',
+    width: EDITOR_MAX_LEVEL_WIDTH,
+    timeLimit: 900,
   });
   const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
-  fillGroundSpan(0, 191, 'obsidian_brick', 'obsidian_brick', 13);
-  addMessage(7, 9, 'Mundo 7: Império Vulcânico! Atravesse os lagos de magma e desvie dos Thwomps!');
+  fillGroundSpan(0, 155, 'obsidian_brick', 'obsidian_brick', 13);
+  addMessage(7, 9, 'Mundo 7: Império Vulcânico (45 telas)! Koopatrols, Fire Bros e Bowser Jr. guardam a cratera!');
 
-  // Muralha inicial + 1º lago de magma com ponte estreita (16..42)
   fillGroundSpan(14, 21, 'obsidian_brick', 'obsidian_brick', 11);
   clearGround(22, 40, true);
   addRow(24, 30, 11, 'bridge');
   addTurnRow(33, 38, 9);
   setTile(27, 7, 'exclam_red', getExclamBlockContent('exclam_red'));
 
-  // Fortaleza de Rocha com Thwomp e rota dupla (42..76)
   fillGroundSpan(42, 74, 'obsidian_brick', 'obsidian_brick', 12);
   addRow(48, 58, 7, 'obsidian_brick');
   setTile(54, 4, 'exclam_yellow', getExclamBlockContent('exclam_yellow'));
   clearGround(60, 68, true);
   addRow(61, 67, 10, 'bridge');
 
-  level.checkpoints = [{ x: 82 * 16, respawnPos: { x: 82 * 16, y: 11 * 16 }, visible: true }];
-
-  // Grande Caldeira de Lava com plataformas móveis horizontais e verticais (88..134)
   clearGround(88, 130, true);
   addRow(90, 94, 11, 'obsidian_brick');
   setTile(95, 9, 'exclam_green', getExclamBlockContent('exclam_green'));
@@ -6678,70 +6878,66 @@ export function createWorldVolcanoStage(): LevelData {
   addRow(114, 118, 7, 'bridge');
   addCoinArc(113, 5, 7, 1);
 
-  // Corredor Final de Obsidiana e Ponte de Boss-guardas (132..169)
   fillGroundSpan(131, 149, 'obsidian_brick', 'obsidian_brick', 12);
   setTile(140, 8, 'exclam_blue', getExclamBlockContent('exclam_blue'));
-  clearGround(150, 162, true);
-  addRow(151, 161, 11, 'bridge');
-  addRow(154, 158, 7, 'moss_stone');
-
-  finishGoal('moss_stone', 'obsidian_brick', 'obsidian_brick');
-
-  level.wCoins = [
-    { x: 35 * 16 + 2, y: 6 * 16 },
-    { x: 54 * 16 + 2, y: 2 * 16 },
-    { x: 116 * 16 + 2, y: 4 * 16 },
-    { x: 156 * 16 + 2, y: 5 * 16 },
-  ];
 
   level.enemies = [
-    { type: 'dry_bones', x: 18 * 16, y: 10 * 16 },
+    { type: 'koopatrol', x: 18 * 16, y: 11 * 16 - 24 },
     { type: 'lava_bubble', x: 26 * 16, y: 12 * 16 },
-    { type: 'spiny', x: 46 * 16, y: 11 * 16 },
+    { type: 'spike_top', x: 46 * 16, y: 12 * 16 - 16 },
     { type: 'thwomp', x: 53 * 16, y: 5 * 16 },
     { type: 'lava_bubble', x: 64 * 16, y: 12 * 16 },
-    { type: 'chargin_chuck', x: 92 * 16, y: 10 * 16 },
-    { type: 'rex', x: 138 * 16, y: 10 * 16 },
-    { type: 'hammer_bro', x: 156 * 16, y: 10 * 16 },
+    { type: 'fire_bro', x: 92 * 16, y: 11 * 16 - 24 },
+    { type: 'chain_chomp', x: 138 * 16, y: 12 * 16 - 20 },
+    { type: 'sumo_bro', x: 145 * 16, y: 12 * 16 - 24 },
   ];
 
+  extendBiomeHorizon(b, {
+    topTile: 'obsidian_brick',
+    subTile: 'obsidian_brick',
+    platTile: 'moss_stone',
+    bridgeTile: 'bridge',
+    accentTile: 'hard_block',
+    exclams: ['exclam_red', 'exclam_yellow', 'exclam_green', 'exclam_pink', 'exclam_blue'],
+    enemies: ['koopatrol', 'fire_bro', 'sumo_bro', 'bob_omb', 'chain_chomp', 'spike_top', 'magikoopa', 'dry_bones'],
+    airEnemies: ['lava_bubble', 'thwomp', 'fuzzy'],
+    lavaPits: true,
+    phaseOffset: 4,
+    hasBoomBoom: true,
+    hasBowserJr: true,
+  });
+
+  finishGoal('moss_stone', 'obsidian_brick', 'obsidian_brick');
   return level;
 }
 
 export function createWorldNightStage(): LevelData {
-  // Hex 011A · Vale Noturno — Aquedutos estrelados, cofres com blocos giratorios e Buzzy Beetles
+  // Hex 011A · Vale Noturno (720 colunas / 45 telas)
   const b = createBiomeStageBuilder({
     id: 'world-night',
     hexId: '011A',
     name: 'VALE NOTURNO',
     theme: 'night',
-    biomeLabel: 'PLANICIE NOTURNA · AQUEDUTOS & LUAR',
-    width: 170,
-    timeLimit: 400,
+    biomeLabel: 'PLANICIE NOTURNA · AQUEDUTOS & LUAR (45 TELAS)',
+    width: EDITOR_MAX_LEVEL_WIDTH,
+    timeLimit: 840,
   });
   const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
-  fillGroundSpan(0, 169, 'grass_ground', 'dirt', 13);
-  addMessage(7, 9, 'Vale Noturno! Thwomps guardam os arcos de pedra sob o luar.');
+  fillGroundSpan(0, 155, 'grass_ground', 'dirt', 13);
+  addMessage(7, 9, 'Vale Noturno (45 telas)! Swoops, Magikoopas e Fuzzys dominam os aquedutos sob o luar.');
 
-  // Aqueduto superior com arcos de tijolo duro (16..48)
   addRow(18, 38, 8, 'hard_block');
   for (let px = 18; px <= 38; px += 10) {
-    for (let py = 9; py <= 12; py++) {
-      setTile(px, py, 'hard_block');
-    }
+    for (let py = 9; py <= 12; py++) setTile(px, py, 'hard_block');
   }
   setTile(28, 5, 'exclam_green', getExclamBlockContent('exclam_green'));
   addCoinArc(22, 6, 6, 1);
 
-  // Fosso da meia-noite com blocos musicais e turn_blocks (44..68)
   clearGround(44, 58);
   addRow(46, 48, 10, 'note_block');
   addTurnRow(51, 56, 9);
 
-  level.checkpoints = [{ x: 74 * 16, respawnPos: { x: 74 * 16, y: 12 * 16 }, visible: true }];
-
-  // Ruínas noturnas com torres de Thwomp e plataformas (78..126)
   fillGroundSpan(80, 96, 'grass_ground', 'dirt', 11);
   addRow(84, 92, 7, 'note_block');
   setTile(88, 4, 'exclam_blue', getExclamBlockContent('exclam_blue'));
@@ -6752,116 +6948,116 @@ export function createWorldNightStage(): LevelData {
     { x: 112 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 40, speed: 1.2 }
   );
 
-  // Planície final estrelada (120..146)
-  addRow(124, 136, 9, 'hard_block');
-  addCoinArc(126, 6, 8, 2);
-
-  finishGoal('hard_block', 'grass_ground', 'dirt');
-
-  level.wCoins = [
-    { x: 28 * 16 + 2, y: 3 * 16 },
-    { x: 53 * 16 + 2, y: 6 * 16 },
-    { x: 88 * 16 + 2, y: 2 * 16 },
-    { x: 129 * 16 + 2, y: 5 * 16 },
-  ];
+  addRow(124, 144, 9, 'hard_block');
 
   level.enemies = [
-    { type: 'buzzy_beetle', x: 23 * 16, y: 12 * 16 },
-    { type: 'spiny', x: 33 * 16, y: 7 * 16 },
-    { type: 'thwomp', x: 65 * 16, y: 5 * 16 },
-    { type: 'rex', x: 86 * 16, y: 10 * 16 },
-    { type: 'monty_mole', x: 94 * 16, y: 10 * 16 },
-    { type: 'chargin_chuck', x: 128 * 16, y: 12 * 16 },
-    { type: 'buzzy_beetle', x: 140 * 16, y: 12 * 16 },
+    { type: 'spike_top', x: 23 * 16, y: 13 * 16 - 16 },
+    { type: 'magikoopa', x: 33 * 16, y: 8 * 16 - 24 },
+    { type: 'swoop', x: 65 * 16, y: 4 * 16 },
+    { type: 'boomerang_bro', x: 86 * 16, y: 11 * 16 - 24 },
+    { type: 'shy_guy', x: 94 * 16, y: 11 * 16 - 16 },
+    { type: 'chain_chomp', x: 128 * 16, y: 13 * 16 - 20 },
+    { type: 'fuzzy', x: 140 * 16, y: 6 * 16 },
   ];
 
+  extendBiomeHorizon(b, {
+    topTile: 'grass_ground',
+    subTile: 'dirt',
+    platTile: 'hard_block',
+    bridgeTile: 'wood_plank',
+    accentTile: 'brick',
+    exclams: ['exclam_green', 'exclam_blue'],
+    enemies: ['spike_top', 'shy_guy', 'magikoopa', 'boomerang_bro', 'chain_chomp', 'bob_omb', 'buzzy_beetle'],
+    airEnemies: ['fuzzy', 'swoop', 'thwomp'],
+    phaseOffset: 5,
+    hasBoomBoom: true,
+  });
+
+  finishGoal('hard_block', 'grass_ground', 'dirt');
   return level;
 }
 
 export function createWorldSunsetStage(): LevelData {
-  // Hex 011B · Colina Crepúsculo — Mesas escalonadas, longas pontes suspensas e combos aéreos
+  // Hex 011B · Colina Crepúsculo (720 colunas / 45 telas)
   const b = createBiomeStageBuilder({
     id: 'world-sunset',
     hexId: '011B',
     name: 'COLINA CREPUSCULO',
     theme: 'sunset',
-    biomeLabel: 'POR DO SOL · PONTES SUSPENSAS & MESAS',
-    width: 174,
-    timeLimit: 400,
+    biomeLabel: 'POR DO SOL · PONTES SUSPENSAS & MESAS (45 TELAS)',
+    width: EDITOR_MAX_LEVEL_WIDTH,
+    timeLimit: 840,
   });
   const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
-  fillGroundSpan(0, 173, 'grass_ground', 'dirt', 13);
-  addMessage(7, 9, 'Colina Crepúsculo! Atravesse as grandes pontes pensis antes do anoitecer.');
+  fillGroundSpan(0, 155, 'grass_ground', 'dirt', 13);
+  addMessage(7, 9, 'Colina Crepúsculo (45 telas)! Pokeys, Fire Bros e Wigglers cruzam as grandes pontes!');
 
-  // Longa ponte suspensa 1 (18..36)
   clearGround(18, 35);
   addRow(18, 35, 11, 'bridge');
   addRow(24, 29, 7, 'wood_plank');
   setTile(26, 4, 'exclam_red', getExclamBlockContent('exclam_red'));
 
-  // Mesas elevadas com canos (40..68)
   fillGroundSpan(42, 54, 'grass_ground', 'dirt', 10);
   placePipe(level.tiles, 47, 9, 2);
   fillGroundSpan(58, 68, 'grass_ground', 'dirt', 8);
   addCoinArc(59, 5, 7, 1);
 
-  level.checkpoints = [{ x: 76 * 16, respawnPos: { x: 76 * 16, y: 12 * 16 }, visible: true }];
-
-  // Garganta dupla com ponte partida por turn_blocks + plataforma movel (82..116)
   clearGround(84, 112);
   addRow(84, 92, 10, 'bridge');
   addTurnRow(94, 99, 9);
   level.floatingPlatforms!.push({ x: 102 * 16, y: 9 * 16, width: 56, axis: 'horizontal', range: 52, speed: 1.35 });
   setTile(96, 5, 'exclam_pink', getExclamBlockContent('exclam_pink'));
 
-  // Colinas finais com blocos de tijolo e Rex (118..149)
-  fillGroundSpan(120, 134, 'grass_ground', 'dirt', 11);
+  fillGroundSpan(120, 136, 'grass_ground', 'dirt', 11);
   addRow(124, 130, 7, 'brick', 'coin');
   addRow(138, 145, 9, 'wood_plank');
 
-  finishGoal('wood_plank', 'grass_ground', 'dirt');
-
-  level.wCoins = [
-    { x: 26 * 16 + 2, y: 2 * 16 },
-    { x: 62 * 16 + 2, y: 4 * 16 },
-    { x: 96 * 16 + 2, y: 3 * 16 },
-    { x: 141 * 16 + 2, y: 6 * 16 },
-  ];
-
   level.enemies = [
-    { type: 'monty_mole', x: 22 * 16, y: 10 * 16 },
-    { type: 'paratroopa', x: 31 * 16, y: 7 * 16 },
-    { type: 'rex', x: 50 * 16, y: 8 * 16 },
-    { type: 'chargin_chuck', x: 88 * 16, y: 9 * 16 },
-    { type: 'spiny', x: 123 * 16, y: 10 * 16 },
-    { type: 'rex', x: 131 * 16, y: 9 * 16 },
-    { type: 'paratroopa', x: 142 * 16, y: 6 * 16 },
+    { type: 'galoomba', x: 22 * 16, y: 11 * 16 - 16 },
+    { type: 'para_goomba', x: 31 * 16, y: 7 * 16 },
+    { type: 'pokey', x: 50 * 16, y: 10 * 16 - 32 },
+    { type: 'fire_bro', x: 88 * 16, y: 10 * 16 - 24 },
+    { type: 'wiggler', x: 123 * 16, y: 11 * 16 - 16 },
+    { type: 'boomerang_bro', x: 131 * 16, y: 11 * 16 - 24 },
+    { type: 'lakitu', x: 142 * 16, y: 5 * 16 },
   ];
 
+  extendBiomeHorizon(b, {
+    topTile: 'grass_ground',
+    subTile: 'dirt',
+    platTile: 'wood_plank',
+    bridgeTile: 'bridge',
+    accentTile: 'brick',
+    exclams: ['exclam_red', 'exclam_pink'],
+    enemies: ['pokey', 'wiggler', 'fire_bro', 'boomerang_bro', 'galoomba', 'shy_guy', 'chargin_chuck'],
+    airEnemies: ['para_goomba', 'lakitu', 'paratroopa'],
+    phaseOffset: 2,
+  });
+
+  finishGoal('wood_plank', 'grass_ground', 'dirt');
   return level;
 }
 
 export function createWorldStarWorldStage(): LevelData {
-  // Hex 011C · Mundo Estelar: Ilhas cosmicas, todos os 5 blocos [!] e desafios no espaco
+  // Hex 011C · Mundo Estelar (720 colunas / 45 telas)
   const b = createBiomeStageBuilder({
     id: 'world-star-world',
     hexId: '011C',
     name: 'MUNDO ESTELAR',
     theme: 'star_world',
-    biomeLabel: 'STAR WORLD · COSMOS & TODOS OS BLOCOS [!]',
-    width: 196,
-    timeLimit: 420,
+    biomeLabel: 'STAR WORLD · COSMOS & TODOS OS [!] (45 TELAS)',
+    width: EDITOR_MAX_LEVEL_WIDTH,
+    timeLimit: 900,
     lowGravity: true,
   });
   const { level, setTile, clearGround, fillGroundSpan, addRow, addTurnRow, addCoinArc, addMessage, finishGoal } = b;
 
   fillGroundSpan(0, 15, 'cloud_block', 'cloud_block', 13);
-  addMessage(7, 9, 'Star World! Todos os interruptores [!] brilham nas constelações celestes.');
+  addMessage(7, 9, 'Star World (45 telas)! Todos os interruptores [!] e a elite do reino aguardam no cosmos!');
 
-  clearGround(16, 173);
+  clearGround(16, 154);
 
-  // Constelação 1: Ilhas de Nuvens + [!] Amarelo e Verde
   addRow(18, 26, 11, 'cloud_block');
   setTile(22, 7, 'exclam_yellow', getExclamBlockContent('exclam_yellow'));
   addRow(30, 36, 9, 'note_block');
@@ -6869,7 +7065,6 @@ export function createWorldStarWorldStage(): LevelData {
   addTurnRow(40, 48, 8);
   addCoinArc(41, 5, 7, 2);
 
-  // Constelação 2: Passarela móvel + [!] Vermelho
   level.floatingPlatforms!.push(
     { x: 52 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.35 },
     { x: 63 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 48, speed: 1.2 }
@@ -6877,42 +7072,39 @@ export function createWorldStarWorldStage(): LevelData {
   addRow(70, 78, 10, 'cloud_block');
   setTile(74, 6, 'exclam_red', getExclamBlockContent('exclam_red'));
 
-  // Plataforma estelar do Checkpoint (84..96)
   fillGroundSpan(84, 96, 'cloud_block', 'cloud_block', 12);
-  level.checkpoints = [{ x: 90 * 16, respawnPos: { x: 90 * 16, y: 11 * 16 }, visible: true }];
-
-  // Constelação 3: Escadaria musical + [!] Rosa e Azul
   addRow(100, 107, 10, 'note_block');
   addRow(110, 118, 7, 'cloud_block');
   setTile(114, 4, 'exclam_pink', getExclamBlockContent('exclam_pink'));
   addTurnRow(122, 131, 9);
-  level.floatingPlatforms!.push(
-    { x: 135 * 16, y: 9 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.45 }
-  );
-  addRow(145, 155, 11, 'cloud_block');
-  setTile(150, 7, 'exclam_blue', getExclamBlockContent('exclam_blue'));
-  addRow(159, 168, 8, 'note_block');
-  addCoinArc(160, 5, 7, 2);
-
-  finishGoal('bonus_block', 'cloud_block', 'cloud_block');
-
-  level.wCoins = [
-    { x: 22 * 16 + 2, y: 4 * 16 },
-    { x: 74 * 16 + 2, y: 3 * 16 },
-    { x: 114 * 16 + 2, y: 2 * 16 },
-    { x: 163 * 16 + 2, y: 3 * 16 },
-  ];
+  addRow(140, 151, 11, 'cloud_block');
+  setTile(146, 7, 'exclam_blue', getExclamBlockContent('exclam_blue'));
 
   level.enemies = [
-    { type: 'rex', x: 24 * 16, y: 9 * 16 },
-    { type: 'paratroopa', x: 43 * 16, y: 5 * 16 },
-    { type: 'spiny', x: 72 * 16, y: 9 * 16 },
-    { type: 'chargin_chuck', x: 93 * 16, y: 11 * 16 },
-    { type: 'buzzy_beetle', x: 112 * 16, y: 6 * 16 },
-    { type: 'paratroopa', x: 126 * 16, y: 6 * 16 },
-    { type: 'rex', x: 149 * 16, y: 9 * 16 },
-    { type: 'chargin_chuck', x: 164 * 16, y: 7 * 16 },
+    { type: 'magikoopa', x: 24 * 16, y: 11 * 16 - 24 },
+    { type: 'fuzzy', x: 43 * 16, y: 5 * 16 },
+    { type: 'koopatrol', x: 72 * 16, y: 10 * 16 - 24 },
+    { type: 'sumo_bro', x: 93 * 16, y: 12 * 16 - 24 },
+    { type: 'pokey', x: 112 * 16, y: 7 * 16 - 32 },
+    { type: 'para_goomba', x: 126 * 16, y: 6 * 16 },
+    { type: 'bob_omb', x: 147 * 16, y: 11 * 16 - 16 },
   ];
 
+  extendBiomeHorizon(b, {
+    topTile: 'cloud_block',
+    subTile: 'cloud_block',
+    platTile: 'note_block',
+    bridgeTile: 'cloud_block',
+    accentTile: 'bonus_block',
+    exclams: ['exclam_yellow', 'exclam_green', 'exclam_red', 'exclam_pink', 'exclam_blue'],
+    enemies: ['magikoopa', 'sumo_bro', 'koopatrol', 'pokey', 'bob_omb', 'chain_chomp', 'fire_bro', 'boomerang_bro'],
+    airEnemies: ['fuzzy', 'para_goomba', 'lakitu'],
+    skyIslands: true,
+    phaseOffset: 3,
+    hasBoomBoom: true,
+    hasBowserJr: true,
+  });
+
+  finishGoal('bonus_block', 'cloud_block', 'cloud_block');
   return level;
 }

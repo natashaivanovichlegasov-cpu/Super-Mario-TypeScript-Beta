@@ -25,6 +25,17 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.07.WM.720',
+    version: 'R1.07.WM.720',
+    label: 'Expansão · Todos os Mapas do Modo World em Largura Máxima (45 Telas) + Novos Inimigos',
+    title: 'Mundos 1–7, Submundos 1–7, Palácios de Botão e Fases de Bioma Expandidos para 720 Colunas com Novos Oponentes',
+    items: [
+      'Todas as fases jogáveis do Modo World (Mundos 1–7, Submundos 1–7, todos os 5 Palácios de Botão, a saída 0200 e os 8 Biomas 0115..011C) foram maximizadas para o limite máximo de 720 colunas (45 telas / 11.520 px), com 3 checkpoints e 4 Moedas W distribuídas ao longo da travessia.',
+      'Cada bioma recebeu os novos monstros e oponentes temáticos: Galoomba, Shy Guy, Para-Goomba, Pokey, Wiggler, Spike Top, Swoop, Urchin, Torpedo Ted, Bob-omb, Fuzzy, Chain Chomp, Lakitu, Magikoopa, Koopatrol, Fire Bro, Boomerang Bro, Sumo Bro, além de guardiões Boom Boom e Bowser Jr. nos bastiões e castelos.',
+      'Preservação integral das regras R1.16.PX.4 (power-ups exclusivos de blocos [!]), passagens secretas com Chave/Fechadura, canos de saída de água/mansão e limites de armazenamento na nuvem.',
+    ],
+  },
+  {
     uid: 'R1.06.EN.20',
     version: 'R1.06.EN.20',
     label: 'Expansão · 10 Mais Inimigos & Oponentes no Jogo e no Editor (Total: 40)',
