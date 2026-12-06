@@ -133,7 +133,13 @@ import {
   Scale,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { signInWithGoogle, signOutGoogle, subscribeAuth, syncUserPrivacyConsentToCloud } from '../firebase.ts';
+import {
+  formatFirebaseUploadError,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeAuth,
+  syncUserPrivacyConsentToCloud,
+} from '../firebase.ts';
 import {
   checkIsBureaucrat,
   fetchWorldOnlineStage,
@@ -7129,10 +7135,7 @@ export const GameCanvas: React.FC = () => {
                                 ? {
                                     ...prev,
                                     busy: false,
-                                    error:
-                                      err instanceof Error
-                                        ? err.message
-                                        : 'Erro ao enviar mapa padrão para o Firebase.',
+                                    error: formatFirebaseUploadError(err, 'world_online'),
                                   }
                                 : prev
                             );
@@ -7193,10 +7196,7 @@ export const GameCanvas: React.FC = () => {
                               ? {
                                   ...prev,
                                   busy: false,
-                                  error:
-                                    err instanceof Error
-                                      ? err.message
-                                      : 'Erro ao enviar arquivo JSON para o Firebase.',
+                                  error: formatFirebaseUploadError(err, 'world_online'),
                                 }
                               : prev
                           );

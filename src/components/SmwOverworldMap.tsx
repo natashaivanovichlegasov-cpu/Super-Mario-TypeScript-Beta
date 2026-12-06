@@ -74,6 +74,7 @@ import { SpriteAtlas } from '../game/sprites.ts';
 import { LevelData, PlayerCharacter, SmwSwitchColor } from '../game/types.ts';
 import { sanitizeCustomMidiBgm } from '../game/midiBgm.ts';
 import { resolveTvRemoteAction } from '../game/smartTv.ts';
+import { formatFirebaseUploadError } from '../firebase.ts';
 
 interface SmwOverworldMapProps {
   isOpen: boolean;
@@ -1110,9 +1111,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                     setWorldJsonNotice(`Mapa "${activeIslandConfig.name}" salvo no World Online!`);
                     setTimeout(() => setWorldJsonNotice(''), 3200);
                   } catch (err) {
-                    setSwitchLockedNotice(
-                      err instanceof Error ? err.message : 'Falha ao enviar mapa para a nuvem.'
-                    );
+                    setSwitchLockedNotice(formatFirebaseUploadError(err, 'world_online'));
                   } finally {
                     setOnlineWorldUploading(false);
                   }
@@ -1140,9 +1139,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                         setWorldJsonNotice(`JSON "${file.name}" enviado ao World Online!`);
                         setTimeout(() => setWorldJsonNotice(''), 3200);
                       } catch (err) {
-                        setSwitchLockedNotice(
-                          err instanceof Error ? err.message : 'Falha ao enviar JSON para a nuvem.'
-                        );
+                        setSwitchLockedNotice(formatFirebaseUploadError(err, 'world_online'));
                       } finally {
                         setOnlineWorldUploading(false);
                         if (onlineWorldFileInputRef.current) onlineWorldFileInputRef.current.value = '';

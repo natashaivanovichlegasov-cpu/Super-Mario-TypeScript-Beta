@@ -165,6 +165,8 @@ import {
 } from '../src/game/worldOnline.ts';
 import {
   buildCommunityLevelDocument,
+  estimateFirestoreDocumentBytes,
+  FIRESTORE_SAFE_DOC_BYTES,
   firestoreDocToCommunityLevel,
   levelDataToFirestorePayload,
   COMMUNITY_MAX_BLOCKS,
@@ -175,6 +177,8 @@ import {
   buildTestStandardMidiBytes,
   compileCloudMidiJsonToMidiExecution,
   compileCustomMidiBgmToStandardMidiBytes,
+  MIDI_RICH_MAX_NOTES,
+  parseMidiFileRichBgm,
   parseMidiFileToCustomBgm,
   sanitizeCustomMidiBgm,
 } from '../src/game/midiBgm.ts';
@@ -189,7 +193,8 @@ import {
   downloadAndCompileCloudMidiTrack,
   resolveLevelCloudMidiForExecution,
 } from '../src/game/cloudMidi.ts';
-import { SoundEngine } from '../src/game/audio.ts';
+import { classifyGmInstrumentPatch, SoundEngine } from '../src/game/audio.ts';
+import { formatFirebaseUploadError, OperationType } from '../src/firebase.ts';
 import { CameraSystem } from '../src/game/camera.ts';
 import { EnemySpawnManager } from '../src/game/enemySpawnManager.ts';
 import { AchievementManager } from '../src/game/achievements.ts';
@@ -10132,6 +10137,170 @@ async function main() {
     }
 
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.07.WM.720'));
+  });
+
+  await test('R1.08.UP.MIDI: Serialização compacta de uploads (Comunidade e Burocrata), regras Firestore legadas e formatFirebaseUploadError', () => {
+    // 1. Compactação de content: 'none' na ida e reconstrução na volta
+    const sampleStage = createWorld1_1();
+    sampleStage.floatingPlatforms = [
+      ...(sampleStage.floatingPlatforms ?? []),
+      {
+        x: 320,
+        y: 120,
+        width: Number.NaN,
+        height: 10,
+        axis: 'horizontal',
+        range: Number.POSITIVE_INFINITY,
+        speed: Number.NaN,
+        phase: Number.NaN,
+      },
+    ];
+    const communityPayload = levelDataToFirestorePayload(sampleStage);
+    assert.equal(findNestedArrayPath(communityPayload), null, 'Payload não deve conter arrays aninhados');
+    assert.ok(communityPayload.blocks.length > 0 && communityPayload.blocks.length <= COMMUNITY_MAX_BLOCKS);
+    assert.ok(
+      communityPayload.blocks.some(b => b.content === undefined),
+      'Blocos comuns sem item devem omitir content para economizar bytes no Firestore'
+    );
+    const restoredStage = firestoreDocToCommunityLevel('test-id', {
+      title: 'Teste',
+      description: 'Desc',
+      authorUid: 'u1',
+      authorName: 'Autor',
+      authorPhotoUrl: '',
+      theme: sampleStage.theme,
+      width: sampleStage.width,
+      playsCount: 0,
+      clearsCount: 0,
+      levelPayload: communityPayload,
+    } as Record<string, unknown>);
+    assert.equal(restoredStage.width, sampleStage.width);
+    assert.ok(
+      restoredStage.level.tiles.some(row => row.some(cell => cell && cell.content === 'none')),
+      'firestoreDocToCommunityLevel deve restaurar content="none" quando omitido'
+    );
+    for (const plat of communityPayload.floatingPlatforms ?? []) {
+      assert.equal(Number.isFinite(plat.width), true);
+      assert.equal(Number.isFinite(plat.range), true);
+      assert.equal(Number.isFinite(plat.speed), true);
+      assert.equal(Number.isFinite(plat.phase), true);
+    }
+
+    // 2. Mapas máximos de 720 colunas do Modo World ficam abaixo da margem segura de 950 KB
+    const maxStage = createWorldDesertStage();
+    const worldStageDoc = buildWorldOnlineStageDocData('smw-world-desert', maxStage, {
+      uploadedByUid: 'uid-burocrata',
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
+    });
+    assert.equal(findNestedArrayPath(worldStageDoc), null);
+    assert.ok(
+      estimateFirestoreDocumentBytes(worldStageDoc) < FIRESTORE_SAFE_DOC_BYTES,
+      'Documento World Online maximizado deve ficar abaixo de 950 KB'
+    );
+
+    // 3. Regras do Firestore permitem atualização de documentos World Online legados por burocratas
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    assert.ok(
+      rulesSrc.includes('!existing().keys().hasOnly('),
+      'firestore.rules deve permitir sobrescrever documentos World Online legados com campos antigos'
+    );
+
+    // 4. Formatação clara de erros de upload sem expor PII
+    const permJsonErr = new Error(
+      JSON.stringify({
+        error: 'Missing or insufficient permissions.',
+        operationType: OperationType.WRITE,
+        path: 'world_online_stages/smw-wiki-1-secret',
+        authInfo: { userId: 'uid123', emailMasked: 'bu***@example.com', emailVerified: true },
+      })
+    );
+    const formattedWorldErr = formatFirebaseUploadError(permJsonErr, 'world_online');
+    assert.ok(formattedWorldErr.includes('World Online') && formattedWorldErr.includes('burocrata'));
+
+    const unverifiedErr = new Error(
+      JSON.stringify({
+        error: 'permission-denied',
+        operationType: OperationType.WRITE,
+        path: 'community_levels/lvl1',
+        authInfo: { userId: 'uid123', emailVerified: false },
+      })
+    );
+    assert.ok(formatFirebaseUploadError(unverifiedErr, 'community').includes('e-mail verificado'));
+    assert.ok(formatFirebaseUploadError(new Error('Document exceeds the maximum allowed size 1048576'), 'community').includes('1 MB'));
+  });
+
+  await test('R1.08.UP.MIDI: Parser MIDI avançado (Program Change, Canal 9 bateria, Pan CC10, Sustain CC64) e classificação GM', () => {
+    // Monta SMF Format 0 com Program Change (Piano 0 e Strings 48), Pan CC10, Sustain Pedal CC64 e Bateria Canal 9
+    const vlq = (v: number): number[] => {
+      const out: number[] = [v & 0x7f];
+      let rem = v >> 7;
+      while (rem > 0) {
+        out.unshift((rem & 0x7f) | 0x80);
+        rem >>= 7;
+      }
+      return out;
+    };
+    const trackEvents: number[] = [
+      // Tempo 120 BPM (500000 us)
+      0x00, 0xff, 0x51, 0x03, 0x07, 0xa1, 0x20,
+      // Ch 0: Program 48 (Strings), Pan CC10 = 96 (+0.5)
+      0x00, 0xc0, 48,
+      0x00, 0xb0, 10, 96,
+      // Ch 0: Sustain Pedal ON (CC64 = 127)
+      0x00, 0xb0, 64, 127,
+      // Ch 0: Note On C5 (72) vel 100
+      0x00, 0x90, 72, 100,
+      // Ch 9: Percussion Note On Kick (36) vel 110 at +240 ticks
+      ...vlq(240), 0x99, 36, 110,
+      // Ch 0: Note Off C5 at +240 ticks (tick 480) - deve ser estendido pelo pedal até tick 960
+      ...vlq(240), 0x80, 72, 0,
+      // Ch 9: Percussion Note Off Kick at tick 480
+      0x00, 0x89, 36, 0,
+      // Ch 0: Sustain Pedal OFF (CC64 = 0) at +480 ticks (tick 960 = 1.0s)
+      ...vlq(480), 0xb0, 64, 0,
+      // End of Track
+      0x00, 0xff, 0x2f, 0x00,
+    ];
+    const smf = new Uint8Array(14 + 8 + trackEvents.length);
+    smf.set([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0], 0); // TPQ = 480
+    smf.set([0x4d, 0x54, 0x72, 0x6b], 14);
+    const len = trackEvents.length;
+    smf[18] = (len >>> 24) & 0xff;
+    smf[19] = (len >>> 16) & 0xff;
+    smf[20] = (len >>> 8) & 0xff;
+    smf[21] = len & 0xff;
+    smf.set(trackEvents, 22);
+
+    const parsedRich = parseMidiFileRichBgm(smf, 'poly_test.mid');
+    assert.equal(MIDI_RICH_MAX_NOTES, 6000);
+    const stringNote = parsedRich.notes.find(n => n.r !== 3 && n.m === 72);
+    const drumNote = parsedRich.notes.find(n => n.r === 3 && n.m === 36);
+    assert.ok(stringNote, 'Nota melódica deve estar presente');
+    assert.ok(drumNote, 'Bateria do canal 9 (r=3) deve ser preservada');
+    assert.equal(stringNote!.p, 48, 'Program Change 48 (Strings) deve ser preservado');
+    assert.ok(stringNote!.d >= 0.9, `Pedal de Sustain CC64 deve segurar a nota (~1.0s, obtido ${stringNote!.d}s)`);
+    assert.ok(typeof stringNote!.pan === 'number' && stringNote!.pan > 0.3, 'Pan estéreos CC10 devem ser preservados');
+
+    // Round-trip compilação -> parse mantém canal 9 e programas GM
+    const recompiledBytes = compileCustomMidiBgmToStandardMidiBytes(parsedRich);
+    const reparsed = parseMidiFileToCustomBgm(recompiledBytes, 'roundtrip.mid');
+    assert.ok(reparsed.notes.some(n => n.r === 3 && n.m === 36), 'Round-trip deve preservar percussão canal 9');
+    assert.ok(reparsed.notes.some(n => n.r !== 3 && n.p === 48), 'Round-trip deve preservar programa GM 48');
+
+    // Classificação GM de famílias timbrais
+    assert.equal(classifyGmInstrumentPatch(0, 0), 'piano');
+    assert.equal(classifyGmInstrumentPatch(11, 2), 'bell_fm');
+    assert.equal(classifyGmInstrumentPatch(19, 2), 'organ');
+    assert.equal(classifyGmInstrumentPatch(25, 2), 'pluck');
+    assert.equal(classifyGmInstrumentPatch(34, 1), 'bass');
+    assert.equal(classifyGmInstrumentPatch(48, 2), 'strings_pad');
+    assert.equal(classifyGmInstrumentPatch(60, 0), 'brass_reed');
+    assert.equal(classifyGmInstrumentPatch(73, 0), 'flute_pipe');
+    assert.equal(classifyGmInstrumentPatch(81, 0), 'synth_lead');
+    assert.equal(classifyGmInstrumentPatch(0, 3), 'drums');
+
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.08.UP.MIDI'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

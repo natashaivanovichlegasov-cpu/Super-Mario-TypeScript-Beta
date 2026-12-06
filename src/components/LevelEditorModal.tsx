@@ -77,7 +77,12 @@ import {
   PanelLeftOpen,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
-import { signInWithGoogle, signOutGoogle, subscribeAuth } from '../firebase.ts';
+import {
+  formatFirebaseUploadError,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeAuth,
+} from '../firebase.ts';
 import {
   COMMUNITY_DESC_MAX_LEN,
   COMMUNITY_TITLE_MAX_LEN,
@@ -6333,9 +6338,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         `MIDI "${uploaded.title}" enviado à nuvem em JSON (${uploaded.notesCount} notas) e vinculado a esta fase!`
                       );
                     } catch (err) {
-                      notifyError(
-                        err instanceof Error ? err.message : 'Falha ao enviar MIDI para a nuvem.'
-                      );
+                      notifyError(formatFirebaseUploadError(err, 'midi'));
                     } finally {
                       setCloudMidiBusy(false);
                       if (cloudMidiUploadInputRef.current) {
@@ -6372,9 +6375,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         );
                         notify(`MIDI "${uploaded.title}" publicada na nuvem (JSON) e selecionada!`);
                       } catch (err) {
-                        notifyError(
-                          err instanceof Error ? err.message : 'Falha ao publicar MIDI local na nuvem.'
-                        );
+                        notifyError(formatFirebaseUploadError(err, 'midi'));
                       } finally {
                         setCloudMidiBusy(false);
                       }
@@ -10165,6 +10166,8 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         setCloudError('');
                         try {
                           await signInWithGoogle();
+                          const ok = await checkIsBureaucrat();
+                          setIsBureaucrat(ok);
                         } catch (err) {
                           setCloudError(err instanceof Error ? err.message : 'Falha no login Google.');
                         } finally {
@@ -10231,7 +10234,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       setCloudSuccess(`Fase "${record.title}" publicada no Firebase!`);
                       notify(`Fase "${record.title}" publicada na nuvem!`);
                     } catch (err) {
-                      setCloudError(err instanceof Error ? err.message : 'Erro ao enviar fase para a nuvem.');
+                      setCloudError(formatFirebaseUploadError(err, 'community'));
                     } finally {
                       setCloudBusy(false);
                     }
@@ -10275,7 +10278,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       setCloudSuccess(`Arquivo JSON "${record.title}" publicado no Firebase!`);
                       notify(`JSON "${record.title}" publicado na nuvem!`);
                     } catch (err) {
-                      setCloudError(err instanceof Error ? err.message : 'Erro ao enviar JSON.');
+                      setCloudError(formatFirebaseUploadError(err, 'community'));
                     } finally {
                       setCloudBusy(false);
                       if (cloudFileInputRef.current) cloudFileInputRef.current.value = '';
@@ -10390,7 +10393,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                             setCloudSuccess(`Mapa oficial "${key}" publicado no World Online!`);
                             notify(`World Online: "${key}" enviado!`);
                           } catch (err) {
-                            setCloudError(err instanceof Error ? err.message : 'Erro ao enviar para World Online.');
+                            setCloudError(formatFirebaseUploadError(err, 'world_online'));
                           } finally {
                             setCloudBusy(false);
                           }
@@ -10440,7 +10443,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                             setCloudSuccess(`Arquivo "${file.name}" publicado em "${key}" no World Online!`);
                             notify(`World Online: "${key}" enviado via JSON!`);
                           } catch (err) {
-                            setCloudError(err instanceof Error ? err.message : 'Erro ao enviar JSON para World Online.');
+                            setCloudError(formatFirebaseUploadError(err, 'world_online'));
                           } finally {
                             setCloudBusy(false);
                             if (worldOnlineFileInputRef.current) worldOnlineFileInputRef.current.value = '';

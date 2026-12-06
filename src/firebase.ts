@@ -80,6 +80,66 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFirebaseUploadError(
+  error: unknown,
+  scope: 'community' | 'world_online' | 'midi' = 'community'
+): string {
+  const rawMessage = error instanceof Error ? error.message : String(error ?? '');
+  if (!rawMessage.trim()) {
+    return 'Falha inesperada ao enviar dados para a nuvem.';
+  }
+
+  let parsed: Partial<FirestoreErrorInfo> | null = null;
+  if (rawMessage.trim().startsWith('{')) {
+    try {
+      parsed = JSON.parse(rawMessage) as Partial<FirestoreErrorInfo>;
+    } catch {
+      parsed = null;
+    }
+  }
+
+  const coreMsg = (parsed?.error || rawMessage).trim();
+  const lower = coreMsg.toLowerCase();
+
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied')) {
+    if (parsed?.authInfo?.emailVerified === false) {
+      return 'Sua conta Google precisa estar com e-mail verificado para publicar na nuvem.';
+    }
+    if (!parsed?.authInfo?.userId && rawMessage.includes('authInfo')) {
+      return 'Sessão Google expirada ou desconectada. Faça login novamente antes de enviar.';
+    }
+    if (scope === 'world_online') {
+      return 'Permissão negada no World Online: confirme que está conectado com uma conta de burocrata verificada ou tente reenviar.';
+    }
+    if (scope === 'midi') {
+      return 'Permissão negada ao salvar MIDI na nuvem: verifique seu login Google e tente novamente.';
+    }
+    return 'Permissão negada pelo Firestore ao enviar o mapa: verifique seu login Google (e-mail verificado) e os dados da fase.';
+  }
+
+  if (
+    lower.includes('exceeds the maximum allowed size') ||
+    lower.includes('1048576') ||
+    lower.includes('document size')
+  ) {
+    return 'O mapa ultrapassou o limite de ~1 MB do documento Firestore. Reduza o número de blocos ou notas MIDI.';
+  }
+
+  if (lower.includes('resource-exhausted') || lower.includes('quota')) {
+    return 'Cota temporária do Firebase atingida. Aguarde alguns instantes e tente novamente.';
+  }
+
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return 'Sem conexão estável com o Firebase no momento. Verifique sua internet e tente novamente.';
+  }
+
+  if (lower.includes('invalid-argument') || lower.includes('nested arrays')) {
+    return 'Estrutura inválida no mapa para envio ao Firestore. Valide o JSON da fase e tente novamente.';
+  }
+
+  return coreMsg;
+}
+
 // Validate connection to Firestore on boot
 async function testConnection() {
   try {

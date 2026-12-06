@@ -5,6 +5,7 @@
 
 import {
   doc,
+  getDoc,
   getDocFromServer,
   serverTimestamp,
   setDoc,
@@ -12,9 +13,15 @@ import {
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase.ts';
 import {
-  levelDataToFirestorePayload,
+  estimateFirestoreDocumentBytes,
+  findNestedArrayPath,
+  FIRESTORE_SAFE_DOC_BYTES,
   firestoreDocToCommunityLevel,
+  isPlainObject,
+  levelDataToFirestorePayload,
+  stripUndefinedDeep,
 } from './communityLevels.ts';
+export { findNestedArrayPath, isPlainObject, stripUndefinedDeep };
 import {
   cloneLevelData,
   createSecretVault,
@@ -121,30 +128,14 @@ function timestampToMs(val: unknown): number {
   return 0;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
-}
-
-/**
- * Recursively removes undefined fields from plain objects/arrays before writing to Firestore
- * while preserving Firestore sentinel values (serverTimestamp / FieldValue) and Timestamp instances.
- */
-export function stripUndefinedDeep<T>(value: T): T {
-  if (Array.isArray(value)) {
-    return value.map(item => stripUndefinedDeep(item)) as unknown as T;
-  }
-  if (isPlainObject(value)) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(value)) {
-      if (v !== undefined) {
-        out[k] = stripUndefinedDeep(v);
-      }
-    }
-    return out as T;
-  }
-  return value;
+function isTimestampLike(val: unknown): boolean {
+  if (val instanceof Timestamp) return true;
+  return Boolean(
+    val &&
+      typeof val === 'object' &&
+      'toMillis' in val &&
+      typeof (val as { toMillis?: unknown }).toMillis === 'function'
+  );
 }
 
 export interface FirestorePointMap {
@@ -195,31 +186,6 @@ export function serializeWorldPathsForFirestore(
       ? { eventId: seg.eventId }
       : {}),
   }));
-}
-
-/**
- * Detects any direct nested array (Array inside Array) which Firestore rejects on write.
- */
-export function findNestedArrayPath(
-  value: unknown,
-  currentPath: string = 'root',
-  insideArray: boolean = false
-): string | null {
-  if (Array.isArray(value)) {
-    if (insideArray) return currentPath;
-    for (let i = 0; i < value.length; i++) {
-      const nested = findNestedArrayPath(value[i], `${currentPath}[${i}]`, true);
-      if (nested) return nested;
-    }
-    return null;
-  }
-  if (value && typeof value === 'object') {
-    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      const nested = findNestedArrayPath(v, `${currentPath}.${k}`, false);
-      if (nested) return nested;
-    }
-  }
-  return null;
 }
 
 export function buildWorldOnlineWorldDocData(
@@ -778,15 +744,23 @@ export async function uploadWorldOnlineStage(
   if (!user) {
     throw new Error('Faça login com Google antes de enviar mapas para o World Online.');
   }
+  if (user.emailVerified === false) {
+    throw new Error('Sua conta Google precisa estar com e-mail verificado para enviar mapas do World Online.');
+  }
   const mapKey = normalizeWorldOnlineKey(mapKeyRaw);
   const path = `${WORLD_ONLINE_STAGES_COLLECTION}/${mapKey}`;
 
   const docRef = doc(db, WORLD_ONLINE_STAGES_COLLECTION, mapKey);
   let existingCreatedAt: unknown = serverTimestamp();
   try {
-    const existingSnap = await getDocFromServer(docRef);
+    let existingSnap;
+    try {
+      existingSnap = await getDocFromServer(docRef);
+    } catch {
+      existingSnap = await getDoc(docRef);
+    }
     const existingCreated = existingSnap.exists() ? existingSnap.data()?.createdAt : undefined;
-    if (existingCreated instanceof Timestamp) {
+    if (isTimestampLike(existingCreated)) {
       existingCreatedAt = existingCreated;
     }
   } catch {
@@ -803,6 +777,16 @@ export async function uploadWorldOnlineStage(
   const nestedArrayPath = findNestedArrayPath(docData);
   if (nestedArrayPath) {
     throw new Error(`Payload inválido para Firestore (array aninhado em ${nestedArrayPath}).`);
+  }
+  const stageDocBytes = estimateFirestoreDocumentBytes({
+    ...docData,
+    createdAt: 0,
+    updatedAt: 0,
+  });
+  if (stageDocBytes > FIRESTORE_SAFE_DOC_BYTES) {
+    throw new Error(
+      `O mapa "${mapKey}" gerou ${Math.round(stageDocBytes / 1024)} KB e excedeu o limite seguro do Firestore (~950 KB). Reduza blocos ou notas MIDI.`
+    );
   }
 
   try {
@@ -937,6 +921,9 @@ export async function uploadWorldOnlineWorld(
   if (!user) {
     throw new Error('Faça login com Google antes de enviar mapas de mundo para o World Online.');
   }
+  if (user.emailVerified === false) {
+    throw new Error('Sua conta Google precisa estar com e-mail verificado para enviar mundos do World Online.');
+  }
   const worldKey = normalizeWorldOnlineKey(worldKeyRaw || islandInput.id);
   const path = `${WORLD_ONLINE_WORLDS_COLLECTION}/${worldKey}`;
 
@@ -944,7 +931,12 @@ export async function uploadWorldOnlineWorld(
   let existingId = worldKey;
   let existingCreatedAt: unknown = serverTimestamp();
   try {
-    const existingSnap = await getDocFromServer(docRef);
+    let existingSnap;
+    try {
+      existingSnap = await getDocFromServer(docRef);
+    } catch {
+      existingSnap = await getDoc(docRef);
+    }
     if (existingSnap.exists()) {
       const existingData = existingSnap.data();
       if (
@@ -953,7 +945,7 @@ export async function uploadWorldOnlineWorld(
       ) {
         existingId = existingData.id.trim();
       }
-      if (existingData?.createdAt instanceof Timestamp) {
+      if (isTimestampLike(existingData?.createdAt)) {
         existingCreatedAt = existingData.createdAt;
       }
     }
@@ -972,6 +964,16 @@ export async function uploadWorldOnlineWorld(
   const nestedArrayPath = findNestedArrayPath(docData);
   if (nestedArrayPath) {
     throw new Error(`Payload inválido para Firestore (array aninhado em ${nestedArrayPath}).`);
+  }
+  const worldDocBytes = estimateFirestoreDocumentBytes({
+    ...docData,
+    createdAt: 0,
+    updatedAt: 0,
+  });
+  if (worldDocBytes > FIRESTORE_SAFE_DOC_BYTES) {
+    throw new Error(
+      `O mapa de mundo "${worldKey}" excedeu o limite seguro do Firestore (~950 KB).`
+    );
   }
 
   try {

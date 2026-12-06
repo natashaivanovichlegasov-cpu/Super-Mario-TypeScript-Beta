@@ -75,6 +75,7 @@ export const COMMUNITY_MAX_WARPS = 24;
 export const COMMUNITY_MAX_KEYHOLES = 12;
 export const COMMUNITY_MAX_CARRYABLES = 20;
 export const COMMUNITY_MAX_YOSHIS = 12;
+export const FIRESTORE_SAFE_DOC_BYTES = 950_000;
 
 const THEME_DEFAULT_BG: Record<LevelData['theme'], string> = {
   overworld: '#5c94fc',
@@ -96,7 +97,7 @@ export interface CommunityLevelBlock {
   x: number;
   y: number;
   type: TileType;
-  content: ItemContent;
+  content?: ItemContent;
   coinsLeft?: number;
   invisible?: boolean;
   message?: string;
@@ -198,10 +199,80 @@ function timestampToMs(val: unknown): number {
   return 0;
 }
 
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * Recursively removes undefined fields from plain objects/arrays before writing to Firestore
+ * while preserving Firestore sentinel values (serverTimestamp / FieldValue) and Timestamp instances.
+ */
+export function stripUndefinedDeep<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map(item => stripUndefinedDeep(item)) as unknown as T;
+  }
+  if (isPlainObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
+/**
+ * Detects any direct nested array (Array inside Array) which Firestore rejects on write.
+ */
+export function findNestedArrayPath(
+  value: unknown,
+  currentPath: string = 'root',
+  insideArray: boolean = false
+): string | null {
+  if (Array.isArray(value)) {
+    if (insideArray) return currentPath;
+    for (let i = 0; i < value.length; i++) {
+      const nested = findNestedArrayPath(value[i], `${currentPath}[${i}]`, true);
+      if (nested) return nested;
+    }
+    return null;
+  }
+  if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const nested = findNestedArrayPath(v, `${currentPath}.${k}`, false);
+      if (nested) return nested;
+    }
+  }
+  return null;
+}
+
+export function estimateFirestoreDocumentBytes(value: unknown): number {
+  try {
+    const json = JSON.stringify(value);
+    if (!json) return 0;
+    if (typeof TextEncoder !== 'undefined') {
+      return new TextEncoder().encode(json).byteLength;
+    }
+    return json.length * 2;
+  } catch {
+    return 0;
+  }
+}
+
 export function generateCommunityLevelDocId(seedPrefix: string = 'lvl'): string {
   const cleanPrefix = seedPrefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 12) || 'lvl';
   const rand = Math.random().toString(36).slice(2, 8);
   return `${cleanPrefix}_${Date.now()}_${rand}`;
+}
+
+function round2(value: unknown, fallback: number = 0): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Number(num.toFixed(2));
 }
 
 export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPayload {
@@ -219,8 +290,10 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
         x,
         y,
         type: tile.type,
-        content: tile.content || 'none',
       };
+      if (tile.content && tile.content !== 'none') {
+        block.content = tile.content;
+      }
       if (typeof tile.coinsLeft === 'number' && Number.isFinite(tile.coinsLeft) && tile.coinsLeft > 0) {
         block.coinsLeft = Math.floor(tile.coinsLeft);
       }
@@ -239,38 +312,38 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
 
   const enemies = (sanitized.enemies ?? []).slice(0, COMMUNITY_MAX_ENEMIES).map(e => ({
     type: e.type,
-    x: Number(e.x.toFixed(2)),
-    y: Number(e.y.toFixed(2)),
+    x: round2(e.x, 0),
+    y: round2(e.y, 0),
   }));
 
   const coins = (sanitized.coins ?? []).slice(0, COMMUNITY_MAX_COINS).map(c => ({
-    x: Number(c.x.toFixed(2)),
-    y: Number(c.y.toFixed(2)),
+    x: round2(c.x, 0),
+    y: round2(c.y, 0),
   }));
 
   const wCoins = (sanitized.wCoins ?? []).slice(0, COMMUNITY_MAX_WCOINS).map(w => ({
-    x: Number(w.x.toFixed(2)),
-    y: Number(w.y.toFixed(2)),
+    x: round2(w.x, 0),
+    y: round2(w.y, 0),
   }));
 
   const floatingPlatforms: FloatingPlatformSpec[] = (sanitized.floatingPlatforms ?? [])
     .slice(0, COMMUNITY_MAX_PLATFORMS)
     .map(fp => ({
-      x: Number(fp.x.toFixed(2)),
-      y: Number(fp.y.toFixed(2)),
-      width: fp.width,
-      height: fp.height ?? 10,
-      axis: fp.axis,
-      range: fp.range,
-      speed: fp.speed,
-      phase: fp.phase ?? 0,
+      x: round2(fp.x, 0),
+      y: round2(fp.y, 120),
+      width: Math.max(16, Math.round(clampNum(Number(fp.width ?? 48), 16, 256, 48))),
+      height: Math.max(6, Math.round(clampNum(Number(fp.height ?? 10), 6, 48, 10))),
+      axis: fp.axis === 'horizontal' ? 'horizontal' : 'vertical',
+      range: clampNum(Number(fp.range ?? 32), 0, 512, 32),
+      speed: clampNum(Number(fp.speed ?? 1), 0, 10, 1),
+      phase: clampNum(Number(fp.phase ?? 0), 0, Math.PI * 4, 0),
     }));
 
   const checkpoints = (sanitized.checkpoints ?? []).slice(0, COMMUNITY_MAX_CHECKPOINTS).map(cp => ({
-    x: Number(cp.x.toFixed(2)),
+    x: round2(cp.x, 0),
     respawnPos: {
-      x: Number(cp.respawnPos.x.toFixed(2)),
-      y: Number(cp.respawnPos.y.toFixed(2)),
+      x: round2(cp.respawnPos?.x, round2(cp.x, 0)),
+      y: round2(cp.respawnPos?.y, 192),
     },
     visible: cp.visible !== false,
   }));
@@ -310,19 +383,19 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
   });
 
   const keyholes = (sanitized.keyholes ?? []).slice(0, COMMUNITY_MAX_KEYHOLES).map(k => ({
-    x: Number(k.x.toFixed(2)),
-    y: Number(k.y.toFixed(2)),
+    x: round2(k.x, 0),
+    y: round2(k.y, 0),
   }));
 
   const carryables = (sanitized.carryables ?? []).slice(0, COMMUNITY_MAX_CARRYABLES).map(c => ({
     kind: c.kind,
-    x: Number(c.x.toFixed(2)),
-    y: Number(c.y.toFixed(2)),
+    x: round2(c.x, 0),
+    y: round2(c.y, 0),
   }));
 
   const yoshis = (sanitized.yoshis ?? []).slice(0, COMMUNITY_MAX_YOSHIS).map(y => ({
-    x: Number(y.x.toFixed(2)),
-    y: Number(y.y.toFixed(2)),
+    x: round2(y.x, 0),
+    y: round2(y.y, 0),
   }));
 
   const secondaryEntrances = normalizeSecondaryEntrances(
@@ -331,7 +404,7 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
     sanitized.height
   );
 
-  return {
+  return stripUndefinedDeep({
     blocks,
     enemies,
     coins,
@@ -343,7 +416,7 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
     carryables,
     yoshis,
     ...(secondaryEntrances && secondaryEntrances.length > 0 ? { secondaryEntrances } : {}),
-  };
+  });
 }
 
 export function buildCommunityLevelDocument(
@@ -786,38 +859,57 @@ export async function uploadLevelToFirebase(
   if (!user) {
     throw new Error('Faça login com sua conta Google antes de enviar fases para a nuvem.');
   }
+  if (user.emailVerified === false) {
+    throw new Error('Sua conta Google precisa estar com e-mail verificado para publicar fases na nuvem.');
+  }
 
   const preparedInput = cloneLevelData(level);
   if (options?.titleOverride && options.titleOverride.trim()) {
     preparedInput.name = options.titleOverride.trim().toUpperCase().slice(0, COMMUNITY_TITLE_MAX_LEN);
   }
   const sanitized = sanitizeCustomLevelEntities(preparedInput).level;
-  if (!hasValidStageGoal(sanitized)) {
+  const hasWarpExit = (sanitized.pipeWarps ?? []).some(
+    pw => Boolean(pw.toLevel?.trim() || pw.targetHex?.trim())
+  );
+  if (!hasValidStageGoal(sanitized) && !hasWarpExit) {
     throw new Error(
-      'A fase precisa de um objetivo de fim (Bandeira, Castelo/Machado, Fechadura ou Saída) antes de ser publicada na nuvem.'
+      'A fase precisa de um objetivo de fim (Bandeira, Castelo/Machado, Fechadura, Saída ou Cano/Porta de saída) antes de ser publicada na nuvem.'
     );
   }
 
   const levelId = generateCommunityLevelDocId('lvl');
   const docPath = `${COMMUNITY_LEVELS_COLLECTION}/${levelId}`;
-  const payload = buildCommunityLevelDocument(
-    sanitized,
-    {
-      uid: user.uid,
-      displayName: getSafePublicDisplayName({
-        displayName: user.displayName,
-        fallback: 'Jogador',
-        maxLength: COMMUNITY_AUTHOR_MAX_LEN,
-      }),
-      photoUrl: getSafePublicPhotoUrl(user.photoURL),
-    },
-    {
-      levelId,
-      description: options?.description || '',
-      playsCount: 0,
-      clearsCount: 0,
-    }
+  const payload = stripUndefinedDeep(
+    buildCommunityLevelDocument(
+      sanitized,
+      {
+        uid: user.uid,
+        displayName: getSafePublicDisplayName({
+          displayName: user.displayName,
+          fallback: 'Jogador',
+          maxLength: COMMUNITY_AUTHOR_MAX_LEN,
+        }),
+        photoUrl: getSafePublicPhotoUrl(user.photoURL),
+      },
+      {
+        levelId,
+        description: options?.description || '',
+        playsCount: 0,
+        clearsCount: 0,
+      }
+    )
   );
+
+  const nestedArrayPath = findNestedArrayPath(payload);
+  if (nestedArrayPath) {
+    throw new Error(`Payload inválido para Firestore (array aninhado em ${nestedArrayPath}).`);
+  }
+  const docBytes = estimateFirestoreDocumentBytes(payload);
+  if (docBytes > FIRESTORE_SAFE_DOC_BYTES) {
+    throw new Error(
+      `A fase gerou ${Math.round(docBytes / 1024)} KB e excedeu o limite seguro do Firestore (~950 KB). Reduza blocos ou notas MIDI.`
+    );
+  }
 
   try {
     await setDoc(doc(db, COMMUNITY_LEVELS_COLLECTION, levelId), {

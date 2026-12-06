@@ -25,6 +25,18 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.08.UP.MIDI',
+    version: 'R1.08.UP.MIDI',
+    label: 'Correção & Áudio · Uploads na Nuvem Blindados + Sintetizador MIDI Polifônico',
+    title: 'Envio de Mapas (Comunidade & Burocrata) Corrigido e Reprodutor MIDI Multi-Timbral',
+    isFix: true,
+    items: [
+      'Uploads para a Comunidade e World Online corrigidos: regras do Firestore permitem atualizar registros legados por burocratas verificados, compactação de blocos omitindo atributos padrão (sem ultrapassar 1 MB), suporte a saídas por cano e mensagens de erro claras em português.',
+      'Reprodutor MIDI aprimorado: parser compatível com Program Change (General MIDI), bateria dedicada no canal 9, Pedal de Sustain (CC 64), Panorâmica Estéreo (CC 10), Volume/Expressão (CC 7/11), Pitch Bend e orçamento expandido para até 6.000 notas em trilhas locais.',
+      'Sintetizador Web Audio multi-timbral com 10 famílias de instrumentos (piano, sino FM, órgão, cordas dedilhadas, baixo, pad de cordas, metais/palhetas, flauta, synth lead e bateria sintetizada), palco estéreo, reverb de sala procedural e compressor master anti-clipping.',
+    ],
+  },
+  {
     uid: 'R1.07.WM.720',
     version: 'R1.07.WM.720',
     label: 'Expansão · Todos os Mapas do Modo World em Largura Máxima (45 Telas) + Novos Inimigos',

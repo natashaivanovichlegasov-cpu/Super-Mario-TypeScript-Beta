@@ -607,6 +607,16 @@ service cloud.firestore {
           !('mapKey' in existing())
           || !('createdAt' in existing())
           || !(existing().createdAt is timestamp)
+          || !existing().keys().hasOnly([
+            'mapKey', 'sourceFilename', 'title', 'theme', 'width', 'height',
+            'bgColor', 'bgColorTop', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
+            'useBonusBackdrop', 'lowGravity', 'lockLeftScroll', 'autoScroll', 'windMode',
+            'slipperyFloor', 'darknessMode', 'bgParallaxMode', 'isWaterLevel', 'noTimeLimit',
+            'hexId', 'entryType', 'entryPipeDir', 'entryFacing', 'marioStart', 'flagX', 'castleX',
+            'dryFinishStartX', 'smwNodeId', 'smwWorldName', 'bossName',
+            'biomeLabel', 'entryConditions', 'customMidiBgm', 'cloudMidiTrackId', 'cloudMidiTrackName',
+            'isFinalCastle', 'uploadedByUid', 'levelPayload', 'createdAt', 'updatedAt'
+          ])
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'sourceFilename', 'title', 'theme', 'width', 'height',
             'bgColor', 'bgColorTop', 'musicTrack', 'timeLimit', 'enemySpeedMultiplier',
@@ -645,6 +655,11 @@ service cloud.firestore {
           !('worldKey' in existing())
           || !('createdAt' in existing())
           || !(existing().createdAt is timestamp)
+          || !existing().keys().hasOnly([
+            'worldKey', 'id', 'number', 'worldType', 'parentWorldId', 'subworldId',
+            'overworldGrid', 'name', 'subtitle', 'playable', 'boardPalette', 'introStory',
+            'nodes', 'paths', 'decorations', 'sourceFilename', 'uploadedByUid', 'createdAt', 'updatedAt'
+          ])
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'number', 'worldType', 'parentWorldId', 'subworldId',
             'overworldGrid', 'name', 'subtitle', 'playable', 'boardPalette', 'introStory',

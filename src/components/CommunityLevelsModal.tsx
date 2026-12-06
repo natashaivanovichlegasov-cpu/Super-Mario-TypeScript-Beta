@@ -23,7 +23,12 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { signInWithGoogle, signOutGoogle, subscribeAuth } from '../firebase.ts';
+import {
+  formatFirebaseUploadError,
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeAuth,
+} from '../firebase.ts';
 import {
   COMMUNITY_DESC_MAX_LEN,
   COMMUNITY_TITLE_MAX_LEN,
@@ -250,7 +255,7 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
       setJsonDescInput('');
       setStatusMsg(`Fase "${record.title}" publicada na nuvem Firebase com sucesso!`);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Falha ao publicar arquivo JSON na nuvem.');
+      setErrorMsg(formatFirebaseUploadError(err, 'community'));
     } finally {
       setUploadingJson(false);
       if (jsonInputRef.current) jsonInputRef.current.value = '';
@@ -280,7 +285,7 @@ export const CommunityLevelsModal: React.FC<CommunityLevelsModalProps> = ({
       setPendingDeleteId(null);
       setStatusMsg('Fase removida da nuvem.');
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Erro ao excluir fase.');
+      setErrorMsg(formatFirebaseUploadError(err, 'community'));
     } finally {
       setDeletingId(null);
     }

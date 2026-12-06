@@ -149,13 +149,25 @@ export function buildCloudMidiTrackDocument(
     fallback: 'Jogador',
     maxLength: CLOUD_MIDI_OWNER_NAME_MAX_LEN,
   });
-  const notes = cleanBgm.notes.slice(0, MIDI_MAX_NOTES).map(n => ({
-    t: Number(Math.max(0, Math.min(MIDI_MAX_DURATION_SEC, n.t)).toFixed(3)),
-    d: Number(Math.max(0.04, Math.min(8, n.d)).toFixed(3)),
-    m: Math.max(12, Math.min(108, Math.round(n.m))),
-    v: Number(Math.max(0.15, Math.min(1, n.v)).toFixed(2)),
-    r: (n.r === 1 ? 1 : n.r === 2 ? 2 : 0) as 0 | 1 | 2,
-  }));
+  const notes: MidiBgmNote[] = cleanBgm.notes.slice(0, MIDI_MAX_NOTES).map(n => {
+    const note: MidiBgmNote = {
+      t: Number(Math.max(0, Math.min(MIDI_MAX_DURATION_SEC, n.t)).toFixed(3)),
+      d: Number(Math.max(0.04, Math.min(8, n.d)).toFixed(3)),
+      m: Math.max(12, Math.min(108, Math.round(n.m))),
+      v: Number(Math.max(0.15, Math.min(1, n.v)).toFixed(2)),
+      r: (n.r === 3 ? 3 : n.r === 1 ? 1 : n.r === 2 ? 2 : 0) as 0 | 1 | 2 | 3,
+    };
+    if (note.r !== 3 && typeof n.p === 'number' && Number.isFinite(n.p) && n.p > 0) {
+      note.p = Math.max(0, Math.min(127, Math.round(n.p)));
+    }
+    if (typeof n.pan === 'number' && Number.isFinite(n.pan) && Math.abs(n.pan) >= 0.05) {
+      note.pan = Number(Math.max(-1, Math.min(1, n.pan)).toFixed(2));
+    }
+    if (note.r !== 3 && typeof n.bend === 'number' && Number.isFinite(n.bend) && Math.abs(n.bend) >= 0.05) {
+      note.bend = Number(Math.max(-12, Math.min(12, n.bend)).toFixed(2));
+    }
+    return note;
+  });
 
   return {
     trackId: options.trackId,
@@ -209,6 +221,9 @@ export async function uploadCustomMidiJsonToCloud(
   const user = auth.currentUser;
   if (!user) {
     throw new Error('Faça login com sua conta Google antes de enviar arquivos MIDI para a nuvem.');
+  }
+  if (user.emailVerified === false) {
+    throw new Error('Sua conta Google precisa estar com e-mail verificado para enviar trilhas MIDI na nuvem.');
   }
   const trackId = generateCloudMidiTrackId(options?.titleOverride || bgm.name || 'midi');
   const path = `${CLOUD_MIDI_COLLECTION}/${trackId}`;

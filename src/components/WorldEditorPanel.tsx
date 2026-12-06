@@ -79,6 +79,7 @@ import {
   subscribePublishedCloudMidiTracks,
 } from '../game/cloudMidi.ts';
 import { Smb3WorldBoardSvg } from './Smb3WorldBoardSvg.tsx';
+import { formatFirebaseUploadError } from '../firebase.ts';
 
 export type WorldEditorTool =
   | 'select'
@@ -1037,9 +1038,7 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                   await onUploadWorldOnlineWorld(activeIsland.id, activeIsland);
                   notify(`Mapa "${activeIsland.name}" enviado para o World Online (Firebase)!`);
                 } catch (err) {
-                  notifyError(
-                    err instanceof Error ? err.message : 'Falha ao enviar mundo para o World Online.'
-                  );
+                  notifyError(formatFirebaseUploadError(err, 'world_online'));
                 } finally {
                   setUploadingWorldOnline(false);
                 }

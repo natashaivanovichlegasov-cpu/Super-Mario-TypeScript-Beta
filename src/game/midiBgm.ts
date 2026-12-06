@@ -1,6 +1,7 @@
 /**
- * Standard MIDI File (.mid / .midi) parser & lightweight retro BGM converter (Beta / Experimental).
- * Parses SMF Format 0 / 1 / 2 binary buffers into a compact, loopable Web Audio note sequence.
+ * Standard MIDI File (.mid / .midi) parser & multi-timbral Web Audio BGM compiler.
+ * Parses SMF Format 0 / 1 / 2 binary buffers with full GM Program Change, Channel Volume/Expression,
+ * Stereo Pan, Sustain Pedal (CC 64), Pitch Bend, and Channel 9 Percussion Drums.
  */
 
 export interface MidiBgmNote {
@@ -12,8 +13,14 @@ export interface MidiBgmNote {
   m: number;
   /** Normalized velocity (0.15..1.0) */
   v: number;
-  /** Voice role: 0 = lead (square), 1 = bass (triangle), 2 = harmony (pulse/triangle) */
-  r: 0 | 1 | 2;
+  /** Voice role: 0 = lead, 1 = bass, 2 = harmony, 3 = percussion (GM ch 9) */
+  r: 0 | 1 | 2 | 3;
+  /** Optional General MIDI program number (0..127) */
+  p?: number;
+  /** Optional stereo pan (-1.0 left .. +1.0 right) */
+  pan?: number;
+  /** Optional pitch bend in semitones (-12..+12) */
+  bend?: number;
 }
 
 export interface CustomMidiBgm {
@@ -26,6 +33,7 @@ export interface CustomMidiBgm {
 
 export const MIDI_MAX_FILE_BYTES = 512 * 1024; // 512 KB cap
 export const MIDI_MAX_NOTES = 1800;
+export const MIDI_RICH_MAX_NOTES = 6000;
 export const MIDI_MAX_DURATION_SEC = 240;
 
 interface TempoSegment {
@@ -40,6 +48,9 @@ interface RawMidiNoteEvent {
   note: number;
   velocity: number;
   channel: number;
+  program: number;
+  pan: number;
+  bend: number;
 }
 
 function readUint16BE(bytes: Uint8Array, offset: number): number {
@@ -73,11 +84,31 @@ export function midiNoteToFreq(midiNote: number): number {
   return 440 * Math.pow(2, (clamped - 69) / 12);
 }
 
-export function parseMidiFileToCustomBgm(
+function selectRawNotesWithinBudget(
+  rawNotes: RawMidiNoteEvent[],
+  maxNotes: number
+): RawMidiNoteEvent[] {
+  if (rawNotes.length <= maxNotes) {
+    return rawNotes;
+  }
+  // Preserve full song span when a dense MIDI exceeds maxNotes instead of chopping off the ending.
+  const selected: RawMidiNoteEvent[] = [];
+  const step = rawNotes.length / maxNotes;
+  for (let i = 0; i < maxNotes; i++) {
+    const idx = Math.min(rawNotes.length - 1, Math.floor(i * step));
+    selected.push(rawNotes[idx]);
+  }
+  return selected;
+}
+
+export function parseMidiFileWithOptions(
   input: ArrayBuffer | Uint8Array,
-  filename: string = 'musica.mid'
+  filename: string = 'musica.mid',
+  options?: { maxNotes?: number }
 ): CustomMidiBgm {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  const maxNotes = Math.max(64, Math.min(MIDI_RICH_MAX_NOTES, options?.maxNotes ?? MIDI_MAX_NOTES));
+
   if (bytes.byteLength < 14) {
     throw new Error('Arquivo MIDI muito pequeno ou inválido.');
   }
@@ -122,8 +153,7 @@ export function parseMidiFileToCustomBgm(
 
   let cursor = 8 + headerLen;
   const tempoEvents: { tick: number; usPerQuarter: number }[] = [{ tick: 0, usPerQuarter: 500000 }];
-  const melodicRawNotes: RawMidiNoteEvent[] = [];
-  const drumFallbackNotes: RawMidiNoteEvent[] = [];
+  const allRawNotes: RawMidiNoteEvent[] = [];
   let maxTrackEndTick = 0;
   let tracksParsed = 0;
   let discoveredTitle = '';
@@ -147,7 +177,50 @@ export function parseMidiFileToCustomBgm(
     let pos = chunkStart;
     let absTick = 0;
     let runningStatus = 0;
-    const activeNotes = new Map<string, { startTick: number; velocity: number; channel: number; note: number }>();
+
+    // Per-channel expressive state
+    const chProgram = new Int16Array(16).fill(0);
+    const chVolume = new Uint8Array(16).fill(100);
+    const chExpression = new Uint8Array(16).fill(127);
+    const chPan = new Uint8Array(16).fill(64);
+    const chSustain = new Uint8Array(16).fill(0);
+    const chBend = new Float32Array(16).fill(0);
+
+    interface ActiveRawNote {
+      startTick: number;
+      velocity: number;
+      channel: number;
+      note: number;
+      program: number;
+      pan: number;
+      bend: number;
+      sustained: boolean;
+    }
+
+    const activeNotes = new Map<string, ActiveRawNote>();
+
+    const finishNote = (prev: ActiveRawNote, endTick: number) => {
+      const durTicks = Math.max(1, endTick - prev.startTick);
+      allRawNotes.push({
+        tick: prev.startTick,
+        durTicks,
+        note: prev.note,
+        velocity: prev.velocity,
+        channel: prev.channel,
+        program: prev.program,
+        pan: prev.pan,
+        bend: prev.bend,
+      });
+    };
+
+    const flushSustainForChannel = (ch: number, tickNow: number) => {
+      for (const [k, n] of Array.from(activeNotes.entries())) {
+        if (n.channel === ch && n.sustained) {
+          activeNotes.delete(k);
+          finishNote(n, tickNow);
+        }
+      }
+    };
 
     while (pos < chunkEnd) {
       const delta = readVlq(bytes, pos, chunkEnd);
@@ -158,7 +231,6 @@ export function parseMidiFileToCustomBgm(
       let status = bytes[pos];
       if (status < 0x80) {
         if (runningStatus < 0x80 || runningStatus >= 0xf0) {
-          // Cannot recover without a valid running status
           break;
         }
         status = runningStatus;
@@ -215,37 +287,73 @@ export function parseMidiFileToCustomBgm(
         const d1 = bytes[pos++];
         const d2 = paramCount === 2 ? bytes[pos++] : 0;
 
-        if (eventType === 0x90 && d2 > 0) {
+        if (eventType === 0xc0) {
+          // Program Change
+          chProgram[channel] = d1 & 0x7f;
+        } else if (eventType === 0xb0) {
+          // Control Change
+          const cc = d1 & 0x7f;
+          const val = d2 & 0x7f;
+          if (cc === 7) {
+            chVolume[channel] = val;
+          } else if (cc === 10) {
+            chPan[channel] = val;
+          } else if (cc === 11) {
+            chExpression[channel] = val;
+          } else if (cc === 64) {
+            const wasHeld = chSustain[channel] >= 64;
+            chSustain[channel] = val;
+            if (wasHeld && val < 64) {
+              flushSustainForChannel(channel, absTick);
+            }
+          } else if (cc === 120 || cc === 123) {
+            // All Sound Off / All Notes Off
+            for (const [k, n] of Array.from(activeNotes.entries())) {
+              if (n.channel === channel) {
+                activeNotes.delete(k);
+                finishNote(n, absTick);
+              }
+            }
+          } else if (cc === 121) {
+            // Reset All Controllers
+            chExpression[channel] = 127;
+            chSustain[channel] = 0;
+            chBend[channel] = 0;
+            flushSustainForChannel(channel, absTick);
+          }
+        } else if (eventType === 0xe0) {
+          // Pitch Bend (14-bit LSB/MSB, center = 8192)
+          const rawBend = ((d2 & 0x7f) << 7) | (d1 & 0x7f);
+          chBend[channel] = Number((((rawBend - 8192) / 8192) * 2).toFixed(2));
+        } else if (eventType === 0x90 && d2 > 0) {
           const key = `${channel}:${d1}`;
           const prev = activeNotes.get(key);
           if (prev) {
-            const durTicks = Math.max(1, absTick - prev.startTick);
-            const rec: RawMidiNoteEvent = {
-              tick: prev.startTick,
-              durTicks,
-              note: prev.note,
-              velocity: prev.velocity,
-              channel: prev.channel,
-            };
-            if (prev.channel === 9) drumFallbackNotes.push(rec);
-            else melodicRawNotes.push(rec);
+            finishNote(prev, absTick);
           }
-          activeNotes.set(key, { startTick: absTick, velocity: d2, channel, note: d1 });
+          const volScale = (chVolume[channel] / 127) * (chExpression[channel] / 127);
+          const scaledVel = Math.max(18, Math.min(127, Math.round(d2 * Math.max(0.25, volScale))));
+          const normPan = Number(Math.max(-1, Math.min(1, (chPan[channel] - 64) / 63)).toFixed(2));
+          activeNotes.set(key, {
+            startTick: absTick,
+            velocity: scaledVel,
+            channel,
+            note: d1,
+            program: chProgram[channel],
+            pan: normPan,
+            bend: chBend[channel],
+            sustained: false,
+          });
         } else if (eventType === 0x80 || (eventType === 0x90 && d2 === 0)) {
           const key = `${channel}:${d1}`;
           const prev = activeNotes.get(key);
           if (prev) {
-            activeNotes.delete(key);
-            const durTicks = Math.max(1, absTick - prev.startTick);
-            const rec: RawMidiNoteEvent = {
-              tick: prev.startTick,
-              durTicks,
-              note: prev.note,
-              velocity: prev.velocity,
-              channel: prev.channel,
-            };
-            if (prev.channel === 9) drumFallbackNotes.push(rec);
-            else melodicRawNotes.push(rec);
+            if (channel !== 9 && chSustain[channel] >= 64) {
+              prev.sustained = true;
+            } else {
+              activeNotes.delete(key);
+              finishNote(prev, absTick);
+            }
           }
         }
       }
@@ -255,25 +363,16 @@ export function parseMidiFileToCustomBgm(
       maxTrackEndTick = absTick;
     }
 
-    // Close any dangling NoteOn events at track end
+    // Close any dangling NoteOn / sustained events at track end
     activeNotes.forEach(prev => {
-      const durTicks = Math.max(Math.round(ticksPerQuarter * 0.25), absTick - prev.startTick);
-      const rec: RawMidiNoteEvent = {
-        tick: prev.startTick,
-        durTicks,
-        note: prev.note,
-        velocity: prev.velocity,
-        channel: prev.channel,
-      };
-      if (prev.channel === 9) drumFallbackNotes.push(rec);
-      else melodicRawNotes.push(rec);
+      const endTick = Math.max(prev.startTick + Math.round(ticksPerQuarter * 0.25), absTick);
+      finishNote(prev, endTick);
     });
 
     cursor = chunkEnd;
   }
 
-  const chosenRaw = melodicRawNotes.length > 0 ? melodicRawNotes : drumFallbackNotes;
-  if (chosenRaw.length === 0) {
+  if (allRawNotes.length === 0) {
     throw new Error('O arquivo MIDI não contém notas musicais reproduzíveis.');
   }
 
@@ -323,30 +422,47 @@ export function parseMidiFileToCustomBgm(
     );
   };
 
-  // Shift start so leading silence before first note is trimmed cleanly
-  chosenRaw.sort((a, b) => a.tick - b.tick || b.note - a.note);
-  const firstNoteSec = ticksToSec(chosenRaw[0].tick);
+  allRawNotes.sort((a, b) => a.tick - b.tick || b.note - a.note);
+  const firstNoteSec = ticksToSec(allRawNotes[0].tick);
+
+  const timeFiltered = allRawNotes.filter(
+    raw => Math.max(0, ticksToSec(raw.tick) - firstNoteSec) < MIDI_MAX_DURATION_SEC
+  );
+  const chosenRaw = selectRawNotesWithinBudget(timeFiltered, maxNotes);
 
   const notes: MidiBgmNote[] = [];
   let maxEndSec = 0;
 
   for (const raw of chosenRaw) {
-    if (notes.length >= MIDI_MAX_NOTES) break;
     const t0 = Math.max(0, ticksToSec(raw.tick) - firstNoteSec);
     if (t0 >= MIDI_MAX_DURATION_SEC) break;
     const t1 = Math.max(t0 + 0.04, ticksToSec(raw.tick + raw.durTicks) - firstNoteSec);
     const dur = Math.max(0.04, Math.min(8, t1 - t0));
-    const m = Math.max(12, Math.min(108, Math.round(raw.note)));
+    const isDrum = raw.channel === 9;
+    const m = isDrum
+      ? Math.max(27, Math.min(87, Math.round(raw.note)))
+      : Math.max(12, Math.min(108, Math.round(raw.note)));
     const v = Number(Math.max(0.15, Math.min(1, raw.velocity / 127)).toFixed(2));
-    const r: 0 | 1 | 2 = m < 52 ? 1 : raw.channel % 2 === 0 ? 0 : 2;
+    const r: 0 | 1 | 2 | 3 = isDrum ? 3 : m < 52 ? 1 : raw.channel % 2 === 0 ? 0 : 2;
 
-    notes.push({
+    const noteObj: MidiBgmNote = {
       t: Number(t0.toFixed(3)),
       d: Number(dur.toFixed(3)),
       m,
       v,
       r,
-    });
+    };
+    if (!isDrum && raw.program > 0) {
+      noteObj.p = Math.max(0, Math.min(127, Math.round(raw.program)));
+    }
+    if (Math.abs(raw.pan) >= 0.05) {
+      noteObj.pan = Number(Math.max(-1, Math.min(1, raw.pan)).toFixed(2));
+    }
+    if (!isDrum && Math.abs(raw.bend) >= 0.05) {
+      noteObj.bend = Number(Math.max(-12, Math.min(12, raw.bend)).toFixed(2));
+    }
+
+    notes.push(noteObj);
     if (t0 + dur > maxEndSec) {
       maxEndSec = t0 + dur;
     }
@@ -372,14 +488,32 @@ export function parseMidiFileToCustomBgm(
   };
 }
 
-export function sanitizeCustomMidiBgm(raw: unknown): CustomMidiBgm | undefined {
+export function parseMidiFileToCustomBgm(
+  input: ArrayBuffer | Uint8Array,
+  filename: string = 'musica.mid'
+): CustomMidiBgm {
+  return parseMidiFileWithOptions(input, filename, { maxNotes: MIDI_MAX_NOTES });
+}
+
+export function parseMidiFileRichBgm(
+  input: ArrayBuffer | Uint8Array,
+  filename: string = 'musica.mid'
+): CustomMidiBgm {
+  return parseMidiFileWithOptions(input, filename, { maxNotes: MIDI_RICH_MAX_NOTES });
+}
+
+export function sanitizeCustomMidiBgm(
+  raw: unknown,
+  options?: { maxNotes?: number }
+): CustomMidiBgm | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const obj = raw as Record<string, unknown>;
   if (!Array.isArray(obj.notes) || obj.notes.length === 0) return undefined;
 
+  const maxNotes = Math.max(64, Math.min(MIDI_RICH_MAX_NOTES, options?.maxNotes ?? MIDI_MAX_NOTES));
   const cleanNotes: MidiBgmNote[] = [];
   let maxEnd = 0;
-  for (const item of obj.notes.slice(0, MIDI_MAX_NOTES)) {
+  for (const item of obj.notes.slice(0, maxNotes)) {
     if (!item || typeof item !== 'object') continue;
     const n = item as Record<string, unknown>;
     if (typeof n.t !== 'number' || !Number.isFinite(n.t)) continue;
@@ -392,8 +526,21 @@ export function sanitizeCustomMidiBgm(raw: unknown): CustomMidiBgm | undefined {
       typeof n.v === 'number' && Number.isFinite(n.v)
         ? Number(Math.max(0.15, Math.min(1, n.v)).toFixed(2))
         : 0.75;
-    const r: 0 | 1 | 2 = n.r === 1 ? 1 : n.r === 2 ? 2 : 0;
-    cleanNotes.push({ t, d, m, v, r });
+    const r: 0 | 1 | 2 | 3 = n.r === 3 ? 3 : n.r === 1 ? 1 : n.r === 2 ? 2 : 0;
+
+    const noteObj: MidiBgmNote = { t, d, m, v, r };
+    if (r !== 3 && typeof n.p === 'number' && Number.isFinite(n.p)) {
+      const prog = Math.max(0, Math.min(127, Math.round(n.p)));
+      if (prog > 0) noteObj.p = prog;
+    }
+    if (typeof n.pan === 'number' && Number.isFinite(n.pan) && Math.abs(n.pan) >= 0.05) {
+      noteObj.pan = Number(Math.max(-1, Math.min(1, n.pan)).toFixed(2));
+    }
+    if (r !== 3 && typeof n.bend === 'number' && Number.isFinite(n.bend) && Math.abs(n.bend) >= 0.05) {
+      noteObj.bend = Number(Math.max(-12, Math.min(12, n.bend)).toFixed(2));
+    }
+
+    cleanNotes.push(noteObj);
     if (t + d > maxEnd) maxEnd = t + d;
   }
 
@@ -422,7 +569,7 @@ export function sanitizeCustomMidiBgm(raw: unknown): CustomMidiBgm | undefined {
  * Generates a compact valid Standard MIDI Format 0 binary buffer (useful for testing & preview).
  */
 export function buildTestStandardMidiBytes(
-  notes: { deltaTicks: number; midiNote: number; durationTicks: number; velocity?: number; channel?: number }[],
+  notes: { deltaTicks: number; midiNote: number; durationTicks: number; velocity?: number; channel?: number; program?: number }[],
   bpm: number = 120,
   ticksPerQuarter: number = 120
 ): Uint8Array {
@@ -446,34 +593,47 @@ export function buildTestStandardMidiBytes(
   pushVlq(0);
   trackBytes.push(0xff, 0x51, 0x03, (usPerQuarter >> 16) & 0xff, (usPerQuarter >> 8) & 0xff, usPerQuarter & 0xff);
 
-  // Convert note entries into NoteOn/NoteOff events sorted by tick
   interface Ev {
     tick: number;
+    order: number;
     status: number;
     d1: number;
-    d2: number;
+    d2: number | null;
   }
   const evs: Ev[] = [];
+  const channelPrograms = new Map<number, number>();
   let cursorTick = 0;
   for (const n of notes) {
     cursorTick += Math.max(0, n.deltaTicks);
     const ch = (n.channel ?? 0) & 0x0f;
+    if (typeof n.program === 'number' && ch !== 9) {
+      const p = Math.max(0, Math.min(127, Math.round(n.program)));
+      if (channelPrograms.get(ch) !== p) {
+        channelPrograms.set(ch, p);
+        evs.push({ tick: cursorTick, order: 0, status: 0xc0 | ch, d1: p, d2: null });
+      }
+    }
     const vel = Math.max(1, Math.min(127, n.velocity ?? 96));
-    evs.push({ tick: cursorTick, status: 0x90 | ch, d1: n.midiNote & 0x7f, d2: vel });
+    evs.push({ tick: cursorTick, order: 2, status: 0x90 | ch, d1: n.midiNote & 0x7f, d2: vel });
     evs.push({
       tick: cursorTick + Math.max(1, n.durationTicks),
+      order: 1,
       status: 0x80 | ch,
       d1: n.midiNote & 0x7f,
       d2: 0,
     });
   }
-  evs.sort((a, b) => a.tick - b.tick);
+  evs.sort((a, b) => a.tick - b.tick || a.order - b.order);
 
   let prevTick = 0;
   for (const ev of evs) {
     pushVlq(ev.tick - prevTick);
     prevTick = ev.tick;
-    trackBytes.push(ev.status, ev.d1, ev.d2);
+    if (ev.d2 === null) {
+      trackBytes.push(ev.status, ev.d1);
+    } else {
+      trackBytes.push(ev.status, ev.d1, ev.d2);
+    }
   }
 
   // End of Track
@@ -481,11 +641,9 @@ export function buildTestStandardMidiBytes(
   trackBytes.push(0xff, 0x2f, 0x00);
 
   const out = new Uint8Array(14 + 8 + trackBytes.length);
-  // MThd
   out.set([0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01], 0);
   out[12] = (ticksPerQuarter >> 8) & 0xff;
   out[13] = ticksPerQuarter & 0xff;
-  // MTrk
   out.set([0x4d, 0x54, 0x72, 0x6b], 14);
   const len = trackBytes.length;
   out[18] = (len >>> 24) & 0xff;
@@ -498,10 +656,11 @@ export function buildTestStandardMidiBytes(
 
 /**
  * Compiles a CustomMidiBgm JSON structure into a full Standard MIDI File (SMF Format 0)
- * binary buffer (.mid / .midi) preserving track title, BPM tempo, duration, channels and notes.
+ * binary buffer (.mid / .midi) preserving track title, BPM tempo, GM instruments,
+ * stereo pan, percussion channel 9, and note timing.
  */
 export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): Uint8Array {
-  const bgm = sanitizeCustomMidiBgm(rawBgm);
+  const bgm = sanitizeCustomMidiBgm(rawBgm, { maxNotes: MIDI_RICH_MAX_NOTES });
   if (!bgm) {
     throw new Error('Dados MIDI JSON inválidos ou sem notas para compilar em .midi.');
   }
@@ -549,38 +708,65 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
     usPerQuarter & 0xff
   );
 
-  // Retro chiptune Program Changes per channel: Lead (Square), Bass (Synth Bass), Harmony (Saw)
-  pushVlq(0);
-  trackBytes.push(0xc0, 80);
-  pushVlq(0);
-  trackBytes.push(0xc1, 38);
-  pushVlq(0);
-  trackBytes.push(0xc2, 81);
+  // Assign melodic MIDI channels (skipping channel 9 which is reserved for GM Percussion)
+  const MELODIC_CHANNELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
+  const roleDefaultPrograms: Record<0 | 1 | 2, number> = { 0: 80, 1: 38, 2: 81 };
+  const channelByProgramAndRole = new Map<string, number>();
+  const currentChannelProgram = new Map<number, number>();
+  const currentChannelPan = new Map<number, number>();
+
+  const allocateMelodicChannel = (role: 0 | 1 | 2, prog: number): number => {
+    const key = `${role}:${prog}`;
+    const existing = channelByProgramAndRole.get(key);
+    if (existing !== undefined) return existing;
+    if (channelByProgramAndRole.size < MELODIC_CHANNELS.length) {
+      const ch = MELODIC_CHANNELS[channelByProgramAndRole.size];
+      channelByProgramAndRole.set(key, ch);
+      return ch;
+    }
+    return role === 1 ? 1 : role === 2 ? 2 : 0;
+  };
 
   interface MidiTickEvent {
     tick: number;
-    order: number; // 0 = NoteOff, 1 = NoteOn (avoids zero-gap note cancellation)
+    order: number; // 0 = Program/CC, 1 = NoteOff, 2 = NoteOn
     status: number;
     d1: number;
-    d2: number;
+    d2: number | null;
   }
 
   const events: MidiTickEvent[] = [];
   let maxEndTick = secToTicks(bgm.durationSec);
 
   for (const n of bgm.notes) {
-    const ch = n.r === 1 ? 1 : n.r === 2 ? 2 : 0;
+    const isDrum = n.r === 3;
+    const melodicRole: 0 | 1 | 2 = n.r === 1 ? 1 : n.r === 2 ? 2 : 0;
+    const targetProg = isDrum ? 0 : n.p ?? roleDefaultPrograms[melodicRole];
+    const ch = isDrum ? 9 : allocateMelodicChannel(melodicRole, targetProg);
+    const startTick = secToTicks(n.t);
+
+    if (!isDrum && currentChannelProgram.get(ch) !== targetProg) {
+      currentChannelProgram.set(ch, targetProg);
+      events.push({ tick: startTick, order: 0, status: 0xc0 | ch, d1: targetProg & 0x7f, d2: null });
+    }
+    if (typeof n.pan === 'number') {
+      const panByte = Math.max(0, Math.min(127, Math.round(n.pan * 63 + 64)));
+      if (currentChannelPan.get(ch) !== panByte) {
+        currentChannelPan.set(ch, panByte);
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 10, d2: panByte });
+      }
+    }
+
     const midiNote = Math.max(12, Math.min(108, Math.round(n.m)));
     const vel = Math.max(1, Math.min(127, Math.round((n.v ?? 0.75) * 127)));
-    const startTick = secToTicks(n.t);
     const durTicks = Math.max(12, secToTicks(n.d));
     const endTick = startTick + durTicks;
     if (endTick > maxEndTick) {
       maxEndTick = endTick;
     }
 
-    events.push({ tick: startTick, order: 1, status: 0x90 | ch, d1: midiNote, d2: vel });
-    events.push({ tick: endTick, order: 0, status: 0x80 | ch, d1: midiNote, d2: 0 });
+    events.push({ tick: startTick, order: 2, status: 0x90 | ch, d1: midiNote, d2: vel });
+    events.push({ tick: endTick, order: 1, status: 0x80 | ch, d1: midiNote, d2: 0 });
   }
 
   events.sort((a, b) => a.tick - b.tick || a.order - b.order || a.d1 - b.d1);
@@ -590,7 +776,11 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
     const delta = Math.max(0, ev.tick - prevTick);
     pushVlq(delta);
     prevTick = ev.tick;
-    trackBytes.push(ev.status, ev.d1, ev.d2);
+    if (ev.d2 === null) {
+      trackBytes.push(ev.status, ev.d1);
+    } else {
+      trackBytes.push(ev.status, ev.d1, ev.d2);
+    }
   }
 
   // End of Track meta event (0xFF 0x2F 0x00)
@@ -599,11 +789,9 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
   trackBytes.push(0xff, 0x2f, 0x00);
 
   const out = new Uint8Array(14 + 8 + trackBytes.length);
-  // MThd: Format 0, 1 track, 480 TPQ
   out.set([0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00, 0x00, 0x01], 0);
   out[12] = (ticksPerQuarter >> 8) & 0xff;
   out[13] = ticksPerQuarter & 0xff;
-  // MTrk
   out.set([0x4d, 0x54, 0x72, 0x6b], 14);
   const len = trackBytes.length;
   out[18] = (len >>> 24) & 0xff;
@@ -638,4 +826,3 @@ export function compileCloudMidiJsonToMidiExecution(
     return null;
   }
 }
-

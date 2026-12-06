@@ -3,7 +3,7 @@
  * If a track's .mid file is absent, unreadable, or disabled, returns null so SoundEngine
  * automatically falls back to the project's built-in synthesized chiptune music.
  */
-import { CustomMidiBgm, parseMidiFileToCustomBgm } from './midiBgm.ts';
+import { CustomMidiBgm, parseMidiFileRichBgm } from './midiBgm.ts';
 
 export type RepoMusicTrack =
   | 'overworld'
@@ -85,7 +85,7 @@ function decodeInlineDataUrlToBytes(dataUrl: string): Uint8Array | null {
 function registerRepoMidiBytes(trackName: string, bytes: Uint8Array, filename: string) {
   if (!TRACK_SET.has(trackName) || bytes.byteLength < 14) return;
   try {
-    const parsed = parseMidiFileToCustomBgm(bytes, filename);
+    const parsed = parseMidiFileRichBgm(bytes, filename);
     const key = trackName as RepoMusicTrack;
     REPO_MIDI_RAW_MAP.set(key, bytes);
     REPO_MIDI_PARSED_MAP.set(key, parsed);
