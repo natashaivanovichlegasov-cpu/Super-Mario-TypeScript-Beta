@@ -10728,6 +10728,70 @@ async function main() {
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.12.SNES.SP'));
   });
 
+  await test('Fases de castelo e mundos possuem plataformas móveis em velocidade jogável e pisos fixos sólidos', () => {
+    const worldLevelsDir = path.resolve(process.cwd(), 'src/game/worldLevels');
+    const jsonFiles = fs.readdirSync(worldLevelsDir).filter(f => f.endsWith('.json')).sort();
+    for (const fileName of jsonFiles) {
+      const parsed = JSON.parse(fs.readFileSync(path.join(worldLevelsDir, fileName), 'utf8'));
+      const lvl = parsed?.tiles ? parsed : parsed?.level?.tiles ? parsed.level : null;
+      if (!lvl) continue;
+
+      for (const fp of lvl.floatingPlatforms ?? []) {
+        assert.ok(
+          typeof fp.speed === 'number' && fp.speed > 0 && fp.speed <= 0.12,
+          `${fileName}: plataforma móvel com velocidade fora da faixa segura (${fp.speed})`
+        );
+      }
+
+      if (lvl.theme === 'castle') {
+        for (let y = 0; y < lvl.height; y++) {
+          for (let x = 0; x < lvl.width; x++) {
+            const tile = lvl.tiles[y]?.[x];
+            if (!tile || tile.type !== 'castle_brick') continue;
+            const isDecorativeExit = x >= lvl.width - 10 && y >= 7 && y <= 12;
+            assert.ok(
+              isDecorativeExit,
+              `${fileName}: bloco não sólido castle_brick em (${x}, ${y}) fora do castelo de saída`
+            );
+          }
+        }
+      }
+    }
+
+    for (const stageFn of [
+      createWorld1_4,
+      createWorldDesertStage,
+      createWorldSnowStage,
+      createWorldSkyStage,
+      createWorldForestStage,
+      createWorldVolcanoStage,
+      createWorldNightStage,
+      createWorldSunsetStage,
+      createWorldStarWorldStage,
+    ]) {
+      const stage = stageFn();
+      for (const fp of stage.floatingPlatforms ?? []) {
+        assert.ok(
+          fp.speed > 0 && fp.speed <= 0.12,
+          `${stage.id}: plataforma móvel com velocidade excessiva (${fp.speed})`
+        );
+      }
+    }
+
+    // Normalização defensiva no GameEngine mesmo para fases customizadas com speed legado alto
+    const engine = new GameEngine();
+    const legacyCastle = createWorld1_4();
+    legacyCastle.floatingPlatforms = [
+      { x: 320, y: 160, width: 48, axis: 'horizontal', range: 48, speed: 1.4 },
+      { x: 400, y: 144, width: 48, axis: 'vertical', range: 40, speed: 1.25 },
+    ];
+    engine.loadLevel(legacyCastle, false, false, false);
+    assert.equal(engine.floatingPlatforms.length, 2);
+    for (const plat of engine.floatingPlatforms) {
+      assert.ok(plat.speed > 0 && plat.speed <= 0.06, `Velocidade normalizada deve ser suave (${plat.speed})`);
+    }
+  });
+
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

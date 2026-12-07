@@ -1092,6 +1092,11 @@ export class GameEngine {
       const offset = Math.sin(phase) * fp.range;
       const initX = fp.axis === 'horizontal' ? fp.x + offset : fp.x;
       const initY = fp.axis === 'vertical' || fp.axis === 'bob' ? fp.y + offset : fp.y;
+      const rawSpeed = Number.isFinite(fp.speed) ? Math.abs(fp.speed) : 0.035;
+      const normalizedSpeed =
+        rawSpeed >= 0.25
+          ? Math.min(0.06, Math.max(0.025, rawSpeed * 0.032))
+          : Math.max(0.005, Math.min(0.12, rawSpeed));
       return {
         id: this.nextEntityId++,
         originX: fp.x,
@@ -1106,7 +1111,7 @@ export class GameEngine {
         height: fp.height ?? 10,
         axis: fp.axis,
         range: fp.range,
-        speed: fp.speed,
+        speed: normalizedSpeed,
         timer: phase,
       };
     });

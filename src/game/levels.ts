@@ -5666,7 +5666,9 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
             : 24,
         speed:
           typeof fp.speed === 'number' && Number.isFinite(fp.speed)
-            ? Math.max(0.005, Math.min(0.15, fp.speed))
+            ? fp.speed >= 0.25
+              ? Math.min(0.06, Math.max(0.025, fp.speed * 0.032))
+              : Math.max(0.005, Math.min(0.12, fp.speed))
             : 0.035,
         phase: typeof fp.phase === 'number' && Number.isFinite(fp.phase) ? fp.phase : 0,
       });
@@ -6404,7 +6406,7 @@ function extendBiomeHorizon(
             width: 48,
             axis: 'horizontal',
             range: 48,
-            speed: 1.35,
+            speed: 0.043,
           });
         }
         addRow(sx + 20, ex - 2, 9, cfg.topTile);
@@ -6426,7 +6428,7 @@ function extendBiomeHorizon(
             width: 48,
             axis: 'vertical',
             range: 42,
-            speed: 1.2,
+            speed: 0.038,
           });
         }
         addRow(sx + 25, ex - 2, 11, cfg.topTile);
@@ -6474,7 +6476,7 @@ function extendBiomeHorizon(
           width: 48,
           axis: i % 2 === 0 ? 'horizontal' : 'vertical',
           range: 44,
-          speed: 1.25,
+          speed: 0.04,
         });
       }
       addRow(sx + 22, ex - 4, 10, cfg.bridgeTile);
@@ -6575,7 +6577,7 @@ export function createWorldDesertStage(): LevelData {
 
   clearGround(32, 42);
   addTurnRow(34, 38, 10);
-  level.floatingPlatforms!.push({ x: 39 * 16, y: 11 * 16, width: 48, axis: 'horizontal', range: 40, speed: 1.2 });
+  level.floatingPlatforms!.push({ x: 39 * 16, y: 11 * 16, width: 48, axis: 'horizontal', range: 40, speed: 0.038 });
 
   placePipe(level.tiles, 48, 12, 2);
   placePipe(level.tiles, 58, 12, 3);
@@ -6593,7 +6595,7 @@ export function createWorldDesertStage(): LevelData {
   clearGround(112, 125);
   addRow(113, 114, 10, 'note_block', 'none');
   addRow(117, 120, 8, 'sandstone_brick');
-  level.floatingPlatforms!.push({ x: 122 * 16, y: 9 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.1 });
+  level.floatingPlatforms!.push({ x: 122 * 16, y: 9 * 16, width: 48, axis: 'vertical', range: 44, speed: 0.035 });
 
   fillGroundSpan(132, 146, 'sand_ground', 'sandstone_brick', 10);
   addTurnRow(135, 139, 7);
@@ -6660,9 +6662,9 @@ export function createWorldSnowStage(): LevelData {
 
   clearGround(90, 114);
   level.floatingPlatforms!.push(
-    { x: 92 * 16, y: 11 * 16, width: 48, axis: 'vertical', range: 48, speed: 1.0 },
-    { x: 99 * 16, y: 9 * 16, width: 48, axis: 'horizontal', range: 48, speed: 1.3 },
-    { x: 108 * 16, y: 10 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.15 }
+    { x: 92 * 16, y: 11 * 16, width: 48, axis: 'vertical', range: 48, speed: 0.032 },
+    { x: 99 * 16, y: 9 * 16, width: 48, axis: 'horizontal', range: 48, speed: 0.042 },
+    { x: 108 * 16, y: 10 * 16, width: 48, axis: 'vertical', range: 44, speed: 0.037 }
   );
   setTile(102, 5, 'exclam_blue', getExclamBlockContent('exclam_blue'));
 
@@ -6725,8 +6727,8 @@ export function createWorldSkyStage(): LevelData {
   addTurnRow(46, 53, 8);
   addRow(56, 62, 11, 'cloud_block');
   level.floatingPlatforms!.push(
-    { x: 65 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.25 },
-    { x: 74 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.1 }
+    { x: 65 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 0.04 },
+    { x: 74 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 44, speed: 0.035 }
   );
 
   fillGroundSpan(80, 93, 'cloud_block', 'cloud_block', 12);
@@ -6796,7 +6798,7 @@ export function createWorldForestStage(): LevelData {
   clearGround(43, 55);
   addRow(43, 47, 11, 'wood_plank');
   addTurnRow(49, 53, 10);
-  level.floatingPlatforms!.push({ x: 54 * 16, y: 11 * 16, width: 48, axis: 'vertical', range: 36, speed: 1.0 });
+  level.floatingPlatforms!.push({ x: 54 * 16, y: 11 * 16, width: 48, axis: 'vertical', range: 36, speed: 0.032 });
 
   placePipe(level.tiles, 63, 12, 3);
   fillGroundSpan(68, 79, 'grass_ground', 'dirt', 11);
@@ -6871,9 +6873,9 @@ export function createWorldVolcanoStage(): LevelData {
   setTile(95, 9, 'exclam_green', getExclamBlockContent('exclam_green'));
   setTile(97, 9, 'exclam_pink', getExclamBlockContent('exclam_pink'));
   level.floatingPlatforms!.push(
-    { x: 99 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 56, speed: 1.45 },
-    { x: 110 * 16, y: 9 * 16, width: 48, axis: 'vertical', range: 44, speed: 1.25 },
-    { x: 120 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.5 }
+    { x: 99 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 56, speed: 0.046 },
+    { x: 110 * 16, y: 9 * 16, width: 48, axis: 'vertical', range: 44, speed: 0.04 },
+    { x: 120 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 0.048 }
   );
   addRow(114, 118, 7, 'bridge');
   addCoinArc(113, 5, 7, 1);
@@ -6944,8 +6946,8 @@ export function createWorldNightStage(): LevelData {
 
   clearGround(100, 118);
   level.floatingPlatforms!.push(
-    { x: 102 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.3 },
-    { x: 112 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 40, speed: 1.2 }
+    { x: 102 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 0.042 },
+    { x: 112 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 40, speed: 0.038 }
   );
 
   addRow(124, 144, 9, 'hard_block');
@@ -7006,7 +7008,7 @@ export function createWorldSunsetStage(): LevelData {
   clearGround(84, 112);
   addRow(84, 92, 10, 'bridge');
   addTurnRow(94, 99, 9);
-  level.floatingPlatforms!.push({ x: 102 * 16, y: 9 * 16, width: 56, axis: 'horizontal', range: 52, speed: 1.35 });
+  level.floatingPlatforms!.push({ x: 102 * 16, y: 9 * 16, width: 56, axis: 'horizontal', range: 52, speed: 0.043 });
   setTile(96, 5, 'exclam_pink', getExclamBlockContent('exclam_pink'));
 
   fillGroundSpan(120, 136, 'grass_ground', 'dirt', 11);
@@ -7066,8 +7068,8 @@ export function createWorldStarWorldStage(): LevelData {
   addCoinArc(41, 5, 7, 2);
 
   level.floatingPlatforms!.push(
-    { x: 52 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 1.35 },
-    { x: 63 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 48, speed: 1.2 }
+    { x: 52 * 16, y: 10 * 16, width: 48, axis: 'horizontal', range: 52, speed: 0.043 },
+    { x: 63 * 16, y: 8 * 16, width: 48, axis: 'vertical', range: 48, speed: 0.038 }
   );
   addRow(70, 78, 10, 'cloud_block');
   setTile(74, 6, 'exclam_red', getExclamBlockContent('exclam_red'));

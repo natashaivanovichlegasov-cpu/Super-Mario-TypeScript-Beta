@@ -6855,7 +6855,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="hard_block">Bloco Duro</option>
                   <option value="question_empty">Bloco Usado</option>
                   <option value="question">Bloco ?</option>
-                  <option value="castle_brick">Castelo</option>
+                  <option value="castle_stone">Pedra Castelo</option>
                 </select>
                 <span className="text-stone-500">→</span>
                 <select
@@ -6881,7 +6881,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   <option value="ground">Chão</option>
                   <option value="question_empty">Bloco Usado</option>
                   <option value="question">Bloco ?</option>
-                  <option value="castle_brick">Castelo</option>
+                  <option value="castle_stone">Pedra Castelo</option>
                 </select>
                 <label className="flex items-center gap-1 text-stone-300 cursor-pointer">
                   <input
@@ -9664,7 +9664,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                         <option value="cloud_block">Nuvem Sólida</option>
                         <option value="bridge">Ponte</option>
                         <option value="lava">Lava</option>
-                        <option value="castle_brick">Castelo</option>
+                        <option value="castle_stone">Pedra Castelo</option>
                         <option value="ghost_brick">Tijolo Fantasma</option>
                         <option value="exclam_yellow">[!] Amarelo</option>
                       </select>
