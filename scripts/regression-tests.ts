@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { spawn } from 'node:child_process';
 import WebSocket from 'ws';
 
@@ -340,7 +341,7 @@ import {
   type StageEntryContext,
   type TileType,
 } from '../src/game/types.ts';
-import { SpriteAtlas } from '../src/game/sprites.ts';
+import { NES_COLORS, SNES_COLORS, SpriteAtlas } from '../src/game/sprites.ts';
 
 function stepEngine(engine: GameEngine, frames: number, deltaMs = 16.67) {
   for (let i = 0; i < frames; i++) {
@@ -10583,6 +10584,148 @@ async function main() {
     assert.ok(settingsSrc.includes('SNES CLÁSSICO'));
     assert.ok(settingsSrc.includes('CAVERNA'));
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.11.SNES.MIDI'));
+  });
+
+  await test('R1.12.SNES.SP: Sprites e arquivos PNG possuem paleta 16-bit Super Nintendo, contornos escuros e múltiplos tons sombreados', () => {
+    assert.strictEqual(SNES_COLORS, NES_COLORS);
+    assert.equal(SNES_COLORS.MARIO_RED, '#d82018');
+    assert.equal(SNES_COLORS.PIPE_LIGHT, '#80f048');
+
+    const manifest = getSpriteManifest();
+    assert.ok(manifest && manifest.totalSprites >= 488);
+    const assetsDir = path.resolve(process.cwd(), 'src/game/spriteAssets');
+
+    // Decodifica scanlines RGBA do PNG para validar cores reais geradas pelo SpriteAtlas
+    const decodePngRgba = (
+      fileRel: string
+    ): { w: number; h: number; minY: number; maxY: number; colors: Set<string>; hasDarkOutline: boolean } => {
+      const buf = fs.readFileSync(path.join(assetsDir, fileRel));
+      let offset = 8;
+      let w = 0;
+      let h = 0;
+      const idatChunks: Buffer[] = [];
+      while (offset < buf.length) {
+        const len = buf.readUInt32BE(offset);
+        const type = buf.subarray(offset + 4, offset + 8).toString('ascii');
+        const data = buf.subarray(offset + 8, offset + 8 + len);
+        if (type === 'IHDR') {
+          w = data.readUInt32BE(0);
+          h = data.readUInt32BE(4);
+        } else if (type === 'IDAT') {
+          idatChunks.push(data);
+        } else if (type === 'IEND') {
+          break;
+        }
+        offset += 12 + len;
+      }
+      const raw = zlib.inflateSync(Buffer.concat(idatChunks));
+      const stride = 1 + w * 4;
+      const colors = new Set<string>();
+      let hasDarkOutline = false;
+      let minY = h;
+      let maxY = -1;
+      for (let y = 0; y < h; y++) {
+        assert.equal(raw[y * stride], 0, `Filtro PNG inesperado em ${fileRel}`);
+        for (let x = 0; x < w; x++) {
+          const i = y * stride + 1 + x * 4;
+          const r = raw[i];
+          const g = raw[i + 1];
+          const b = raw[i + 2];
+          const a = raw[i + 3];
+          if (a >= 128) {
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            colors.add(`${r},${g},${b}`);
+            if (r <= 44 && g <= 48 && b <= 58) {
+              hasDarkOutline = true;
+            }
+          }
+        }
+      }
+      return { w, h, minY, maxY, colors, hasDarkOutline };
+    };
+
+    const snesSpriteExpectations: Array<[string, number]> = [
+      ['marioSuperIdle', 6],
+      ['marioCapeIdle', 6],
+      ['wazzimaSuperIdle', 6],
+      ['goombaWalk1', 5],
+      ['koopaWalk1', 6],
+      ['redKoopaWalk1', 6],
+      ['piranha1', 5],
+      ['blooper1', 4],
+      ['cheepCheep1', 5],
+      ['bulletBill', 4],
+      ['bowser1', 6],
+      ['tileGround', 4],
+      ['tileBrick', 4],
+      ['tileQuestionFrames_0', 5],
+      ['pipeTopLeft', 5],
+      ['itemMushroomSuper', 6],
+      ['itemCoinFrames_0', 4],
+      ['castleBrick', 4],
+    ];
+
+    for (const [key, minColors] of snesSpriteExpectations) {
+      const entry = manifest.sprites.find(s => s.key === key);
+      assert.ok(entry, `Manifesto deve conter sprite SNES '${key}'`);
+      const stats = decodePngRgba(entry.file);
+      assert.ok(
+        stats.colors.size >= minColors,
+        `Sprite SNES '${key}' deve possuir sombreamento multi-tom (>= ${minColors} cores, obtido ${stats.colors.size})`
+      );
+      assert.ok(stats.hasDarkOutline, `Sprite SNES '${key}' deve possuir contorno/sombra escura padrão 16-bit`);
+    }
+
+    // Garante que nenhum sprite maior que 16x16 foi cortado pela metade ou ficou sem pés no PNG exportado
+    const fullBodyFloorChecks: Array<[string, number]> = [
+      ['koopaWalk1', 21],
+      ['koopaWalk2', 21],
+      ['redKoopaWalk1', 21],
+      ['redKoopaWalk2', 21],
+      ['paratroopa1', 21],
+      ['paratroopa2', 21],
+      ['hammerBroWalk1', 21],
+      ['hammerBroThrow', 21],
+      ['fireBro1', 21],
+      ['boomerangBro1', 21],
+      ['dryBonesWalk1', 21],
+      ['koopatrol1', 21],
+      ['rexTall1', 20],
+      ['charginChuck1', 21],
+      ['sumoBro1', 20],
+      ['bowser1', 21],
+      ['boomBoom1', 21],
+      ['bowserJr1', 20],
+      ['bowserJrShell', 20],
+      ['pokey1', 29],
+      ['wiggler1', 13],
+      ['yoshiIdle', 18],
+      ['yoshiWalk', 18],
+      ['toodleSprite', 21],
+      ['princessFemboySprite', 25],
+      ['marioSuperIdle', 28],
+      ['marioFireIdle', 28],
+      ['marioCapeIdle', 28],
+      ['marioFemboyIdle', 28],
+      ['marioTanookiIdle', 30],
+      ['wazzimaSuperIdle', 28],
+      ['wazzimaCapeIdle', 28],
+      ['wazzimaTanookiIdle', 30],
+      ['carry_mario_super_idle', 28],
+      ['carry_wazzima_cape_idle', 28],
+    ];
+    for (const [key, minMaxY] of fullBodyFloorChecks) {
+      const entry = manifest.sprites.find(s => s.key === key);
+      assert.ok(entry, `Manifesto deve conter sprite completo '${key}'`);
+      const stats = decodePngRgba(entry.file);
+      assert.ok(
+        stats.maxY >= minMaxY,
+        `Sprite '${key}' (${stats.w}x${stats.h}) não pode ter pés/metade inferior cortados (maxY=${stats.maxY}, esperado >=${minMaxY})`
+      );
+    }
+
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.12.SNES.SP'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

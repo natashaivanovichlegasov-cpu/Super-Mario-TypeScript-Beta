@@ -67,15 +67,43 @@ function parseCssColor(color: string): [number, number, number, number] {
 }
 
 class PureCanvas {
-  public width: number;
-  public height: number;
+  private _width: number;
+  private _height: number;
   public data: Uint8ClampedArray;
   private ctx2d: PureContext2D | null = null;
 
   constructor(width = 16, height = 16) {
-    this.width = width;
-    this.height = height;
-    this.data = new Uint8ClampedArray(width * height * 4);
+    this._width = Math.max(1, Math.floor(width));
+    this._height = Math.max(1, Math.floor(height));
+    this.data = new Uint8ClampedArray(this._width * this._height * 4);
+  }
+
+  public get width(): number {
+    return this._width;
+  }
+
+  public set width(nextWidth: number) {
+    const next = Math.max(1, Math.floor(nextWidth));
+    if (next !== this._width) {
+      this._width = next;
+      this.data = new Uint8ClampedArray(this._width * this._height * 4);
+    } else {
+      this.data.fill(0);
+    }
+  }
+
+  public get height(): number {
+    return this._height;
+  }
+
+  public set height(nextHeight: number) {
+    const next = Math.max(1, Math.floor(nextHeight));
+    if (next !== this._height) {
+      this._height = next;
+      this.data = new Uint8ClampedArray(this._width * this._height * 4);
+    } else {
+      this.data.fill(0);
+    }
   }
 
   public getContext(type: string): PureContext2D | null {

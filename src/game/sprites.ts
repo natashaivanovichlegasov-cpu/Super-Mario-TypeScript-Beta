@@ -11,79 +11,81 @@ import {
   SpriteCategory,
 } from './spriteRepo.ts';
 
-// NES Color Palette constants
+// Super Nintendo (SMW / Super Mario All-Stars) 16-bit Color Palette
 export const NES_COLORS = {
   TRANSPARENT: 'transparent',
-  BLACK: '#000000',
-  WHITE: '#ffffff',
-  
-  // Mario Palette (Classic SMB1 NES)
-  MARIO_RED: '#b83400',       // Cap and overalls
-  MARIO_BROWN: '#6a4600',     // Hair, shirt, boots
-  MARIO_SKIN: '#fc9838',      // Face and hands
-  
-  // Fire Mario
+  BLACK: '#14101c',
+  WHITE: '#fcfcfc',
+
+  // Mario Palette (Super Mario World / Super Mario All-Stars 16-bit)
+  MARIO_RED: '#d82018',       // Vibrant SNES red cap & shirt
+  MARIO_BROWN: '#683008',     // Rich brown hair & boots
+  MARIO_SKIN: '#fcb878',      // Warm peach SNES skin
+
+  // Fire Mario (SNES white cap & red overalls)
   FIRE_WHITE: '#fcfcfc',
-  FIRE_RED: '#b83400',
-  
-  // Luigi (Bonus/alt)
-  LUIGI_GREEN: '#00a800',
-  LUIGI_WHITE: '#ffffff',
-  
-  // Enemies
-  GOOMBA_DARK: '#682000',
-  GOOMBA_LIGHT: '#a84400',
-  GOOMBA_FOOT: '#000000',
-  
-  KOOPA_GREEN: '#00a800',
-  KOOPA_LIGHT_GREEN: '#58d838',
-  KOOPA_BELLY: '#f8d878',
-  KOOPA_DARK: '#005000',
-  
-  PIRANHA_RED: '#d82800',
-  PIRANHA_LIPS: '#ffffff',
-  PIRANHA_STEM: '#00a800',
-  
-  // Environment
+  FIRE_RED: '#d82018',
+
+  // Luigi / WazzimaGiygg
+  LUIGI_GREEN: '#18a828',
+  LUIGI_WHITE: '#fcfcfc',
+
+  // Enemies (SNES 16-bit shaded tones)
+  GOOMBA_DARK: '#602008',
+  GOOMBA_LIGHT: '#c85818',
+  GOOMBA_FOOT: '#381808',
+
+  KOOPA_GREEN: '#189828',
+  KOOPA_LIGHT_GREEN: '#68e848',
+  KOOPA_BELLY: '#fce088',
+  KOOPA_DARK: '#0c5014',
+
+  PIRANHA_RED: '#d82018',
+  PIRANHA_LIPS: '#fcfcfc',
+  PIRANHA_STEM: '#189828',
+
+  // Environment (SMW / All-Stars 16-bit)
   SKY_BLUE: '#5c94fc',
-  UNDERGROUND_BG: '#000000',
-  
-  GROUND_ORANGE: '#e45c10',
-  GROUND_DARK: '#682400',
-  GROUND_LIGHT: '#fcb478',
-  
-  BRICK_RED: '#b83400',
-  BRICK_MORTAR: '#000000',
-  BRICK_HIGHLIGHT: '#f89440',
-  
-  QUESTION_BG: '#fc9838',
-  QUESTION_DARK: '#883800',
-  QUESTION_MARK: '#682000',
-  QUESTION_EMPTY: '#8c5020',
-  
-  HARD_BLOCK_LIGHT: '#fcb478',
-  HARD_BLOCK_DARK: '#000000',
-  
-  PIPE_GREEN: '#00a800',
-  PIPE_LIGHT: '#80d010',
-  PIPE_DARK: '#005000',
-  
-  CASTLE_BRICK: '#d8d8d8',
-  CASTLE_SHADOW: '#707070',
-  CASTLE_BLACK: '#000000',
-  
-  COIN_GOLD: '#f8b800',
-  COIN_LIGHT: '#fce078',
-  COIN_DARK: '#884400',
-  
-  CLOUD_WHITE: '#ffffff',
-  CLOUD_BORDER: '#000000',
-  CLOUD_BLUE: '#a8c8fc',
-  
-  HILL_GREEN: '#00a800',
-  HILL_BORDER: '#000000',
-  HILL_SPOTS: '#006800',
+  UNDERGROUND_BG: '#080814',
+
+  GROUND_ORANGE: '#c85c20',
+  GROUND_DARK: '#68280c',
+  GROUND_LIGHT: '#f4a458',
+
+  BRICK_RED: '#c84c18',
+  BRICK_MORTAR: '#180c08',
+  BRICK_HIGHLIGHT: '#fc9c54',
+
+  QUESTION_BG: '#f8a820',
+  QUESTION_DARK: '#984808',
+  QUESTION_MARK: '#fcf4b8',
+  QUESTION_EMPTY: '#8c5424',
+
+  HARD_BLOCK_LIGHT: '#d8a878',
+  HARD_BLOCK_DARK: '#482810',
+
+  PIPE_GREEN: '#18a820',
+  PIPE_LIGHT: '#80f048',
+  PIPE_DARK: '#0c5814',
+
+  CASTLE_BRICK: '#a8b0c4',
+  CASTLE_SHADOW: '#5c647c',
+  CASTLE_BLACK: '#141424',
+
+  COIN_GOLD: '#f8c818',
+  COIN_LIGHT: '#fff8b0',
+  COIN_DARK: '#a86008',
+
+  CLOUD_WHITE: '#fcfcfc',
+  CLOUD_BORDER: '#182448',
+  CLOUD_BLUE: '#b0d4fc',
+
+  HILL_GREEN: '#28a830',
+  HILL_BORDER: '#103818',
+  HILL_SPOTS: '#147420',
 };
+
+export const SNES_COLORS = NES_COLORS;
 
 // Helper to create an offscreen canvas of given size
 function createOffscreen(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -763,14 +765,22 @@ export class SpriteAtlas {
       const g = src[i + 1];
       const b = src[i + 2];
 
-      // Replace Mario red (#b83400) -> capOverallsRgb
-      if (r >= 150 && g <= 80 && b <= 40) {
-        dst[i] = capOverallsRgb[0];
-        dst[i + 1] = capOverallsRgb[1];
-        dst[i + 2] = capOverallsRgb[2];
+      // Replace Mario red cap/shirt tones -> capOverallsRgb (preserving 16-bit highlight)
+      if (r >= 165 && g <= 105 && b <= 90) {
+        const lift = r >= 235 ? 1.2 : 1;
+        dst[i] = Math.min(255, Math.round(capOverallsRgb[0] * lift));
+        dst[i + 1] = Math.min(255, Math.round(capOverallsRgb[1] * lift));
+        dst[i + 2] = Math.min(255, Math.round(capOverallsRgb[2] * lift));
         dst[i + 3] = a;
-      } else if (r >= 80 && r <= 130 && g >= 45 && g <= 95 && b <= 30) {
-        // Replace Mario brown (#6a4600) -> shirtBootsRgb
+      } else if (b >= 115 && b > r + 40 && r <= 65) {
+        // Replace SNES blue overalls -> shirtBootsRgb (preserving shadow tone)
+        const shade = b >= 180 ? 1 : 0.72;
+        dst[i] = Math.round(shirtBootsRgb[0] * shade);
+        dst[i + 1] = Math.round(shirtBootsRgb[1] * shade);
+        dst[i + 2] = Math.round(shirtBootsRgb[2] * shade);
+        dst[i + 3] = a;
+      } else if (r >= 70 && r <= 135 && g >= 30 && g <= 95 && b <= 35) {
+        // Replace Mario brown hair/boots -> shirtBootsRgb
         dst[i] = shirtBootsRgb[0];
         dst[i + 1] = shirtBootsRgb[1];
         dst[i + 2] = shirtBootsRgb[2];
@@ -967,179 +977,193 @@ export class SpriteAtlas {
   }
 
   private generateMarioSprites() {
-    // NES Mario Color Palette mappings
+    // Super Nintendo (SMW / Super Mario All-Stars) 16-bit Mario Palettes
     const smallMarioPalette = {
       '.': 'transparent',
+      'K': '#181018',
+      'H': '#ff5840',
       'R': NES_COLORS.MARIO_RED,
+      'O': '#2050d8',
+      'V': '#102888',
       'B': NES_COLORS.MARIO_BROWN,
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
 
     const fireSmallPalette = {
       '.': 'transparent',
+      'K': '#181018',
+      'H': '#ffffff',
       'R': NES_COLORS.FIRE_WHITE,
-      'B': NES_COLORS.FIRE_RED,
+      'O': NES_COLORS.FIRE_RED,
+      'V': '#8c1008',
+      'B': NES_COLORS.MARIO_BROWN,
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
 
-    // Small Mario Idle (16x16)
+    // Small Mario Idle (16x16 SNES 16-bit)
     const smallIdle = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '....RRRRRRR.....',
-      '...RRRRBRRR.....',
-      '..RRRRRRBRRR....',
-      '..SSRRBBRRRSS...',
-      '..SSSRRRRRSSS...',
-      '...SSBBBBBSS....',
-      '....BBBBBBB.....',
-      '...BBB...BBB....',
-      '..BBBB...BBBB...',
+      '.....KKKKK......',
+      '....KRHWWWK.....',
+      '...KRRRRRRRRKK..',
+      '...KBBBSSWKSK...',
+      '..KBSBSSSWSKK...',
+      '..KBSBBSSKKSSK..',
+      '...KKSSSSFFFKK..',
+      '....KRRORRRK....',
+      '...KRRROORRRK...',
+      '..KWWRGOOGOWWK..',
+      '..KWWOOVVOOWWK..',
+      '...KKOOOOOOKK...',
+      '....KOOKKOOK....',
+      '...KBBK..KBBK...',
+      '..KBBBK..KBBBK..',
+      '..KKKKK..KKKKK..',
     ];
 
-    // Small Mario Run 1
+    // Small Mario Run 1 (16x16 SNES)
     const smallRun1 = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '....RRBRRRR.....',
-      '...RRRRBBRRR....',
-      '..SSRRBBBRRRSS..',
-      '..SSSSBBBRRRSSS.',
-      '...SSBBBBBRR....',
-      '....BBBBBBBB....',
-      '...BBBB..BBBB...',
-      '..BBBB....BBBB..',
-      '................',
+      '.....KKKKK......',
+      '....KRHWWWK.....',
+      '...KRRRRRRRRKK..',
+      '...KBBBSSWKSK...',
+      '..KBSBSSSWSKK...',
+      '..KBSBBSSKKSSK..',
+      '...KKSSSSFFFKK..',
+      '....KROORRRK....',
+      '..KKRROOORRRKK..',
+      '.KWWKOGOOOKWWWK.',
+      '.KWWKOOOOOOKWWK.',
+      '..KK.KOOOOOKKK..',
+      '....KBBKKOOK....',
+      '...KBBBK.KBBK...',
+      '..KBBBBK..KBBK..',
+      '..KKKKKK..KKKK..',
     ];
 
-    // Small Mario Run 2
+    // Small Mario Run 2 (16x16 SNES)
     const smallRun2 = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '....RRRRRRR.....',
-      '...RRRRBRRR.....',
-      '..RRRRRRBRRR....',
-      '..SSRRBBRRRSS...',
-      '..SSSRRRRRSSS...',
-      '...SSBBBBBSS....',
-      '....BBBBBBB.....',
-      '....BBBBB.......',
-      '...BBBBBB.......',
+      '.....KKKKK......',
+      '....KRHWWWK.....',
+      '...KRRRRRRRRKK..',
+      '...KBBBSSWKSK...',
+      '..KBSBSSSWSKK...',
+      '..KBSBBSSKKSSK..',
+      '...KKSSSSFFFKK..',
+      '....KRRORRRK....',
+      '...KRRROORRRK...',
+      '..KWWRGOOGOWWK..',
+      '..KWWOOOOOOWWK..',
+      '...KKOOOOOOKK...',
+      '....KOOOOOK.....',
+      '....KBBBBK......',
+      '...KBBBBBK......',
+      '...KKKKKKK......',
     ];
 
-    // Small Mario Run 3
+    // Small Mario Run 3 (16x16 SNES)
     const smallRun3 = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '....RRBRRRR.....',
-      '...RRRRBBRRR....',
-      '..SSRRBBBRRRSS..',
-      '..SSSSBBBRRRSSS.',
-      '...SSBBBBBRR....',
-      '....BBBBBBBB....',
-      '.....BBBBBBBB...',
-      '......BBBBBBB...',
-      '................',
+      '.....KKKKK......',
+      '....KRHWWWK.....',
+      '...KRRRRRRRRKK..',
+      '...KBBBSSWKSK...',
+      '..KBSBSSSWSKK...',
+      '..KBSBBSSKKSSK..',
+      '...KKSSSSFFFKK..',
+      '....KROORRRK....',
+      '...KRROOORRRK...',
+      '..KWWRGOOOKWWK..',
+      '..KWWOOVVOKWWK..',
+      '...KKOOOOOKKK...',
+      '....KOOOOOOK....',
+      '.....KBBBBBBK...',
+      '.....KBBBBBBK...',
+      '.....KKKKKKKK...',
     ];
 
-    // Small Mario Jump
+    // Small Mario Jump (16x16 SNES)
     const smallJump = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '..SSRRBRRRRSS...',
-      '..SSRRRBBRRRSS..',
-      '..SSRRRRRRRRSS..',
-      '...SSRRRRRRSS...',
-      '....BBBBBBBB....',
-      '...BBBBBBBBBB...',
-      '..BBBB....BBBB..',
-      '..BBB......BBB..',
+      '.....KKKKK......',
+      '....KRHWWWK.....',
+      '...KRRRRRRRRKK..',
+      '...KBBBSSWKSK...',
+      '..KBSBSSSWSKK...',
+      '..KBSBBSSKKSSK..',
+      '..KKKSSSSFFFKK..',
+      '.KWWKRROORRRWWK.',
+      '.KWWKRRORRRKWWK.',
+      '..KKKROOORRRKK..',
+      '....KOGOOOOK....',
+      '...KOOOOOOOOK...',
+      '..KBBKOOOOOKBBK.',
+      '.KBBBK....KBBBK.',
+      '.KKKKK....KKKKK.',
       '................',
     ];
 
-    // Small Mario Skid
+    // Small Mario Skid (16x16 SNES)
     const smallSkid = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '....RRBRRR......',
-      '...RRRRBBR......',
-      '..SSRRBBBRSS....',
-      '..SSSSBBBRSSS...',
-      '...SSBBBBBSS....',
-      '....BBBBBBB.....',
-      '..BBBB...BBBB...',
-      '.BBBB.....BBBB..',
+      '.....KKKKK......',
+      '....KRHWWWK.....',
+      '...KRRRRRRRRKK..',
+      '...KBBBSSWKSK...',
+      '..KBSBSSSWSKK...',
+      '..KBSBBSSKKSSK..',
+      '...KKSSSSFFFKK..',
+      '....KROORRRK....',
+      '...KRROORRRK....',
+      '..KWWRGOORWWK...',
+      '..KWWOOOVOWWK...',
+      '...KKOOOOOKK....',
+      '...KBBKKOOBK....',
+      '..KBBBK..KBBBK..',
+      '..KKKKK..KKKKK..',
       '................',
     ];
 
-    // Small Mario Slide (clinging to flagpole)
+    // Small Mario Slide (clinging to goal post, 16x16 SNES)
     const smallSlide = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '....RRRRRRRSS...',
-      '...RRRRRBRRRS...',
-      '...RRRRRBBRRSS..',
-      '....BBBBBBBB....',
-      '....BBBBBBBB....',
-      '...BBBB..BBBB...',
-      '...BBBB..BBBB...',
-      '....BBB...BBB...',
+      '.....KKKKK......',
+      '....KRHWWWK.....',
+      '...KRRRRRRRRKK..',
+      '...KBBBSSWKSK...',
+      '..KBSBSSSWSKK...',
+      '..KBSBBSSKKSSK..',
+      '...KKSSSSFFFKK..',
+      '....KRRRRRRWWK..',
+      '...KRRROORRWWK..',
+      '...KRRROGOVWWK..',
+      '....KOOOOOOKK...',
+      '....KOOOOOOK....',
+      '...KBBK..KBBK...',
+      '...KBBK..KBBK...',
+      '...KKKK..KKKK...',
       '................',
     ];
 
-    // Small Mario Dead (Classic front-facing shocked KO pose)
+    // Small Mario Dead (Classic front-facing SNES KO pose, 16x16)
     const smallDead = [
-      '.....RRRRRR.....',
-      '....RRRRRRRR....',
-      '....BBBBBBBB....',
-      '...BBSSBBSSBB...',
-      '...BSSBBBBSSB...',
-      '...BSSSSSSSSB...',
-      '....SSBBBBSS....',
-      '..SS.SSSSSS.SS..',
-      '.SSSRRRRRRRRSSS.',
-      '.SS.RRBRRBRR.SS.',
-      '....RRRRRRRR....',
-      '....BBBBBBBB....',
-      '...BBBBBBBBBB...',
-      '...BBBB..BBBB...',
-      '..BBBB....BBBB..',
-      '..BBB......BBB..',
+      '.....KKKKKK.....',
+      '....KRHWWWRK....',
+      '...KRRRRRRRRK...',
+      '...KKBBKKBBKK...',
+      '..KSSKWKKWKSSK..',
+      '..KSSSSSSSSSSK..',
+      '...KSSKKKKSSK...',
+      '.KWKSSSSSSSSKWK.',
+      'KWWKRRRRRRRRKWWK',
+      '.KKKRROOOORRRKK.',
+      '...KOGOOOOGOK...',
+      '...KOOOOOOOOK...',
+      '..KBBKOOOOOKBBK.',
+      '..KBBK....KBBK..',
+      '.KKKKK....KKKKK.',
+      '................',
     ];
 
     const makeSprite = (pattern: string[], palette: Record<string, string>, w = 16, h = 16) => {
@@ -1157,12 +1181,19 @@ export class SpriteAtlas {
     this.marioSmallSlide = makeSprite(smallSlide, smallMarioPalette);
     this.marioSmallDead = makeSprite(smallDead, smallMarioPalette);
 
-    // WazzimaGiygg ("Mario Verde") Small Sprites
+    // WazzimaGiygg ("Mario Verde") Small SNES Sprites
     const wazzimaSmallPalette = {
       '.': 'transparent',
-      'R': '#00a800', // Emerald Green Cap & Shirt
-      'B': '#0038b8', // Classic Cobalt Navy Overalls
+      'K': '#141818',
+      'H': '#68f868',
+      'R': '#18a828', // Emerald Green Cap & Shirt
+      'O': '#2048b8', // Royal Cobalt Overalls
+      'V': '#10246c',
+      'B': '#4c2408',
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
     this.wazzimaSmallIdle = makeSprite(smallIdle, wazzimaSmallPalette);
     this.wazzimaSmallRun1 = makeSprite(smallRun1, wazzimaSmallPalette);
@@ -1173,186 +1204,200 @@ export class SpriteAtlas {
     this.wazzimaSmallSlide = makeSprite(smallSlide, wazzimaSmallPalette);
     this.wazzimaSmallDead = makeSprite(smallDead, wazzimaSmallPalette);
 
-    // Super Mario (16x32)
+    // Super Mario (16x32 SNES 16-bit)
     const superPalette = {
       '.': 'transparent',
+      'K': '#181018',
+      'H': '#ff5840',
       'R': NES_COLORS.MARIO_RED,
+      'O': '#2050d8',
+      'V': '#102888',
       'B': NES_COLORS.MARIO_BROWN,
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
 
     const superFirePalette = {
       '.': 'transparent',
+      'K': '#181018',
+      'H': '#ffffff',
       'R': NES_COLORS.FIRE_WHITE,
-      'B': NES_COLORS.FIRE_RED,
+      'O': NES_COLORS.FIRE_RED,
+      'V': '#8c1008',
+      'B': NES_COLORS.MARIO_BROWN,
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
 
     const superIdle = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '.....SSSSSSS....',
-      '....RRRRBRRR....',
-      '...RRRRRBRRRR...',
-      '..RRRRRRBRRRRR..',
-      '..RRRRRRRRRRRR..',
-      '..SSRRRRRRRRSS..',
-      '..SSSRRRRRRSSS..',
-      '..SSSRRRRRRSSS..',
-      '...SSBBBBBSS....',
-      '...SSBBBBBSS....',
-      '....BBBBBBB.....',
-      '....BBBBBBB.....',
-      '....BBBBBBB.....',
-      '...BBBB.BBBB....',
-      '...BBBB.BBBB....',
-      '...BBBB.BBBB....',
-      '..BBBB...BBBB...',
-      '..BBBB...BBBB...',
-      '..BBBB...BBBB...',
-      '..BBBB...BBBB...',
-      '..BBBB...BBBB...',
-      '.BBBBB...BBBBB..',
-      '.BBBBB...BBBBB..',
+      '.....KKKKKK.....',
+      '....KRHHWWWK....',
+      '...KRRRRRRRRKK..',
+      '...KRRRRRRRRRKK.',
+      '...KBBBSSWKSSK..',
+      '..KBSBSSSWKSSK..',
+      '..KBSBSSSSSSKK..',
+      '..KBSBBSSKKKKK..',
+      '...KKSSSSFFFFK..',
+      '....KKSSSSSSK...',
+      '...KRRRROORRRK..',
+      '..KRRRROOORRRRK.',
+      '..KRRROOOOORRRK.',
+      '..KRRROGOGORRRK.',
+      '..KWWKOOOOOKWWK.',
+      '.KWWWKOOOOOKWWWK',
+      '.KWWWKOVVVOKWWWK',
+      '..KKKOOOOOOOKKK.',
+      '...KOOOOOOOOOK..',
+      '...KOOOOOVOOOK..',
+      '...KOOOOKOOOOK..',
+      '...KOOOK.KOOOK..',
+      '..KOOOOK.KOOOOK.',
+      '..KOOOOK.KOOOOK.',
+      '..KVVVOK.KOVVVK.',
+      '..KBBBBK.KBBBBK.',
+      '..KBBBBK.KBBBBK.',
+      '.KBBBBBK.KBBBBBK',
+      '.KBBBBBK.KBBBBBK',
+      '.KKKKKKK.KKKKKKK',
+      '................',
+      '................',
     ];
 
     const superRun1 = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '.....SSSSSSS....',
-      '....RRBRRRRR....',
-      '...RRRRBBRRRR...',
-      '..RRRRRBBBRRRR..',
-      '..SSRRBBBBRRSS..',
-      '..SSSSBBBBRRSS..',
-      '...SSSBBBBRSS...',
-      '...SSBBBBBBRR...',
-      '....BBBBBBBB....',
-      '....BBBBBBBB....',
-      '...BBBBBBBBBB...',
-      '...BBBB..BBBB...',
-      '..BBBB....BBBB..',
-      '..BBBB....BBBB..',
-      '..BBBB.....BBB..',
-      '..BBBB.....BBB..',
-      '..BBBB.....BBB..',
-      '..BBBB.....BBB..',
-      '.BBBBB.....BBBB.',
-      '.BBBBB.....BBBB.',
-      '.BBBBBB...BBBBB.',
-      'BBBBB......BBBB.',
+      '.....KKKKKK.....',
+      '....KRHHWWWK....',
+      '...KRRRRRRRRKK..',
+      '...KRRRRRRRRRKK.',
+      '...KBBBSSWKSSK..',
+      '..KBSBSSSWKSSK..',
+      '..KBSBSSSSSSKK..',
+      '..KBSBBSSKKKKK..',
+      '...KKSSSSFFFFK..',
+      '....KKSSSSSSK...',
+      '...KRROORRRRRK..',
+      '..KRRROOORRRRRK.',
+      '.KWWRROOOORRRWWK',
+      '.KWWKROGOOROKWWK',
+      '.KWWKOOOOOOOKWWK',
+      '..KKKOOOOOOOKKK.',
+      '...KOOOOOOOOOK..',
+      '...KOOOOOVOOOK..',
+      '..KOOOOOOOOOOK..',
+      '..KOOOOKKOOOOK..',
+      '..KOOOK..KOOOK..',
+      '.KOOOOK...KOOOK.',
+      '.KOOOOK...KOOOK.',
+      '.KVVVOK...KOVVK.',
+      '.KBBBBK...KBBBK.',
+      '.KBBBBK...KBBBK.',
+      'KBBBBBK...KBBBBK',
+      'KBBBBBK...KBBBBK',
+      'KKKKKKK...KKKKKK',
+      '................',
+      '................',
       '................',
     ];
 
     const superRun2 = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '.....SSSSSSS....',
-      '....RRRRBRRR....',
-      '...RRRRRBRRRR...',
-      '..RRRRRRBRRRRR..',
-      '..RRRRRRRRRRRR..',
-      '..SSRRRRRRRRSS..',
-      '..SSSRRRRRRSSS..',
-      '..SSSRRRRRRSSS..',
-      '...SSBBBBBSS....',
-      '....BBBBBBB.....',
-      '....BBBBBBB.....',
-      '....BBBBBBB.....',
-      '....BBBBBBB.....',
-      '...BBBBBBB......',
-      '...BBBBBBB......',
-      '...BBBBBB.......',
-      '...BBBBBB.......',
-      '..BBBBBBB.......',
-      '..BBBBBBB.......',
-      '..BBBBBB........',
-      '..BBBBBB........',
-      '..BBBBBBB.......',
+      '.....KKKKKK.....',
+      '....KRHHWWWK....',
+      '...KRRRRRRRRKK..',
+      '...KRRRRRRRRRKK.',
+      '...KBBBSSWKSSK..',
+      '..KBSBSSSWKSSK..',
+      '..KBSBSSSSSSKK..',
+      '..KBSBBSSKKKKK..',
+      '...KKSSSSFFFFK..',
+      '....KKSSSSSSK...',
+      '...KRRRROORRRK..',
+      '..KRRRROOORRRRK.',
+      '..KRRROOOOORRRK.',
+      '..KRRROGOGORRRK.',
+      '..KWWKOOOOOKWWK.',
+      '.KWWWKOOOOOKWWWK',
+      '.KWWWKOVVVOKWWWK',
+      '..KKKOOOOOOOKKK.',
+      '...KOOOOOOOOOK..',
+      '...KOOOOOVOOOK..',
+      '...KOOOOOOOOK...',
+      '...KOOOOOOOK....',
+      '...KOOOOOOK.....',
+      '...KVVVVOK......',
+      '..KBBBBBK.......',
+      '..KBBBBBK.......',
+      '..KBBBBBBK......',
+      '.KBBBBBBK.......',
+      '.KKKKKKKK.......',
+      '................',
+      '................',
       '................',
     ];
 
     const superRun3 = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '.....SSSSSSS....',
-      '....RRBRRRRR....',
-      '...RRRRBBRRRR...',
-      '..RRRRRBBBRRRR..',
-      '..SSRRBBBBRRSS..',
-      '..SSSSBBBBRRSS..',
-      '...SSSBBBBRSS...',
-      '...SSBBBBBBRR...',
-      '....BBBBBBBB....',
-      '.....BBBBBBBB...',
-      '.....BBBBBBBB...',
-      '......BBBBBBB...',
-      '......BBBBBBB...',
-      '......BBBBBBB...',
-      '.......BBBBBB...',
-      '.......BBBBBB...',
-      '.......BBBBBB...',
-      '........BBBBB...',
-      '........BBBBB...',
-      '.......BBBBBB...',
-      '.......BBBBBBB..',
-      '........BBBBBB..',
+      '.....KKKKKK.....',
+      '....KRHHWWWK....',
+      '...KRRRRRRRRKK..',
+      '...KRRRRRRRRRKK.',
+      '...KBBBSSWKSSK..',
+      '..KBSBSSSWKSSK..',
+      '..KBSBSSSSSSKK..',
+      '..KBSBBSSKKKKK..',
+      '...KKSSSSFFFFK..',
+      '....KKSSSSSSK...',
+      '...KRROORRRRRK..',
+      '..KRRROOORRRRK..',
+      '..KRRROOOORRRK..',
+      '..KWWROGOORWWK..',
+      '..KWWKOOOOKWWK..',
+      '...KKKOOOOKKK...',
+      '...KOOOOOOOOK...',
+      '....KOOOOOOOK...',
+      '....KOOOOOOOK...',
+      '.....KOOOOOOK...',
+      '.....KOOOOOOK...',
+      '......KOOOOOK...',
+      '......KVVVVOK...',
+      '.......KBBBBK...',
+      '.......KBBBBK...',
+      '.......KBBBBBK..',
+      '......KBBBBBBK..',
+      '......KBBBBBBK..',
+      '......KKKKKKKK..',
+      '................',
+      '................',
       '................',
     ];
 
     const superJump = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '..SSRRBRRRRSS...',
-      '..SSRRRBBRRRSS..',
-      '..SSRRRRRRRRSS..',
-      '..SSSRRRRRRSSS..',
-      '...SSRRRRRRSS...',
-      '....BBBBBBBB....',
-      '....BBBBBBBB....',
-      '...BBBBBBBBBB...',
-      '..BBBBBBBBBBBB..',
-      '..BBBB....BBBB..',
-      '..BBBB....BBBB..',
-      '..BBB......BBB..',
-      '..BBB......BBB..',
-      '.BBBB......BBBB.',
-      '.BBBB......BBBB.',
+      '.....KKKKKK.....',
+      '....KRHHWWWK....',
+      '...KRRRRRRRRKK..',
+      '...KRRRRRRRRRKK.',
+      '...KBBBSSWKSSK..',
+      '..KBSBSSSWKSSK..',
+      '..KBSBSSSSSSKK..',
+      '..KBSBBSSKKKKK..',
+      '..KKKSSSSFFFFK..',
+      '.KWWKKSSSSSSKWWK',
+      '.KWWKROORRRRKWWK',
+      '..KKKROOORRRRKK.',
+      '..KRRROOOOORRRK.',
+      '..KWWKOGOGOKWWK.',
+      '...KKKOOOOOKKK..',
+      '....KOOOOOOOK...',
+      '...KOOOOOOOOOK..',
+      '..KOOOOOOOOOOOK.',
+      '..KOOOKKKKOOOOK.',
+      '..KBBBK..KBBBK..',
+      '.KBBBBK..KBBBBK.',
+      '.KBBBBK..KBBBBK.',
+      '.KKKKKK..KKKKKK.',
+      '................',
       '................',
       '................',
       '................',
@@ -1364,68 +1409,68 @@ export class SpriteAtlas {
     ];
 
     const superSkid = [
-      '....RRRRR.......',
-      '...RRRRRRRRR....',
-      '...RRRRRRRRR....',
-      '...BBBSSBS......',
-      '..BBSBSSSBS.....',
-      '..BBSBSSSBS.....',
-      '..BBSBBSSBSS....',
-      '..BBBSSSSBBBB...',
-      '....SSSSSSS.....',
-      '....SSSSSSS.....',
-      '...RRRRBRRRR....',
-      '..RRRRRRBRRRSS..',
-      '.SSRRRRRBRRRSSS.',
-      '.SSSRRRRBRRRSS..',
-      '..SSBBBBBBBB....',
-      '...BBBBBBBBBB...',
-      '...BBBBBBBBBB...',
-      '...BBBBBBBBBB...',
-      '....BBBBBBBB....',
-      '....BBBBBBBB....',
-      '....BBBB.BBBB...',
-      '...BBBB...BBBB..',
-      '...BBBB...BBBB..',
-      '..BBBB.....BBBB.',
-      '..BBBB.....BBBB.',
-      '..BBBB.....BBBB.',
-      '.BBBB.......BBBB',
-      '.BBBB.......BBBB',
-      '.BBBBB.....BBBBB',
-      '.BBBBBB....BBBBB',
-      'BBBBBB......BBBB',
+      '....KKKKKK......',
+      '...KRHHWWWK.....',
+      '..KRRRRRRRRKK...',
+      '..KRRRRRRRRRKK..',
+      '..KBBBSSWKSSK...',
+      '.KBSBSSSWKSSK...',
+      '.KBSBSSSSSSKK...',
+      '.KBSBBSSKKKKK...',
+      '..KKSSSSFFFFK...',
+      '...KKSSSSSSK....',
+      '..KRRRROORRRK...',
+      '.KRRRRROORRRRWWK',
+      'KWWKRRROORRRKWWK',
+      'KWWKRRROGORKKKK.',
+      '.KKKOOOOOOOOK...',
+      '..KOOOOOOOOOOK..',
+      '..KOOOOOVOOOOK..',
+      '..KOOOOOKOOOOK..',
+      '...KOOOK.KOOOK..',
+      '...KOOOK.KOOOK..',
+      '..KOOOOK..KOOOK.',
+      '..KVVVOK..KOVVK.',
+      '..KBBBBK..KBBBK.',
+      '.KBBBBBK..KBBBBK',
+      '.KBBBBBK..KBBBBK',
+      'KBBBBBBK..KBBBBK',
+      'KKKKKKKK..KKKKKK',
+      '................',
+      '................',
+      '................',
+      '................',
       '................',
     ];
 
     const superSlide = [
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '.....SSSSSSS....',
-      '....RRRRBRRRSS..',
-      '...RRRRRBRRRSS..',
-      '...RRRRRBRRRSS..',
-      '....RRRRRRRRSS..',
-      '....RRRRRRRRSS..',
-      '.....BBBBBBBSS..',
-      '....BBBBBBBB....',
-      '....BBBBBBBB....',
-      '...BBBBBBBBBB...',
-      '...BBBB..BBBB...',
-      '...BBBB..BBBB...',
-      '..BBBB....BBBB..',
-      '..BBBB....BBBB..',
-      '...BBB.....BBB..',
-      '...BBB.....BBB..',
-      '....BBB....BBB..',
-      '....BBBB...BBBB.',
+      '.....KKKKKK.....',
+      '....KRHHWWWK....',
+      '...KRRRRRRRRKK..',
+      '...KRRRRRRRRRKK.',
+      '...KBBBSSWKSSK..',
+      '..KBSBSSSWKSSK..',
+      '..KBSBSSSSSSKK..',
+      '..KBSBBSSKKKKK..',
+      '...KKSSSSFFFFK..',
+      '....KKSSSSSSK...',
+      '...KRRRROORRRWWK',
+      '..KRRRRROORRRWWK',
+      '..KRRRRROGOKKWWK',
+      '...KRRRRROOKKK..',
+      '...KOOOOOOOK....',
+      '....KOOOOOOOK...',
+      '....KOOOOOVOK...',
+      '...KOOOOKOOOK...',
+      '...KOOOK.KOOOK..',
+      '...KOOOK.KOOOK..',
+      '..KVVVOK.KOVVK..',
+      '..KBBBBK.KBBBK..',
+      '..KBBBBK.KBBBK..',
+      '...KBBBK..KBBBK.',
+      '...KKKKK..KKKKK.',
+      '................',
+      '................',
       '................',
       '................',
       '................',
@@ -1445,27 +1490,27 @@ export class SpriteAtlas {
       '................',
       '................',
       '................',
+      '.....KKKKKK.....',
+      '....KRHHWWWK....',
+      '...KRRRRRRRRKK..',
+      '...KRRRRRRRRRKK.',
+      '...KBBBSSWKSSK..',
+      '..KBSBSSSWKSSK..',
+      '..KBSBSSSSSSKK..',
+      '..KBSBBSSKKKKK..',
+      '...KKSSSSFFFFK..',
+      '....KKSSSSSSK...',
+      '...KRRRROORRRK..',
+      '..KRRRRROORRRRK.',
+      '.KWWRROOOOOORWWK',
+      '.KWWKOGOOOOOKWWK',
+      '..KKKOOOOOOOKKK.',
+      '..KOOOOOOOOOOK..',
+      '.KBBBBKKOOOKBBK.',
+      '.KBBBBK.KK.KBBBK',
+      'KBBBBBBK..KBBBBK',
+      'KKKKKKKK..KKKKKK',
       '................',
-      '................',
-      '.....RRRRR......',
-      '....RRRRRRRRR...',
-      '....RRRRRRRRR...',
-      '....BBBSSBS.....',
-      '...BBSBSSSBS....',
-      '...BBSBBSSBSS...',
-      '...BBBSSSSBBBB..',
-      '.....SSSSSSS....',
-      '....RRRRRRRR....',
-      '...RRRRRRRRRR...',
-      '..SSRRRRRRRRSS..',
-      '..SSSRRRRRRSSS..',
-      '...SSBBBBBBSS...',
-      '....BBBBBBBB....',
-      '...BBBBBBBBBB...',
-      '..BBBBBBBBBBBB..',
-      '.BBBBBBBBBBBBBB.',
-      'BBBBBBBBBBBBBBBB',
-      'BBBBBBBBBBBBBBBB',
     ];
 
     this.marioSuperIdle = makeSprite(superIdle, superPalette, 16, 32);
@@ -1477,7 +1522,7 @@ export class SpriteAtlas {
     this.marioSuperCrouch = makeSprite(superCrouch, superPalette, 16, 32);
     this.marioSuperSlide = makeSprite(superSlide, superPalette, 16, 32);
 
-    // Fire Mario uses Fire Palette
+    // Fire Mario uses SMW Fire Palette
     this.marioFireIdle = makeSprite(superIdle, superFirePalette, 16, 32);
     this.marioFireRun1 = makeSprite(superRun1, superFirePalette, 16, 32);
     this.marioFireRun2 = makeSprite(superRun2, superFirePalette, 16, 32);
@@ -1487,18 +1532,32 @@ export class SpriteAtlas {
     this.marioFireCrouch = makeSprite(superCrouch, superFirePalette, 16, 32);
     this.marioFireSlide = makeSprite(superSlide, superFirePalette, 16, 32);
 
-    // WazzimaGiygg ("Mario Verde") Super and Fire Sprites
+    // WazzimaGiygg ("Mario Verde") Super and Fire SNES Sprites
     const wazzimaSuperPalette = {
       '.': 'transparent',
-      'R': '#00a800',
-      'B': '#0038b8',
+      'K': '#141818',
+      'H': '#68f868',
+      'R': '#18a828',
+      'O': '#2048b8',
+      'V': '#10246c',
+      'B': '#4c2408',
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
     const wazzimaFirePalette = {
       '.': 'transparent',
+      'K': '#141818',
+      'H': '#ffffff',
       'R': NES_COLORS.FIRE_WHITE,
-      'B': '#00a800',
+      'O': '#18a828',
+      'V': '#0c6814',
+      'B': '#4c2408',
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
     this.wazzimaSuperIdle = makeSprite(superIdle, wazzimaSuperPalette, 16, 32);
     this.wazzimaSuperRun1 = makeSprite(superRun1, wazzimaSuperPalette, 16, 32);
@@ -1526,35 +1585,51 @@ export class SpriteAtlas {
     ) => {
       const canvas = makeSprite(pattern, palette, 16, 32);
       const c = canvas.getContext('2d')!;
-      const bowY = typeof opts === 'boolean' ? (opts ? 12 : 0) : (opts.bowY ?? 0);
-      const stripeY = typeof opts === 'boolean' ? (opts ? null : 25) : (opts.stripeY === undefined ? 25 : opts.stripeY);
-      // Cute pink & white bow on cap
+      const bowY = typeof opts === 'boolean' ? (opts ? 10 : 0) : (opts.bowY ?? 0);
+      const stripeY = typeof opts === 'boolean' ? (opts ? null : 24) : (opts.stripeY === undefined ? 24 : opts.stripeY);
+      // Cute pink & white bow on cap with crisp outline
+      c.fillStyle = '#181018';
+      c.fillRect(3, bowY, 6, 3);
       c.fillStyle = '#ff1f96';
-      c.fillRect(3, bowY, 2, 2);
-      c.fillRect(7, bowY, 2, 2);
+      c.fillRect(3, bowY + 1, 2, 2);
+      c.fillRect(7, bowY + 1, 2, 2);
       c.fillStyle = '#ffffff';
-      c.fillRect(5, bowY, 2, 2);
+      c.fillRect(5, bowY + 1, 2, 2);
       // Striped thigh-high highlight
       if (stripeY !== null) {
         c.fillStyle = '#ff66b8';
         c.fillRect(3, stripeY, 3, 1);
-        c.fillRect(9, stripeY, 3, 1);
+        c.fillRect(10, stripeY, 3, 1);
       }
       return canvas;
     };
 
     const femboyMarioPalette = {
       '.': 'transparent',
+      'K': '#181018',
+      'H': '#ffa8dc',
       'R': '#ff66b8', // Pastel hot-pink cap & top
-      'B': '#ffd6ee', // Soft blush white-pink skirt & thigh-highs
+      'O': '#ffd6ee', // Soft blush white-pink skirt & thigh-highs
+      'V': '#f49ac8',
+      'B': '#783848',
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
 
     const femboyWazzimaPalette = {
       '.': 'transparent',
+      'K': '#181018',
+      'H': '#ffb8e4',
       'R': '#ff74c4', // Pastel pink bow & top
-      'B': '#b8ffd6', // Mint pastel skirt & thigh-highs
+      'O': '#b8ffd6', // Mint pastel skirt & thigh-highs
+      'V': '#6ed89e',
+      'B': '#385848',
       'S': NES_COLORS.MARIO_SKIN,
+      'F': '#e07840',
+      'W': '#fcfcfc',
+      'G': '#f8d030',
     };
 
     this.marioFemboyIdle = makeFemboySprite(superIdle, femboyMarioPalette);
@@ -1575,7 +1650,7 @@ export class SpriteAtlas {
     this.wazzimaFemboyCrouch = makeFemboySprite(superCrouch, femboyWazzimaPalette, true);
     this.wazzimaFemboySlide = makeFemboySprite(superSlide, femboyWazzimaPalette);
 
-    // Cape Power-Up Sprites (Flowing golden cape behind Mario / WazzimaGiygg)
+    // Cape Power-Up Sprites (SMW Golden Cape with 16-bit shaded folds & dark outline)
     const makeCapeSprite = (
       pattern: string[],
       palette: Record<string, string>,
@@ -1583,29 +1658,31 @@ export class SpriteAtlas {
     ) => {
       const canvas = makeSprite(pattern, palette, 16, 32);
       const c = canvas.getContext('2d')!;
-      const capeGold = '#f8d800';
-      const capeHighlight = '#fff8a0';
-      const capeShade = '#d87800';
-      const capeBorder = '#402000';
+      const capeGold = '#f8d818';
+      const capeHighlight = '#fff8b0';
+      const capeShade = '#c87008';
+      const capeBorder = '#181018';
 
       if (mode === 'crouch') {
         c.fillStyle = capeBorder;
-        c.fillRect(0, 17, 4, 10);
+        c.fillRect(0, 17, 5, 11);
         c.fillStyle = capeGold;
-        c.fillRect(1, 18, 3, 8);
+        c.fillRect(1, 18, 3, 9);
+        c.fillStyle = capeHighlight;
+        c.fillRect(1, 18, 2, 3);
         c.fillStyle = capeShade;
-        c.fillRect(1, 23, 3, 3);
+        c.fillRect(1, 24, 3, 3);
         return canvas;
       }
 
       if (mode === 'spin1' || mode === 'spin2') {
-        const spreadY = mode === 'spin1' ? 14 : 16;
+        const spreadY = mode === 'spin1' ? 13 : 15;
         c.fillStyle = capeBorder;
         c.fillRect(0, spreadY - 1, 16, 9);
         c.fillStyle = capeGold;
         c.fillRect(0, spreadY, 16, 7);
         c.fillStyle = capeHighlight;
-        c.fillRect(2, spreadY + 1, 12, 2);
+        c.fillRect(1, spreadY + 1, 14, 2);
         c.fillStyle = capeShade;
         c.fillRect(0, spreadY + 5, 16, 2);
         return canvas;
@@ -1626,23 +1703,25 @@ export class SpriteAtlas {
 
       if (mode === 'jump' || mode === 'run') {
         c.fillStyle = capeBorder;
-        c.fillRect(0, 13, 5, 13);
+        c.fillRect(0, 12, 5, 13);
         c.fillStyle = capeGold;
-        c.fillRect(0, 14, 4, 11);
+        c.fillRect(0, 13, 4, 11);
         c.fillStyle = capeHighlight;
-        c.fillRect(1, 15, 2, 4);
+        c.fillRect(1, 14, 2, 4);
         c.fillStyle = capeShade;
-        c.fillRect(0, 22, 4, 3);
+        c.fillRect(0, 21, 4, 3);
         return canvas;
       }
 
-      // Idle draped cape
+      // Idle draped SMW cape
       c.fillStyle = capeBorder;
-      c.fillRect(1, 14, 4, 13);
+      c.fillRect(0, 13, 5, 13);
       c.fillStyle = capeGold;
-      c.fillRect(2, 15, 3, 11);
+      c.fillRect(1, 14, 3, 11);
+      c.fillStyle = capeHighlight;
+      c.fillRect(1, 14, 2, 4);
       c.fillStyle = capeShade;
-      c.fillRect(2, 23, 3, 3);
+      c.fillRect(1, 22, 3, 3);
       return canvas;
     };
 
@@ -2252,52 +2331,58 @@ export class SpriteAtlas {
     };
 
     if (isSmall) {
-      // Remove back-swinging arm and jump-raised hands
+      // Remove back-swinging glove and jump-raised hands
       for (let y = 7; y <= 11; y++) {
         for (let x = 0; x <= 3; x++) {
-          if (grid[y][x] === 'S') setPx(x, y, '.');
+          if (grid[y][x] === 'W' || grid[y][x] === 'S') setPx(x, y, '.');
         }
       }
       if (isJump) {
         for (let y = 7; y <= 8; y++) {
           for (let x = 11; x <= 15; x++) {
-            if (grid[y][x] === 'S') setPx(x, y, '.');
+            if (grid[y][x] === 'W' || grid[y][x] === 'S') setPx(x, y, '.');
           }
         }
       }
-      // Forward cradling sleeve & hands
+      // Forward cradling sleeve & SNES white gloves
+      const handChar = 'W';
+      for (let x = 10; x <= 12; x++) setPx(x, 8, 'R');
+      setPx(13, 8, 'K');
       for (let x = 10; x <= 12; x++) setPx(x, 9, 'R');
-      setPx(13, 9, 'S');
-      setPx(14, 9, 'S');
+      setPx(13, 9, handChar);
+      setPx(14, 9, handChar);
+      setPx(15, 9, 'K');
       for (let x = 10; x <= 12; x++) setPx(x, 10, 'R');
-      setPx(13, 10, 'S');
-      setPx(14, 10, 'S');
-      setPx(15, 10, 'S');
-      setPx(11, 11, 'R');
-      setPx(12, 11, 'B');
-      setPx(13, 11, 'S');
-      setPx(14, 11, 'S');
+      setPx(13, 10, handChar);
+      setPx(14, 10, handChar);
+      setPx(15, 10, 'K');
+      setPx(11, 11, 'K');
+      setPx(12, 11, 'O');
+      setPx(13, 11, 'K');
+      setPx(14, 11, 'K');
       return grid.map(r => r.join(''));
     }
 
     if (isCrouch) {
       const armTop = armChar === 'T' ? 20 : 22;
+      const handChar = armChar === 'T' ? 'S' : 'W';
       for (let y = armTop - 1; y <= armTop + 3; y++) {
         for (let x = 0; x <= 2; x++) {
-          if (grid[y] && grid[y][x] === 'S') setPx(x, y, '.');
+          if (grid[y] && (grid[y][x] === 'W' || grid[y][x] === 'S')) setPx(x, y, '.');
         }
       }
       for (let x = 10; x <= 12; x++) setPx(x, armTop, armChar);
-      setPx(13, armTop, 'S');
-      setPx(14, armTop, 'S');
+      setPx(13, armTop, handChar);
+      setPx(14, armTop, handChar);
+      setPx(15, armTop, 'K');
       for (let x = 10; x <= 12; x++) setPx(x, armTop + 1, armChar);
-      setPx(13, armTop + 1, 'S');
-      setPx(14, armTop + 1, 'S');
-      setPx(15, armTop + 1, 'S');
+      setPx(13, armTop + 1, handChar);
+      setPx(14, armTop + 1, handChar);
+      setPx(15, armTop + 1, 'K');
       setPx(11, armTop + 2, armChar);
       setPx(12, armTop + 2, armChar);
-      setPx(13, armTop + 2, 'S');
-      setPx(14, armTop + 2, 'S');
+      setPx(13, armTop + 2, 'K');
+      setPx(14, armTop + 2, 'K');
       return grid.map(r => r.join(''));
     }
 
@@ -2317,29 +2402,31 @@ export class SpriteAtlas {
     }
 
     // Clear trailing/back hand so arms focus forward on holding the object
+    const handChar = armChar === 'T' ? 'S' : 'W';
     for (let y = 11; y <= 18; y++) {
       for (let x = 0; x <= 4; x++) {
-        if (grid[y][x] === 'S') {
+        if (grid[y][x] === 'W' || grid[y][x] === 'S') {
           setPx(x, y, x >= 3 ? armChar : '.');
         }
       }
     }
     // Draw outstretched sleeve + hands cradling item in front
     for (let x = 10; x <= 12; x++) setPx(x, 13, armChar);
-    setPx(13, 13, 'S');
-    setPx(14, 13, 'S');
+    setPx(13, 13, handChar);
+    setPx(14, 13, handChar);
+    setPx(15, 13, 'K');
     for (let x = 10; x <= 12; x++) setPx(x, 14, armChar);
-    setPx(13, 14, 'S');
-    setPx(14, 14, 'S');
-    setPx(15, 14, 'S');
+    setPx(13, 14, handChar);
+    setPx(14, 14, handChar);
+    setPx(15, 14, 'K');
     for (let x = 10; x <= 12; x++) setPx(x, 15, armChar);
-    setPx(13, 15, 'S');
-    setPx(14, 15, 'S');
-    setPx(15, 15, 'S');
+    setPx(13, 15, handChar);
+    setPx(14, 15, handChar);
+    setPx(15, 15, 'K');
     setPx(11, 16, armChar);
     setPx(12, 16, armChar);
-    setPx(13, 16, 'S');
-    setPx(14, 16, 'S');
+    setPx(13, 16, 'K');
+    setPx(14, 16, 'K');
 
     return grid.map(r => r.join(''));
   }
@@ -2394,39 +2481,41 @@ export class SpriteAtlas {
     drawPixelGrid(ctx, pattern, palette);
 
     if (power === 'femboy') {
-      const bowY = pose === 'crouch' ? 12 : 0;
+      const bowY = pose === 'crouch' ? 10 : 0;
+      ctx.fillStyle = '#181018';
+      ctx.fillRect(3, bowY, 6, 3);
       ctx.fillStyle = '#ff1f96';
-      ctx.fillRect(3, bowY, 2, 2);
-      ctx.fillRect(7, bowY, 2, 2);
+      ctx.fillRect(3, bowY + 1, 2, 2);
+      ctx.fillRect(7, bowY + 1, 2, 2);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(5, bowY, 2, 2);
+      ctx.fillRect(5, bowY + 1, 2, 2);
       if (pose !== 'crouch') {
         ctx.fillStyle = '#ff66b8';
-        ctx.fillRect(3, 25, 3, 1);
-        ctx.fillRect(9, 25, 3, 1);
+        ctx.fillRect(3, 24, 3, 1);
+        ctx.fillRect(10, 24, 3, 1);
       }
     } else if (power === 'cape') {
-      const capeGold = '#f8d800';
-      const capeHighlight = '#fff8a0';
-      const capeShade = '#d87800';
-      const capeBorder = '#402000';
+      const capeGold = '#f8d818';
+      const capeHighlight = '#fff8b0';
+      const capeShade = '#c87008';
+      const capeBorder = '#181018';
       if (pose === 'crouch') {
         ctx.fillStyle = capeBorder;
-        ctx.fillRect(0, 21, 4, 10);
+        ctx.fillRect(0, 17, 5, 11);
         ctx.fillStyle = capeGold;
-        ctx.fillRect(1, 22, 3, 8);
+        ctx.fillRect(1, 18, 3, 9);
         ctx.fillStyle = capeShade;
-        ctx.fillRect(1, 27, 3, 3);
+        ctx.fillRect(1, 24, 3, 3);
       } else {
-        const xOff = pose === 'idle' ? 1 : 0;
+        const xOff = pose === 'idle' ? 0 : 0;
         ctx.fillStyle = capeBorder;
-        ctx.fillRect(xOff, 13, 5, 13);
+        ctx.fillRect(xOff, 12, 5, 13);
         ctx.fillStyle = capeGold;
-        ctx.fillRect(xOff, 14, 4, 11);
+        ctx.fillRect(xOff + 1, 13, 3, 11);
         ctx.fillStyle = capeHighlight;
-        ctx.fillRect(xOff + 1, 15, 2, 4);
+        ctx.fillRect(xOff + 1, 14, 2, 4);
         ctx.fillStyle = capeShade;
-        ctx.fillRect(xOff, 22, 4, 3);
+        ctx.fillRect(xOff + 1, 21, 3, 3);
       }
     }
 
@@ -2459,43 +2548,43 @@ export class SpriteAtlas {
           '................',
           '................',
           '................',
-          '.....RRRRR......',
-          '....RRRRRRRRR...',
-          '....BBBSSBS.....',
-          '...BBSBSSSBS....',
-          '...BBSBBSSBSS...',
-          '...BBBSSSSBBBB..',
-          '....RRRRRRRR....',
-          '...RRRRBBBBBSS..',
-          '....BBBBBBBBBB..',
-          '.....BBBBBBBBB..',
-          '.......BBBBBBB..',
-          '.......BBBBBB...',
+          '.....KKKKK......',
+          '....KRHWWWK.....',
+          '...KRRRRRRRRKK..',
+          '...KBBBSSWKSK...',
+          '..KBSBSSSWSKK...',
+          '..KBSBBSSKKSSK..',
+          '...KRRRRRRRRK...',
+          '..KRRRRGOOOGWWK.',
+          '...KOOOOOOOOOK..',
+          '....KOOOOOOOOK..',
+          '.....KKKBBBBBK..',
+          '.......KKKKKK...',
           '................',
         ];
       } else {
         const baseHead = cfg.patterns.smallIdle.slice(0, 7);
         const bodyRows = isJump
           ? [
-              '..SSRRRRRRR.....',
-              '..SSRRRRRRRR....',
-              '...RRRRRRRBRRS..',
-              '....RRBBBBBBSS..',
-              '....BBBBBBBB....',
-              '.....BBBBBBBBB..',
-              '.......BBBBBBB..',
-              '.......BBBBBB...',
+              '.KWWKRRRRRRK....',
+              '.KWWKRRRRRRRK...',
+              '..KKKRRRROOOWWK.',
+              '...KRRGOOOOOWWK.',
+              '....KOOOOOOOK...',
+              '.....KOOOOOOOK..',
+              '......KKBBBBBK..',
+              '........KKKKKK..',
               '................',
             ]
           : [
-              '....RRRRRRR.....',
-              '...RRRRRRRRR....',
-              '...RRRRRRRBRRS..',
-              '....RRBBBBBBSS..',
-              '....BBBBBBBB....',
-              '.....BBBBBBBBB..',
-              '.......BBBBBBB..',
-              '.......BBBBBB...',
+              '....KRRRRRRK....',
+              '...KRRRRRRRRK...',
+              '...KRRRROOORWWK.',
+              '....KROOOOOOWWK.',
+              '....KOOOOOOOK...',
+              '.....KOOOOOOOK..',
+              '......KKBBBBBK..',
+              '........KKKKKK..',
               '................',
             ];
         pattern = [...baseHead, ...bodyRows];
@@ -2588,7 +2677,7 @@ export class SpriteAtlas {
         pattern = [...baseHead, ...bodyRows];
       }
     } else {
-      // Super, Fire, Femboy, Cape seated on Yoshi
+      // Super, Fire, Femboy, Cape seated on Yoshi (SNES style)
       if (isDuck) {
         pattern = [
           '................',
@@ -2596,25 +2685,25 @@ export class SpriteAtlas {
           '................',
           '................',
           '................',
-          '.....RRRRR......',
-          '....RRRRRRRRR...',
-          '....RRRRRRRRR...',
-          '....BBBSSBS.....',
-          '...BBSBSSSBS....',
-          '...BBSBBSSBSS...',
-          '...BBBSSSSBBBB..',
-          '.....SSSSSSS....',
-          '....RRRRRRRR....',
-          '...RRRRRRRRRR...',
-          '...RRRRRRRRRSS..',
-          '....RRBBBBBBSS..',
-          '....BBBBBBBBBB..',
-          '.....BBBBBBBBB..',
-          '......BBBBBBBB..',
-          '.......BBBBBBB..',
-          '.......BBBBBBB..',
-          '........BBBBBB..',
-          '........BBBBBB..',
+          '.....KKKKKK.....',
+          '....KRHHWWWK....',
+          '...KRRRRRRRRKK..',
+          '...KRRRRRRRRRKK.',
+          '...KBBBSSWKSSK..',
+          '..KBSBSSSWKSSK..',
+          '..KBSBBSSKKKKK..',
+          '...KKSSSSFFFFK..',
+          '....KRRRRRRRK...',
+          '...KRRRRRRRRRK..',
+          '...KRRRRROORWWK.',
+          '....KROOOOOOWWK.',
+          '....KOOOOOOOOOK.',
+          '.....KOOOOOOOOK.',
+          '......KVVVVVVOK.',
+          '.......KBBBBBBK.',
+          '.......KBBBBBBK.',
+          '........KKKKKK..',
+          '................',
           '................',
           '................',
           '................',
@@ -2628,20 +2717,20 @@ export class SpriteAtlas {
         const baseHead = cfg.patterns.superIdle.slice(0, 10);
         const bodyRows = isJump
           ? [
-              '..SSRRRRBRRR....',
-              '..SSRRRRRBRRRR..',
-              '...RRRRRRBRRRSS.',
-              '....RRRRRRRRRSS.',
-              '....BBBBBBBB....',
-              '....BBBBBBBB....',
-              '....BBBBBBBBB...',
-              '....BBBBBBBBBB..',
-              '.....BBBBBBBBB..',
-              '......BBBBBBBB..',
-              '.......BBBBBBB..',
-              '.......BBBBBBB..',
-              '........BBBBBB..',
-              '........BBBBBB..',
+              '.KWWKRRRROORK...',
+              '.KWWKRRRROORRK..',
+              '..KKKRRROGOKWWK.',
+              '....KROOOOOOWWK.',
+              '....KOOOOOOOOOK.',
+              '....KOOOOOOOOK..',
+              '.....KOOOOOOOK..',
+              '.....KOOOOOOOOK.',
+              '......KVVVVVVOK.',
+              '.......KBBBBBBK.',
+              '.......KBBBBBBK.',
+              '........KKKKKK..',
+              '................',
+              '................',
               '................',
               '................',
               '................',
@@ -2652,20 +2741,20 @@ export class SpriteAtlas {
               '................',
             ]
           : [
-              '....RRRRBRRR....',
-              '...RRRRRBRRRR...',
-              '...RRRRRRBRRRSS.',
-              '....RRRRRRRRRSS.',
-              '....RRRRRRRR....',
-              '....BBBBBBBB....',
-              '....BBBBBBBBB...',
-              '....BBBBBBBBBB..',
-              '.....BBBBBBBBB..',
-              '......BBBBBBBB..',
-              '.......BBBBBBB..',
-              '.......BBBBBBB..',
-              '........BBBBBB..',
-              '........BBBBBB..',
+              '....KRRRROORK...',
+              '...KRRRRROORRK..',
+              '...KRRROGOGKWWK.',
+              '....KROOOOOOWWK.',
+              '....KOOOOOOOOOK.',
+              '....KOOOOOOOOK..',
+              '.....KOOOOOOOK..',
+              '.....KOOOOOOOOK.',
+              '......KVVVVVVOK.',
+              '.......KBBBBBBK.',
+              '.......KBBBBBBK.',
+              '........KKKKKK..',
+              '................',
+              '................',
               '................',
               '................',
               '................',
@@ -2694,27 +2783,29 @@ export class SpriteAtlas {
 
     if (power === 'femboy') {
       const bowY = isDuck ? 5 : 0;
+      ctx.fillStyle = '#181018';
+      ctx.fillRect(3, bowY, 6, 3);
       ctx.fillStyle = '#ff1f96';
-      ctx.fillRect(3, bowY, 2, 2);
-      ctx.fillRect(7, bowY, 2, 2);
+      ctx.fillRect(3, bowY + 1, 2, 2);
+      ctx.fillRect(7, bowY + 1, 2, 2);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(5, bowY, 2, 2);
+      ctx.fillRect(5, bowY + 1, 2, 2);
       ctx.fillStyle = '#ff66b8';
-      ctx.fillRect(6, 20, 4, 1);
+      ctx.fillRect(6, 19, 4, 1);
     } else if (power === 'cape') {
-      const capeGold = '#f8d800';
-      const capeHighlight = '#fff8a0';
-      const capeShade = '#d87800';
-      const capeBorder = '#402000';
-      const capeY = isDuck ? 14 : 12;
+      const capeGold = '#f8d818';
+      const capeHighlight = '#fff8b0';
+      const capeShade = '#c87008';
+      const capeBorder = '#181018';
+      const capeY = isDuck ? 14 : 11;
       ctx.fillStyle = capeBorder;
       ctx.fillRect(0, capeY, 5, 10);
       ctx.fillStyle = capeGold;
-      ctx.fillRect(0, capeY + 1, 4, 8);
+      ctx.fillRect(1, capeY + 1, 3, 8);
       ctx.fillStyle = capeHighlight;
       ctx.fillRect(1, capeY + 2, 2, 3);
       ctx.fillStyle = capeShade;
-      ctx.fillRect(0, capeY + 7, 4, 2);
+      ctx.fillRect(1, capeY + 7, 3, 2);
     }
 
     this.derivedCharacterCache.set(key, canvas);
@@ -2722,50 +2813,55 @@ export class SpriteAtlas {
   }
 
   private generateEnemies() {
+    // Goomba (16x16 — Super Mario All-Stars 16-bit shaded design)
     const goombaPalette = {
       '.': 'transparent',
-      'D': NES_COLORS.GOOMBA_DARK,
-      'L': NES_COLORS.GOOMBA_LIGHT,
-      'F': NES_COLORS.GOOMBA_FOOT,
-      'W': NES_COLORS.WHITE,
+      'K': '#180800',
+      'D': '#903810',
+      'L': '#c86428',
+      'H': '#f8a458',
+      'C': '#fce8c0',
+      'W': '#ffffff',
+      'F': '#502008',
+      'S': '#884018',
     };
 
     const goomba1 = [
-      '......DDDD......',
-      '.....DDDDDD.....',
-      '....DDDDDDDD....',
-      '...DDDDDDDDDD...',
-      '..LLLLLLLLLLLL..',
-      '..LLWLLLLLLWLL..',
-      '..LWDDLLLLDWLL..',
-      '..LWDDLLLLDWLL..',
-      '..LLWLLLLLLWLL..',
-      '...LLLLLLLLLL...',
-      '....LLLLLLLL....',
-      '....LLDDDDLL....',
-      '...DDDDDDDDDD...',
-      '..FFFFF..FFFFF..',
-      '.FFFFF....FFFFF.',
-      '..FFF......FFF..',
+      '.....KKKKKK.....',
+      '....KHHHHHHK....',
+      '...KHHLLLLLLK...',
+      '..KHLLLLLLLLDK..',
+      '.KLLLLKLLKLLLLK.',
+      '.KLLLDKWWKDLLDK.',
+      'KLLLLKWKKWKLLLLK',
+      'KLLLDKWKKWKDLLDK',
+      'KLLDDDDDDDDDDLLK',
+      '.KKDDCCCCCCDDKK.',
+      '...KCCCCCCCCK...',
+      '..KKCCCCCCCCKK..',
+      '.KFFKKKKKKKKFFK.',
+      '.KSSSFK..KFSSSK.',
+      '..KFFFK..KFFFK..',
+      '...KKK....KKK...',
     ];
 
     const goomba2 = [
-      '......DDDD......',
-      '.....DDDDDD.....',
-      '....DDDDDDDD....',
-      '...DDDDDDDDDD...',
-      '..LLLLLLLLLLLL..',
-      '..LLWLLLLLLWLL..',
-      '..LWDDLLLLDWLL..',
-      '..LWDDLLLLDWLL..',
-      '..LLWLLLLLLWLL..',
-      '...LLLLLLLLLL...',
-      '....LLLLLLLL....',
-      '....LLDDDDLL....',
-      '...DDDDDDDDDD...',
-      '.FFFFF....FFFFF.',
-      '..FFFFF..FFFFF..',
-      '...FFF....FFF...',
+      '.....KKKKKK.....',
+      '....KHHHHHHK....',
+      '...KHHLLLLLLK...',
+      '..KHLLLLLLLLDK..',
+      '.KLLLLKLLKLLLLK.',
+      '.KLLLDKWWKDLLDK.',
+      'KLLLLKWKKWKLLLLK',
+      'KLLLDKWKKWKDLLDK',
+      'KLLDDDDDDDDDDLLK',
+      '.KKDDCCCCCCDDKK.',
+      '...KCCCCCCCCK...',
+      '..KKCCCCCCCCKK..',
+      '.KSSKKK..KKKFFK.',
+      '.KFFFK....KFSSK.',
+      '..KKK......KFFK.',
+      '............KKK.',
     ];
 
     const goombaFlat = [
@@ -2778,13 +2874,13 @@ export class SpriteAtlas {
       '................',
       '................',
       '................',
-      '................',
-      '....DDDDDDDD....',
-      '..LLLWLLLLWLLL..',
-      '.LLLLWDDDDWLLLL.',
-      'DDDDDDDDDDDDDDDD',
-      'FFFFFFFFFFFFFFFF',
-      '.FFFFFFFFFFFFFF.',
+      '...KKKKKKKKKK...',
+      '..KHHLLLLLLDDK..',
+      '.KLLKWWKKWWKDDK.',
+      'KLLLKWKKKKWKDDDK',
+      'KDDDDCCCCCCDDDDK',
+      '.KFFFFFFFFFFFFK.',
+      '..KKKKKKKKKKKK..',
     ];
 
     const [g1, ctxG1] = createOffscreen(16, 16);
@@ -2799,69 +2895,72 @@ export class SpriteAtlas {
     drawPixelGrid(ctxGf, goombaFlat, goombaPalette);
     this.goombaSquashed = gf;
 
-    // Koopa Troopa (16x24 / scaled)
+    // Koopa Troopa (16x24 — SMW / All-Stars 16-bit shaded turtle)
     const koopaPalette = {
       '.': 'transparent',
-      'G': NES_COLORS.KOOPA_GREEN,
-      'L': NES_COLORS.KOOPA_LIGHT_GREEN,
-      'B': NES_COLORS.KOOPA_BELLY,
-      'D': NES_COLORS.KOOPA_DARK,
-      'W': NES_COLORS.WHITE,
-      'K': NES_COLORS.BLACK,
-      'S': NES_COLORS.MARIO_SKIN,
+      'K': '#14101c',
+      'H': '#88f848',
+      'L': '#28c028',
+      'G': '#107818',
+      'D': '#084808',
+      'B': '#f8e088',
+      'U': '#c89830',
+      'W': '#ffffff',
+      'S': '#f8c850',
+      'O': '#d08018',
     };
 
     const koopa1 = [
-      '......GGGG......',
-      '.....GGLLGG.....',
-      '....GLLLLLLG....',
-      '...GLLKWLLLLG...',
-      '...GLLKWLLLLG...',
-      '...GLLLLLLLLG...',
-      '....GLLSSLLG....',
-      '.....GSSSG......',
-      '....GGGGGGGG....',
-      '...GGGGGGGGGG...',
-      '..GLLLLLLLLLLG..',
-      '..GLLLLLLLLLLG..',
-      '..GBBBBBBBBBBG..',
-      '..GBBBBBBBBBBG..',
-      '...GBBBBBBBBG...',
-      '...GGGGGGGGGG...',
-      '....G......G....',
-      '...SSS....SSS...',
-      '..SSSS....SSSS..',
-      '..SSSS....SSSS..',
       '................',
       '................',
       '................',
+      '.....KKKKKK.....',
+      '....KHHLLLLK....',
+      '...KHHWKWLLLK...',
+      '...KLLWKWLLLK...',
+      '..KSSLLWWLLLK...',
+      '..KSSSOSSSLLK...',
+      '...KKOSSSOSSK...',
+      '....KKKKKSSK....',
+      '...KKHHHHKK.....',
+      '..KHHLLLLGGK....',
+      '..KLLKLGGKGGK...',
+      '..KLLGGGGGGBK...',
+      '..KGGGDDDDUBK...',
+      '...KBBBBBBBUK...',
+      '...KUUUUUUUUK...',
+      '....KKKKKKKK....',
+      '...KSSK..KSSK...',
+      '..KSSOK..KOSSK..',
+      '..KOOOK..KOOOK..',
+      '...KKK....KKK...',
       '................',
     ];
 
     const koopa2 = [
-      '......GGGG......',
-      '.....GGLLGG.....',
-      '....GLLLLLLG....',
-      '...GLLKWLLLLG...',
-      '...GLLKWLLLLG...',
-      '...GLLLLLLLLG...',
-      '....GLLSSLLG....',
-      '.....GSSSG......',
-      '....GGGGGGGG....',
-      '...GGGGGGGGGG...',
-      '..GLLLLLLLLLLG..',
-      '..GLLLLLLLLLLG..',
-      '..GBBBBBBBBBBG..',
-      '..GBBBBBBBBBBG..',
-      '...GBBBBBBBBG...',
-      '...GGGGGGGGGG...',
-      '.....G....G.....',
-      '....SSS..SSS....',
-      '...SSSS..SSSS...',
-      '...SSSS..SSSS...',
       '................',
       '................',
       '................',
+      '.....KKKKKK.....',
+      '....KHHLLLLK....',
+      '...KHHWKWLLLK...',
+      '...KLLWKWLLLK...',
+      '..KSSLLWWLLLK...',
+      '..KSSSOSSSLLK...',
+      '...KKOSSSOSSK...',
+      '....KKKKKSSK....',
+      '...KKHHHHKK.....',
+      '..KHHLLLLGGK....',
+      '..KLLKLGGKGGK...',
+      '..KLLGGGGGGBK...',
+      '..KGGGDDDDUBK...',
+      '...KBBBBBBBUK...',
+      '...KUUUUUUUUK...',
+      '....KKKKKKKK....',
+      '....KSSKKSSK....',
+      '...KSSOKKOSSK...',
+      '...KOOOKKOOOK...',
+      '....KKK..KKK....',
       '................',
     ];
 
@@ -2869,17 +2968,17 @@ export class SpriteAtlas {
       '................',
       '................',
       '................',
-      '................',
-      '.....GGGGGG.....',
-      '...GGLLLLLLGG...',
-      '..GLLLLLLLLLLG..',
-      '.GLLDGGLLGGDLLG.',
-      '.GLLGWWLLWWGLLG.',
-      'GBBBBBBBBBBBBBBG',
-      'GBBBBBBBBBBBBBBG',
-      '.GBBBBBBBBBBBBG.',
-      '..GGGGGGGGGGGG..',
-      '....GGGGGGGG....',
+      '....KKKKKKKK....',
+      '...KHHHHHHHHK...',
+      '..KHHLLLLLLGGK..',
+      '.KHLKKLLLLKKGGK.',
+      '.KLGKHHLLHHKGDK.',
+      '.KGGLLLLLLLLGDK.',
+      'KBBBBBBBBBBBBBBK',
+      'KBBKUUUUUUUUUKBK',
+      '.KUUUUUUUUUUUUK.',
+      '..KGGGGDDDDGGK..',
+      '...KKKKKKKKKK...',
       '................',
       '................',
     ];
@@ -2896,16 +2995,20 @@ export class SpriteAtlas {
     drawPixelGrid(ctxKs, koopaShellPattern, koopaPalette);
     this.koopaShell = ks;
 
-    // Red Koopa (Fast patrolling Koopa with crimson shell)
+    // Red Koopa (16-bit crimson shell)
     const redKoopaPalette = {
       '.': 'transparent',
-      'G': '#b81c00',
-      'L': '#fc5838',
-      'B': '#fce078',
-      'D': '#600800',
-      'W': NES_COLORS.WHITE,
-      'K': NES_COLORS.BLACK,
-      'S': NES_COLORS.MARIO_SKIN,
+      'K': '#14101c',
+      'H': '#ff8868',
+      'L': '#e82818',
+      'G': '#981010',
+      'D': '#580808',
+      'B': '#f8e088',
+      'U': '#c89830',
+      'W': '#ffffff',
+      'S': '#f8c850',
+      'O': '#d08018',
+      'C': '#c8d8f8',
     };
 
     const [rk1, ctxRk1] = createOffscreen(16, 24);
@@ -2920,58 +3023,58 @@ export class SpriteAtlas {
     drawPixelGrid(ctxRks, koopaShellPattern, redKoopaPalette);
     this.redKoopaShell = rks;
 
-    // Winged Red Paratroopa (16x24, flapping white wings)
+    // Winged Red Paratroopa (16x24, SMW shaded feathered wings)
     const paratroopa1Pattern = [
-      '......GGGG......',
-      '.....GGLLGG.....',
-      '....GLLLLLLG....',
-      '...GLLKWLLLLG...',
-      '...GLLKWLLLLG...',
-      '...GLLLLLLLLG.WW',
-      '....GLLSSLLG.WWW',
-      '.....GSSSG..WWKW',
-      '....GGGGGGGGWWWK',
-      '...GGGGGGGGGGWWK',
-      '..GLLLLLLLLLLGW.',
-      '..GLLLLLLLLLLG..',
-      '..GBBBBBBBBBBG..',
-      '..GBBBBBBBBBBG..',
-      '...GBBBBBBBBG...',
-      '...GGGGGGGGGG...',
-      '....G......G....',
-      '...SSS....SSS...',
-      '..SSSS....SSSS..',
-      '..SSSS....SSSS..',
       '................',
       '................',
       '................',
+      '.....KKKKKK.....',
+      '....KHHLLLLK....',
+      '...KHHWKWLLLK...',
+      '...KLLWKWLLLK...',
+      '..KSSLLWWLLLKKK.',
+      '..KSSSOSSSLKWWWK',
+      '...KKOSSSOSSKWWK',
+      '....KKKKKSSKWWCK',
+      '...KKHHHHKKWCCCK',
+      '..KHHLLLLGGKKCCK',
+      '..KLLKLGGKGGKWWK',
+      '..KLLGGGGGGBKKK.',
+      '..KGGGDDDDUBK...',
+      '...KBBBBBBBUK...',
+      '...KUUUUUUUUK...',
+      '....KKKKKKKK....',
+      '...KSSK..KSSK...',
+      '..KSSOK..KOSSK..',
+      '..KOOOK..KOOOK..',
+      '...KKK....KKK...',
       '................',
     ];
 
     const paratroopa2Pattern = [
-      '......GGGG......',
-      '.....GGLLGG.....',
-      '....GLLLLLLG....',
-      '...GLLKWLLLLG...',
-      '...GLLKWLLLLG...',
-      '...GLLLLLLLLG...',
-      '....GLLSSLLG....',
-      '.....GSSSG......',
-      '....GGGGGGGG....',
-      '...GGGGGGGGGGWW.',
-      '..GLLLLLLLLLLWWW',
-      '..GLLLLLLLLLLGWK',
-      '..GBBBBBBBBBBGWK',
-      '..GBBBBBBBBBBGWW',
-      '...GBBBBBBBBG..K',
-      '...GGGGGGGGGG...',
-      '.....G....G.....',
-      '....SSS..SSS....',
-      '...SSSS..SSSS...',
-      '...SSSS..SSSS...',
       '................',
       '................',
       '................',
+      '.....KKKKKK.....',
+      '....KHHLLLLK....',
+      '...KHHWKWLLLK...',
+      '...KLLWKWLLLK...',
+      '..KSSLLWWLLLK...',
+      '..KSSSOSSSLLK...',
+      '...KKOSSSOSSK...',
+      '....KKKKKSSK....',
+      '...KKHHHHKK.....',
+      '..KHHLLLLGGKKKK.',
+      '..KLLKLGGKGKWWWK',
+      '..KLLGGGGGGBKWWK',
+      '..KGGGDDDDUBKWCK',
+      '...KBBBBBBBUKCCK',
+      '...KUUUUUUUUKKK.',
+      '....KKKKKKKK....',
+      '....KSSKKSSK....',
+      '...KSSOKKOSSK...',
+      '...KOOOKKOOOK...',
+      '....KKK..KKK....',
       '................',
     ];
 
@@ -2983,97 +3086,100 @@ export class SpriteAtlas {
     drawPixelGrid(ctxPt2, paratroopa2Pattern, redKoopaPalette);
     this.paratroopa2 = pt2;
 
-    // Hammer Brother (16x24 green-helmeted Koopa warrior facing left)
+    // Hammer Brother (16x24 — All-Stars 16-bit armored Koopa warrior)
     const hammerBroPalette = {
       '.': 'transparent',
-      'K': '#000000',
-      'G': '#00a800',
-      'L': '#58d838',
+      'K': '#14101c',
+      'H': '#88f848',
+      'G': '#18a820',
+      'D': '#0c6810',
       'W': '#ffffff',
-      'S': NES_COLORS.MARIO_SKIN,
-      'B': '#fce078',
-      'M': '#883800',
-      'H': '#606878',
+      'S': '#f8c850',
+      'O': '#d08018',
+      'B': '#f8e088',
+      'M': '#984818',
+      'I': '#c8d0e0',
+      'E': '#606878',
     };
 
     const hammerBroWalk1Pattern = [
+      '................',
+      '................',
+      '................',
       '.....KKKKKK.....',
-      '....KGGGGGGK....',
-      '...KGGGLLGGGK...',
+      '....KHHHHHHK....',
+      '...KHHGGGGGGK...',
       '...KGWWWWWWGK...',
       '..KGGWKKWWKKGK..',
       '..KGGSSKKSSKK...',
-      '...KSSSSSSSSK...',
-      '....KSSSSSSK....',
+      '...KSSSSSSOSK...',
+      '....KSSSSOOK....',
       '...KKGGGGGGKK...',
-      '..KGGLLLLLLGGK..',
-      '.KGGLLLLLLLLGGK.',
-      '.KGGGBBBBBBBGGK.',
-      '..KMMBBBBBBBGGK.',
-      '.KHHMBBBBBBBGGK.',
-      '.KHHKGGGGGGGGK..',
-      '..KKKGGGGGGGK...',
-      '....KGG..GGK....',
+      '..KHHGGGGGGDDK..',
+      '.KHHGGGGGGGGDDK.',
+      '.KGGGBBBBBBBGDK.',
+      '..KMMBBBBBBBGDK.',
+      '.KIIMBBBBBBBGDK.',
+      '.KEEKGGGGGGGGK..',
+      '..KKKDDDDDDDK...',
+      '....KGG..DDK....',
       '...KSSK..KSSK...',
-      '..KSSSK..KSSSK..',
+      '..KSSOK..KOSSK..',
       '..KKKK....KKKK..',
-      '................',
-      '................',
-      '................',
       '................',
     ];
 
     const hammerBroWalk2Pattern = [
+      '................',
+      '................',
+      '................',
       '.....KKKKKK.....',
-      '....KGGGGGGK....',
-      '...KGGGLLGGGK...',
+      '....KHHHHHHK....',
+      '...KHHGGGGGGK...',
       '...KGWWWWWWGK...',
       '..KGGWKKWWKKGK..',
       '..KGGSSKKSSKK...',
-      '...KSSSSSSSSK...',
-      '....KSSSSSSK....',
+      '...KSSSSSSOSK...',
+      '....KSSSSOOK....',
       '...KKGGGGGGKK...',
-      '..KGGLLLLLLGGK..',
-      '.KGGLLLLLLLLGGK.',
-      '.KGGGBBBBBBBGGK.',
-      '..KGGMBBBBBBBGK.',
-      '..KHHMBBBBBBBGK.',
-      '..KHHKGGGGGGGK..',
-      '...KKKGGGGGGK...',
-      '.....KG..GGK....',
+      '..KHHGGGGGGDDK..',
+      '.KHHGGGGGGGGDDK.',
+      '.KGGGBBBBBBBGDK.',
+      '..KGGMBBBBBBGDK.',
+      '..KIIMBBBBBBGDK.',
+      '..KEEKGGGGGGDK..',
+      '...KKKDDDDDDK...',
+      '.....KG..DDK....',
       '....KSSKKSSK....',
-      '...KSSSKKSSSK...',
+      '...KSSOKKOSSK...',
       '...KKKK..KKKK...',
-      '................',
-      '................',
-      '................',
       '................',
     ];
 
     const hammerBroThrowPattern = [
-      '..KHHK..........',
-      '.KHHMK..........',
+      '................',
+      '................',
+      '................',
+      '..KIIK..........',
+      '.KEEMK..........',
       '..KMMKKKKKK.....',
-      '...KGGGGGGGGK...',
-      '...KGGGLLGGGK...',
+      '...KHHHHHHHHK...',
+      '...KHHGGGGGGK...',
       '...KGWWWWWWGK...',
       '..KGGWKKWWKKGK..',
       '..KGGSSKKSSKK...',
-      '...KSSSSSSSSK...',
-      '..KKSSSSSSSSK...',
+      '...KSSSSSSOSK...',
+      '..KKSSSSSOOSK...',
       '.KSSKGGGGGGKK...',
-      '..KKGGLLLLLLGK..',
-      '..KGGLLLLLLLGGK.',
+      '..KKHHGGGGGGDK..',
+      '..KHHGGGGGGGDDK.',
       '..KGGGBBBBBBBGK.',
       '..KGGGBBBBBBBGK.',
-      '...KKGGGGGGGGK..',
-      '....KGG..GGK....',
+      '...KKDDDDDDDDK..',
+      '....KGG..DDK....',
       '...KSSK..KSSK...',
-      '..KSSSK..KSSSK..',
+      '..KSSOK..KOSSK..',
       '..KKKK....KKKK..',
-      '................',
-      '................',
-      '................',
       '................',
     ];
 
@@ -3093,9 +3199,9 @@ export class SpriteAtlas {
     const hammerSpinPatterns: string[][] = [
       [
         '..KKKKKK....',
-        '.KHHHHHHK...',
-        '.KHWWHHHK...',
-        '.KHHHHHHK...',
+        '.KIWIIIIK...',
+        '.KIIEEEEKK..',
+        '.KEEEEEEK...',
         '..KKKKKK....',
         '....KMK.....',
         '....KMK.....',
@@ -3107,9 +3213,9 @@ export class SpriteAtlas {
       ],
       [
         '.....KKKK...',
-        '....KHHHHK..',
-        '....KHWWKHK.',
-        '..KKKHHHHHK.',
+        '....KIIIWK..',
+        '....KIIEEKK.',
+        '..KKKEEEEEK.',
         '.KMMKKKKKK..',
         'KMMK........',
         'KMK.........',
@@ -3127,9 +3233,9 @@ export class SpriteAtlas {
         '....KMK.....',
         '....KMK.....',
         '..KKKKKK....',
-        '.KHHHHHHK...',
-        '.KHHHWWHK...',
-        '.KHHHHHHK...',
+        '.KIIIIIWK...',
+        '.KEEEEIIK...',
+        '.KEEEEEEK...',
         '..KKKKKK....',
         '............',
       ],
@@ -3140,9 +3246,9 @@ export class SpriteAtlas {
         '........KMK.',
         '.......KMMK.',
         '..KKKKKKMMK.',
-        '.KHHHHHKMK..',
-        '.KHWWKHHK...',
-        '..KHHHHK....',
+        '.KEEEEEKMK..',
+        '.KIWWIEEK...',
+        '..KIIIIK....',
         '...KKKK.....',
         '............',
         '............',
@@ -3154,50 +3260,56 @@ export class SpriteAtlas {
       return cH;
     });
 
-    // Piranha Plant
+    // Piranha Plant (16x16 — SMW / All-Stars 16-bit spotted bulb & shaded stem)
     const piranhaPalette = {
       '.': 'transparent',
-      'R': NES_COLORS.PIRANHA_RED,
-      'W': NES_COLORS.WHITE,
-      'G': NES_COLORS.PIRANHA_STEM,
+      'K': '#14101c',
+      'L': '#ff5840',
+      'R': '#d82018',
+      'D': '#880808',
+      'W': '#ffffff',
+      'C': '#d8e0e8',
+      'E': '#68e840',
+      'G': '#189820',
+      'S': '#0c5810',
     };
 
     const piranhaPattern1 = [
-      '.....RRRRRR.....',
-      '...RRWWWWWWWR...',
-      '..RRWWRRRRRWRR..',
-      '..RWWRRRRRRRWR..',
-      '..RWRRRWWWRRWR..',
-      '..RWRRWWWWWRWR..',
-      '..RRWWRWWWRWRR..',
-      '...RRWWWWWWWR...',
-      '.....RRRRRR.....',
-      '......GGGG......',
-      '....GGGGGGGG....',
-      '....GGGGGGGG....',
-      '......GGGG......',
-      '......GGGG......',
-      '......GGGG......',
-      '......GGGG......',
+      '....KKKKKKKK....',
+      '..KKLLLLLLRRKK..',
+      '.KLWWRRRRWWWRDK.',
+      '.KRWWRRRRRRWWRK.',
+      '.KRRWKWWWKWRRDK.',
+      '.KRRWKCCCKWRRDK.',
+      '.KDRRWWWWWWRRDK.',
+      '..KKDDRRRRRDDKK.',
+      '....KKKKKKKK....',
+      '.....KEGGGSEK...',
+      '...KKEEEGGSSKK..',
+      '..KEEEGGGGSSSK..',
+      '..KKKKEGGSSKKKK.',
+      '.....KEGGSK.....',
+      '.....KEGGSK.....',
+      '.....KKKKKK.....',
     ];
 
     const piranhaPattern2 = [
-      '.....RRRRRR.....',
-      '...RRWWWWWWWR...',
-      '..RRWWRRRRRWRR..',
-      '..RWWRRRRRRRWR..',
-      '..RWRRRRRRRRWR..',
-      '..RWRRRRRRRRWR..',
-      '..RRWWRRRRRWRR..',
-      '...RRWWWWWWWR...',
-      '.....RRRRRR.....',
-      '......GGGG......',
-      '....GGGGGGGG....',
-      '....GGGGGGGG....',
-      '......GGGG......',
-      '......GGGG......',
-      '......GGGG......',
-      '......GGGG......',
+      '....KKKKKKKK....',
+      '..KKLLLLLLRRKK..',
+      '.KLWWRRRRWWWRDK.',
+      '.KRWWRRRRRRWWRK.',
+      '.KRRWRRRRRRRRDK.',
+      '.KRRWRRRRRRRRDK.',
+      '.KDRRWWWWWRRRDK.',
+      '..KKDDRRRRRDDKK.',
+      '....KKKKKKKK....',
+      '.....KEGGGSEK...',
+      '...KKEEEGGSSKK..',
+      '..KEEEGGGGSSSK..',
+      '..KKKKEGGSSKKKK.',
+      '.....KEGGSK.....',
+      '.....KEGGSK.....',
+      '.....KKKKKK.....',
     ];
 
     const [p1, ctxP1] = createOffscreen(16, 16);
@@ -3208,49 +3320,49 @@ export class SpriteAtlas {
     drawPixelGrid(ctxP2, piranhaPattern2, piranhaPalette);
     this.piranha2 = p2;
 
-    // Blooper (Underwater Squid 16x16)
+    // Blooper (16x16 — All-Stars 16-bit pearlescent squid)
     const blooperPalette = {
       '.': 'transparent',
+      'K': '#141020',
       'W': '#ffffff',
-      'S': '#c8e0fc',
-      'K': '#000000',
-      'P': '#fca0c8',
+      'S': '#b0ccf8',
+      'P': '#f878a8',
     };
 
     const blooperPattern1 = [
-      '......WWWW......',
-      '....WWWWWWWW....',
-      '...WWWWWWWWWW...',
-      '..WWWWWWWWWWWW..',
-      '..WWKKWWWWKKWW..',
-      '.WWWKKWWWWKKWWW.',
-      '.WWWKWKKKKWKWWW.',
-      '.WWWWWWWWWWWWWW.',
-      '..WWPPPPPPPPWW..',
-      '...WWWWWWWWWW...',
-      '..WW.WW..WW.WW..',
-      '.WW..WW..WW..WW.',
-      '.W...W....W...W.',
-      '................',
+      '.....KKKKKK.....',
+      '...KKWWWWWWKK...',
+      '..KWWWWWWWWWSK..',
+      '.KWWWWWWWWWWSSK.',
+      '.KWWKKWWWWKKWSK.',
+      'KWWWKKWWWWKKWSSK',
+      'KWWWKWWKKWWKWSSK',
+      'KWWWWWWWWWWWWSSK',
+      '.KWWPPPPPPPPSSK.',
+      '..KKWWWWWWWWKK..',
+      '.KWWKWWKKWWKWWK.',
+      'KWWKKWWKKWWKKWWK',
+      'KWK..WK..WK..KWK',
+      '.K...K....K...K.',
       '................',
       '................',
     ];
 
     const blooperPattern2 = [
-      '.......WW.......',
-      '.....WWWWWW.....',
-      '....WWWWWWWW....',
-      '...WWWWWWWWWW...',
-      '...WWKKWWKKWW...',
-      '..WWWKKWWKKWWW..',
-      '..WWWSKKKKWSWW..',
-      '..WWWWWWWWWWWW..',
-      '...WWPPPPPPWW...',
-      '....WWWWWWWW....',
-      '....WWWWWWWW....',
-      '....WW.WW.WW....',
-      '....W..WW..W....',
-      '.......WW.......',
+      '......KKKK......',
+      '....KKWWWWKK....',
+      '...KWWWWWWWSK...',
+      '..KWWWWWWWWSSK..',
+      '..KWWKKWWKKWSK..',
+      '.KWWWKKWWKKWSSK.',
+      '.KWWWSKKKKWSWSK.',
+      '.KWWWWWWWWWWSSK.',
+      '..KKWPPPPPPWKK..',
+      '...KWWWWWWWWK...',
+      '...KWWKWWKWWK...',
+      '...KWKKWWKKWK...',
+      '...KWK.WW.KWK...',
+      '....K..KK..K....',
       '................',
       '................',
     ];
@@ -3263,50 +3375,53 @@ export class SpriteAtlas {
     drawPixelGrid(ctxB2, blooperPattern2, blooperPalette);
     this.blooper2 = b2;
 
-    // Cheep-Cheep (Underwater Fish 16x16 facing left)
+    // Cheep-Cheep (16x16 — SMW / All-Stars 16-bit shaded fish)
     const cheepPalette = {
       '.': 'transparent',
-      'R': '#e82800',
-      'O': '#fc7438',
-      'Y': '#fce078',
+      'K': '#14101c',
+      'O': '#ff7840',
+      'R': '#e02410',
+      'D': '#901008',
+      'Y': '#f8d838',
+      'G': '#d08010',
       'W': '#ffffff',
-      'K': '#000000',
+      'C': '#d0d8e8',
     };
 
     const cheepPattern1 = [
-      '......RRRR......',
-      '....RRRRRRRR....',
-      '...RROOOOOORR...',
-      '..RWWKRRRRRRYR..',
-      '.RWWWKRRRRYYYYR.',
-      '.RWWKKRRRRYYRRR.',
-      'KRRRRRRRRYYRRRRR',
-      'KRRRRRRRYYYRRRRR',
-      '.RRRRROOYYRRRROR',
-      '.RWWWWWWWWWRROOR',
-      '..WWWWWWWWWW.RRR',
-      '...WWWWWWWW....R',
-      '....YYYYYY......',
-      '.....YYYY.......',
+      '.....KKKKKK.....',
+      '...KKOOOOOORK...',
+      '..KOOORRRRRRDK..',
+      '.KWWKRRRRRRRYKK.',
+      'KWWWKRRRRRRYYGYK',
+      'KWWKKRRRRRRYYGGK',
+      'KRRRRRRRRRYYYRGK',
+      'KDRRRRRRRYYYDRDK',
+      '.KRRROOOOYYRRKK.',
+      '.KWWWWWWWWWRCKK.',
+      '..KWWWWWWWWCK.K.',
+      '...KKYYYYYYK....',
+      '....KGGGGGGK....',
+      '.....KKKKKK.....',
       '................',
       '................',
     ];
 
     const cheepPattern2 = [
-      '......RRRR......',
-      '....RRRRRRRR....',
-      '...RROOOOOORR...',
-      '..RWWKRRRRRRRR..',
-      '.RWWWKRRRRRRRRYR',
-      '.RWWKKRRRRRRYYYY',
-      'KRRRRRRRRRRRRRRR',
-      'KRRRRRRRYRRRRRRR',
-      '.RRRRROOYYRRRRO.',
-      '.RWWWWWWYYYRROR.',
-      '..WWWWWWYYWW.RR.',
-      '...WWWWWWWW.....',
-      '....YYYYYY......',
-      '................',
+      '.....KKKKKK.....',
+      '...KKOOOOOORK...',
+      '..KOOORRRRRRDK..',
+      '.KWWKRRRRRRRRKK.',
+      'KWWWKRRRRRRRRYKK',
+      'KWWKKRRRRRRRYYGK',
+      'KRRRRRRRRRRRYYGK',
+      'KDRRRRRRYYRRDRDK',
+      '.KRRROOOYYRRKK..',
+      '.KWWWWWWYYYRCK..',
+      '..KWWWWWGGWCK...',
+      '...KKYYYYYYK....',
+      '....KGGGGGGK....',
+      '.....KKKKKK.....',
       '................',
       '................',
     ];
@@ -3319,14 +3434,17 @@ export class SpriteAtlas {
     drawPixelGrid(ctxCc2, cheepPattern2, cheepPalette);
     this.cheepCheep2 = cc2;
 
-    // Fast Turbo Cheep-Cheep (Golden/Magenta darting fish 16x16)
+    // Fast Turbo Cheep-Cheep (Golden/Magenta 16-bit darting fish)
     const fastCheepPalette = {
       '.': 'transparent',
+      'K': '#14101c',
+      'O': '#ff74b8',
       'R': '#d81888',
-      'O': '#fc74b4',
-      'Y': '#fce030',
+      'D': '#880858',
+      'Y': '#f8e030',
+      'G': '#c88010',
       'W': '#ffffff',
-      'K': '#000000',
+      'C': '#e8d0f8',
     };
 
     const [fc1, ctxFc1] = createOffscreen(16, 16);
@@ -3337,31 +3455,32 @@ export class SpriteAtlas {
     drawPixelGrid(ctxFc2, cheepPattern2, fastCheepPalette);
     this.fastCheep2 = fc2;
 
-    // Bullet Bill (16x16 facing left)
+    // Bullet Bill (16x16 — SMW / All-Stars 16-bit glossy metallic shell)
     const bulletPalette = {
       '.': 'transparent',
       'K': '#101018',
-      'G': '#404858',
-      'S': '#a8b0c0',
+      'D': '#282c3c',
+      'G': '#586078',
+      'S': '#b0bcd8',
       'W': '#ffffff',
     };
 
     const bulletPattern = [
       '................',
-      '.....KKKKKKKKKK.',
-      '...KKSSSSSSSSKK.',
-      '..KKGGGGGGGGGGKK',
-      '.KKWWKKKKKKKKKKK',
-      '.KWWWSKKKKKKKKGG',
-      'KKWWKKKKKKKKKKGG',
-      'KKKKKKKKKKKKKKGG',
-      'KKKKWWKKKKKKKKGG',
-      'KKKWWWWKKKKKKKGG',
-      'KKKKWWKKKKKKKKKK',
-      '.KKKKKKKKKKKKKKK',
-      '.KKGGGGGGGGGGGKK',
-      '..KKKKKKKKKKKKK.',
-      '....KKKKKKKKKK..',
+      '....KKKKKKKKKKK.',
+      '..KKSSSSSSSSSSK.',
+      '.KSSWWWWSSSSGGKK',
+      '.KGGGGGGGGGGGGSK',
+      'KKWWKDDDDDDDDDGK',
+      'KWWWKDDDDDDGGGGK',
+      'KDDDDDDDDDDGDDDK',
+      'KDDDWWDDDDDGDDDK',
+      'KDDWWWWWWWWGDDDK',
+      'KDDDWWKDDDDDDDDK',
+      '.KDDDDDDDDDDDDKK',
+      '.KKGGGGGGGGGGKK.',
+      '..KKKKKKKKKKKK..',
+      '................',
       '................',
     ];
 
@@ -3369,69 +3488,72 @@ export class SpriteAtlas {
     drawPixelGrid(ctxBb, bulletPattern, bulletPalette);
     this.bulletBill = bb;
 
-    // Bowser (Castle Boss 24x24 facing left)
+    // Bowser (Castle Boss 24x24 — SMW / All-Stars 16-bit Koopa King)
     const bowserPalette = {
       '.': 'transparent',
-      'K': '#000000',
-      'G': '#00a800',
-      'L': '#80d010',
-      'R': '#d82800',
-      'O': '#fc9838',
-      'Y': '#fce078',
+      'K': '#14101c',
+      'D': '#106810',
+      'G': '#20a820',
+      'L': '#80e028',
+      'C': '#ff6838',
+      'R': '#d82010',
+      'O': '#d08018',
+      'Y': '#f8d850',
+      'S': '#d8c8a0',
       'W': '#ffffff',
     };
 
     const bowserPattern1 = [
       '.....KK.................',
-      '....KWWK...KK...........',
-      '...KWWWK..KRRK..........',
-      '..KGGGGKKKRRRK..........',
-      '.KGGGLLLLGGGGKKK........',
-      '.KGGKWWKGGGGKWWK........',
-      'KGGGKWKKGGGGGKWK.KK.....',
-      'KGGGGGGGGGGGGGGKKWWK....',
-      'KYYYGGGGGGGGGGGKWWWK....',
-      'KWWKYGGGGGGGGGGKGGGK....',
-      '.KK.KRRRRRRGGGGKGGGK.KK.',
-      '...KYYYYYYKGGGGGGGGKKWWK',
-      '..KYYYYYYYKGGGGGGGGKWWWK',
-      '..KYYYYYYYKGGGGGGGGKGGGK',
-      '..KYYYYYYKGGGGGGGGGGKGGK',
-      '...KYYYYKGGGGGGGGGGKWWWK',
-      '....KYYYKGGGGGGGGGGKGGGK',
-      '....KGGGGGGGGGGGGGGKGGK.',
-      '....KGGGGGGKKGGGGGGKK...',
+      '....KWSK...KK...........',
+      '...KWWWK..KCCK..........',
+      '..KGGGGKKKCRRK..........',
+      '.KGGLLLLGGGGKKK.........',
+      '.KGGKWWKGGGGKWSK........',
+      'KGGGKWWKGGGGGKWWK.KK....',
+      'KLLLLGGGGGGGGGGGKKWSK...',
+      'KYYYGGGGGGGGGGGGGKWWWK..',
+      'KWWKYGGGGGGGGGGGGKGGGK..',
+      '.KK.KRRRRRRGGGGGGKGGDK..',
+      '...KYYYYYYKGGGGGGKGGDK..',
+      '..KYYYYYYOKGGGGGGGKWSK..',
+      '..KYYYYYYOKGGGGGGGKWWWK.',
+      '..KYYYYYOKGGGGGGGGGKGDK.',
+      '...KYYYYOKGGGGGGGGGKWSK.',
+      '....KYYYOKGGGGGGGGGKWWK.',
+      '....KGGDDGGGGGGGGGGKDK..',
+      '....KGGDDGGKKGGDDDDKK...',
       '...KGGGGGGK..KGGGGGK....',
-      '...KGGGGGKK..KGGGGGKK...',
-      '..KWWKWWKK....KWWKWWKK..',
-      '..KKKKKKK.....KKKKKKKK..',
+      '...KGGGDDDKK.KGGGDDDKK..',
+      '..KWWKWWKKK...KWWKWWKKK.',
+      '..KKKKKKKK....KKKKKKKK..',
       '........................',
     ];
 
     const bowserPattern2 = [
       '.....KK.................',
-      '....KWWK...KK...........',
-      '...KWWWK..KRRK..........',
-      '..KGGGGKKKRRRK..........',
-      '.KGGGLLLLGGGGKKK........',
-      '.KGGKWWKGGGGKWWK........',
-      'KGGGKWKKGGGGGKWK.KK.....',
-      'KGGGGGGGGGGGGGGKKWWK....',
-      'KYYYGGGGGGGGGGGKWWWK....',
-      'KWWKKGGGGGGGGGGKGGGK....',
-      'KOOOKRRRRRRGGGGKGGGK.KK.',
-      'KWWKYGGGGGGGGGGGGGGKKWWK',
-      '.KKKYYYYYYKGGGGGGGGKWWWK',
-      '..KYYYYYYYKGGGGGGGGKGGGK',
-      '..KYYYYYYKGGGGGGGGGGKGGK',
-      '...KYYYYKGGGGGGGGGGKWWWK',
-      '....KYYYKGGGGGGGGGGKGGGK',
-      '....KGGGGGGGGGGGGGGKGGK.',
-      '....KGGGGGGKKGGGGGGKK...',
+      '....KWSK...KK...........',
+      '...KWWWK..KCCK..........',
+      '..KGGGGKKKCRRK..........',
+      '.KGGLLLLGGGGKKK.........',
+      '.KGGKWWKGGGGKWSK........',
+      'KGGGKWWKGGGGGKWWK.KK....',
+      'KLLLLGGGGGGGGGGGKKWSK...',
+      'KYYYGGGGGGGGGGGGGKWWWK..',
+      'KWWKKGGGGGGGGGGGGKGGGK..',
+      'KCCCKRRRRRRGGGGGGKGGDK..',
+      'KWWKYGGGGGGGGGGGGKGGDK..',
+      '.KKKYYYYYYKGGGGGGGKWSK..',
+      '..KYYYYYYOKGGGGGGGKWWWK.',
+      '..KYYYYYOKGGGGGGGGGKGDK.',
+      '...KYYYYOKGGGGGGGGGKWSK.',
+      '....KYYYOKGGGGGGGGGKWWK.',
+      '....KGGDDGGGGGGGGGGKDK..',
+      '....KGGDDGGKKGGDDDDKK...',
       '....KGGGGGK..KGGGGGGK...',
-      '....KGGGGKK..KGGGGGGKK..',
-      '...KWWKWWKK...KWWKWWKK..',
-      '...KKKKKKK....KKKKKKKK..',
+      '....KGGDDDKK.KGGGDDDKK..',
+      '...KWWKWWKKK..KWWKWWKKK.',
+      '...KKKKKKKK...KKKKKKKK..',
       '........................',
     ];
 
@@ -3443,46 +3565,48 @@ export class SpriteAtlas {
     drawPixelGrid(ctxBw2, bowserPattern2, bowserPalette);
     this.bowser2 = bw2;
 
-    // Lava Bubble / Podoboo (16x16)
+    // Lava Bubble / Podoboo (16x16 — SMW 16-bit ember outline & bright core)
     const bubblePalette = {
       '.': 'transparent',
-      'R': '#d82800',
-      'O': '#fc7438',
-      'Y': '#fce078',
+      'K': '#480800',
+      'D': '#981000',
+      'R': '#e82800',
+      'O': '#fc7820',
+      'Y': '#f8e050',
       'W': '#ffffff',
     };
     const bubblePattern1 = [
-      '.......RR.......',
-      '......RRRR......',
-      '.....ROOOOR.....',
-      '....ROYYYYOR....',
-      '...ROYYWWYYOR...',
-      '...ROYWWWWYOR...',
-      '..ROYYWWWWYYOR..',
-      '..ROYYYYYYYYOR..',
-      '..ROOOYYYYOOOR..',
-      '...RROOOOOORR...',
-      '...R.RROORR.R...',
-      '.....R.RR.R.....',
-      '....R..RR..R....',
-      '.......R........',
+      '.......KK.......',
+      '......KDDK......',
+      '.....KROORK.....',
+      '....KROYYORK....',
+      '...KROYWWYORK...',
+      '...KOYWWWWYOK...',
+      '..KROKWKKWKORK..',
+      '..KROYWWWWYORK..',
+      '..KROOYYYYOORK..',
+      '...KDROOOORDK...',
+      '...K.KDRRDK.K...',
+      '.....K.DD.K.....',
+      '....K..DD..K....',
+      '.......KK.......',
       '................',
       '................',
     ];
     const bubblePattern2 = [
-      '.......RR.......',
-      '......ROOR......',
-      '.....ROYYOR.....',
-      '....ROYYYYOR....',
-      '....ROYWWYOR....',
-      '...ROYWWWWYOR...',
-      '...ROYYYYYYOR...',
-      '...ROOYYYYOOR...',
-      '....RROOOORR....',
-      '....R.RRRR.R....',
-      '......RRRR......',
-      '.....R.RR.R.....',
-      '.......RR.......',
+      '.......KK.......',
+      '......KDDOK.....',
+      '.....KROYYRK....',
+      '....KROYYYYRK...',
+      '....KOYWWWYOK...',
+      '...KROYWWWYORK..',
+      '...KROKWKKWORK..',
+      '...KROOYYYYORK..',
+      '....KDROOOODK...',
+      '....K.KDRRDK.K..',
+      '......KDDK......',
+      '.....K.DD.K.....',
+      '.......KK.......',
       '................',
       '................',
       '................',
@@ -4330,6 +4454,8 @@ export class SpriteAtlas {
       'R': '#e83828',
     };
     const pokeyPattern1 = [
+      '................',
+      '................',
       '.....KKKKKK.....',
       '....KRRRRRRK....',
       '....KRRLLRRK....',
@@ -4360,10 +4486,10 @@ export class SpriteAtlas {
       '..KYYKYYYYKYYK..',
       '..KKKK....KKKK..',
       '................',
-      '................',
-      '................',
     ];
     const pokeyPattern2 = [
+      '................',
+      '................',
       '.....KKKKKK.....',
       '....KRRRRRRK....',
       '....KRRLLRRK....',
@@ -4393,8 +4519,6 @@ export class SpriteAtlas {
       '.KKYYYYYYYYKK...',
       '..KYYK....KYYK..',
       '..KKKK....KKKK..',
-      '................',
-      '................',
       '................',
     ];
     const [pk1, ctxPk1] = createOffscreen(16, 32);
@@ -4566,6 +4690,8 @@ export class SpriteAtlas {
       'B': '#100808',
     };
     const wigglerPattern1 = [
+      '........................',
+      '........................',
       '....KKWWKK..............',
       '...KWWYYWWK.............',
       '....KKGGKK..............',
@@ -4580,10 +4706,10 @@ export class SpriteAtlas {
       '..KBBK...KBBK...KBBK.KBB',
       '.KKKKK..KKKKK..KKKKK.KKK',
       '........................',
-      '........................',
-      '........................',
     ];
     const wigglerPattern2 = [
+      '........................',
+      '........................',
       '....KKWWKK..............',
       '...KWWYYWWK.............',
       '....KKGGKK..............',
@@ -4597,14 +4723,14 @@ export class SpriteAtlas {
       '...KBBK...KBBK..KBBK.KBB',
       '...KBBK...KBBK..KBBK.KBB',
       '...KKKK...KKKK..KKKK.KKK',
-      '........................',
-      '........................',
       '........................',
     ];
     const wigglerAngryPattern1 = [
       '........................',
       '........................',
       '........................',
+      '........................',
+      '........................',
       '..KKKKKK..KKKK..KKKK....',
       '.KLLLLLLKKLLLLKKLLLLK...',
       'KLYYYYYKLYYYYYKLYYYYYKK.',
@@ -4616,10 +4742,10 @@ export class SpriteAtlas {
       '..KBBK...KBBK...KBBK.KBB',
       '.KKKKK..KKKKK..KKKKK.KKK',
       '........................',
-      '........................',
-      '........................',
     ];
     const wigglerAngryPattern2 = [
+      '........................',
+      '........................',
       '........................',
       '........................',
       '........................',
@@ -4633,8 +4759,6 @@ export class SpriteAtlas {
       '...KBBK...KBBK..KBBK.KBB',
       '...KBBK...KBBK..KBBK.KBB',
       '...KKKK...KKKK..KKKK.KKK',
-      '........................',
-      '........................',
       '........................',
     ];
     const [wg1, ctxWg1] = createOffscreen(24, 16);
@@ -4770,6 +4894,10 @@ export class SpriteAtlas {
     const boomBoomSpinPattern = [
       '........................',
       '........................',
+      '........................',
+      '........................',
+      '........................',
+      '........................',
       '......KK........KK......',
       '.....KWWK..KK..KWWK.....',
       '....KRRRRRKWWKRRRRRK....',
@@ -4786,10 +4914,6 @@ export class SpriteAtlas {
       '......KTTTK...KTTTK.....',
       '.....KYYYYK...KYYYYK....',
       '.....KKKKKK...KKKKKK....',
-      '........................',
-      '........................',
-      '........................',
-      '........................',
       '........................',
       '........................',
     ];
@@ -5090,6 +5214,8 @@ export class SpriteAtlas {
       'W': '#fcfcfc',
     };
     const fireBroPattern1 = [
+      '................',
+      '................',
       '....KKKKKKKK....',
       '...KRRRRRRRRK...',
       '..KRRWWKKWWRRK..',
@@ -5112,10 +5238,10 @@ export class SpriteAtlas {
       '..KRRRK..KRRRK..',
       '..KKKKK..KKKKK..',
       '................',
-      '................',
-      '................',
     ];
     const fireBroPattern2 = [
+      '................',
+      '................',
       '....KKKKKKKK....',
       '...KRRRRRRRRK...',
       '..KRRWWKKWWRRK..',
@@ -5138,8 +5264,6 @@ export class SpriteAtlas {
       '....KKKKKRRRK...',
       '........KKKKK...',
       '................',
-      '................',
-      '................',
     ];
     const [fb1, ctxFb1] = createOffscreen(16, 24);
     drawPixelGrid(ctxFb1, fireBroPattern1, fireBroPalette);
@@ -5158,6 +5282,8 @@ export class SpriteAtlas {
       'W': '#fcfcfc',
     };
     const boomerangBroPattern1 = [
+      '................',
+      '................',
       '....KKKKKKKK....',
       '...KBBBBBBBBK...',
       '..KBBWWKKWWBBK..',
@@ -5180,10 +5306,10 @@ export class SpriteAtlas {
       '..KBBBK..KBBBK..',
       '..KKKKK..KKKKK..',
       '................',
-      '................',
-      '................',
     ];
     const boomerangBroPattern2 = [
+      '................',
+      '................',
       '....KKKKKKKK....',
       '...KBBBBBBBBK...',
       '..KBBWWKKWWBBK..',
@@ -5205,8 +5331,6 @@ export class SpriteAtlas {
       '....KBBKKBBKK...',
       '....KKKKKBBBK...',
       '........KKKKK...',
-      '................',
-      '................',
       '................',
     ];
     const [bb1, ctxBb1] = createOffscreen(16, 24);
@@ -5455,6 +5579,15 @@ export class SpriteAtlas {
     const bowserJrShellPattern = [
       '....................',
       '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
+      '....................',
       '......KK....KK......',
       '.....KWWK..KWWK.....',
       '....KGGGGGGGGGGK....',
@@ -5466,15 +5599,6 @@ export class SpriteAtlas {
       '..KYYYYYYYYYYYYYYK..',
       '...KYYYYYYYYYYYYK...',
       '....KKKKKKKKKKKK....',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
-      '....................',
       '....................',
       '....................',
     ];
@@ -5608,349 +5732,454 @@ export class SpriteAtlas {
   }
 
   private generateTiles() {
-    // 1. Ground Overworld Tile (16x16)
-    const [cGround, ctxGround] = createOffscreen(16, 16);
-    ctxGround.fillStyle = NES_COLORS.GROUND_ORANGE;
-    ctxGround.fillRect(0, 0, 16, 16);
-    // highlight top & left
-    ctxGround.fillStyle = NES_COLORS.GROUND_LIGHT;
-    ctxGround.fillRect(0, 0, 16, 2);
-    ctxGround.fillRect(0, 0, 2, 16);
-    // dark edges
-    ctxGround.fillStyle = NES_COLORS.GROUND_DARK;
-    ctxGround.fillRect(0, 14, 16, 2);
-    ctxGround.fillRect(14, 0, 2, 16);
-    // stone textures
-    ctxGround.fillRect(4, 4, 3, 3);
-    ctxGround.fillRect(10, 8, 3, 3);
-    this.tileGround = cGround;
+    const buildSnesMasonry = (base: string, light: string, dark: string, mortar: string) => {
+      const [c, ctx] = createOffscreen(16, 16);
+      drawPixelGrid(
+        ctx,
+        [
+          'MMMMMMMMMMMMMMMM',
+          'LLLLLLLMLMMMMMMM',
+          'LBBBBBBMLBBBBBBM',
+          'LBBBBBBMLBBBBBBM',
+          'LBBBBBBMLBBBBBBM',
+          'LBBBBBDMLBBBBBDM',
+          'DDDDDDDMDMMMMMMM',
+          'MMMMMMMMMMMMMMMM',
+          'LLLMLMMMMMMMLMMM',
+          'LBBMLBBBBBBMLBBM',
+          'LBBMLBBBBBBMLBBM',
+          'LBBMLBBBBBBMLBBM',
+          'LBDMLBBBBBDMLBDM',
+          'DDDMDMMMMMMMDMMM',
+          'DDDDDDDDDDDDDDDD',
+          'MMMMMMMMMMMMMMMM',
+        ],
+        {
+          M: mortar,
+          L: light,
+          B: base,
+          D: dark,
+        }
+      );
+      return c;
+    };
 
-    // Underground Ground Tile (Blue/Black theme)
-    const [cGroundUg, ctxGroundUg] = createOffscreen(16, 16);
-    ctxGroundUg.fillStyle = '#0058b8';
-    ctxGroundUg.fillRect(0, 0, 16, 16);
-    ctxGroundUg.fillStyle = '#68a0fc';
-    ctxGroundUg.fillRect(0, 0, 16, 2);
-    ctxGroundUg.fillRect(0, 0, 2, 16);
-    ctxGroundUg.fillStyle = '#000000';
-    ctxGroundUg.fillRect(0, 14, 16, 2);
-    ctxGroundUg.fillRect(14, 0, 2, 16);
-    ctxGroundUg.fillRect(4, 4, 3, 3);
-    ctxGroundUg.fillRect(10, 8, 3, 3);
-    this.tileGroundUnderground = cGroundUg;
+    const buildSnesCobble = (
+      topHi: string,
+      base: string,
+      midShade: string,
+      darkCrack: string
+    ) => {
+      const [c, ctx] = createOffscreen(16, 16);
+      drawPixelGrid(
+        ctx,
+        [
+          'KKKKKKK.KKKKKKKK',
+          'KLLLLLKKLLLLLLLK',
+          'KLBBBBKKLBBBBBBK',
+          'KLBBBBDKLBBBBBDK',
+          'KDDDDDK.KDDDDDDK',
+          '.KKKKK...KKKKKK.',
+          'KKKK.KKKKKKK.KKK',
+          'KLLK.KLLLLLK.KLK',
+          'KLBK.KLBBBBK.KLK',
+          'KBDK.KLBBBDK.KBK',
+          'KDDK.KDDDDDK.KDK',
+          'KKK...KKKKK...KK',
+          'KKKKKKK.KKKKKKKK',
+          'KLLLLLKKLLLLLLLK',
+          'KDDDDDK.KDDDDDDK',
+          '.KKKKK...KKKKKK.',
+        ],
+        {
+          '.': midShade,
+          'K': darkCrack,
+          'L': topHi,
+          'B': base,
+          'D': midShade,
+        }
+      );
+      return c;
+    };
 
-    // 2. Breakable Brick Tile (16x16)
-    const [cBrick, ctxBrick] = createOffscreen(16, 16);
-    ctxBrick.fillStyle = NES_COLORS.BRICK_RED;
-    ctxBrick.fillRect(0, 0, 16, 16);
-    // mortar lines (black)
-    ctxBrick.fillStyle = NES_COLORS.BRICK_MORTAR;
-    ctxBrick.fillRect(0, 0, 16, 1);
-    ctxBrick.fillRect(0, 7, 16, 2);
-    ctxBrick.fillRect(0, 15, 16, 1);
-    ctxBrick.fillRect(7, 1, 1, 6);
-    ctxBrick.fillRect(3, 9, 1, 6);
-    ctxBrick.fillRect(11, 9, 1, 6);
-    // brick highlights
-    ctxBrick.fillStyle = NES_COLORS.BRICK_HIGHLIGHT;
-    ctxBrick.fillRect(0, 1, 7, 1);
-    ctxBrick.fillRect(8, 1, 8, 1);
-    ctxBrick.fillRect(0, 9, 3, 1);
-    ctxBrick.fillRect(4, 9, 7, 1);
-    ctxBrick.fillRect(12, 9, 4, 1);
-    this.tileBrick = cBrick;
+    // 1. Ground Overworld Tile (16x16 — All-Stars beveled cobblestone)
+    this.tileGround = buildSnesCobble('#f8b880', '#d87038', '#a04418', '#180c08');
 
-    // Underground Brick Tile
-    const [cBrickUg, ctxBrickUg] = createOffscreen(16, 16);
-    ctxBrickUg.fillStyle = '#0058b8';
-    ctxBrickUg.fillRect(0, 0, 16, 16);
-    ctxBrickUg.fillStyle = '#000000';
-    ctxBrickUg.fillRect(0, 0, 16, 1);
-    ctxBrickUg.fillRect(0, 7, 16, 2);
-    ctxBrickUg.fillRect(0, 15, 16, 1);
-    ctxBrickUg.fillRect(7, 1, 1, 6);
-    ctxBrickUg.fillRect(3, 9, 1, 6);
-    ctxBrickUg.fillRect(11, 9, 1, 6);
-    ctxBrickUg.fillStyle = '#68a0fc';
-    ctxBrickUg.fillRect(0, 1, 7, 1);
-    ctxBrickUg.fillRect(8, 1, 8, 1);
-    ctxBrickUg.fillRect(0, 9, 3, 1);
-    ctxBrickUg.fillRect(4, 9, 7, 1);
-    ctxBrickUg.fillRect(12, 9, 4, 1);
-    this.tileBrickUnderground = cBrickUg;
+    // Underground Ground Tile (All-Stars deep cobalt cobblestone)
+    this.tileGroundUnderground = buildSnesCobble('#78b8fc', '#1868c8', '#0c3878', '#081020');
 
-    // Underwater Sea Ground Tile (Teal/Cyan Ocean Floor)
-    const [cSeaGround, ctxSeaGround] = createOffscreen(16, 16);
-    ctxSeaGround.fillStyle = '#007898';
-    ctxSeaGround.fillRect(0, 0, 16, 16);
-    ctxSeaGround.fillStyle = '#60d8f8';
-    ctxSeaGround.fillRect(0, 0, 16, 2);
-    ctxSeaGround.fillRect(0, 0, 2, 16);
-    ctxSeaGround.fillStyle = '#003050';
-    ctxSeaGround.fillRect(0, 14, 16, 2);
-    ctxSeaGround.fillRect(14, 0, 2, 16);
-    ctxSeaGround.fillRect(4, 5, 3, 3);
-    ctxSeaGround.fillRect(10, 9, 3, 3);
-    this.tileSeaGround = cSeaGround;
+    // 2. Breakable Brick Tile (16x16 — All-Stars 16-bit masonry)
+    this.tileBrick = buildSnesMasonry('#c85418', '#f89860', '#7c2808', '#180c08');
 
-    // Underwater Coral Block Tile (Classic Pink/Magenta NES Coral)
+    // Underground Brick Tile (All-Stars cobalt masonry)
+    this.tileBrickUnderground = buildSnesMasonry('#1868c8', '#78b8fc', '#0c3878', '#081020');
+
+    // Underwater Sea Ground Tile (16-bit teal ocean cobblestone)
+    this.tileSeaGround = buildSnesCobble('#68e0f8', '#1088a8', '#085070', '#042030');
+
+    // Underwater Coral Block Tile (16-bit shaded reef coral)
     const coralPalette = {
       '.': '#d82878',
-      'L': '#fc88b8',
-      'W': '#ffd8ec',
-      'D': '#700838',
+      'L': '#ff88bc',
+      'W': '#ffe0f0',
+      'D': '#6c0838',
+      'S': '#a01454',
     };
     const coralPattern = [
       'DDDDDDDDDDDDDDDD',
-      'DLLLLW..LLLLW..D',
-      'DL..W..DL..W..DD',
-      'D..DD..D..DD..LD',
+      'DLLLLWSSLLLLWSSD',
+      'DL..W.SDL..W.SSD',
+      'D.SDD.SD..DD.SLD',
       'DLLL..DDLLL..LLD',
-      'DW..LLLL..W..LWD',
-      'D..DD..W..DD..DD',
-      'DDDD..DD..DDDD.D',
+      'DW.SLLLL..W.SLWD',
+      'D.SDD.SW.SDD.SSD',
+      'DDDD.SDD..DDDD.D',
       'DL..LLLL..L..WLD',
-      'DL.W..LL.DL..L.D',
-      'D..DD..D..DD...D',
-      'DLLL..DLLLL..WLD',
-      'DL.W..DL..W..L.D',
-      'D..DD..D..DD..DD',
-      'DDDDDDDDDDDDDDDD',
+      'DL.W..LLSDL.SLSD',
+      'D.SDD.SD.SDD..SD',
+      'DLLL.SDLLLL..WLD',
+      'DL.W..DL..W.SLSD',
+      'D.SDD.SD.SDD.SSD',
+      'DSSSSSSSSSSSSSSD',
       'DDDDDDDDDDDDDDDD',
     ];
     const [cCoral, ctxCoral] = createOffscreen(16, 16);
     drawPixelGrid(ctxCoral, coralPattern, coralPalette);
     this.tileCoral = cCoral;
 
-    // Ghost House Haunted Wooden Plank Floor (16x16)
+    // Ghost House Haunted Wooden Plank Floor (16x16 — SMW 16-bit plank bevels)
     const [cGhostFloor, ctxGhostFloor] = createOffscreen(16, 16);
-    ctxGhostFloor.fillStyle = '#382052';
-    ctxGhostFloor.fillRect(0, 0, 16, 16);
-    // Top wooden plank highlight
-    ctxGhostFloor.fillStyle = '#604088';
-    ctxGhostFloor.fillRect(0, 0, 16, 2);
-    ctxGhostFloor.fillRect(0, 8, 16, 1);
-    // Plank vertical dividers & dark shadow edges
-    ctxGhostFloor.fillStyle = '#180c28';
-    ctxGhostFloor.fillRect(0, 6, 16, 2);
-    ctxGhostFloor.fillRect(0, 14, 16, 2);
-    ctxGhostFloor.fillRect(7, 0, 1, 6);
-    ctxGhostFloor.fillRect(15, 8, 1, 6);
-    // Wood grain & nail dots
-    ctxGhostFloor.fillStyle = '#241438';
-    ctxGhostFloor.fillRect(2, 3, 3, 1);
-    ctxGhostFloor.fillRect(10, 4, 4, 1);
-    ctxGhostFloor.fillRect(3, 11, 4, 1);
-    ctxGhostFloor.fillRect(11, 10, 2, 1);
-    ctxGhostFloor.fillStyle = '#8868b0';
-    ctxGhostFloor.fillRect(1, 3, 1, 1);
-    ctxGhostFloor.fillRect(9, 3, 1, 1);
-    ctxGhostFloor.fillRect(1, 11, 1, 1);
-    ctxGhostFloor.fillRect(9, 11, 1, 1);
+    drawPixelGrid(
+      ctxGhostFloor,
+      [
+        'KKKKKKKKKKKKKKKK',
+        'LLLLLLLKLLLLLLLK',
+        'LBBBBBBKLBBBBBBK',
+        'LNBDDDBKLNBDDDBK',
+        'LBBBBBBKLBBBBBBK',
+        'DDDDDDDKDDDDDDDK',
+        'KKKKKKKKKKKKKKKK',
+        'KKKKLLLLLLLLKKKK',
+        'LLLKLLLLLLLKLLLK',
+        'LBBKLBBBBBBKLBBK',
+        'LNBKLNBDDDBKLNBK',
+        'LBBKLBBBBBBKLBBK',
+        'DDDKKDDDDDDKDDDK',
+        'DDDDDDDDDDDDDDDK',
+        'KKKKKKKKKKKKKKKK',
+        'SSSSSSSSSSSSSSSS',
+      ],
+      {
+        K: '#140822',
+        L: '#6e4c9c',
+        B: '#442868',
+        D: '#2a1644',
+        N: '#a888d0',
+        S: '#1e1032',
+      }
+    );
     this.tileGhostFloor = cGhostFloor;
 
     // Ghost House Gothic Mansion Brick (16x16)
-    const [cGhostBrick, ctxGhostBrick] = createOffscreen(16, 16);
-    ctxGhostBrick.fillStyle = '#48346c';
-    ctxGhostBrick.fillRect(0, 0, 16, 16);
-    // Mortar lines
-    ctxGhostBrick.fillStyle = '#140822';
-    ctxGhostBrick.fillRect(0, 0, 16, 1);
-    ctxGhostBrick.fillRect(0, 7, 16, 2);
-    ctxGhostBrick.fillRect(0, 15, 16, 1);
-    ctxGhostBrick.fillRect(7, 1, 1, 6);
-    ctxGhostBrick.fillRect(3, 9, 1, 6);
-    ctxGhostBrick.fillRect(11, 9, 1, 6);
-    // Highlights
-    ctxGhostBrick.fillStyle = '#785ca8';
-    ctxGhostBrick.fillRect(0, 1, 7, 1);
-    ctxGhostBrick.fillRect(8, 1, 8, 1);
-    ctxGhostBrick.fillRect(0, 9, 3, 1);
-    ctxGhostBrick.fillRect(4, 9, 7, 1);
-    ctxGhostBrick.fillRect(12, 9, 4, 1);
-    // Subtle dark brick shade
-    ctxGhostBrick.fillStyle = '#30204c';
-    ctxGhostBrick.fillRect(1, 5, 5, 1);
-    ctxGhostBrick.fillRect(9, 5, 6, 1);
-    ctxGhostBrick.fillRect(5, 13, 5, 1);
-    this.tileGhostBrick = cGhostBrick;
+    this.tileGhostBrick = buildSnesMasonry('#4c3474', '#8468b8', '#2c1c48', '#140822');
 
-    // 2b. Grama (Grass Ground Top + Dirt)
+    // 2b. Grama (SMW 16-bit Lush Grass Top + Shaded Earth)
     const [cGrass, ctxGrass] = createOffscreen(16, 16);
-    ctxGrass.fillStyle = '#8c4c18';
-    ctxGrass.fillRect(0, 0, 16, 16);
-    ctxGrass.fillStyle = '#00a800';
-    ctxGrass.fillRect(0, 0, 16, 5);
-    ctxGrass.fillStyle = '#58d838';
-    ctxGrass.fillRect(0, 0, 16, 2);
-    ctxGrass.fillStyle = '#005800';
-    ctxGrass.fillRect(0, 5, 16, 1);
-    ctxGrass.fillRect(2, 6, 2, 1);
-    ctxGrass.fillRect(8, 6, 3, 1);
-    ctxGrass.fillRect(13, 6, 2, 1);
-    ctxGrass.fillStyle = '#b86c2c';
-    ctxGrass.fillRect(2, 8, 2, 2);
-    ctxGrass.fillRect(10, 10, 3, 2);
-    ctxGrass.fillStyle = '#582808';
-    ctxGrass.fillRect(5, 11, 2, 2);
-    ctxGrass.fillRect(13, 8, 2, 2);
-    ctxGrass.fillRect(0, 15, 16, 1);
+    drawPixelGrid(
+      ctxGrass,
+      [
+        'HHHHHHHHHHHHHHHH',
+        'GGGGGGGGGGGGGGGG',
+        'GGGGGGGGGGGGGGGG',
+        'SSGGSSGGGGSSGGSS',
+        'KKSSKKSSSSKKSSKK',
+        'BBKKBBBBBBBBKKBB',
+        'BLLBBDDDBBLLBBDB',
+        'BBBBDDDDDBBBBBBB',
+        'BBBBBBBBBBLLBBDB',
+        'BBDDDBBBBBBBBBBB',
+        'BBBBBBLLLBBBBBBB',
+        'BBLLBBBBBBBDDDBB',
+        'BBBBBBDDDBBBBBBB',
+        'BDDDDDDDDDDDDDDB',
+        'KKKKKKKKKKKKKKKK',
+        'DDDDDDDDDDDDDDDD',
+      ],
+      {
+        H: '#88f848',
+        G: '#28b828',
+        S: '#107818',
+        K: '#181008',
+        L: '#c87838',
+        B: '#904c18',
+        D: '#582808',
+      }
+    );
     this.tileGrassGround = cGrass;
 
-    // 2c. Terra (Rich Dirt Block)
+    // 2c. Terra (16-bit Rich Shaded Dirt Block)
     const [cDirt, ctxDirt] = createOffscreen(16, 16);
-    ctxDirt.fillStyle = '#8c4c18';
-    ctxDirt.fillRect(0, 0, 16, 16);
-    ctxDirt.fillStyle = '#b86c2c';
-    ctxDirt.fillRect(2, 2, 3, 2);
-    ctxDirt.fillRect(10, 4, 2, 2);
-    ctxDirt.fillRect(5, 10, 3, 2);
-    ctxDirt.fillStyle = '#582808';
-    ctxDirt.fillRect(0, 0, 16, 1);
-    ctxDirt.fillRect(7, 2, 2, 2);
-    ctxDirt.fillRect(2, 7, 2, 2);
-    ctxDirt.fillRect(12, 9, 2, 3);
-    ctxDirt.fillRect(0, 14, 16, 2);
+    drawPixelGrid(
+      ctxDirt,
+      [
+        'KKKKKKKKKKKKKKKK',
+        'BLLLBBBDDDBBLLBB',
+        'BLBBBBBBBBBBBBBB',
+        'BBBBBBBLLLBBBBDB',
+        'BBDDDBBBBBBBBBBB',
+        'BBBBBBBBDDDBBBBB',
+        'BBLLBBBBBBBBLLBB',
+        'BBBBBBBBBBBBBBBB',
+        'DDDDDBBBBBDDDDDB',
+        'BBBBBBLLLBBBBBBB',
+        'BBDDDBBBBBBBLLBB',
+        'BBBBBBBBBBBBBBBB',
+        'BBBBBBDDDBBBBBBB',
+        'BLLBBBBBBBBBDDBB',
+        'DDDDDDDDDDDDDDDD',
+        'KKKKKKKKKKKKKKKK',
+      ],
+      {
+        K: '#281004',
+        L: '#c87838',
+        B: '#8c4c18',
+        D: '#582808',
+      }
+    );
     this.tileDirt = cDirt;
 
-    // 2d. Areia (Desert Sand Ground)
+    // 2d. Areia (16-bit Desert Sandstone Ground)
     const [cSand, ctxSand] = createOffscreen(16, 16);
-    ctxSand.fillStyle = '#e0a040';
-    ctxSand.fillRect(0, 0, 16, 16);
-    ctxSand.fillStyle = '#fce088';
-    ctxSand.fillRect(0, 0, 16, 3);
-    ctxSand.fillRect(2, 6, 3, 1);
-    ctxSand.fillRect(10, 10, 3, 1);
-    ctxSand.fillStyle = '#a86818';
-    ctxSand.fillRect(0, 3, 16, 1);
-    ctxSand.fillRect(4, 8, 2, 2);
-    ctxSand.fillRect(12, 5, 2, 2);
-    ctxSand.fillRect(0, 14, 16, 2);
+    drawPixelGrid(
+      ctxSand,
+      [
+        'HHHHHHHHHHHHHHHH',
+        'LLLLLLLLLLLLLLLL',
+        'LLLSSSSSSSSSSLLL',
+        'BBBBBBBBBBBBBBBB',
+        'BBLLLLBBBBDDDBBB',
+        'BBBBBBBBBBBBBBBB',
+        'BBBBBBLLLLBBBBBB',
+        'BBDDDBBBBBBBLLBB',
+        'BBBBBBBBBBBBBBBB',
+        'BBBBLLLLBBBBBBBB',
+        'BBBBBBBBBBBDDDBB',
+        'BBLLBBBBBBBBBBBB',
+        'BBBBBBDDDBBBBBBB',
+        'SSSSSSSSSSSSSSSS',
+        'DDDDDDDDDDDDDDDD',
+        'KKKKKKKKKKKKKKKK',
+      ],
+      {
+        H: '#fff4b8',
+        L: '#f8d068',
+        B: '#e09838',
+        S: '#b87018',
+        D: '#884810',
+        K: '#482008',
+      }
+    );
     this.tileSandGround = cSand;
 
-    // 2e. Tijolo Pirâmide (Desert Sandstone Brick)
-    const [cSandBrick, ctxSandBrick] = createOffscreen(16, 16);
-    ctxSandBrick.fillStyle = '#d89038';
-    ctxSandBrick.fillRect(0, 0, 16, 16);
-    ctxSandBrick.fillStyle = '#fce098';
-    ctxSandBrick.fillRect(1, 1, 6, 2);
-    ctxSandBrick.fillRect(9, 1, 6, 2);
-    ctxSandBrick.fillRect(1, 9, 2, 2);
-    ctxSandBrick.fillRect(5, 9, 6, 2);
-    ctxSandBrick.fillStyle = '#784010';
-    ctxSandBrick.fillRect(0, 0, 16, 1);
-    ctxSandBrick.fillRect(0, 7, 16, 2);
-    ctxSandBrick.fillRect(0, 15, 16, 1);
-    ctxSandBrick.fillRect(7, 1, 1, 6);
-    ctxSandBrick.fillRect(3, 9, 1, 6);
-    ctxSandBrick.fillRect(11, 9, 1, 6);
-    this.tileSandstoneBrick = cSandBrick;
+    // 2e. Tijolo Pirâmide (16-bit Desert Sandstone Brick)
+    this.tileSandstoneBrick = buildSnesMasonry('#d89038', '#fce498', '#985818', '#482008');
 
-    // 2f. Neve (Snow Ground)
+    // 2f. Neve (16-bit SMW Frosted Snow Ground)
     const [cSnow, ctxSnow] = createOffscreen(16, 16);
-    ctxSnow.fillStyle = '#4888d8';
-    ctxSnow.fillRect(0, 0, 16, 16);
-    ctxSnow.fillStyle = '#ffffff';
-    ctxSnow.fillRect(0, 0, 16, 5);
-    ctxSnow.fillStyle = '#b8e8ff';
-    ctxSnow.fillRect(0, 4, 16, 2);
-    ctxSnow.fillRect(2, 6, 3, 1);
-    ctxSnow.fillRect(9, 6, 4, 1);
-    ctxSnow.fillStyle = '#285898';
-    ctxSnow.fillRect(3, 9, 3, 2);
-    ctxSnow.fillRect(10, 11, 3, 2);
-    ctxSnow.fillRect(0, 14, 16, 2);
+    drawPixelGrid(
+      ctxSnow,
+      [
+        'WWWWWWWWWWWWWWWW',
+        'WWWWWWWWWWWWWWWW',
+        'WWCCCWWWWWWCCCWW',
+        'CCWWWCCCCCCWWWCC',
+        'BBCCCBBBBBBCCCBB',
+        'KKBBBKKKKKKBBBKK',
+        'LLKKKKKKKKKKKKLL',
+        'LLLLBBBLLLLBBBLL',
+        'BBBBBBBBBBBBBBBB',
+        'BBDDDBBBBBBBLLBB',
+        'BBBBBBLLLBBBBBBB',
+        'BBBBBBBBBBBDDDBB',
+        'BBLLBBBBBBBBBBBB',
+        'BDDDDDDDDDDDDDDB',
+        'KKKKKKKKKKKKKKKK',
+        'DDDDDDDDDDDDDDDD',
+      ],
+      {
+        W: '#ffffff',
+        C: '#bce8ff',
+        B: '#68b0f0',
+        L: '#4888d8',
+        D: '#285898',
+        K: '#142c58',
+      }
+    );
     this.tileSnowGround = cSnow;
 
-    // 2g. Gelo (Ice Block)
+    // 2g. Gelo (16-bit Beveled Crystal Ice Block)
     const [cIce, ctxIce] = createOffscreen(16, 16);
-    ctxIce.fillStyle = '#78d8ff';
-    ctxIce.fillRect(0, 0, 16, 16);
-    ctxIce.fillStyle = '#e0f8ff';
-    ctxIce.fillRect(0, 0, 16, 2);
-    ctxIce.fillRect(0, 0, 2, 16);
-    ctxIce.fillRect(3, 4, 4, 2);
-    ctxIce.fillRect(5, 6, 4, 2);
-    ctxIce.fillRect(9, 10, 3, 2);
-    ctxIce.fillStyle = '#3098d8';
-    ctxIce.fillRect(0, 14, 16, 2);
-    ctxIce.fillRect(14, 0, 2, 16);
+    drawPixelGrid(
+      ctxIce,
+      [
+        'KKKKKKKKKKKKKKKK',
+        'KWWWWWWWWWWWWWWK',
+        'KWLLLLLLLLLLLLDK',
+        'KWLWWLLLLLLLLLDK',
+        'KWLWWWLLLLLLLLDK',
+        'KWLLWWLLLLWWLLDK',
+        'KWLLLLLLLLWWWDK.',
+        'KWLLLLLLLLLLWWDK',
+        'KWLLLLWWLLLLLLDK',
+        'KWLLLWWWLLLLLLDK',
+        'KWLLLWWLLLLWWLDK',
+        'KWLLLLLLLLLWWLDK',
+        'KWLLLLLLLLLLLLDK',
+        'KWDDDDDDDDDDDDDK',
+        'KSSSSSSSSSSSSSSK',
+        'KKKKKKKKKKKKKKKK',
+      ].map((r) => (r.length > 16 ? r.slice(0, 16) : r)),
+      {
+        K: '#184070',
+        W: '#ffffff',
+        L: '#98e8ff',
+        D: '#48b0e8',
+        S: '#2878b8',
+      }
+    );
     this.tileIceBlock = cIce;
 
-    // 2h. Madeira (Wood Plank / Log)
+    // 2h. Madeira (16-bit Wood Plank / Log with iron rivets)
     const [cWood, ctxWood] = createOffscreen(16, 16);
-    ctxWood.fillStyle = '#9c5a20';
-    ctxWood.fillRect(0, 0, 16, 16);
-    ctxWood.fillStyle = '#c8803c';
-    ctxWood.fillRect(0, 1, 16, 2);
-    ctxWood.fillRect(0, 9, 16, 2);
-    ctxWood.fillStyle = '#4c2408';
-    ctxWood.fillRect(0, 0, 16, 1);
-    ctxWood.fillRect(0, 7, 16, 2);
-    ctxWood.fillRect(0, 15, 16, 1);
-    ctxWood.fillRect(2, 4, 4, 1);
-    ctxWood.fillRect(10, 12, 4, 1);
-    ctxWood.fillStyle = '#e8b878';
-    ctxWood.fillRect(1, 3, 1, 1);
-    ctxWood.fillRect(14, 3, 1, 1);
-    ctxWood.fillRect(1, 11, 1, 1);
-    ctxWood.fillRect(14, 11, 1, 1);
+    drawPixelGrid(
+      ctxWood,
+      [
+        'KKKKKKKKKKKKKKKK',
+        'LLLLLLLLLLLLLLLK',
+        'LBBBBBBBBBBBBBDK',
+        'LNBBDDDDLBBBBDNK',
+        'LBBBBBBBBBBBBBDK',
+        'LDDDDDDDDDDDDDDK',
+        'KKKKKKKKKKKKKKKK',
+        'LLLLLLLLLLLLLLLK',
+        'LBBBBBBBBBBBBBDK',
+        'LNBBBLLLBBBBBDNK',
+        'LBBBBDDDDBBBBBDK',
+        'LBBBBBBBBBBBBBDK',
+        'LDDDDDDDDDDDDDDK',
+        'DDDDDDDDDDDDDDDK',
+        'KKKKKKKKKKKKKKKK',
+        'KKKKKKKKKKKKKKKK',
+      ],
+      {
+        K: '#281004',
+        L: '#d89048',
+        B: '#9c5a20',
+        D: '#683410',
+        N: '#f8d088',
+      }
+    );
     this.tileWoodPlank = cWood;
 
-    // 2i. Pedra Musgo (Forest Moss Stone)
+    // 2i. Pedra Musgo (16-bit Forest Moss Stone)
     const [cMoss, ctxMoss] = createOffscreen(16, 16);
-    ctxMoss.fillStyle = '#687068';
-    ctxMoss.fillRect(0, 0, 16, 16);
-    ctxMoss.fillStyle = '#289838';
-    ctxMoss.fillRect(0, 0, 16, 4);
-    ctxMoss.fillRect(1, 4, 4, 2);
-    ctxMoss.fillRect(9, 4, 5, 2);
-    ctxMoss.fillStyle = '#68d850';
-    ctxMoss.fillRect(0, 0, 16, 1);
-    ctxMoss.fillStyle = '#384038';
-    ctxMoss.fillRect(0, 14, 16, 2);
-    ctxMoss.fillRect(7, 6, 1, 8);
-    ctxMoss.fillRect(1, 9, 14, 1);
+    drawPixelGrid(
+      ctxMoss,
+      [
+        'HHHHHHHHHHHHHHHH',
+        'GGGGGGGGGGGGGGGG',
+        'GGGGGGGGGGGGGGGG',
+        'SSGGSSGGGGSSGGSS',
+        'KSSSKKSSSSKKSSSK',
+        'KLLKKLLLLLKKLLLK',
+        'KLBKKKKBKKKKLBBK',
+        'KLBBBBKBBBBKLBBK',
+        'KBDDDBKBBBBDKBDK',
+        'KKKKKKKKKKKKKKKK',
+        'KLLLLLLKLLLLLLLK',
+        'KLBBBBBKBBBBBBBK',
+        'KLBBBBBKBBBBBBBK',
+        'KDDDDDDKDDDDDDDK',
+        'KKKKKKKKKKKKKKKK',
+        'SSSSSSSSSSSSSSSS',
+      ],
+      {
+        H: '#88f850',
+        G: '#28a838',
+        S: '#106018',
+        L: '#8c948c',
+        B: '#646c64',
+        D: '#3c443c',
+        K: '#182018',
+      }
+    );
     this.tileMossStone = cMoss;
 
-    // 2j. Nuvem Sólida (Cloud Block)
+    // 2j. Nuvem Sólida (16-bit SMW Fluffy Cloud Block)
     const [cCloudBlk, ctxCloudBlk] = createOffscreen(16, 16);
-    ctxCloudBlk.fillStyle = '#ffffff';
-    ctxCloudBlk.fillRect(1, 1, 14, 14);
-    ctxCloudBlk.fillStyle = '#b8dcff';
-    ctxCloudBlk.fillRect(1, 11, 14, 4);
-    ctxCloudBlk.fillRect(12, 3, 3, 10);
-    ctxCloudBlk.fillStyle = '#2c5498';
-    ctxCloudBlk.fillRect(0, 0, 16, 1);
-    ctxCloudBlk.fillRect(0, 15, 16, 1);
-    ctxCloudBlk.fillRect(0, 0, 1, 16);
-    ctxCloudBlk.fillRect(15, 0, 1, 16);
-    ctxCloudBlk.fillStyle = '#3c68b8';
-    ctxCloudBlk.fillRect(5, 6, 1, 2);
-    ctxCloudBlk.fillRect(10, 6, 1, 2);
+    drawPixelGrid(
+      ctxCloudBlk,
+      [
+        '..KKKKKKKKKKKK..',
+        '.KWWWWWWWWWWWWK.',
+        'KWWWWWWWWWWWWWCK',
+        'KWWWWWWWWWWWWCCK',
+        'KWWWWKWWWWKWWCCK',
+        'KWWWWKWWWWKWWCCK',
+        'KWWWWKWWWWKWWCCK',
+        'KWWWWWWWWWWWWCCK',
+        'KWWWWWWWWWWWWCCK',
+        'KCWWWWWWWWWWCCCK',
+        'KCCWWWWWWWWCCCCK',
+        'KCCCCCCCCCCCCSSK',
+        'KSSSSSSSSSSSSSSK',
+        '.KSSSSSSSSSSSSK.',
+        '..KKKKKKKKKKKK..',
+        '................',
+      ],
+      {
+        '.': 'transparent',
+        K: '#183470',
+        W: '#ffffff',
+        C: '#b0d8ff',
+        S: '#78a8e8',
+      }
+    );
     this.tileCloudBlock = cCloudBlk;
 
-    // 2k. Rocha Vulcânica (Volcano Obsidian Brick)
+    // 2k. Rocha Vulcânica (16-bit Volcano Obsidian Brick with glowing embers)
     const [cObsid, ctxObsid] = createOffscreen(16, 16);
-    ctxObsid.fillStyle = '#381c20';
-    ctxObsid.fillRect(0, 0, 16, 16);
-    ctxObsid.fillStyle = '#58282c';
-    ctxObsid.fillRect(1, 1, 6, 2);
-    ctxObsid.fillRect(9, 1, 6, 2);
-    ctxObsid.fillRect(5, 9, 6, 2);
-    ctxObsid.fillStyle = '#f85818';
-    ctxObsid.fillRect(2, 5, 3, 1);
-    ctxObsid.fillRect(11, 12, 3, 1);
-    ctxObsid.fillStyle = '#18080a';
-    ctxObsid.fillRect(0, 0, 16, 1);
-    ctxObsid.fillRect(0, 7, 16, 2);
-    ctxObsid.fillRect(0, 15, 16, 1);
-    ctxObsid.fillRect(7, 1, 1, 6);
-    ctxObsid.fillRect(3, 9, 1, 6);
-    ctxObsid.fillRect(11, 9, 1, 6);
+    drawPixelGrid(
+      ctxObsid,
+      [
+        'KKKKKKKKKKKKKKKK',
+        'LLLLLLLKLLLLLLLK',
+        'LBBBBBBKLBBBBBBK',
+        'LBBFFBBKLBBBBBBK',
+        'LBBBBBDKLBFFFBDK',
+        'DDDDDDDKDDDDDDDK',
+        'KKKKKKKKKKKKKKKK',
+        'LLLKKKKLLLLLKKLK',
+        'LBBKLLLLLLLLKLBK',
+        'LBBKLBBBBBBBKLBK',
+        'LBBKLBBFFBBBKLBK',
+        'LBDKLBBBBBBBKLDK',
+        'DDDKDDDDDDDDDKDK',
+        'KKKKKKKKKKKKKKKK',
+        'FFFFFFFFKKKKKKKK',
+        'KKKKKKKKKKKKKKKK',
+      ],
+      {
+        K: '#140608',
+        L: '#683038',
+        B: '#3c1a20',
+        D: '#240c10',
+        F: '#ff6818',
+      }
+    );
     this.tileObsidianBrick = cObsid;
 
-    // 2l. Bloco Musical (Note Block ♪)
+    // 2l. Bloco Musical (Note Block ♪ — SMW 16-bit bevels)
     const [cNote, ctxNote] = createOffscreen(16, 16);
     const notePattern = [
       'BBBBBBBBBBBBBBBB',
@@ -5971,17 +6200,17 @@ export class SpriteAtlas {
       'BBBBBBBBBBBBBBBB',
     ];
     drawPixelGrid(ctxNote, notePattern, {
-      B: '#000000',
+      B: '#14101c',
       W: '#ffffff',
       '.': '#f8f0e0',
-      D: '#b8b0d0',
-      M: '#d83878',
+      D: '#a8a0c8',
+      M: '#e82878',
     });
     this.tileNoteBlock = cNote;
 
     // 2m. Bloco Giratório SMW (Turn Block — R1.24.RV.8)
     const turnPalette = {
-      B: '#000000',
+      B: '#14101c',
       W: '#fff8b8',
       '.': '#f0b838',
       D: '#a86018',
@@ -6121,73 +6350,114 @@ export class SpriteAtlas {
     );
     this.tileMessageBlock = cMsgBlock;
 
-    // 3. Question Blocks (4 animation frames)
+    // 3. Question Blocks (4 animation frames — SMW / All-Stars 16-bit golden block)
     this.tileQuestionFrames = [];
-    const qPalette = {
-      '.': NES_COLORS.QUESTION_BG,
-      'D': NES_COLORS.QUESTION_DARK,
-      'M': NES_COLORS.QUESTION_MARK,
-      'L': '#fce0a8',
-      'B': '#000000',
-    };
-
     const qPattern = [
       'BBBBBBBBBBBBBBBB',
       'BLLLLLLLLLLLLLLB',
+      'BLR..........RDB',
+      'BL..MMMMMM....DB',
+      'BL.MMWWWWMMK..DB',
+      'BL.MMWK.WMMK..DB',
+      'BL..KK..WMMK..DB',
+      'BL.....WWMMK..DB',
+      'BL....WWMMKK..DB',
+      'BL....WWKK....DB',
       'BL............DB',
-      'BL...DDDDDD...DB',
-      'BL..DD....DD..DB',
-      'BL..DD....DD..DB',
-      'BL........DD..DB',
-      'BL......DDDD..DB',
-      'BL.....DD.....DB',
-      'BL.....DD.....DB',
-      'BL............DB',
-      'BL.....DD.....DB',
-      'BL.....DD.....DB',
-      'BL............DB',
+      'BL....WWK.....DB',
+      'BL....WWK.....DB',
+      'BLR...KKK....RDB',
       'BDDDDDDDDDDDDDDB',
       'BBBBBBBBBBBBBBBB',
     ];
 
+    const qFrameColors = [
+      { bg: '#f8a018', hi: '#fff4a8', sh: '#b85408', mark: '#ffffff', edge: '#fce080' },
+      { bg: '#f8b830', hi: '#ffffff', sh: '#c86810', mark: '#ffffff', edge: '#fff8b8' },
+      { bg: '#f8d048', hi: '#ffffff', sh: '#d87818', mark: '#fff8d0', edge: '#ffffff' },
+      { bg: '#f8b830', hi: '#fff8c8', sh: '#c86810', mark: '#ffffff', edge: '#fce080' },
+    ];
+
     for (let f = 0; f < 4; f++) {
       const [cQ, ctxQ] = createOffscreen(16, 16);
-      const bgColors = [NES_COLORS.QUESTION_BG, '#fca044', '#f89440', '#fc9838'];
-      const currentPalette = { ...qPalette, '.': bgColors[f] };
-      drawPixelGrid(ctxQ, qPattern, currentPalette);
+      const col = qFrameColors[f];
+      drawPixelGrid(ctxQ, qPattern, {
+        '.': col.bg,
+        'L': col.hi,
+        'D': col.sh,
+        'W': col.mark,
+        'M': col.edge,
+        'R': '#783008',
+        'K': '#281000',
+        'B': '#14101c',
+      });
       this.tileQuestionFrames.push(cQ);
     }
 
-    // Empty Question Block (Brown)
+    // Empty Question Block (16-bit All-Stars bronze riveted block)
     const [cEmpty, ctxEmpty] = createOffscreen(16, 16);
-    ctxEmpty.fillStyle = NES_COLORS.QUESTION_EMPTY;
-    ctxEmpty.fillRect(0, 0, 16, 16);
-    ctxEmpty.fillStyle = '#482400';
-    ctxEmpty.fillRect(0, 0, 16, 1);
-    ctxEmpty.fillRect(0, 0, 1, 16);
-    ctxEmpty.fillRect(0, 15, 16, 1);
-    ctxEmpty.fillRect(15, 0, 1, 16);
-    // dots in corners
-    ctxEmpty.fillStyle = '#000000';
-    ctxEmpty.fillRect(2, 2, 2, 2);
-    ctxEmpty.fillRect(12, 2, 2, 2);
-    ctxEmpty.fillRect(2, 12, 2, 2);
-    ctxEmpty.fillRect(12, 12, 2, 2);
+    drawPixelGrid(
+      ctxEmpty,
+      [
+        'BBBBBBBBBBBBBBBB',
+        'BLLLLLLLLLLLLLLB',
+        'BLR..........RDB',
+        'BL............DB',
+        'BL............DB',
+        'BL............DB',
+        'BL............DB',
+        'BL............DB',
+        'BL............DB',
+        'BL............DB',
+        'BL............DB',
+        'BL............DB',
+        'BL............DB',
+        'BLR..........RDB',
+        'BDDDDDDDDDDDDDDB',
+        'BBBBBBBBBBBBBBBB',
+      ],
+      {
+        '.': '#a06020',
+        'L': '#d89850',
+        'D': '#683808',
+        'R': '#381c04',
+        'B': '#14101c',
+      }
+    );
     this.tileQuestionEmpty = cEmpty;
 
-    // 4. Hard Block (Staircase block)
+    // 4. Hard Block (16-bit All-Stars beveled steel-stone staircase block)
     const [cHard, ctxHard] = createOffscreen(16, 16);
-    ctxHard.fillStyle = NES_COLORS.HARD_BLOCK_LIGHT;
-    ctxHard.fillRect(0, 0, 16, 16);
-    ctxHard.fillStyle = '#000000';
-    ctxHard.fillRect(0, 0, 16, 1);
-    ctxHard.fillRect(0, 0, 1, 16);
-    ctxHard.fillRect(1, 15, 15, 1);
-    ctxHard.fillRect(15, 1, 1, 15);
-    ctxHard.fillRect(2, 2, 2, 2);
-    ctxHard.fillRect(12, 2, 2, 2);
-    ctxHard.fillRect(2, 12, 2, 2);
-    ctxHard.fillRect(12, 12, 2, 2);
+    drawPixelGrid(
+      ctxHard,
+      [
+        'BBBBBBBBBBBBBBBB',
+        'BWWWWWWWWWWWWWWB',
+        'BWRWLLLLLLLLLRDB',
+        'BWWLLLLLLLLLLDDB',
+        'BWLWWWWWWWWWWLDB',
+        'BWLW........SDDB',
+        'BWLW........SDDB',
+        'BWLW........SDDB',
+        'BWLW........SDDB',
+        'BWLW........SDDB',
+        'BWLW........SDDB',
+        'BWLSSSSSSSSSSDDB',
+        'BWLLLLLLLLLLSDDB',
+        'BWRSSSSSSSSSSRDB',
+        'BDDDDDDDDDDDDDDB',
+        'BBBBBBBBBBBBBBBB',
+      ],
+      {
+        '.': '#98a0b0',
+        'W': '#e8eef8',
+        'L': '#c0c8d8',
+        'S': '#6c7488',
+        'D': '#485060',
+        'R': '#282c38',
+        'B': '#14101c',
+      }
+    );
     this.tileHardBlock = cHard;
 
     // 4a-1. Yellow [!] Block - Locked / Dotted Outline (before Switch Palace)
@@ -6237,7 +6507,7 @@ export class SpriteAtlas {
       'BBBBBBBBBBBBBBBB',
     ];
     drawPixelGrid(ctxExclActive, exclActivePattern, {
-      'B': '#000000',
+      'B': '#14101c',
       'L': '#fef9c3',
       'Y': '#facc15',
       'D': '#ca8a04',
@@ -6268,7 +6538,7 @@ export class SpriteAtlas {
     ];
     drawPixelGrid(ctxSwitch, switchPattern, {
       '.': 'transparent',
-      'B': '#000000',
+      'B': '#14101c',
       'L': '#fef08a',
       'Y': '#facc15',
       'D': '#a16207',
@@ -6298,7 +6568,7 @@ export class SpriteAtlas {
     ];
     drawPixelGrid(ctxSwitchPressed, switchPressedPattern, {
       '.': 'transparent',
-      'B': '#000000',
+      'B': '#14101c',
       'L': '#fef08a',
       'Y': '#eab308',
       'D': '#854d0e',
@@ -6327,7 +6597,7 @@ export class SpriteAtlas {
 
       const [cActive, ctxActive] = createOffscreen(16, 16);
       drawPixelGrid(ctxActive, exclActivePattern, {
-        'B': '#000000',
+        'B': '#14101c',
         'L': pal.light,
         'Y': pal.mid,
         'D': pal.dark,
@@ -6338,7 +6608,7 @@ export class SpriteAtlas {
       const [cSw, ctxSw] = createOffscreen(16, 16);
       drawPixelGrid(ctxSw, switchPattern, {
         '.': 'transparent',
-        'B': '#000000',
+        'B': '#14101c',
         'L': pal.switchLight,
         'Y': pal.mid,
         'D': pal.switchDark,
@@ -6349,7 +6619,7 @@ export class SpriteAtlas {
       const [cSwPressed, ctxSwPressed] = createOffscreen(16, 16);
       drawPixelGrid(ctxSwPressed, switchPressedPattern, {
         '.': 'transparent',
-        'B': '#000000',
+        'B': '#14101c',
         'L': pal.switchLight,
         'Y': pal.switchPressedMid,
         'D': pal.switchPressedDark,
@@ -6427,59 +6697,66 @@ export class SpriteAtlas {
     this.tileBlueSwitch = blueSet.cSw;
     this.tileBlueSwitchPressed = blueSet.cSwPressed;
 
-    // 4b. Castle Lava (2 animated 16x16 frames)
+    // 4b. Castle Lava (2 animated 16x16 frames — SMW 16-bit molten crests)
     this.tileLavaFrames = [];
     for (let f = 0; f < 2; f++) {
       const [cLava, ctxLava] = createOffscreen(16, 16);
-      ctxLava.fillStyle = '#c81c00';
+      ctxLava.fillStyle = '#a81400';
       ctxLava.fillRect(0, 0, 16, 16);
-      // Glowing bright molten wave crest
-      ctxLava.fillStyle = '#fc7438';
+      ctxLava.fillStyle = '#e82800';
+      ctxLava.fillRect(0, 2, 16, 6);
+      ctxLava.fillStyle = '#fc7820';
       for (let wx = 0; wx < 16; wx += 4) {
-        const crestY = ((wx / 4 + f) % 2 === 0) ? 1 : 3;
+        const crestY = ((wx / 4 + f) % 2 === 0) ? 0 : 2;
         ctxLava.fillRect(wx, crestY, 4, 4);
       }
-      ctxLava.fillStyle = '#fce078';
-      ctxLava.fillRect(f === 0 ? 2 : 8, 2, 4, 2);
-      ctxLava.fillRect(f === 0 ? 10 : 0, 4, 3, 1);
-      ctxLava.fillStyle = '#ff9838';
+      ctxLava.fillStyle = '#f8e050';
+      ctxLava.fillRect(f === 0 ? 1 : 9, 1, 5, 2);
+      ctxLava.fillRect(f === 0 ? 9 : 1, 3, 4, 1);
+      ctxLava.fillStyle = '#ffffff';
+      ctxLava.fillRect(f === 0 ? 3 : 11, 1, 2, 1);
+      ctxLava.fillStyle = '#fc9838';
       ctxLava.fillRect(f === 0 ? 4 : 10, 9, 4, 2);
       ctxLava.fillRect(f === 0 ? 11 : 3, 12, 3, 2);
       this.tileLavaFrames.push(cLava);
     }
 
-    // 4c. Castle Bridge (16x16)
+    // 4c. Castle Bridge (16x16 — 16-bit timber planks + steel chain)
     const [cBridge, ctxBridge] = createOffscreen(16, 16);
-    ctxBridge.fillStyle = '#502800';
-    ctxBridge.fillRect(0, 2, 16, 6);
-    ctxBridge.fillStyle = '#c86810';
-    ctxBridge.fillRect(0, 0, 16, 3);
-    ctxBridge.fillStyle = '#fcb040';
-    ctxBridge.fillRect(1, 0, 6, 1);
-    ctxBridge.fillRect(9, 0, 6, 1);
-    // Plank dividers & chain supports
-    ctxBridge.fillStyle = '#000000';
-    ctxBridge.fillRect(7, 0, 2, 8);
-    ctxBridge.fillRect(15, 0, 1, 8);
-    ctxBridge.fillStyle = '#bcbcbc';
-    ctxBridge.fillRect(3, 8, 2, 4);
-    ctxBridge.fillRect(11, 8, 2, 4);
+    ctxBridge.fillStyle = '#14101c';
+    ctxBridge.fillRect(0, 0, 16, 8);
+    ctxBridge.fillStyle = '#a85410';
+    ctxBridge.fillRect(0, 1, 7, 5);
+    ctxBridge.fillRect(8, 1, 7, 5);
+    ctxBridge.fillStyle = '#f8a840';
+    ctxBridge.fillRect(0, 1, 7, 2);
+    ctxBridge.fillRect(8, 1, 7, 2);
+    ctxBridge.fillStyle = '#602c08';
+    ctxBridge.fillRect(0, 5, 7, 1);
+    ctxBridge.fillRect(8, 5, 7, 1);
+    ctxBridge.fillStyle = '#7888a0';
+    ctxBridge.fillRect(3, 8, 2, 5);
+    ctxBridge.fillRect(11, 8, 2, 5);
+    ctxBridge.fillStyle = '#dce4f2';
+    ctxBridge.fillRect(3, 9, 1, 2);
+    ctxBridge.fillRect(11, 9, 1, 2);
     this.tileBridge = cBridge;
 
-    // 4d. Castle Axe (2 animated 16x16 frames)
+    // 4d. Castle Axe (2 animated 16x16 frames — 16-bit gilded battle axe)
     this.tileAxeFrames = [];
     const axePalette0 = {
       '.': 'transparent',
-      'K': '#000000',
-      'Y': '#fce078',
-      'O': '#fc9838',
+      'K': '#14101c',
+      'Y': '#f8d838',
+      'O': '#e08818',
       'W': '#ffffff',
-      'B': '#a85800',
+      'B': '#984c10',
+      'L': '#d07828',
     };
     const axePalette1 = {
       ...axePalette0,
-      'Y': '#ffffff',
-      'O': '#fce078',
+      'Y': '#fff8b0',
+      'O': '#f8c830',
     };
     const axePattern = [
       '......KKKK......',
@@ -6487,15 +6764,15 @@ export class SpriteAtlas {
       '...KWWYYYYYYK...',
       '..KWWYYYYYOOOK..',
       '..KWWYYYYOOOOK..',
-      '..KWWYYYYOOOBK..',
+      '..KWWYYYYOOBLK..',
       '...KYYYYYYBBBK..',
-      '....KKKKKBBBBK..',
-      '.......KBBBBK...',
-      '.......KBBBBK...',
-      '.......KBBBBK...',
-      '.......KBBBBK...',
-      '.......KBBBBK...',
-      '.......KBBBBK...',
+      '....KKKKKBBLBK..',
+      '.......KBBBLKK..',
+      '.......KBBBLK...',
+      '.......KBBBLK...',
+      '.......KBBBLK...',
+      '.......KBBBLK...',
+      '.......KBBBLK...',
       '.......KKKKKK...',
       '................',
     ];
@@ -6505,82 +6782,122 @@ export class SpriteAtlas {
       this.tileAxeFrames.push(cAxe);
     });
 
-    // 5. Pipes (Green Overworld)
+    // 5. Pipes (16-bit Super Mario World cylindrical metallic shading)
+    const PIPE_BORDER = '#101810';
+    const PIPE_SPECULAR = '#d8ffa8';
+    const PIPE_LIGHT = '#78f848';
+    const PIPE_MID = '#20b024';
+    const PIPE_DARK = '#107014';
+    const PIPE_DEEP = '#08400c';
+
     // Top-Left (16x16)
     const [cPTL, ctxPTL] = createOffscreen(16, 16);
-    ctxPTL.fillStyle = NES_COLORS.PIPE_GREEN;
+    ctxPTL.fillStyle = PIPE_MID;
     ctxPTL.fillRect(0, 0, 16, 16);
-    ctxPTL.fillStyle = NES_COLORS.BLACK;
-    ctxPTL.fillRect(0, 0, 16, 2); // top edge
-    ctxPTL.fillRect(0, 0, 2, 16); // left lip
+    ctxPTL.fillStyle = PIPE_BORDER;
+    ctxPTL.fillRect(0, 0, 16, 2); // top border
+    ctxPTL.fillRect(0, 0, 2, 16); // left lip border
     ctxPTL.fillRect(0, 14, 16, 2); // bottom lip rim
-    ctxPTL.fillStyle = NES_COLORS.PIPE_LIGHT;
-    ctxPTL.fillRect(3, 2, 4, 12); // vertical highlight
-    ctxPTL.fillStyle = NES_COLORS.PIPE_DARK;
-    ctxPTL.fillRect(13, 2, 3, 12);
+    ctxPTL.fillStyle = PIPE_DEEP;
+    ctxPTL.fillRect(2, 2, 1, 12);
+    ctxPTL.fillRect(2, 12, 14, 2); // bottom lip bevel
+    ctxPTL.fillStyle = PIPE_LIGHT;
+    ctxPTL.fillRect(3, 2, 5, 10);
+    ctxPTL.fillRect(2, 2, 14, 1); // upper rim glint
+    ctxPTL.fillStyle = PIPE_SPECULAR;
+    ctxPTL.fillRect(4, 2, 2, 10); // bright glossy specular streak
+    ctxPTL.fillRect(9, 2, 1, 10); // secondary thin shine
+    ctxPTL.fillStyle = PIPE_DARK;
+    ctxPTL.fillRect(13, 2, 3, 11);
     this.pipeTopLeft = cPTL;
 
     // Top-Right (16x16)
     const [cPTR, ctxPTR] = createOffscreen(16, 16);
-    ctxPTR.fillStyle = NES_COLORS.PIPE_GREEN;
+    ctxPTR.fillStyle = PIPE_MID;
     ctxPTR.fillRect(0, 0, 16, 16);
-    ctxPTR.fillStyle = NES_COLORS.BLACK;
+    ctxPTR.fillStyle = PIPE_BORDER;
     ctxPTR.fillRect(0, 0, 16, 2);
-    ctxPTR.fillRect(14, 0, 2, 16); // right lip
+    ctxPTR.fillRect(14, 0, 2, 16);
     ctxPTR.fillRect(0, 14, 16, 2);
-    ctxPTR.fillStyle = NES_COLORS.PIPE_DARK;
-    ctxPTR.fillRect(0, 2, 3, 12);
-    ctxPTR.fillRect(10, 2, 4, 12);
+    ctxPTR.fillStyle = PIPE_LIGHT;
+    ctxPTR.fillRect(0, 2, 14, 1);
+    ctxPTR.fillStyle = PIPE_DARK;
+    ctxPTR.fillRect(0, 2, 2, 11);
+    ctxPTR.fillRect(7, 2, 7, 11);
+    ctxPTR.fillStyle = PIPE_DEEP;
+    ctxPTR.fillRect(11, 2, 3, 12);
+    ctxPTR.fillRect(0, 12, 14, 2);
+    ctxPTR.fillStyle = PIPE_MID;
+    ctxPTR.fillRect(10, 3, 1, 9); // subtle rim bounce reflection
     this.pipeTopRight = cPTR;
 
     // Body-Left (16x16)
     const [cPBL, ctxPBL] = createOffscreen(16, 16);
-    ctxPBL.fillStyle = NES_COLORS.PIPE_GREEN;
+    ctxPBL.fillStyle = PIPE_MID;
     ctxPBL.fillRect(0, 0, 16, 16);
-    ctxPBL.fillStyle = NES_COLORS.BLACK;
-    ctxPBL.fillRect(2, 0, 2, 16); // body left border indented 2px
-    ctxPBL.fillStyle = NES_COLORS.PIPE_LIGHT;
+    ctxPBL.fillStyle = PIPE_BORDER;
+    ctxPBL.fillRect(2, 0, 2, 16);
+    ctxPBL.fillStyle = PIPE_DEEP;
+    ctxPBL.fillRect(4, 0, 1, 16);
+    ctxPBL.fillStyle = PIPE_LIGHT;
     ctxPBL.fillRect(5, 0, 4, 16);
-    ctxPBL.fillStyle = NES_COLORS.PIPE_DARK;
-    ctxPBL.fillRect(13, 0, 3, 16);
+    ctxPBL.fillStyle = PIPE_SPECULAR;
+    ctxPBL.fillRect(6, 0, 2, 16);
+    ctxPBL.fillRect(10, 0, 1, 16);
+    ctxPBL.fillStyle = PIPE_DARK;
+    ctxPBL.fillRect(14, 0, 2, 16);
     this.pipeBodyLeft = cPBL;
 
     // Body-Right (16x16)
     const [cPBR, ctxPBR] = createOffscreen(16, 16);
-    ctxPBR.fillStyle = NES_COLORS.PIPE_GREEN;
+    ctxPBR.fillStyle = PIPE_MID;
     ctxPBR.fillRect(0, 0, 16, 16);
-    ctxPBR.fillStyle = NES_COLORS.BLACK;
-    ctxPBR.fillRect(12, 0, 2, 16); // body right border indented 2px
-    ctxPBR.fillStyle = NES_COLORS.PIPE_DARK;
-    ctxPBR.fillRect(0, 0, 3, 16);
-    ctxPBR.fillRect(9, 0, 3, 16);
+    ctxPBR.fillStyle = PIPE_BORDER;
+    ctxPBR.fillRect(12, 0, 2, 16);
+    ctxPBR.fillStyle = PIPE_DARK;
+    ctxPBR.fillRect(0, 0, 2, 16);
+    ctxPBR.fillRect(6, 0, 6, 16);
+    ctxPBR.fillStyle = PIPE_DEEP;
+    ctxPBR.fillRect(10, 0, 2, 16);
+    ctxPBR.fillStyle = PIPE_MID;
+    ctxPBR.fillRect(9, 0, 1, 16);
     this.pipeBodyRight = cPBR;
 
     // Horizontal Pipe Top (16x16, opening faces left)
     const [cPHT, ctxPHT] = createOffscreen(16, 16);
-    ctxPHT.fillStyle = NES_COLORS.PIPE_GREEN;
+    ctxPHT.fillStyle = PIPE_MID;
     ctxPHT.fillRect(0, 0, 16, 16);
-    ctxPHT.fillStyle = NES_COLORS.BLACK;
+    ctxPHT.fillStyle = PIPE_BORDER;
     ctxPHT.fillRect(0, 0, 16, 2); // top rim
     ctxPHT.fillRect(0, 0, 2, 16); // left mouth
     ctxPHT.fillRect(14, 0, 2, 16); // lip divider
-    ctxPHT.fillStyle = NES_COLORS.PIPE_LIGHT;
-    ctxPHT.fillRect(2, 4, 12, 4); // horizontal highlight
-    ctxPHT.fillStyle = NES_COLORS.PIPE_DARK;
-    ctxPHT.fillRect(2, 13, 12, 3);
+    ctxPHT.fillStyle = PIPE_DEEP;
+    ctxPHT.fillRect(12, 2, 2, 14);
+    ctxPHT.fillStyle = PIPE_LIGHT;
+    ctxPHT.fillRect(2, 3, 10, 5); // horizontal glossy highlight
+    ctxPHT.fillStyle = PIPE_SPECULAR;
+    ctxPHT.fillRect(2, 4, 10, 2);
+    ctxPHT.fillRect(2, 9, 10, 1);
+    ctxPHT.fillStyle = PIPE_DARK;
+    ctxPHT.fillRect(2, 13, 10, 3);
     this.pipeHorizTop = cPHT;
 
     // Horizontal Pipe Bottom (16x16, opening faces left)
     const [cPHB, ctxPHB] = createOffscreen(16, 16);
-    ctxPHB.fillStyle = NES_COLORS.PIPE_GREEN;
+    ctxPHB.fillStyle = PIPE_MID;
     ctxPHB.fillRect(0, 0, 16, 16);
-    ctxPHB.fillStyle = NES_COLORS.BLACK;
+    ctxPHB.fillStyle = PIPE_BORDER;
     ctxPHB.fillRect(0, 14, 16, 2); // bottom rim
     ctxPHB.fillRect(0, 0, 2, 16); // left mouth
     ctxPHB.fillRect(14, 0, 2, 16); // lip divider
-    ctxPHB.fillStyle = NES_COLORS.PIPE_DARK;
-    ctxPHB.fillRect(2, 0, 12, 4);
-    ctxPHB.fillRect(2, 10, 12, 4);
+    ctxPHB.fillStyle = PIPE_DARK;
+    ctxPHB.fillRect(2, 0, 10, 3);
+    ctxPHB.fillRect(2, 8, 10, 6);
+    ctxPHB.fillStyle = PIPE_DEEP;
+    ctxPHB.fillRect(2, 12, 12, 2);
+    ctxPHB.fillRect(12, 0, 2, 14);
+    ctxPHB.fillStyle = PIPE_MID;
+    ctxPHB.fillRect(2, 10, 10, 1);
     this.pipeHorizBottom = cPHB;
 
     // Right-facing Horizontal Pipe Top & Bottom (opening faces right)
@@ -6602,53 +6919,59 @@ export class SpriteAtlas {
   }
 
   private generateItems() {
-    // 1. Super Mushroom (16x16)
+    // 1. Super Mushroom (16x16 — SMW / All-Stars 16-bit shaded mushroom)
     const mushroomPalette = {
       '.': 'transparent',
-      'R': '#d82800',
+      'K': '#14101c',
+      'H': '#ff6848',
+      'R': '#e02010',
+      'D': '#900808',
       'W': '#ffffff',
-      'S': '#fc9838',
-      'B': '#000000',
+      'C': '#d8dce8',
+      'S': '#fce4b8',
+      'U': '#d8a868',
     };
 
     const mushroomPattern = [
-      '.....BBBBBB.....',
-      '...BBRRRRRRBB...',
-      '..BRRRWWWRRRRB..',
-      '.BRRWWWWWWWRRRB.',
-      '.BRWWWRRRWWWRRB.',
-      'BRWWWRRRRRWWWRRB',
-      'BRWWWRRRRRWWWRRB',
-      'BRRWWWRRRWWWRRRB',
-      'BRRRWWWWWWWRRRRB',
-      '.BBRRRWWWRRRRBB.',
-      '...BSSSSSSSSB...',
-      '..BSSBSSSSBSSB..',
-      '..BSSBSSSSBSSB..',
-      '..BSSSSSSSSSSB..',
-      '...BSSSSSSSSB...',
-      '....BBBBBBBB....',
+      '.....KKKKKK.....',
+      '...KKHHRRRRKK...',
+      '..KHHWWWWWRRRK..',
+      '.KHHWWWWWWWRRDK.',
+      '.KHRWWWRRWWWRDK.',
+      'KWWWRRRRRRWWWRDK',
+      'KWCWRRRRRRWWCRDK',
+      'KCCWRRRRRRWCCRDK',
+      'KRRWWWRRRWWWRDDK',
+      '.KKDDDDWWDDDDKK.',
+      '...KSSSSSSSSK...',
+      '..KSSKSSSSKSSK..',
+      '..KSSKSSSSKSSK..',
+      '..KSSSUUUUSSSK..',
+      '...KUUUUUUUUK...',
+      '....KKKKKKKK....',
     ];
 
     const [cM, ctxM] = createOffscreen(16, 16);
     drawPixelGrid(ctxM, mushroomPattern, mushroomPalette);
     this.itemMushroomSuper = cM;
 
-    // 1-UP Mushroom (Green)
+    // 1-UP Mushroom (SMW / All-Stars 16-bit emerald green)
     const oneUpPalette = {
       ...mushroomPalette,
-      'R': NES_COLORS.LUIGI_GREEN,
+      'H': '#78f848',
+      'R': '#18a820',
+      'D': '#0c6010',
     };
     const [c1Up, ctx1Up] = createOffscreen(16, 16);
     drawPixelGrid(ctx1Up, mushroomPattern, oneUpPalette);
     this.itemMushroom1Up = c1Up;
 
-    // 2. Fire Flower (16x16 animated frames)
+    // 2. Fire Flower (16x16 animated frames — SMW / All-Stars 16-bit shaded blossom)
     const flowerPatterns = [
-      ['#d82800', '#fc9838', '#ffffff'],
-      ['#fc9838', '#ffffff', '#d82800'],
-      ['#ffffff', '#d82800', '#fc9838'],
-      ['#fc9838', '#ffffff', '#d82800'],
+      ['#e02010', '#fc8020', '#fff8a0'],
+      ['#fc8020', '#fff8a0', '#e02010'],
+      ['#fff8a0', '#ffffff', '#fc8020'],
+      ['#fc8020', '#fff8a0', '#e02010'],
     ];
 
     this.itemFireFlowerFrames = [];
@@ -6656,120 +6979,124 @@ export class SpriteAtlas {
       const [cF, ctxF] = createOffscreen(16, 16);
       const fPalette = {
         '.': 'transparent',
+        'K': '#14101c',
         'O': cOuter,
         'M': cMid,
         'I': cInner,
-        'B': '#000000',
-        'G': '#00a800',
+        'L': '#78f848',
+        'G': '#18a820',
+        'D': '#0c6010',
       };
       const fPattern = [
-        '.....OOOOOO.....',
-        '...OOMMMMMMOO...',
-        '..OOMMIIIIMMOO..',
-        '.OOMIIMBBMIIMOO.',
-        '.OOMIMBBBBMIMOO.',
-        'OOMIIIBBBBMIIIOO',
-        'OOMIIIBBBBMIIIOO',
-        '.OOMIMBBBBMIMOO.',
-        '.OOMIIMBBMIIMOO.',
-        '..OOMMIIIIMMOO..',
-        '...OOMMMMMMOO...',
-        '.....OOOOOO.....',
-        '......GGGG......',
-        '....GGGGGGGG....',
-        '...GG..GG..GG...',
-        '.......GG.......',
+        '....KKKKKKKK....',
+        '..KKOOOOOOOOKK..',
+        '.KOOMMMMMMMMOOK.',
+        '.KOMMIIIIIMMOMK.',
+        'KOMIIKIIKIIIMOK.',
+        'KOMIIKIIKIIIMOK.',
+        'KOMMIIIIIIIIMOK.',
+        '.KOMMMMMMMMMMOK.',
+        '..KKOOOOOOOOKK..',
+        '....KKKKKKKK....',
+        '.....KLLGGK.....',
+        '..KKKKLGGDKKKK..',
+        '.KLLLKLGGDKDDDK.',
+        '.KGGGGKGGKGGGGK.',
+        '..KKKKKGGKKKKK..',
+        '......KKKK......',
       ];
       drawPixelGrid(ctxF, fPattern, fPalette);
       this.itemFireFlowerFrames.push(cF);
     }
 
-    // 3. Coins (4 animated rotating frames)
+    // 3. Coins (4 animated rotating frames — SMW / All-Stars 16-bit gleaming gold)
     this.itemCoinFrames = [];
     const coinPatterns = [
       // Frame 1: Full
       [
-        '.....BBBBBB.....',
-        '...BBYYYYYYBB...',
-        '..BYYWWWWWWYYB..',
-        '.BYWWYYYYYYWWYB.',
-        '.BYWYYBBYYYYWYB.',
-        'BYWYYYBBBYYYYWYB',
-        'BYWYYYBBBYYYYWYB',
-        'BYWYYYBBBYYYYWYB',
-        'BYWYYYBBBYYYYWYB',
-        'BYWYYYBBBYYYYWYB',
-        '.BYWYYBBYYYYWYB.',
-        '.BYWWYYYYYYWWYB.',
-        '..BYYWWWWWWYYB..',
-        '...BBYYYYYYBB...',
-        '.....BBBBBB.....',
+        '.....KKKKKK.....',
+        '...KKLLYYYYKK...',
+        '..KLLWWWWYYYYK..',
+        '.KLWWYYYYYYDDYK.',
+        '.KLWYKKDDYYYYDK.',
+        'KLWYYKWDDYYYYYDK',
+        'KLWYYKWDDYYYYYDK',
+        'KLWYYKWDDYYYYYDK',
+        'KLWYYKWDDYYYYYDK',
+        'KLWYYKWDDYYYYYDK',
+        '.KLWYKKDDYYYYDK.',
+        '.KLWWYYYYYYDDYK.',
+        '..KYYYYDDDDDDK..',
+        '...KKDDDDDDKK...',
+        '.....KKKKKK.....',
         '................',
       ],
       // Frame 2: Narrow 1
       [
-        '......BBBB......',
-        '....BBYYYYBB....',
-        '...BYYWWWWYYB...',
-        '..BYWWYYYYWWYB..',
-        '..BYWYBBYYWYB...',
-        '..BYWYBBBYWYB...',
-        '..BYWYBBBYWYB...',
-        '..BYWYBBBYWYB...',
-        '..BYWYBBBYWYB...',
-        '..BYWYBBBYWYB...',
-        '..BYWYBBYYWYB...',
-        '..BYWWYYYYWWYB..',
-        '...BYYWWWWYYB...',
-        '....BBYYYYBB....',
-        '......BBBB......',
+        '......KKKK......',
+        '....KKLYYYKK....',
+        '...KLWWWWYYYK...',
+        '..KLWYYYYYYDDK..',
+        '..KLWKDDYYYYDK..',
+        '..KLWKWDDYYYDK..',
+        '..KLWKWDDYYYDK..',
+        '..KLWKWDDYYYDK..',
+        '..KLWKWDDYYYDK..',
+        '..KLWKWDDYYYDK..',
+        '..KLWKDDYYYYDK..',
+        '..KLWYYYYYYDDK..',
+        '...KYYYDDDDDK...',
+        '....KKDDDDKK....',
+        '......KKKK......',
         '................',
       ],
       // Frame 3: Thin edge
       [
-        '.......BB.......',
-        '.....BBYYBB.....',
-        '....BYYYYYYB....',
-        '...BYWWWWWWYB...',
-        '...BYWWWWWWYB...',
-        '...BYWBYYBWYB...',
-        '...BYWBYYBWYB...',
-        '...BYWBYYBWYB...',
-        '...BYWBYYBWYB...',
-        '...BYWBYYBWYB...',
-        '...BYWWWWWWYB...',
-        '...BYWWWWWWYB...',
-        '....BYYYYYYB....',
-        '.....BBYYBB.....',
-        '.......BB.......',
+        '.......KK.......',
+        '.....KKLYKK.....',
+        '....KLLYYDDK....',
+        '...KLWWWWYDDK...',
+        '...KLWWWWYDDK...',
+        '...KLWKYYKDDK...',
+        '...KLWKYYKDDK...',
+        '...KLWKYYKDDK...',
+        '...KLWKYYKDDK...',
+        '...KLWKYYKDDK...',
+        '...KLWWWWYDDK...',
+        '...KLWWWWYDDK...',
+        '....KYYDDDDK....',
+        '.....KKDDKK.....',
+        '.......KK.......',
         '................',
       ],
-      // Frame 4: Line
+      // Frame 4: Edge profile
       [
-        '.......BB.......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '......BYYB......',
-        '.......BB.......',
+        '.......KK.......',
+        '......KLYK......',
+        '......KWYK......',
+        '......KWYK......',
+        '......KLYK......',
+        '......KLYK......',
+        '......KLYK......',
+        '......KYDK......',
+        '......KYDK......',
+        '......KYDK......',
+        '......KYDK......',
+        '......KYDK......',
+        '......KYDK......',
+        '......KDDK......',
+        '.......KK.......',
         '................',
       ],
     ];
 
     const coinPalette = {
       '.': 'transparent',
-      'Y': NES_COLORS.COIN_GOLD,
-      'W': NES_COLORS.COIN_LIGHT,
-      'B': NES_COLORS.BLACK,
+      'K': '#18101c',
+      'W': '#ffffff',
+      'L': '#fff898',
+      'Y': '#f8c818',
+      'D': '#c07008',
     };
 
     for (const p of coinPatterns) {
@@ -6778,43 +7105,43 @@ export class SpriteAtlas {
       this.itemCoinFrames.push(cCoin);
     }
 
-    // 4. Super Leaf (Tanooki Leaf)
+    // 4. Super Leaf (16-bit SMB3 All-Stars Tanooki Leaf)
     const leafPalette = {
       '.': 'transparent',
-      'L': '#c86800', // Leaf chestnut orange
-      'H': '#f8b800', // Leaf highlight
-      'D': '#602800', // Vein and stem
-      'B': '#000000', // Outline
-      'E': '#883800', // Ear
+      'K': '#14101c',
+      'H': '#f8d048',
+      'L': '#d87810',
+      'D': '#883808',
+      'V': '#481800',
     };
     const leafPattern = [
-      '.....BB...BB....',
-      '....BEEB.BEEB...',
-      '...BEHHEBBEHHEB.',
-      '..BEHHHLLLLHHHEB',
-      '..BLLLLLLLLLLLLB',
-      '.BHLLLLDDLLLLLLH',
-      '.BLLLLLDDLLLLLLB',
-      '.BLLLLLDDLLLLLLB',
-      '.BHLLLLDDLLLLLH.',
-      '..BLLLLDDLLLLLB.',
-      '..BHLLLDDLLLLHB.',
-      '...BLLLDDLLLLB..',
-      '....BLLDDLLLB...',
-      '.....BLDDLLB....',
-      '......BDDBB.....',
-      '.......DB.......',
+      '.....KK...KK....',
+      '....KDDK.KDDK...',
+      '...KDHHKKKHHHK..',
+      '..KDHLLLLLLHHHK.',
+      '..KLLLLLLLLLLLK.',
+      '.KHLLLLVVLLLLLHK',
+      '.KLLLLLVVLLLLLLK',
+      '.KLLLLLVVLLLLLLK',
+      '.KHLLLLVVLLLLDK.',
+      '..KLLLLVVLLLLDK.',
+      '..KHLLLVVLLLDK..',
+      '...KLLLVVLLDK...',
+      '....KLLVVDDK....',
+      '.....KLVVDK.....',
+      '......KVVKK.....',
+      '.......VK.......',
     ];
     const [cLeaf, ctxLeaf] = createOffscreen(16, 16);
     drawPixelGrid(ctxLeaf, leafPattern, leafPalette);
     this.itemSuperLeaf = cLeaf;
 
-    // 5. Femboy Power-Up (Cute Pink Pastel Ribbon Bow)
+    // 5. Femboy Power-Up (16-bit Shaded Pink Pastel Ribbon Bow)
     const femboyItemPalette = {
       '.': 'transparent',
-      'B': '#000000',
-      'P': '#ff5cb8',
-      'L': '#ffb8e6',
+      'B': '#14101c',
+      'P': '#ff4da6',
+      'L': '#ffc0e8',
       'W': '#ffffff',
       'D': '#b0186c',
     };
@@ -6840,26 +7167,27 @@ export class SpriteAtlas {
     drawPixelGrid(ctxFemboy, femboyItemPattern, femboyItemPalette);
     this.itemFemboy = cFemboy;
 
-    // 6. Cape Feather ("Pena" - Super Mario World Golden Feather)
+    // 6. Cape Feather ("Pena" - SMW 16-bit Golden Feather)
     const featherPalette = {
       '.': 'transparent',
-      'B': '#000000',
-      'Y': '#f8d800',
+      'B': '#14101c',
+      'Y': '#f8d818',
       'W': '#ffffff',
-      'O': '#e88800',
+      'O': '#d88008',
+      'L': '#fff898',
     };
     const featherPattern = [
       '..........BBBB..',
       '........BBWWWWB.',
-      '.......BWWYYYYB.',
-      '......BWYYYYYYB.',
-      '.....BWWYYYYYOB.',
-      '....BWWYYYYYOOB.',
-      '...BWWYYYYYOOB..',
-      '...BWYYYYYOOB...',
-      '..BWWYYYYOOB....',
-      '..BWYYYYOOB.....',
-      '..BYYYOOB.......',
+      '.......BWWLLYYB.',
+      '......BWLWWWWYB.',
+      '.....BWWLLYYYOB.',
+      '....BWWLLYYYOOB.',
+      '...BWWLYYYYYOOB.',
+      '...BWLYYYYYOOB..',
+      '..BWWLYYYYOOB...',
+      '..BWLYYYYOOB....',
+      '..BLYYYOOB......',
       '.BYYOOOB........',
       '.BYOOB..........',
       '.BBOB...........',
@@ -6870,29 +7198,29 @@ export class SpriteAtlas {
     drawPixelGrid(ctxFeather, featherPattern, featherPalette);
     this.itemFeather = cFeather;
 
-    // 7. Starman (16x16 classic 5-pointed flashing invincibility star with black eyes)
+    // 7. Starman (16x16 — SMW / All-Stars 16-bit shaded invincibility star)
     const starColorSets = [
-      { outer: '#fce078', inner: '#fc9838', glint: '#ffffff' },
-      { outer: '#78f858', inner: '#00a800', glint: '#ffffff' },
-      { outer: '#58f8f8', inner: '#2088f8', glint: '#ffffff' },
-      { outer: '#ff70b8', inner: '#d82800', glint: '#fce078' },
+      { outer: '#f8d838', inner: '#d87808', glint: '#ffffff' },
+      { outer: '#68f848', inner: '#108818', glint: '#ffffff' },
+      { outer: '#58e8ff', inner: '#1870d8', glint: '#ffffff' },
+      { outer: '#ff68b8', inner: '#b81850', glint: '#fff8b8' },
     ];
     const starPattern = [
       '.......BB.......',
+      '......BGOB......',
       '......BOOB......',
-      '......BOOB......',
-      '.....BOOOOB.....',
+      '.....BGOOOB.....',
       '.BBBBOOOOOOBBBB.',
-      'BOOGGOOOOOOOOOB.',
-      '.BOOOOBOOBOOOOB.',
-      '..BOOOBOOBOOOB..',
-      '...BOOOOOOOOB...',
-      '...BOOOOOOOOB...',
-      '..BOOOOI IOOOB..'.replace(' ', ''),
-      '..BOOOBBBBOOOB..',
-      '.BOOOB....BOOOB.',
-      '.BOOB......BOOB.',
-      '.BBB........BBB.',
+      'BGGGOOOOOOOOOOIB',
+      '.BOOOOBOOBOOOIB.',
+      '..BOOOBOOBOOIB..',
+      '...BOOOOOOOIB...',
+      '...BOOOOOOOIB...',
+      '..BOOOOOIIOOIB..',
+      '..BOOOBBBBBOIB..',
+      '.BOOOIB...BOIIB.',
+      '.BOIIB.....BIIB.',
+      '.BBBB.......BBB.',
       '................',
     ];
     this.itemStarFrames = [];
@@ -6900,7 +7228,7 @@ export class SpriteAtlas {
       const [cStar, ctxStar] = createOffscreen(16, 16);
       const starPalette = {
         '.': 'transparent',
-        'B': '#000000',
+        'B': '#14101c',
         'O': cs.outer,
         'I': cs.inner,
         'G': cs.glint,
@@ -7042,50 +7370,94 @@ export class SpriteAtlas {
   }
 
   private generateCastle() {
-    // Castle stone brick
+    // Castle stone brick (16-bit SNES fortress masonry)
     const [cBrick, ctxBrick] = createOffscreen(16, 16);
-    ctxBrick.fillStyle = NES_COLORS.CASTLE_BRICK;
-    ctxBrick.fillRect(0, 0, 16, 16);
-    ctxBrick.fillStyle = NES_COLORS.CASTLE_SHADOW;
-    ctxBrick.fillRect(0, 0, 16, 1);
-    ctxBrick.fillRect(0, 7, 16, 1);
-    ctxBrick.fillRect(7, 1, 1, 6);
-    ctxBrick.fillRect(3, 8, 1, 8);
-    ctxBrick.fillRect(11, 8, 1, 8);
+    drawPixelGrid(
+      ctxBrick,
+      [
+        'MMMMMMMMMMMMMMMM',
+        'LLLLLLLMLMMMMMMM',
+        'LBBBBBBMLBBBBBBM',
+        'LBBBBBBMLBBBBBBM',
+        'LBBBBBBMLBBBBBBM',
+        'LBBBBBDMLBBBBBDM',
+        'DDDDDDDMDMMMMMMM',
+        'MMMMMMMMMMMMMMMM',
+        'LLLMLMMMMMMMLMMM',
+        'LBBMLBBBBBBMLBBM',
+        'LBBMLBBBBBBMLBBM',
+        'LBBMLBBBBBBMLBBM',
+        'LBDMLBBBBBDMLBDM',
+        'DDDMDMMMMMMMDMMM',
+        'DDDDDDDDDDDDDDDD',
+        'MMMMMMMMMMMMMMMM',
+      ],
+      {
+        M: '#282c38',
+        L: '#d0d8e4',
+        B: '#98a0b0',
+        D: '#646c80',
+      }
+    );
     this.castleBrick = cBrick;
 
-    // Castle battlement crenel
+    // Castle battlement crenel (16-bit beveled battlements)
     const [cCrenel, ctxCrenel] = createOffscreen(16, 16);
-    ctxCrenel.fillStyle = NES_COLORS.CASTLE_BRICK;
-    ctxCrenel.fillRect(0, 8, 16, 8);
-    ctxCrenel.fillRect(1, 0, 5, 8);
-    ctxCrenel.fillRect(10, 0, 5, 8);
-    ctxCrenel.fillStyle = NES_COLORS.CASTLE_SHADOW;
-    ctxCrenel.fillRect(0, 7, 16, 1);
-    ctxCrenel.fillRect(7, 8, 1, 8);
+    drawPixelGrid(
+      ctxCrenel,
+      [
+        '.KKKKK....KKKKK.',
+        '.KLLLDK...KLLLDK',
+        '.KLBBDK...KLBBDK',
+        '.KLBBDK...KLBBDK',
+        '.KLBBDK...KLBBDK',
+        '.KLBBDK...KLBBDK',
+        '.KDDDDK...KDDDDK',
+        'KKKKKKMKKMKKKKKK',
+        'LLLLLLMLMLLLLLLM',
+        'LBBBBBMMLBBBBBBM',
+        'LBBBBBMMLBBBBBBM',
+        'LBBBBBMMLBBBBBBM',
+        'LBBBBBMMLBBBBBBM',
+        'LBBBBBDMLBBBBBDM',
+        'DDDDDDDMDMMMMMMM',
+        'MMMMMMMMMMMMMMMM',
+      ],
+      {
+        '.': 'transparent',
+        K: '#282c38',
+        M: '#282c38',
+        L: '#d0d8e4',
+        B: '#98a0b0',
+        D: '#646c80',
+      }
+    );
     this.castleCrenel = cCrenel;
 
-    // Castle arched window
+    // Castle arched window (16-bit beveled embrasure)
     const [cWin, ctxWin] = createOffscreen(16, 16);
-    ctxWin.fillStyle = NES_COLORS.CASTLE_BRICK;
-    ctxWin.fillRect(0, 0, 16, 16);
-    ctxWin.fillStyle = NES_COLORS.CASTLE_SHADOW;
+    ctxWin.drawImage(cBrick, 0, 0);
+    ctxWin.fillStyle = '#485060';
     ctxWin.fillRect(3, 2, 10, 12);
-    ctxWin.fillStyle = NES_COLORS.BLACK;
+    ctxWin.fillStyle = '#d0d8e4';
+    ctxWin.fillRect(3, 13, 10, 1);
+    ctxWin.fillStyle = '#101018';
     ctxWin.beginPath();
     ctxWin.arc(8, 7, 4, Math.PI, 0);
     ctxWin.fillRect(4, 7, 8, 6);
     ctxWin.fill();
     this.castleWindow = cWin;
 
-    // Castle door
+    // Castle door (16-bit beveled stone portal)
     const [cDoor, ctxDoor] = createOffscreen(16, 16);
-    ctxDoor.fillStyle = NES_COLORS.CASTLE_BRICK;
-    ctxDoor.fillRect(0, 0, 16, 16);
-    ctxDoor.fillStyle = NES_COLORS.BLACK;
+    ctxDoor.drawImage(cBrick, 0, 0);
+    ctxDoor.fillStyle = '#485060';
+    ctxDoor.fillRect(1, 3, 14, 13);
+    ctxDoor.fillStyle = '#101018';
     ctxDoor.beginPath();
     ctxDoor.arc(8, 6, 6, Math.PI, 0);
     ctxDoor.fillRect(2, 6, 12, 10);
+    ctxDoor.fill();
     this.castleDoor = cDoor;
 
     // Ghost House Haunted Door (top 16x16 + bottom 16x16)
@@ -7146,22 +7518,18 @@ export class SpriteAtlas {
 
     // SMW Goal Gate Cap Top (16x16 sleek metallic dome finial with golden collar)
     const [cBall, ctxBall] = createOffscreen(16, 16);
-    // Top crown pin
     ctxBall.fillStyle = '#181828';
     ctxBall.fillRect(6, 1, 4, 3);
     ctxBall.fillStyle = '#fce078';
     ctxBall.fillRect(7, 2, 2, 2);
-    // Dome outline
     ctxBall.fillStyle = '#181828';
     ctxBall.fillRect(4, 3, 8, 10);
     ctxBall.fillRect(3, 5, 10, 8);
-    // Metallic dome body & cylindrical shading
     ctxBall.fillStyle = '#647490';
     ctxBall.fillRect(4, 4, 8, 8);
     ctxBall.fillStyle = '#dce4f2';
     ctxBall.fillRect(4, 4, 6, 8);
     ctxBall.fillRect(4, 5, 7, 6);
-    // Specular highlight
     ctxBall.fillStyle = '#ffffff';
     ctxBall.fillRect(5, 5, 2, 4);
     ctxBall.fillRect(6, 4, 2, 1);
@@ -7210,7 +7578,6 @@ export class SpriteAtlas {
       ctxFlag.fillStyle = (sx >> 1) % 2 === 0 ? '#ffffff' : '#fce078';
       ctxFlag.fillRect(sx, 6, 2, 4);
     }
-    // Central star/diamond clasp
     ctxFlag.fillStyle = '#181828';
     ctxFlag.fillRect(6, 5, 4, 6);
     ctxFlag.fillStyle = '#fff8c8';
@@ -7219,39 +7586,43 @@ export class SpriteAtlas {
     ctxFlag.fillRect(7, 7, 2, 2);
     this.flagTriangle = cFlag;
 
-    // Toodle (Toad) 16x24 NES Pixel Art Sprite (Standing & Cheering frames facing left)
+    // Toodle (Toad) 16x24 — All-Stars 16-bit shaded Toad retainer
     const toodlePalette = {
       '.': 'transparent',
-      'K': '#000000',
+      'K': '#14101c',
       'W': '#ffffff',
-      'R': '#d82800',
-      'S': NES_COLORS.MARIO_SKIN,
-      'B': '#2038ec',
-      'G': '#fce078',
-      'F': '#a04000',
+      'C': '#d8e0f0',
+      'R': '#e02010',
+      'D': '#900808',
+      'S': '#fcb878',
+      'U': '#d88848',
+      'B': '#2048d8',
+      'N': '#102888',
+      'G': '#f8d838',
+      'F': '#984010',
     };
 
     const toodleIdlePattern = [
       '....KKKKKKKK....',
       '..KKWWWWWWWWKK..',
-      '.KWWWRRRRRRWWWK.',
-      'KWWRRRRRRRRRRWWK',
-      'KWRRRRRWWWRRRRWK',
-      'KWWRRRWWWWWRRWWK',
-      'KWWWWWWWWWWWWWWK',
-      'KRRWWWWWWWWWWWRK',
-      'KRRRWWWWWWWWWRRK',
+      '.KWWWRRRRRRWWCK.',
+      'KWWRRRRRRRRRRWCK',
+      'KWRRRRRWWWRRRRDK',
+      'KWWRRRWWWWWRRDWK',
+      'KWWWWWWWWWWWWCCK',
+      'KRRWWWWWWWWWWDRK',
+      'KDRRCCCCCCCCDRDK',
       '.KKSSSSSSSSSSKK.',
       '..KSSKKSSKKSSK..',
       '..KSSKKSSKKSSK..',
-      '..KSSSSSSSSSSK..',
-      '...KKSSSSSSKK...',
-      '..KBBWWWWWWBBK..',
-      '.KWBBWWGGWWBBWK.',
-      '.KWBBWWWWWWBBWK.',
-      '.KSBBWWWWWWBBSK.',
-      '..KWWWWWWWWWWK..',
-      '..KWWWWWWWWWWK..',
+      '..KSSSSUUSSSSK..',
+      '...KKSUUUUSKK...',
+      '..KBBWWWWWWNNK..',
+      '.KWBBWWGGWWNNWK.',
+      '.KWBBWWWWWWNNWK.',
+      '.KSBBWWWWWWBNSK.',
+      '..KWWWWWWWWCCK..',
+      '..KCCCCCCCCCCK..',
       '...KFFF..FFFK...',
       '..KFFFF..FFFFK..',
       '..KKKKK..KKKKK..',
@@ -7261,24 +7632,24 @@ export class SpriteAtlas {
     const toodleHappyPattern = [
       '....KKKKKKKK....',
       '..KKWWWWWWWWKK..',
-      '.KWWWRRRRRRWWWK.',
-      'KWWRRRRRRRRRRWWK',
-      'KWRRRRRWWWRRRRWK',
-      'KWWRRRWWWWWRRWWK',
-      'KWWWWWWWWWWWWWWK',
-      'KRRWWWWWWWWWWWRK',
-      'KRRRWWWWWWWWWRRK',
+      '.KWWWRRRRRRWWCK.',
+      'KWWRRRRRRRRRRWCK',
+      'KWRRRRRWWWRRRRDK',
+      'KWWRRRWWWWWRRDWK',
+      'KWWWWWWWWWWWWCCK',
+      'KRRWWWWWWWWWWDRK',
+      'KDRRCCCCCCCCDRDK',
       '.KKSSSSSSSSSSKK.',
       'KSKSSKKSSKKSSKSK',
       'KWWSSKKSSKKSSWWK',
-      '.KWSSSSSSSSSSWK.',
-      '..KKKSSSSSSKKK..',
-      '..KBBWWWWWWBBK..',
-      '..KBBWWGGWWBBK..',
-      '..KBBWWWWWWBBK..',
-      '..KBBWWWWWWBBK..',
-      '..KWWWWWWWWWWK..',
-      '..KWWWWWWWWWWK..',
+      '.KWSSSSUUSSSSWK.',
+      '..KKKSUUUUSKKK..',
+      '..KBBWWWWWWNNK..',
+      '..KBBWWGGWWNNK..',
+      '..KBBWWWWWWNNK..',
+      '..KBBWWWWWWNNK..',
+      '..KWWWWWWWWCCK..',
+      '..KCCCCCCCCCCK..',
       '...KFFF..FFFK...',
       '..KFFFF..FFFFK..',
       '..KKKKK..KKKKK..',
@@ -7293,19 +7664,21 @@ export class SpriteAtlas {
     drawPixelGrid(ctxToodle2, toodleHappyPattern, toodlePalette);
     this.toodleHappySprite = cToodle2;
 
-    // Princesa Femboy (16x28 NES Pixel Art Sprite facing left: golden crown, pink gem, pastel dress, bow & thigh-highs)
+    // Princesa Femboy (16x28 — All-Stars 16-bit shaded royal sprite)
     const princessPalette = {
       '.': 'transparent',
-      'K': '#000000',
-      'G': '#fce078', // Royal crown gold
-      'O': '#e09000', // Crown gold shadow
-      'P': '#ff4da6', // Hot pastel pink bow & dress
-      'L': '#ffd6ee', // Soft blush white-pink frills & stockings
-      'H': '#ffe082', // Blonde-gold flowing hair
-      'S': NES_COLORS.MARIO_SKIN,
-      'B': '#ff7aa8', // Rosy cheeks
-      'W': '#ffffff', // Highlights
-      'F': '#d82878', // Shoes
+      'K': '#14101c',
+      'G': '#f8e058',
+      'O': '#c88010',
+      'P': '#ff48a0',
+      'D': '#b81868',
+      'L': '#ffd8f0',
+      'H': '#f8d048',
+      'A': '#c89020',
+      'S': '#fcb878',
+      'B': '#ff78a8',
+      'W': '#ffffff',
+      'F': '#d82078',
     };
 
     const princessIdlePattern = [
@@ -7313,22 +7686,22 @@ export class SpriteAtlas {
       '....KGGPPGGK....',
       '....KGOGGOGK....',
       '...KKHHHHHHKK...',
-      '..KHHHHHHHHHHK..',
-      '.KHHHHWWWWHHHHK.',
-      '.KHHSSSSSSSSHHK.',
-      '.KHKSSKSSKSSKHK.',
-      '.KHKSSKSSKSSKHK.',
-      '.KHHBSSSSSSBHHK.',
-      '..KHHSSSSSSHHK..',
-      '..KHHKKPPKKHHK..',
-      '.KHHKPPPPPPKHHK.',
-      '.KHKLLPPPPPLLHK.',
-      '..KKLPPPPPPPLKK.',
-      '...KPPPPPPPPPK..',
-      '..KPPPPWWPPPPPK.',
-      '..KPPPLLLLPPPK..',
-      '.KPPPLLLLLLPPPK.',
-      '.KPPWLLLLLLWPPK.',
+      '..KHHHHHHHHAAK..',
+      '.KHHHHWWWWHHHAK.',
+      '.KHHSSSSSSSSAAK.',
+      '.KHKSSKSSKSSKAK.',
+      '.KHKSSKSSKSSKAK.',
+      '.KHHBSSSSSSBAAK.',
+      '..KHHSSSSSSAAK..',
+      '..KHHKKPPKKAAK..',
+      '.KHHKPPPPPPKAAK.',
+      '.KHKLLPPPPPLLAK.',
+      '..KKLPPPPPPPDKK.',
+      '...KPPPPPPPPDK..',
+      '..KPPPPWWPPPPDK.',
+      '..KPPPLLLLPPDK..',
+      '.KPPPLLLLLLPPDK.',
+      '.KPPWLLLLLLWDDK.',
       '.KLLLLLLLLLLLLK.',
       '..KKKKKKKKKKKK..',
       '...KLLK..KLLK...',
@@ -7344,22 +7717,22 @@ export class SpriteAtlas {
       '....KGGPPGGK....',
       '....KGOGGOGK....',
       '...KKHHHHHHKK...',
-      '..KHHHHHHHHHHK..',
-      '.KHHHHWWWWHHHHK.',
-      '.KHHSSSSSSSSHHK.',
+      '..KHHHHHHHHAAK..',
+      '.KHHHHWWWWHHHAK.',
+      '.KHHSSSSSSSSAAK.',
       'KSKSSSKSSKSSSKSK',
       'KSKSSSKSSKSSSKSK',
-      '.KHHBSSSSSSBHHK.',
-      '..KHHSSSSSSHHK..',
-      '..KHHKKPPKKHHK..',
-      '..KHKPPPPPPKHK..',
-      '..KKLLPPPPPLKK..',
-      '...KLPPPPPPPLK..',
-      '...KPPPPPPPPPK..',
-      '..KPPPPWWPPPPPK.',
-      '..KPPPLLLLPPPK..',
-      '.KPPPLLLLLLPPPK.',
-      '.KPPWLLLLLLWPPK.',
+      '.KHHBSSSSSSBAAK.',
+      '..KHHSSSSSSAAK..',
+      '..KHHKKPPKKAAK..',
+      '..KHKPPPPPPKAK..',
+      '..KKLLPPPPPDKK..',
+      '...KLPPPPPPPDK..',
+      '...KPPPPPPPPDK..',
+      '..KPPPPWWPPPPDK.',
+      '..KPPPLLLLPPDK..',
+      '.KPPPLLLLLLPPDK.',
+      '.KPPWLLLLLLWDDK.',
       '.KLLLLLLLLLLLLK.',
       '..KKKKKKKKKKKK..',
       '...KLLK..KLLK...',
@@ -7380,65 +7753,178 @@ export class SpriteAtlas {
   }
 
   private generateParticles() {
-    // Fireball (8x8)
+    // Fireball (8x8 — 4 spinning 16-bit SMW fiery frames)
+    const fbPalette = {
+      '.': 'transparent',
+      'R': '#d82010',
+      'O': '#fc7818',
+      'Y': '#f8e050',
+      'W': '#ffffff',
+    };
+    const fbPatterns = [
+      [
+        '..RRRR..',
+        '.ROYYOR.',
+        'ROWWWWOR',
+        'RYWWWYOR',
+        'ROYYYOOR',
+        '.ROOOOR.',
+        '..RRRR..',
+        '........',
+      ],
+      [
+        '...RRR..',
+        '.RROOOR.',
+        'ROYYYYOR',
+        'ROWWRYOR',
+        'ROWWRYOR',
+        '.ROYYOR.',
+        '..RRR...',
+        '........',
+      ],
+      [
+        '..RRRR..',
+        '.ROOOOR.',
+        'ROOYYYOR',
+        'ROYWWWYR',
+        'ROWWWWOR',
+        '.ROYYOR.',
+        '..RRRR..',
+        '........',
+      ],
+      [
+        '..RRR...',
+        '.ROYYOR.',
+        'ROYYWWOR',
+        'ROYYWWOR',
+        'ROYYYYOR',
+        '.ROOORR.',
+        '...RRR..',
+        '........',
+      ],
+    ];
     for (let i = 0; i < 4; i++) {
       const [cFB, ctxFB] = createOffscreen(8, 8);
-      ctxFB.fillStyle = '#d82800';
-      ctxFB.fillRect(1, 1, 6, 6);
-      ctxFB.fillStyle = '#fce078';
-      ctxFB.fillRect(2, 2, 4, 4);
-      ctxFB.fillStyle = '#ffffff';
-      ctxFB.fillRect(3, 3, 2, 2);
+      drawPixelGrid(ctxFB, fbPatterns[i], fbPalette);
       this.fireballFrames.push(cFB);
 
-      // Pure White Ball (8x8) for Femboy landing ability
+      // Pearlescent White-Pink Orb (8x8) for Femboy landing ability
       const [cWFB, ctxWFB] = createOffscreen(8, 8);
-      ctxWFB.fillStyle = '#ffffff';
-      if (i % 2 === 0) {
-        ctxWFB.fillRect(2, 0, 4, 8);
-        ctxWFB.fillRect(1, 1, 6, 6);
-        ctxWFB.fillRect(0, 2, 8, 4);
-      } else {
-        ctxWFB.fillRect(2, 1, 4, 6);
-        ctxWFB.fillRect(1, 2, 6, 4);
-        ctxWFB.fillRect(3, 0, 2, 8);
-        ctxWFB.fillRect(0, 3, 8, 2);
-      }
+      drawPixelGrid(
+        ctxWFB,
+        i % 2 === 0
+          ? [
+              '..PPPP..',
+              '.PLWWLP.',
+              'PLWWWWLP',
+              'PWWWWWWP',
+              'PWWWWWWP',
+              'PLWWWWLP',
+              '.PLWWLP.',
+              '..PPPP..',
+            ]
+          : [
+              '...PP...',
+              '.PLWWLP.',
+              '.PWWWWP.',
+              'PLWWWWLP',
+              'PLWWWWLP',
+              '.PWWWWP.',
+              '.PLWWLP.',
+              '...PP...',
+            ],
+        {
+          '.': 'transparent',
+          'W': '#ffffff',
+          'L': '#ffd8f0',
+          'P': '#ff88c8',
+        }
+      );
       this.whiteFireballFrames.push(cWFB);
     }
 
-    // Bowser Horizontal Fire Breath (16x8, facing left)
+    // Bowser Horizontal Fire Breath (16x8, facing left — 16-bit ember flame stream)
     this.bowserFireFrames = [];
+    const bfPalette = {
+      '.': 'transparent',
+      'D': '#901008',
+      'R': '#e82800',
+      'O': '#fc7818',
+      'Y': '#f8e050',
+      'W': '#ffffff',
+    };
+    const bfPatterns = [
+      [
+        '...DDDDDD.......',
+        '..DRROOORRR.....',
+        '.DRWWYYYOOORR...',
+        'DWWWWYYYYOOORRR.',
+        'DWWWWYYYYYOOORRD',
+        '.DRWWYYYYOOORRD.',
+        '..DRROOOORRRD...',
+        '...DDDDDDD......',
+      ],
+      [
+        '....DDDDDD......',
+        '..DDRROOORRRR...',
+        '.DRWYYYYOOORRR..',
+        'DRWWWWWYYYOOORRD',
+        'DWWWWWWYYYYOORRD',
+        '.DRWWYYYYOOORRD.',
+        '..DDRROOORRRD...',
+        '....DDDDDD......',
+      ],
+    ];
     for (let i = 0; i < 2; i++) {
       const [cBF, ctxBF] = createOffscreen(16, 8);
-      ctxBF.fillStyle = '#d82800';
-      ctxBF.fillRect(0, 2, 16, 4);
-      ctxBF.fillRect(3, 1, 10, 6);
-      ctxBF.fillStyle = '#fc9838';
-      ctxBF.fillRect(2, 2, 11, 4);
-      ctxBF.fillStyle = i === 0 ? '#fce078' : '#ffffff';
-      ctxBF.fillRect(3, 3, 6, 2);
-      ctxBF.fillStyle = '#ffffff';
-      ctxBF.fillRect(2, 3, 2, 2);
+      drawPixelGrid(ctxBF, bfPatterns[i], bfPalette);
       this.bowserFireFrames.push(cBF);
     }
 
-    // Brick Debris (8x8)
+    // Brick Debris (8x8 — 16-bit beveled masonry shard)
     const [cDebris, ctxDebris] = createOffscreen(8, 8);
-    ctxDebris.fillStyle = NES_COLORS.BRICK_RED;
-    ctxDebris.fillRect(0, 0, 8, 8);
-    ctxDebris.fillStyle = NES_COLORS.BRICK_HIGHLIGHT;
-    ctxDebris.fillRect(1, 1, 3, 3);
-    ctxDebris.fillStyle = '#000000';
-    ctxDebris.fillRect(6, 6, 2, 2);
+    drawPixelGrid(
+      ctxDebris,
+      [
+        'KKKKKKKK',
+        'KLLLLLLK',
+        'KLBBBBBK',
+        'KLBBBBBK',
+        'KLBBBBDK',
+        'KLDDDDDK',
+        'KDDDDDDK',
+        'KKKKKKKK',
+      ],
+      {
+        K: '#180c08',
+        L: '#f89860',
+        B: '#c85418',
+        D: '#7c2808',
+      }
+    );
     this.brickDebris = cDebris;
 
-    // Smoke puff (8x8)
+    // Smoke puff (8x8 — 16-bit pixel cloud puff)
     const [cSmoke, ctxSmoke] = createOffscreen(8, 8);
-    ctxSmoke.fillStyle = 'rgba(255, 255, 255, 0.8)';
-    ctxSmoke.beginPath();
-    ctxSmoke.arc(4, 4, 3, 0, Math.PI * 2);
-    ctxSmoke.fill();
+    drawPixelGrid(
+      ctxSmoke,
+      [
+        '..CCCC..',
+        '.CWWWWC.',
+        'CWWWWWWC',
+        'CWWWWSSC',
+        'CWWWSSSC',
+        '.CSSSSC.',
+        '..CCCC..',
+        '........',
+      ],
+      {
+        '.': 'transparent',
+        'W': '#ffffff',
+        'S': '#d8e4f8',
+        'C': '#98b0d8',
+      }
+    );
     this.smokePuff = cSmoke;
   }
 }

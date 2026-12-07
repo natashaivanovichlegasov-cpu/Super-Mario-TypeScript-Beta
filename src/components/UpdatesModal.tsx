@@ -25,6 +25,17 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.12.SNES.SP',
+    version: 'R1.12.SNES.SP',
+    label: 'Gráficos · Sprites 16-Bit no Padrão Super Nintendo (SMW / All-Stars)',
+    title: 'Remasterização Completa de Jogadores, Inimigos, Cenários, Canos, Blocos e Itens em Estilo SNES',
+    items: [
+      'Personagens jogáveis (Mario, Luigi e Wazzimagiygg em todos os poderes, carregando objetos e montados no Yoshi) aprimorados com contornos escuros #181018, macacão azul royal com botões dourados, luvas brancas, brilhos no boné e recolorização fiel com preservação de sombreado.',
+      'Inimigos clássicos (Goomba, Koopa, Red Koopa, Paratroopa, Hammer Bro, Piranha Plant, Blooper, Cheep-Cheep, Bullet Bill, Bowser e Podoboo) redesenhados com pixel art 16-bit sombreada em múltiplos tons e contornos nítidos estilo Super Mario World / All-Stars.',
+      'Blocos, pisos (Overworld, Caverna, Subaquático, Grama, Terra, Areia, Neve, Gelo, Madeira, Musgo, Nuvem, Rocha Vulcânica), Blocos [?], Canos cilíndricos com brilho metálico em 5 tons, Itens, Castelo e partículas reexportados nos 488 PNGs do SpriteAtlas.',
+    ],
+  },
+  {
     uid: 'R1.11.SNES.MIDI',
     version: 'R1.11.SNES.MIDI',
     label: 'Áudio · Sintetizador MIDI SNES S-DSP / SPC700 (64 Vozes)',
