@@ -7,7 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale } from '../game/types.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
-import { SoundEngine } from '../game/audio.ts';
+import { SoundEngine, type SnesEchoMode } from '../game/audio.ts';
 import { formatSoundTestDuration, getSoundTestCatalog, stepSoundTestIndex } from '../game/soundTest.ts';
 
 interface SettingsModalProps {
@@ -115,6 +115,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [soundTestIdx, setSoundTestIdx] = useState<number>(0);
   const [soundTestPlayingId, setSoundTestPlayingId] = useState<string | null>(null);
   const [soundTestListOpen, setSoundTestListOpen] = useState<boolean>(false);
+  const [snesEchoMode, setSnesEchoMode] = useState<SnesEchoMode>(() => SoundEngine.get().getSnesEchoMode());
 
   const soundTestCatalog = useMemo(() => getSoundTestCatalog(), []);
   const selectedSoundItem = soundTestCatalog[soundTestIdx] || soundTestCatalog[0];
@@ -140,11 +141,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onSoundTestPlayed?.();
   };
 
+  const handleSelectSnesEchoMode = (mode: SnesEchoMode) => {
+    SoundEngine.get().setSnesEchoMode(mode);
+    setSnesEchoMode(mode);
+  };
+
   useEffect(() => {
-    if (isOpen && currentEndlessSeedCode) {
-      setEndlessSeedInput(currentEndlessSeedCode);
-    }
-    if (!isOpen) {
+    if (isOpen) {
+      setSnesEchoMode(SoundEngine.get().getSnesEchoMode());
+      if (currentEndlessSeedCode) {
+        setEndlessSeedInput(currentEndlessSeedCode);
+      }
+    } else {
       setSoundTestPlayingId(null);
     }
   }, [isOpen, currentEndlessSeedCode]);
@@ -658,6 +666,46 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   onChange={e => onVolumeChange(parseFloat(e.target.value))}
                   className="w-full h-2 bg-stone-700 rounded-lg appearance-none cursor-pointer accent-amber-500"
                 />
+              </div>
+
+              {/* SNES S-DSP Stereo Echo Control */}
+              <div className="pt-3 mt-1 border-t border-stone-700/70 space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <div className="text-stone-200 font-medium text-xs">
+                      Eco S-DSP (Super Nintendo)
+                    </div>
+                    <div className="text-[10px] text-stone-400">
+                      Motor SPC700 · Wavetables 16-bit · 64 vozes · Eco Estéreo
+                    </div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Eco S-DSP (Super Nintendo)">
+                  {(
+                    [
+                      { id: 'off', label: 'DESLIGADO' },
+                      { id: 'classic', label: 'SNES CLÁSSICO' },
+                      { id: 'cavern', label: 'CAVERNA' },
+                    ] as const
+                  ).map(opt => {
+                    const active = snesEchoMode === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleSelectSnesEchoMode(opt.id)}
+                        className={`px-2 py-1.5 rounded text-[10px] font-bold transition cursor-pointer border ${
+                          active
+                            ? 'bg-indigo-600 border-indigo-400 text-white shadow-sm shadow-indigo-950'
+                            : 'bg-stone-900/80 hover:bg-stone-800 border-stone-700 text-stone-300'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Sonic 2 Style Sound Test */}

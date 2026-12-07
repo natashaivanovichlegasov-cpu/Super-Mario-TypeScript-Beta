@@ -25,6 +25,17 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.11.SNES.MIDI',
+    version: 'R1.11.SNES.MIDI',
+    label: 'Áudio · Sintetizador MIDI SNES S-DSP / SPC700 (64 Vozes)',
+    title: 'Motor MIDI no Padrão Super Nintendo com Wavetables BRR, FM 2-Op e Eco Estéreo Cruzado',
+    items: [
+      'Novo sintetizador SNES S-DSP: 27 timbres dedicados com banco de wavetables Fourier suavizadas (Piano Acústico, Piano Elétrico, Cravo, Sinos FM, Órgão Litúrgico/Rock, Violão/Guitarra Limpa/Distorção Overdrive, Baixos Slap/Fingered/Synth, Cordas/Pizzicato/Harpa, Tímpanos, Coro, Orchestra Hit, Metais, Sax/Palhetas, Flauta/Ocarina, Leads Pulse/Saw, Fantasia, Étnico, Steel Drum e FX).',
+      'Processador S-DSP estéreo com eco cruzado em retroalimentação estilo SPC700 (modos Desligado, SNES Clássico e Caverna selecionáveis nas Configurações), filtro de calor DAC, vibrato LFO com atraso (CC 1 Modulação) e envio individual de eco (CC 91) para até 64 vozes simultâneas.',
+      'Kit de bateria SPC700 remodelado no canal 9 com bumbo sub+estalo, caixa com esteira e ressonância, palmas em 3 taps, pratos/chimbaus metálicos por ondas inarmônicas, cowbell duplo e percussão latina.',
+    ],
+  },
+  {
     uid: 'R1.09.ST.2',
     version: 'R1.09.ST.2',
     label: 'Novidade · Sound Test (Estilo Sonic 2) nas Opções',

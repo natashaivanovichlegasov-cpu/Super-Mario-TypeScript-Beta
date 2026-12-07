@@ -21,6 +21,10 @@ export interface MidiBgmNote {
   pan?: number;
   /** Optional pitch bend in semitones (-12..+12) */
   bend?: number;
+  /** Optional MIDI CC 1 modulation / vibrato depth (0..1) */
+  mod?: number;
+  /** Optional MIDI CC 91 reverb / SNES S-DSP echo send (0..1) */
+  echo?: number;
 }
 
 export interface CustomMidiBgm {
@@ -51,6 +55,8 @@ interface RawMidiNoteEvent {
   program: number;
   pan: number;
   bend: number;
+  mod: number;
+  echo: number;
 }
 
 function readUint16BE(bytes: Uint8Array, offset: number): number {
@@ -185,6 +191,8 @@ export function parseMidiFileWithOptions(
     const chPan = new Uint8Array(16).fill(64);
     const chSustain = new Uint8Array(16).fill(0);
     const chBend = new Float32Array(16).fill(0);
+    const chMod = new Uint8Array(16).fill(0);
+    const chEcho = new Uint8Array(16).fill(48);
 
     interface ActiveRawNote {
       startTick: number;
@@ -194,6 +202,8 @@ export function parseMidiFileWithOptions(
       program: number;
       pan: number;
       bend: number;
+      mod: number;
+      echo: number;
       sustained: boolean;
     }
 
@@ -210,6 +220,8 @@ export function parseMidiFileWithOptions(
         program: prev.program,
         pan: prev.pan,
         bend: prev.bend,
+        mod: prev.mod,
+        echo: prev.echo,
       });
     };
 
@@ -294,12 +306,16 @@ export function parseMidiFileWithOptions(
           // Control Change
           const cc = d1 & 0x7f;
           const val = d2 & 0x7f;
-          if (cc === 7) {
+          if (cc === 1) {
+            chMod[channel] = val;
+          } else if (cc === 7) {
             chVolume[channel] = val;
           } else if (cc === 10) {
             chPan[channel] = val;
           } else if (cc === 11) {
             chExpression[channel] = val;
+          } else if (cc === 91) {
+            chEcho[channel] = val;
           } else if (cc === 64) {
             const wasHeld = chSustain[channel] >= 64;
             chSustain[channel] = val;
@@ -319,6 +335,7 @@ export function parseMidiFileWithOptions(
             chExpression[channel] = 127;
             chSustain[channel] = 0;
             chBend[channel] = 0;
+            chMod[channel] = 0;
             flushSustainForChannel(channel, absTick);
           }
         } else if (eventType === 0xe0) {
@@ -334,6 +351,8 @@ export function parseMidiFileWithOptions(
           const volScale = (chVolume[channel] / 127) * (chExpression[channel] / 127);
           const scaledVel = Math.max(18, Math.min(127, Math.round(d2 * Math.max(0.25, volScale))));
           const normPan = Number(Math.max(-1, Math.min(1, (chPan[channel] - 64) / 63)).toFixed(2));
+          const normMod = Number((chMod[channel] / 127).toFixed(2));
+          const normEcho = Number((chEcho[channel] / 127).toFixed(2));
           activeNotes.set(key, {
             startTick: absTick,
             velocity: scaledVel,
@@ -342,6 +361,8 @@ export function parseMidiFileWithOptions(
             program: chProgram[channel],
             pan: normPan,
             bend: chBend[channel],
+            mod: normMod,
+            echo: normEcho,
             sustained: false,
           });
         } else if (eventType === 0x80 || (eventType === 0x90 && d2 === 0)) {
@@ -461,6 +482,12 @@ export function parseMidiFileWithOptions(
     if (!isDrum && Math.abs(raw.bend) >= 0.05) {
       noteObj.bend = Number(Math.max(-12, Math.min(12, raw.bend)).toFixed(2));
     }
+    if (!isDrum && raw.mod >= 0.05) {
+      noteObj.mod = Number(Math.max(0, Math.min(1, raw.mod)).toFixed(2));
+    }
+    if (Math.abs(raw.echo - 0.38) >= 0.08) {
+      noteObj.echo = Number(Math.max(0, Math.min(1, raw.echo)).toFixed(2));
+    }
 
     notes.push(noteObj);
     if (t0 + dur > maxEndSec) {
@@ -538,6 +565,12 @@ export function sanitizeCustomMidiBgm(
     }
     if (r !== 3 && typeof n.bend === 'number' && Number.isFinite(n.bend) && Math.abs(n.bend) >= 0.05) {
       noteObj.bend = Number(Math.max(-12, Math.min(12, n.bend)).toFixed(2));
+    }
+    if (r !== 3 && typeof n.mod === 'number' && Number.isFinite(n.mod) && n.mod >= 0.05) {
+      noteObj.mod = Number(Math.max(0, Math.min(1, n.mod)).toFixed(2));
+    }
+    if (typeof n.echo === 'number' && Number.isFinite(n.echo) && n.echo >= 0 && n.echo <= 1) {
+      noteObj.echo = Number(n.echo.toFixed(2));
     }
 
     cleanNotes.push(noteObj);
@@ -714,6 +747,8 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
   const channelByProgramAndRole = new Map<string, number>();
   const currentChannelProgram = new Map<number, number>();
   const currentChannelPan = new Map<number, number>();
+  const currentChannelMod = new Map<number, number>();
+  const currentChannelEcho = new Map<number, number>();
 
   const allocateMelodicChannel = (role: 0 | 1 | 2, prog: number): number => {
     const key = `${role}:${prog}`;
@@ -754,6 +789,20 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
       if (currentChannelPan.get(ch) !== panByte) {
         currentChannelPan.set(ch, panByte);
         events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 10, d2: panByte });
+      }
+    }
+    if (typeof n.mod === 'number') {
+      const modByte = Math.max(0, Math.min(127, Math.round(n.mod * 127)));
+      if ((currentChannelMod.get(ch) ?? 0) !== modByte) {
+        currentChannelMod.set(ch, modByte);
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 1, d2: modByte });
+      }
+    }
+    if (typeof n.echo === 'number') {
+      const echoByte = Math.max(0, Math.min(127, Math.round(n.echo * 127)));
+      if ((currentChannelEcho.get(ch) ?? 64) !== echoByte) {
+        currentChannelEcho.set(ch, echoByte);
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 91, d2: echoByte });
       }
     }
 

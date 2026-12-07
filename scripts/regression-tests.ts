@@ -193,7 +193,19 @@ import {
   downloadAndCompileCloudMidiTrack,
   resolveLevelCloudMidiForExecution,
 } from '../src/game/cloudMidi.ts';
-import { classifyGmInstrumentPatch, SoundEngine } from '../src/game/audio.ts';
+import {
+  classifyGmInstrumentPatch,
+  classifySnesInstrument,
+  getSnesInstrumentSpec,
+  SoundEngine,
+} from '../src/game/audio.ts';
+import {
+  buildSnesDspBus,
+  createSnesSoftClipCurve,
+  SnesWavetableBank,
+  type SnesInstrumentPreset,
+  type SnesWavetableId,
+} from '../src/game/snesDsp.ts';
 import {
   formatSoundTestDuration,
   getSoundTestCatalog,
@@ -294,6 +306,12 @@ import {
   saveLegalPrivacyPreferences,
 } from '../src/game/legalCompliance.ts';
 import { clearHighScores, getHighScores, saveNewScore } from '../src/game/scoreboard.ts';
+import {
+  getLoadedSpriteAssetCount,
+  getSpriteAssetUrl,
+  getSpriteManifest,
+  getSpriteSheetUrl,
+} from '../src/game/spriteRepo.ts';
 import { buildStraightPathSvgData } from '../src/components/Smb3WorldBoardSvg.tsx';
 import { GAME_UPDATES } from '../src/components/UpdatesModal.tsx';
 import {
@@ -10363,6 +10381,208 @@ async function main() {
     assert.ok(settingsSrc.includes('TOCAR'));
     assert.ok(settingsSrc.includes('PARAR'));
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.09.ST.2'));
+  });
+
+  await test('R1.10.SP.1: Todos os sprites do jogo estão exportados em arquivos PNG válidos e indexados no SpriteAtlas', () => {
+    const atlas = SpriteAtlas.get();
+    const namedSprites = atlas.getNamedSprites();
+    assert.ok(namedSprites.length >= 488, `Esperados >= 488 sprites nomeados, obtidos ${namedSprites.length}`);
+
+    const manifest = getSpriteManifest();
+    assert.ok(manifest, 'manifest.json de sprites deve existir e ser carregável');
+    assert.equal(manifest.totalSprites, namedSprites.length);
+    assert.equal(manifest.sprites.length, namedSprites.length);
+
+    const assetsDir = path.resolve(process.cwd(), 'src/game/spriteAssets');
+    const pngMagic = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    // Verifica spritesheet composto
+    const sheetPath = path.join(assetsDir, manifest.sheetFile);
+    assert.ok(fs.existsSync(sheetPath), 'spritesheet.png composto deve existir');
+    const sheetBuf = fs.readFileSync(sheetPath);
+    assert.ok(sheetBuf.subarray(0, 8).equals(pngMagic), 'spritesheet.png deve ter assinatura PNG válida');
+    assert.equal(sheetBuf.subarray(12, 16).toString('ascii'), 'IHDR');
+    assert.equal(sheetBuf.readUInt32BE(16), manifest.sheetWidth);
+    assert.equal(sheetBuf.readUInt32BE(20), manifest.sheetHeight);
+    assert.ok(getSpriteSheetUrl()?.startsWith('data:image/png;base64,'));
+
+    // Verifica todas as categorias e cada PNG individual
+    const categories = new Set<string>();
+    for (const entry of manifest.sprites) {
+      categories.add(entry.category);
+      const filePath = path.join(assetsDir, entry.file);
+      assert.ok(fs.existsSync(filePath), `Arquivo PNG ausente: ${entry.file}`);
+      const buf = fs.readFileSync(filePath);
+      assert.ok(buf.length > 32, `PNG muito pequeno/vazio: ${entry.file}`);
+      assert.ok(buf.subarray(0, 8).equals(pngMagic), `Assinatura PNG inválida em ${entry.file}`);
+      assert.equal(buf.subarray(12, 16).toString('ascii'), 'IHDR');
+      assert.equal(buf.readUInt32BE(16), entry.width, `Largura divergente em ${entry.file}`);
+      assert.equal(buf.readUInt32BE(20), entry.height, `Altura divergente em ${entry.file}`);
+
+      assert.ok(atlas.getSpriteByKey(entry.key), `SpriteAtlas deve retornar canvas para ${entry.key}`);
+      const dataUrl = getSpriteAssetUrl(entry.key);
+      assert.ok(dataUrl && dataUrl.startsWith('data:image/png;base64,'), `URL PNG ausente para ${entry.key}`);
+    }
+
+    for (const reqCat of ['characters', 'characters_derived', 'enemies', 'tiles', 'items', 'scenery', 'particles']) {
+      assert.ok(categories.has(reqCat), `Categoria de sprite ausente: ${reqCat}`);
+    }
+    assert.equal(getLoadedSpriteAssetCount(), manifest.totalSprites);
+  });
+
+  await test('R1.11.SNES.MIDI: Sintetizador SNES S-DSP / SPC700 cobre 27 timbres, wavetables BRR, CC1/CC91, eco estéreo e seletor nas Opções', () => {
+    // 1. Classificação completa dos 27 presets SNES (GM 0..127 + fallback por papel)
+    const presetChecks: [number | undefined, 0 | 1 | 2 | 3, SnesInstrumentPreset][] = [
+      [0, 0, 'grand_piano'],
+      [4, 2, 'electric_piano'],
+      [6, 2, 'harpsichord_clav'],
+      [11, 2, 'chromatic_bell'],
+      [19, 2, 'drawbar_organ'],
+      [25, 2, 'acoustic_guitar'],
+      [27, 2, 'clean_guitar'],
+      [30, 0, 'overdrive_guitar'],
+      [33, 1, 'finger_bass'],
+      [36, 1, 'slap_bass'],
+      [38, 1, 'synth_bass'],
+      [48, 2, 'strings_ensemble'],
+      [45, 2, 'pizzicato'],
+      [46, 2, 'orchestral_harp'],
+      [47, 1, 'timpani'],
+      [52, 2, 'choir_pad'],
+      [55, 0, 'orchestra_hit'],
+      [61, 0, 'brass_section'],
+      [66, 0, 'sax_reed'],
+      [73, 0, 'flute_ocarina'],
+      [80, 0, 'pulse_lead_25'],
+      [81, 0, 'saw_lead'],
+      [82, 0, 'pulse_lead_12'],
+      [88, 2, 'fantasia_pad'],
+      [98, 2, 'fx_synth'],
+      [105, 2, 'ethnic_pluck'],
+      [114, 2, 'steel_perc'],
+      [undefined, 1, 'synth_bass'],
+      [undefined, 2, 'strings_ensemble'],
+      [undefined, 0, 'pulse_lead_25'],
+    ];
+
+    const seenPresets = new Set<SnesInstrumentPreset>();
+    for (const [prog, role, expected] of presetChecks) {
+      const actual = classifySnesInstrument(prog, role);
+      assert.equal(actual, expected, `Programa ${String(prog)} papel ${role} deve mapear para ${expected}`);
+      seenPresets.add(actual);
+      const spec = getSnesInstrumentSpec(actual);
+      assert.equal(spec.preset, actual);
+      assert.ok(spec.baseAmp > 0 && spec.baseAmp <= 0.35);
+      assert.ok(spec.filterMaxHz >= spec.filterMinHz);
+      assert.ok(spec.echoSend >= 0 && spec.echoSend <= 1);
+    }
+    assert.equal(seenPresets.size, 27, 'Todos os 27 presets SNES devem estar acessíveis');
+
+    // Confirma características S-DSP específicas (FM 2-op, overdrive, breath noise, pitch drop)
+    assert.ok((getSnesInstrumentSpec('chromatic_bell').fmIndexHz ?? 0) > 0);
+    assert.ok((getSnesInstrumentSpec('electric_piano').fmRatio ?? 0) >= 7);
+    assert.equal(getSnesInstrumentSpec('overdrive_guitar').overdrive, true);
+    assert.ok((getSnesInstrumentSpec('flute_ocarina').breathNoiseAmp ?? 0) > 0);
+    assert.ok((getSnesInstrumentSpec('timpani').pitchDropRatio ?? 1) > 1);
+
+    // 2. Banco de wavetables BRR & curva de saturação DAC
+    const createdWaves: Array<{ real: Float32Array; imag: Float32Array }> = [];
+    const fakeParam = () => ({
+      setValueAtTime: () => {},
+      linearRampToValueAtTime: () => {},
+      exponentialRampToValueAtTime: () => {},
+    });
+    const fakeNode = () => ({
+      connect: () => {},
+      gain: fakeParam(),
+      frequency: fakeParam(),
+      Q: fakeParam(),
+      delayTime: fakeParam(),
+      threshold: fakeParam(),
+      knee: fakeParam(),
+      ratio: fakeParam(),
+      attack: fakeParam(),
+      release: fakeParam(),
+      type: 'lowpass',
+      curve: null as Float32Array | null,
+      oversample: 'none',
+    });
+    const fakeCtx = {
+      currentTime: 0,
+      createPeriodicWave: (real: Float32Array, imag: Float32Array) => {
+        createdWaves.push({ real, imag });
+        return { real, imag };
+      },
+      createGain: fakeNode,
+      createBiquadFilter: fakeNode,
+      createWaveShaper: fakeNode,
+      createDynamicsCompressor: fakeNode,
+      createDelay: fakeNode,
+      createChannelSplitter: fakeNode,
+      createChannelMerger: fakeNode,
+    } as unknown as AudioContext;
+
+    const bank = new SnesWavetableBank(fakeCtx);
+    const waveIds: SnesWavetableId[] = [
+      'pulse50', 'pulse25', 'pulse12', 'warmSaw', 'snesPiano', 'snesHarpsi',
+      'snesOrgan', 'snesGuitar', 'snesBass', 'snesStrings', 'snesBrass',
+      'snesReed', 'snesFlute', 'snesChoir', 'snesEthnic', 'metallicHat',
+    ];
+    for (const id of waveIds) {
+      const wave = bank.getWave(id);
+      assert.ok(wave, `Wavetable SNES '${id}' deve ser gerada`);
+    }
+    assert.equal(createdWaves.length, 16);
+
+    const clipCurve = createSnesSoftClipCurve(256, 1.55);
+    assert.equal(clipCurve.length, 256);
+    assert.ok(Math.abs(clipCurve[0] + 1) < 0.02);
+    assert.ok(Math.abs(clipCurve[255] - 1) < 0.02);
+
+    const dspBus = buildSnesDspBus(fakeCtx, fakeNode() as unknown as GainNode, 'classic');
+    assert.ok(dspBus, 'Bus SNES S-DSP deve construir cadeia dry + eco cruzado estéreo');
+    dspBus.setEchoMode('cavern');
+    dspBus.setEchoMode('off');
+    dspBus.setEchoMode('classic');
+
+    // 3. Round-trip de CC 1 (Modulação) e CC 91 (Eco S-DSP) em midiBgm.ts
+    const richWithCc = sanitizeCustomMidiBgm({
+      name: 'SNES Echo & Vibrato Test',
+      bpm: 132,
+      durationSec: 2.0,
+      notes: [
+        { t: 0, d: 0.45, m: 72, v: 0.9, r: 0, p: 73, pan: -0.25, mod: 0.65, echo: 0.85 },
+        { t: 0.5, d: 0.45, m: 48, v: 0.85, r: 1, p: 36, mod: 0 },
+      ],
+    });
+    assert.ok(richWithCc);
+    assert.equal(richWithCc.notes[0].mod, 0.65);
+    assert.equal(richWithCc.notes[0].echo, 0.85);
+    assert.equal(richWithCc.notes[1].mod, undefined, 'Modulação zero padrão não deve inflar JSON');
+    assert.equal(richWithCc.notes[1].echo, undefined, 'Eco não especificado deve permanecer omitido no JSON');
+
+    const smfBytes = compileCustomMidiBgmToStandardMidiBytes(richWithCc);
+    const reparsed = parseMidiFileRichBgm(smfBytes, 'snes_test.mid');
+    assert.ok(reparsed.notes.length >= 2);
+    assert.ok((reparsed.notes[0].mod ?? 0) > 0.5, 'CC 1 Modulação deve sobreviver round-trip em SMF');
+    assert.ok((reparsed.notes[0].echo ?? 0) > 0.7, 'CC 91 Eco Send deve sobreviver round-trip em SMF');
+
+    // 4. SoundEngine estado SNES (64 vozes + seletor de eco + UI)
+    const snd = SoundEngine.get();
+    assert.equal(snd.getStatus().snesMaxPolyphony, 64);
+    const prevEcho = snd.getSnesEchoMode();
+    snd.setSnesEchoMode('cavern');
+    assert.equal(snd.getSnesEchoMode(), 'cavern');
+    assert.equal(snd.getStatus().snesEchoMode, 'cavern');
+    snd.setSnesEchoMode('off');
+    assert.equal(snd.getSnesEchoMode(), 'off');
+    snd.setSnesEchoMode(prevEcho);
+
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    assert.ok(settingsSrc.includes('Eco S-DSP (Super Nintendo)'));
+    assert.ok(settingsSrc.includes('SNES CLÁSSICO'));
+    assert.ok(settingsSrc.includes('CAVERNA'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.11.SNES.MIDI'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

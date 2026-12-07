@@ -3,6 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import {
+  getLoadedSpriteAssetCount,
+  getSpriteAssetUrl,
+  getSpriteSheetUrl,
+  loadSpriteImageElement,
+  SpriteCategory,
+} from './spriteRepo.ts';
+
 // NES Color Palette constants
 export const NES_COLORS = {
   TRANSPARENT: 'transparent',
@@ -781,8 +789,15 @@ export class SpriteAtlas {
     return canvas;
   }
 
+  private spriteRegistry: Map<string, { category: SpriteCategory; canvas: HTMLCanvasElement }> = new Map();
+  private hydrationPromise: Promise<number> | null = null;
+
   private constructor() {
     this.generateAllSprites();
+    this.buildSpriteRegistry();
+    if (typeof window !== 'undefined' && typeof Image !== 'undefined') {
+      void this.hydrateFromPngAssets();
+    }
   }
 
   public static get(): SpriteAtlas {
@@ -799,6 +814,156 @@ export class SpriteAtlas {
     this.generateItems();
     this.generateCastle();
     this.generateParticles();
+  }
+
+  private categorizeSpriteKey(prop: string): SpriteCategory {
+    if (prop.startsWith('mario') || prop.startsWith('wazzima')) return 'characters';
+    if (prop.startsWith('tile') || prop.startsWith('pipe')) return 'tiles';
+    if (prop.startsWith('item')) return 'items';
+    if (
+      prop.startsWith('castle') ||
+      prop.startsWith('ghostDoor') ||
+      prop.startsWith('flag') ||
+      prop.startsWith('toodle') ||
+      prop.startsWith('princess') ||
+      prop.startsWith('yoshi')
+    ) {
+      return 'scenery';
+    }
+    if (
+      prop.startsWith('fireball') ||
+      prop.startsWith('whiteFireball') ||
+      prop.startsWith('bowserFire') ||
+      prop === 'brickDebris' ||
+      prop === 'smokePuff'
+    ) {
+      return 'particles';
+    }
+    return 'enemies';
+  }
+
+  private buildSpriteRegistry() {
+    this.spriteRegistry.clear();
+    const record = this as unknown as Record<string, unknown>;
+    const keys = Object.keys(record).sort();
+
+    for (const prop of keys) {
+      const val = record[prop];
+      if (val && typeof val === 'object' && 'width' in val && 'height' in val && 'getContext' in val) {
+        this.spriteRegistry.set(prop, {
+          category: this.categorizeSpriteKey(prop),
+          canvas: val as HTMLCanvasElement,
+        });
+      } else if (Array.isArray(val) && val.length > 0) {
+        const first = val[0];
+        if (first && typeof first === 'object' && 'width' in first && 'height' in first && 'getContext' in first) {
+          const category = this.categorizeSpriteKey(prop);
+          val.forEach((item, idx) => {
+            if (item && typeof item === 'object' && 'getContext' in item) {
+              this.spriteRegistry.set(`${prop}_${idx}`, {
+                category,
+                canvas: item as HTMLCanvasElement,
+              });
+            }
+          });
+        }
+      }
+    }
+
+    // Derived character sprites: Carrying & Yoshi Rider poses across all characters and power-ups
+    const characters: Array<'mario' | 'wazzima'> = ['mario', 'wazzima'];
+    const powers: Array<'small' | 'super' | 'fire' | 'tanooki' | 'femboy' | 'cape'> = [
+      'small',
+      'super',
+      'fire',
+      'tanooki',
+      'femboy',
+      'cape',
+    ];
+    for (const ch of characters) {
+      for (const pw of powers) {
+        const carryPoses: Array<{ name: string; state: string; frame: number; vx: number }> = [
+          { name: 'idle', state: 'idle', frame: 0, vx: 0 },
+          { name: 'run1', state: 'walking', frame: 0, vx: 1 },
+          { name: 'run2', state: 'walking', frame: 1, vx: 1 },
+          { name: 'run3', state: 'walking', frame: 2, vx: 1 },
+          { name: 'jump', state: 'jumping', frame: 0, vx: 0 },
+          { name: 'skid', state: 'skidding', frame: 0, vx: 0 },
+        ];
+        if (pw !== 'small') {
+          carryPoses.push({ name: 'crouch', state: 'crouching', frame: 0, vx: 0 });
+        }
+        for (const p of carryPoses) {
+          const canvas = this.getDerivedCarryingSprite(ch, pw, p.state, p.frame, p.vx);
+          this.spriteRegistry.set(`carry_${ch}_${pw}_${p.name}`, {
+            category: 'characters_derived',
+            canvas,
+          });
+        }
+
+        const yoshiPoses: Array<{ name: string; state: string; crouch: boolean }> = [
+          { name: 'ride', state: 'idle', crouch: false },
+          { name: 'jump', state: 'jumping', crouch: false },
+          { name: 'duck', state: 'crouching', crouch: true },
+        ];
+        for (const yp of yoshiPoses) {
+          for (const tongue of [false, true]) {
+            const canvas = this.getDerivedYoshiRiderSprite(ch, pw, yp.state, yp.crouch, tongue);
+            this.spriteRegistry.set(`yoshi_${ch}_${pw}_${yp.name}_t${tongue ? 1 : 0}`, {
+              category: 'characters_derived',
+              canvas,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  public getNamedSprites(): Array<{ key: string; category: SpriteCategory; canvas: HTMLCanvasElement }> {
+    const out: Array<{ key: string; category: SpriteCategory; canvas: HTMLCanvasElement }> = [];
+    for (const [key, entry] of this.spriteRegistry.entries()) {
+      out.push({ key, category: entry.category, canvas: entry.canvas });
+    }
+    return out;
+  }
+
+  public getSpriteByKey(key: string): HTMLCanvasElement | null {
+    return this.spriteRegistry.get(key)?.canvas ?? null;
+  }
+
+  public getSpriteImageUrl(key: string): string | null {
+    return getSpriteAssetUrl(key);
+  }
+
+  public getSpriteSheetImageUrl(): string | null {
+    return getSpriteSheetUrl();
+  }
+
+  public getLoadedPngCount(): number {
+    return getLoadedSpriteAssetCount();
+  }
+
+  public async hydrateFromPngAssets(): Promise<number> {
+    if (this.hydrationPromise) return this.hydrationPromise;
+    this.hydrationPromise = (async () => {
+      if (typeof Image === 'undefined') return 0;
+      let loaded = 0;
+      const entries = Array.from(this.spriteRegistry.entries());
+      await Promise.all(
+        entries.map(async ([key, entry]) => {
+          const img = await loadSpriteImageElement(key);
+          if (!img || !img.naturalWidth || !img.naturalHeight) return;
+          const ctx = entry.canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.imageSmoothingEnabled = false;
+          ctx.clearRect(0, 0, entry.canvas.width, entry.canvas.height);
+          ctx.drawImage(img, 0, 0, entry.canvas.width, entry.canvas.height);
+          loaded++;
+        })
+      );
+      return loaded;
+    })();
+    return this.hydrationPromise;
   }
 
   private generateMarioSprites() {

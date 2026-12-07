@@ -1,0 +1,4402 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-07T09:27:11.001Z",
+  "totalSprites": 488,
+  "sheetWidth": 510,
+  "sheetHeight": 566,
+  "sheetFile": "spritesheet.png",
+  "sprites": [
+    {
+      "key": "blooper1",
+      "category": "enemies",
+      "file": "enemies/blooper1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 2,
+      "sheetY": 2
+    },
+    {
+      "key": "blooper2",
+      "category": "enemies",
+      "file": "enemies/blooper2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 20,
+      "sheetY": 2
+    },
+    {
+      "key": "bobOmb1",
+      "category": "enemies",
+      "file": "enemies/bobOmb1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 38,
+      "sheetY": 2
+    },
+    {
+      "key": "bobOmb2",
+      "category": "enemies",
+      "file": "enemies/bobOmb2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 56,
+      "sheetY": 2
+    },
+    {
+      "key": "bobOmbLit1",
+      "category": "enemies",
+      "file": "enemies/bobOmbLit1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 74,
+      "sheetY": 2
+    },
+    {
+      "key": "bobOmbLit2",
+      "category": "enemies",
+      "file": "enemies/bobOmbLit2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 92,
+      "sheetY": 2
+    },
+    {
+      "key": "booChase",
+      "category": "enemies",
+      "file": "enemies/booChase.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 110,
+      "sheetY": 2
+    },
+    {
+      "key": "booShy",
+      "category": "enemies",
+      "file": "enemies/booShy.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 128,
+      "sheetY": 2
+    },
+    {
+      "key": "boomBoom1",
+      "category": "enemies",
+      "file": "enemies/boomBoom1.png",
+      "width": 24,
+      "height": 24,
+      "sheetX": 146,
+      "sheetY": 2
+    },
+    {
+      "key": "boomBoom2",
+      "category": "enemies",
+      "file": "enemies/boomBoom2.png",
+      "width": 24,
+      "height": 24,
+      "sheetX": 172,
+      "sheetY": 2
+    },
+    {
+      "key": "boomBoomSpin",
+      "category": "enemies",
+      "file": "enemies/boomBoomSpin.png",
+      "width": 24,
+      "height": 24,
+      "sheetX": 198,
+      "sheetY": 2
+    },
+    {
+      "key": "boomerangBro1",
+      "category": "enemies",
+      "file": "enemies/boomerangBro1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 224,
+      "sheetY": 2
+    },
+    {
+      "key": "boomerangBro2",
+      "category": "enemies",
+      "file": "enemies/boomerangBro2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 242,
+      "sheetY": 2
+    },
+    {
+      "key": "bowser1",
+      "category": "enemies",
+      "file": "enemies/bowser1.png",
+      "width": 24,
+      "height": 24,
+      "sheetX": 260,
+      "sheetY": 2
+    },
+    {
+      "key": "bowser2",
+      "category": "enemies",
+      "file": "enemies/bowser2.png",
+      "width": 24,
+      "height": 24,
+      "sheetX": 286,
+      "sheetY": 2
+    },
+    {
+      "key": "bowserFireFrames_0",
+      "category": "particles",
+      "file": "particles/bowserFireFrames_0.png",
+      "width": 16,
+      "height": 8,
+      "sheetX": 312,
+      "sheetY": 2
+    },
+    {
+      "key": "bowserFireFrames_1",
+      "category": "particles",
+      "file": "particles/bowserFireFrames_1.png",
+      "width": 16,
+      "height": 8,
+      "sheetX": 330,
+      "sheetY": 2
+    },
+    {
+      "key": "bowserJr1",
+      "category": "enemies",
+      "file": "enemies/bowserJr1.png",
+      "width": 20,
+      "height": 24,
+      "sheetX": 348,
+      "sheetY": 2
+    },
+    {
+      "key": "bowserJr2",
+      "category": "enemies",
+      "file": "enemies/bowserJr2.png",
+      "width": 20,
+      "height": 24,
+      "sheetX": 370,
+      "sheetY": 2
+    },
+    {
+      "key": "bowserJrShell",
+      "category": "enemies",
+      "file": "enemies/bowserJrShell.png",
+      "width": 20,
+      "height": 24,
+      "sheetX": 392,
+      "sheetY": 2
+    },
+    {
+      "key": "brickDebris",
+      "category": "particles",
+      "file": "particles/brickDebris.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 414,
+      "sheetY": 2
+    },
+    {
+      "key": "bulletBill",
+      "category": "enemies",
+      "file": "enemies/bulletBill.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 424,
+      "sheetY": 2
+    },
+    {
+      "key": "buzzyBeetle1",
+      "category": "enemies",
+      "file": "enemies/buzzyBeetle1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 442,
+      "sheetY": 2
+    },
+    {
+      "key": "buzzyBeetle2",
+      "category": "enemies",
+      "file": "enemies/buzzyBeetle2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 460,
+      "sheetY": 2
+    },
+    {
+      "key": "buzzyShell",
+      "category": "enemies",
+      "file": "enemies/buzzyShell.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 478,
+      "sheetY": 2
+    },
+    {
+      "key": "castleBrick",
+      "category": "scenery",
+      "file": "scenery/castleBrick.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 2,
+      "sheetY": 28
+    },
+    {
+      "key": "castleCrenel",
+      "category": "scenery",
+      "file": "scenery/castleCrenel.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 20,
+      "sheetY": 28
+    },
+    {
+      "key": "castleDoor",
+      "category": "scenery",
+      "file": "scenery/castleDoor.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 38,
+      "sheetY": 28
+    },
+    {
+      "key": "castleWindow",
+      "category": "scenery",
+      "file": "scenery/castleWindow.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 56,
+      "sheetY": 28
+    },
+    {
+      "key": "chainChomp1",
+      "category": "enemies",
+      "file": "enemies/chainChomp1.png",
+      "width": 20,
+      "height": 20,
+      "sheetX": 74,
+      "sheetY": 28
+    },
+    {
+      "key": "chainChomp2",
+      "category": "enemies",
+      "file": "enemies/chainChomp2.png",
+      "width": 20,
+      "height": 20,
+      "sheetX": 96,
+      "sheetY": 28
+    },
+    {
+      "key": "charginChuck1",
+      "category": "enemies",
+      "file": "enemies/charginChuck1.png",
+      "width": 18,
+      "height": 24,
+      "sheetX": 118,
+      "sheetY": 28
+    },
+    {
+      "key": "charginChuck2",
+      "category": "enemies",
+      "file": "enemies/charginChuck2.png",
+      "width": 18,
+      "height": 24,
+      "sheetX": 138,
+      "sheetY": 28
+    },
+    {
+      "key": "cheepCheep1",
+      "category": "enemies",
+      "file": "enemies/cheepCheep1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 158,
+      "sheetY": 28
+    },
+    {
+      "key": "cheepCheep2",
+      "category": "enemies",
+      "file": "enemies/cheepCheep2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 176,
+      "sheetY": 28
+    },
+    {
+      "key": "dryBonesCrumbled",
+      "category": "enemies",
+      "file": "enemies/dryBonesCrumbled.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 194,
+      "sheetY": 28
+    },
+    {
+      "key": "dryBonesWalk1",
+      "category": "enemies",
+      "file": "enemies/dryBonesWalk1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 212,
+      "sheetY": 28
+    },
+    {
+      "key": "dryBonesWalk2",
+      "category": "enemies",
+      "file": "enemies/dryBonesWalk2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 230,
+      "sheetY": 28
+    },
+    {
+      "key": "fastCheep1",
+      "category": "enemies",
+      "file": "enemies/fastCheep1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 248,
+      "sheetY": 28
+    },
+    {
+      "key": "fastCheep2",
+      "category": "enemies",
+      "file": "enemies/fastCheep2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 266,
+      "sheetY": 28
+    },
+    {
+      "key": "fireBro1",
+      "category": "enemies",
+      "file": "enemies/fireBro1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 284,
+      "sheetY": 28
+    },
+    {
+      "key": "fireBro2",
+      "category": "enemies",
+      "file": "enemies/fireBro2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 302,
+      "sheetY": 28
+    },
+    {
+      "key": "fireballFrames_0",
+      "category": "particles",
+      "file": "particles/fireballFrames_0.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 320,
+      "sheetY": 28
+    },
+    {
+      "key": "fireballFrames_1",
+      "category": "particles",
+      "file": "particles/fireballFrames_1.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 330,
+      "sheetY": 28
+    },
+    {
+      "key": "fireballFrames_2",
+      "category": "particles",
+      "file": "particles/fireballFrames_2.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 340,
+      "sheetY": 28
+    },
+    {
+      "key": "fireballFrames_3",
+      "category": "particles",
+      "file": "particles/fireballFrames_3.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 350,
+      "sheetY": 28
+    },
+    {
+      "key": "flagPoleBody",
+      "category": "scenery",
+      "file": "scenery/flagPoleBody.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 360,
+      "sheetY": 28
+    },
+    {
+      "key": "flagPoleTop",
+      "category": "scenery",
+      "file": "scenery/flagPoleTop.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 378,
+      "sheetY": 28
+    },
+    {
+      "key": "flagTriangle",
+      "category": "scenery",
+      "file": "scenery/flagTriangle.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 396,
+      "sheetY": 28
+    },
+    {
+      "key": "fuzzy1",
+      "category": "enemies",
+      "file": "enemies/fuzzy1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 414,
+      "sheetY": 28
+    },
+    {
+      "key": "fuzzy2",
+      "category": "enemies",
+      "file": "enemies/fuzzy2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 432,
+      "sheetY": 28
+    },
+    {
+      "key": "galoomba1",
+      "category": "enemies",
+      "file": "enemies/galoomba1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 450,
+      "sheetY": 28
+    },
+    {
+      "key": "galoomba2",
+      "category": "enemies",
+      "file": "enemies/galoomba2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 468,
+      "sheetY": 28
+    },
+    {
+      "key": "galoombaFlipped",
+      "category": "enemies",
+      "file": "enemies/galoombaFlipped.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 486,
+      "sheetY": 28
+    },
+    {
+      "key": "ghostDoorBottom",
+      "category": "scenery",
+      "file": "scenery/ghostDoorBottom.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 2,
+      "sheetY": 54
+    },
+    {
+      "key": "ghostDoorTop",
+      "category": "scenery",
+      "file": "scenery/ghostDoorTop.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 20,
+      "sheetY": 54
+    },
+    {
+      "key": "goombaSquashed",
+      "category": "enemies",
+      "file": "enemies/goombaSquashed.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 38,
+      "sheetY": 54
+    },
+    {
+      "key": "goombaWalk1",
+      "category": "enemies",
+      "file": "enemies/goombaWalk1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 56,
+      "sheetY": 54
+    },
+    {
+      "key": "goombaWalk2",
+      "category": "enemies",
+      "file": "enemies/goombaWalk2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 74,
+      "sheetY": 54
+    },
+    {
+      "key": "hammerBroThrow",
+      "category": "enemies",
+      "file": "enemies/hammerBroThrow.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 92,
+      "sheetY": 54
+    },
+    {
+      "key": "hammerBroWalk1",
+      "category": "enemies",
+      "file": "enemies/hammerBroWalk1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 110,
+      "sheetY": 54
+    },
+    {
+      "key": "hammerBroWalk2",
+      "category": "enemies",
+      "file": "enemies/hammerBroWalk2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 128,
+      "sheetY": 54
+    },
+    {
+      "key": "hammerFrames_0",
+      "category": "enemies",
+      "file": "enemies/hammerFrames_0.png",
+      "width": 12,
+      "height": 12,
+      "sheetX": 146,
+      "sheetY": 54
+    },
+    {
+      "key": "hammerFrames_1",
+      "category": "enemies",
+      "file": "enemies/hammerFrames_1.png",
+      "width": 12,
+      "height": 12,
+      "sheetX": 160,
+      "sheetY": 54
+    },
+    {
+      "key": "hammerFrames_2",
+      "category": "enemies",
+      "file": "enemies/hammerFrames_2.png",
+      "width": 12,
+      "height": 12,
+      "sheetX": 174,
+      "sheetY": 54
+    },
+    {
+      "key": "hammerFrames_3",
+      "category": "enemies",
+      "file": "enemies/hammerFrames_3.png",
+      "width": 12,
+      "height": 12,
+      "sheetX": 188,
+      "sheetY": 54
+    },
+    {
+      "key": "itemCoinFrames_0",
+      "category": "items",
+      "file": "items/itemCoinFrames_0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 202,
+      "sheetY": 54
+    },
+    {
+      "key": "itemCoinFrames_1",
+      "category": "items",
+      "file": "items/itemCoinFrames_1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 220,
+      "sheetY": 54
+    },
+    {
+      "key": "itemCoinFrames_2",
+      "category": "items",
+      "file": "items/itemCoinFrames_2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 238,
+      "sheetY": 54
+    },
+    {
+      "key": "itemCoinFrames_3",
+      "category": "items",
+      "file": "items/itemCoinFrames_3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 256,
+      "sheetY": 54
+    },
+    {
+      "key": "itemFeather",
+      "category": "items",
+      "file": "items/itemFeather.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 274,
+      "sheetY": 54
+    },
+    {
+      "key": "itemFemboy",
+      "category": "items",
+      "file": "items/itemFemboy.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 292,
+      "sheetY": 54
+    },
+    {
+      "key": "itemFireFlowerFrames_0",
+      "category": "items",
+      "file": "items/itemFireFlowerFrames_0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 310,
+      "sheetY": 54
+    },
+    {
+      "key": "itemFireFlowerFrames_1",
+      "category": "items",
+      "file": "items/itemFireFlowerFrames_1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 328,
+      "sheetY": 54
+    },
+    {
+      "key": "itemFireFlowerFrames_2",
+      "category": "items",
+      "file": "items/itemFireFlowerFrames_2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 346,
+      "sheetY": 54
+    },
+    {
+      "key": "itemFireFlowerFrames_3",
+      "category": "items",
+      "file": "items/itemFireFlowerFrames_3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 364,
+      "sheetY": 54
+    },
+    {
+      "key": "itemKey",
+      "category": "items",
+      "file": "items/itemKey.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 382,
+      "sheetY": 54
+    },
+    {
+      "key": "itemKeyhole",
+      "category": "items",
+      "file": "items/itemKeyhole.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 400,
+      "sheetY": 54
+    },
+    {
+      "key": "itemMushroom1Up",
+      "category": "items",
+      "file": "items/itemMushroom1Up.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 418,
+      "sheetY": 54
+    },
+    {
+      "key": "itemMushroomSuper",
+      "category": "items",
+      "file": "items/itemMushroomSuper.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 436,
+      "sheetY": 54
+    },
+    {
+      "key": "itemPSwitchBlue",
+      "category": "items",
+      "file": "items/itemPSwitchBlue.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 454,
+      "sheetY": 54
+    },
+    {
+      "key": "itemPSwitchBluePressed",
+      "category": "items",
+      "file": "items/itemPSwitchBluePressed.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 472,
+      "sheetY": 54
+    },
+    {
+      "key": "itemPSwitchCyan",
+      "category": "items",
+      "file": "items/itemPSwitchCyan.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 490,
+      "sheetY": 54
+    },
+    {
+      "key": "itemPSwitchCyanPressed",
+      "category": "items",
+      "file": "items/itemPSwitchCyanPressed.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 2,
+      "sheetY": 80
+    },
+    {
+      "key": "itemStarFrames_0",
+      "category": "items",
+      "file": "items/itemStarFrames_0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 20,
+      "sheetY": 80
+    },
+    {
+      "key": "itemStarFrames_1",
+      "category": "items",
+      "file": "items/itemStarFrames_1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 38,
+      "sheetY": 80
+    },
+    {
+      "key": "itemStarFrames_2",
+      "category": "items",
+      "file": "items/itemStarFrames_2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 56,
+      "sheetY": 80
+    },
+    {
+      "key": "itemStarFrames_3",
+      "category": "items",
+      "file": "items/itemStarFrames_3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 74,
+      "sheetY": 80
+    },
+    {
+      "key": "itemSuperLeaf",
+      "category": "items",
+      "file": "items/itemSuperLeaf.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 92,
+      "sheetY": 80
+    },
+    {
+      "key": "koopaShell",
+      "category": "enemies",
+      "file": "enemies/koopaShell.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 110,
+      "sheetY": 80
+    },
+    {
+      "key": "koopaWalk1",
+      "category": "enemies",
+      "file": "enemies/koopaWalk1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 128,
+      "sheetY": 80
+    },
+    {
+      "key": "koopaWalk2",
+      "category": "enemies",
+      "file": "enemies/koopaWalk2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 146,
+      "sheetY": 80
+    },
+    {
+      "key": "koopatrol1",
+      "category": "enemies",
+      "file": "enemies/koopatrol1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 164,
+      "sheetY": 80
+    },
+    {
+      "key": "koopatrol2",
+      "category": "enemies",
+      "file": "enemies/koopatrol2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 182,
+      "sheetY": 80
+    },
+    {
+      "key": "koopatrolShell",
+      "category": "enemies",
+      "file": "enemies/koopatrolShell.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 200,
+      "sheetY": 80
+    },
+    {
+      "key": "lakitu1",
+      "category": "enemies",
+      "file": "enemies/lakitu1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 218,
+      "sheetY": 80
+    },
+    {
+      "key": "lakitu2",
+      "category": "enemies",
+      "file": "enemies/lakitu2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 236,
+      "sheetY": 80
+    },
+    {
+      "key": "lavaBubble1",
+      "category": "enemies",
+      "file": "enemies/lavaBubble1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 254,
+      "sheetY": 80
+    },
+    {
+      "key": "lavaBubble2",
+      "category": "enemies",
+      "file": "enemies/lavaBubble2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 272,
+      "sheetY": 80
+    },
+    {
+      "key": "magikoopa1",
+      "category": "enemies",
+      "file": "enemies/magikoopa1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 290,
+      "sheetY": 80
+    },
+    {
+      "key": "magikoopaCast",
+      "category": "enemies",
+      "file": "enemies/magikoopaCast.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 308,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeCrouch",
+      "category": "characters",
+      "file": "characters/marioCapeCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 326,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeGlide1",
+      "category": "characters",
+      "file": "characters/marioCapeGlide1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 344,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeGlide2",
+      "category": "characters",
+      "file": "characters/marioCapeGlide2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 362,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeIdle",
+      "category": "characters",
+      "file": "characters/marioCapeIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 380,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeJump",
+      "category": "characters",
+      "file": "characters/marioCapeJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 398,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeRun1",
+      "category": "characters",
+      "file": "characters/marioCapeRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 416,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeRun2",
+      "category": "characters",
+      "file": "characters/marioCapeRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 434,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeRun3",
+      "category": "characters",
+      "file": "characters/marioCapeRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 452,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeSkid",
+      "category": "characters",
+      "file": "characters/marioCapeSkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 470,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeSlide",
+      "category": "characters",
+      "file": "characters/marioCapeSlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 488,
+      "sheetY": 80
+    },
+    {
+      "key": "marioCapeSpin1",
+      "category": "characters",
+      "file": "characters/marioCapeSpin1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 2,
+      "sheetY": 114
+    },
+    {
+      "key": "marioCapeSpin2",
+      "category": "characters",
+      "file": "characters/marioCapeSpin2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 20,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFemboyCrouch",
+      "category": "characters",
+      "file": "characters/marioFemboyCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 38,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFemboyIdle",
+      "category": "characters",
+      "file": "characters/marioFemboyIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 56,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFemboyJump",
+      "category": "characters",
+      "file": "characters/marioFemboyJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 74,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFemboyRun1",
+      "category": "characters",
+      "file": "characters/marioFemboyRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 92,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFemboyRun2",
+      "category": "characters",
+      "file": "characters/marioFemboyRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFemboyRun3",
+      "category": "characters",
+      "file": "characters/marioFemboyRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFemboySkid",
+      "category": "characters",
+      "file": "characters/marioFemboySkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFemboySlide",
+      "category": "characters",
+      "file": "characters/marioFemboySlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFireCrouch",
+      "category": "characters",
+      "file": "characters/marioFireCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFireIdle",
+      "category": "characters",
+      "file": "characters/marioFireIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFireJump",
+      "category": "characters",
+      "file": "characters/marioFireJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFireRun1",
+      "category": "characters",
+      "file": "characters/marioFireRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFireRun2",
+      "category": "characters",
+      "file": "characters/marioFireRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFireRun3",
+      "category": "characters",
+      "file": "characters/marioFireRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 272,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFireSkid",
+      "category": "characters",
+      "file": "characters/marioFireSkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 290,
+      "sheetY": 114
+    },
+    {
+      "key": "marioFireSlide",
+      "category": "characters",
+      "file": "characters/marioFireSlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 308,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSmallDead",
+      "category": "characters",
+      "file": "characters/marioSmallDead.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 326,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSmallIdle",
+      "category": "characters",
+      "file": "characters/marioSmallIdle.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 344,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSmallJump",
+      "category": "characters",
+      "file": "characters/marioSmallJump.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 362,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSmallRun1",
+      "category": "characters",
+      "file": "characters/marioSmallRun1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 380,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSmallRun2",
+      "category": "characters",
+      "file": "characters/marioSmallRun2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 398,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSmallRun3",
+      "category": "characters",
+      "file": "characters/marioSmallRun3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 416,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSmallSkid",
+      "category": "characters",
+      "file": "characters/marioSmallSkid.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 434,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSmallSlide",
+      "category": "characters",
+      "file": "characters/marioSmallSlide.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 452,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSuperCrouch",
+      "category": "characters",
+      "file": "characters/marioSuperCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 470,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSuperIdle",
+      "category": "characters",
+      "file": "characters/marioSuperIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 488,
+      "sheetY": 114
+    },
+    {
+      "key": "marioSuperJump",
+      "category": "characters",
+      "file": "characters/marioSuperJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 2,
+      "sheetY": 148
+    },
+    {
+      "key": "marioSuperRun1",
+      "category": "characters",
+      "file": "characters/marioSuperRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 20,
+      "sheetY": 148
+    },
+    {
+      "key": "marioSuperRun2",
+      "category": "characters",
+      "file": "characters/marioSuperRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 38,
+      "sheetY": 148
+    },
+    {
+      "key": "marioSuperRun3",
+      "category": "characters",
+      "file": "characters/marioSuperRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 56,
+      "sheetY": 148
+    },
+    {
+      "key": "marioSuperSkid",
+      "category": "characters",
+      "file": "characters/marioSuperSkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 74,
+      "sheetY": 148
+    },
+    {
+      "key": "marioSuperSlide",
+      "category": "characters",
+      "file": "characters/marioSuperSlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 92,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiCrouch",
+      "category": "characters",
+      "file": "characters/marioTanookiCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiFlutter1",
+      "category": "characters",
+      "file": "characters/marioTanookiFlutter1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiFlutter2",
+      "category": "characters",
+      "file": "characters/marioTanookiFlutter2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiIdle",
+      "category": "characters",
+      "file": "characters/marioTanookiIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiJump",
+      "category": "characters",
+      "file": "characters/marioTanookiJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiRun1",
+      "category": "characters",
+      "file": "characters/marioTanookiRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiRun2",
+      "category": "characters",
+      "file": "characters/marioTanookiRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiRun3",
+      "category": "characters",
+      "file": "characters/marioTanookiRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiSkid",
+      "category": "characters",
+      "file": "characters/marioTanookiSkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiSlide",
+      "category": "characters",
+      "file": "characters/marioTanookiSlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 272,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiStatue",
+      "category": "characters",
+      "file": "characters/marioTanookiStatue.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 290,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiTailSpin1",
+      "category": "characters",
+      "file": "characters/marioTanookiTailSpin1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 308,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiTailSpin2",
+      "category": "characters",
+      "file": "characters/marioTanookiTailSpin2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 326,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiTailSpin3",
+      "category": "characters",
+      "file": "characters/marioTanookiTailSpin3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 344,
+      "sheetY": 148
+    },
+    {
+      "key": "marioTanookiTailSpin4",
+      "category": "characters",
+      "file": "characters/marioTanookiTailSpin4.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 362,
+      "sheetY": 148
+    },
+    {
+      "key": "montyMole1",
+      "category": "enemies",
+      "file": "enemies/montyMole1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 380,
+      "sheetY": 148
+    },
+    {
+      "key": "montyMole2",
+      "category": "enemies",
+      "file": "enemies/montyMole2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 398,
+      "sheetY": 148
+    },
+    {
+      "key": "paraGoomba1",
+      "category": "enemies",
+      "file": "enemies/paraGoomba1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 416,
+      "sheetY": 148
+    },
+    {
+      "key": "paraGoomba2",
+      "category": "enemies",
+      "file": "enemies/paraGoomba2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 434,
+      "sheetY": 148
+    },
+    {
+      "key": "paratroopa1",
+      "category": "enemies",
+      "file": "enemies/paratroopa1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 452,
+      "sheetY": 148
+    },
+    {
+      "key": "paratroopa2",
+      "category": "enemies",
+      "file": "enemies/paratroopa2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 470,
+      "sheetY": 148
+    },
+    {
+      "key": "pipeBodyLeft",
+      "category": "tiles",
+      "file": "tiles/pipeBodyLeft.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 488,
+      "sheetY": 148
+    },
+    {
+      "key": "pipeBodyRight",
+      "category": "tiles",
+      "file": "tiles/pipeBodyRight.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 2,
+      "sheetY": 182
+    },
+    {
+      "key": "pipeHorizBottom",
+      "category": "tiles",
+      "file": "tiles/pipeHorizBottom.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 20,
+      "sheetY": 182
+    },
+    {
+      "key": "pipeHorizRightBottom",
+      "category": "tiles",
+      "file": "tiles/pipeHorizRightBottom.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 38,
+      "sheetY": 182
+    },
+    {
+      "key": "pipeHorizRightTop",
+      "category": "tiles",
+      "file": "tiles/pipeHorizRightTop.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 56,
+      "sheetY": 182
+    },
+    {
+      "key": "pipeHorizTop",
+      "category": "tiles",
+      "file": "tiles/pipeHorizTop.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 74,
+      "sheetY": 182
+    },
+    {
+      "key": "pipeTopLeft",
+      "category": "tiles",
+      "file": "tiles/pipeTopLeft.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 92,
+      "sheetY": 182
+    },
+    {
+      "key": "pipeTopRight",
+      "category": "tiles",
+      "file": "tiles/pipeTopRight.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 110,
+      "sheetY": 182
+    },
+    {
+      "key": "piranha1",
+      "category": "enemies",
+      "file": "enemies/piranha1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 128,
+      "sheetY": 182
+    },
+    {
+      "key": "piranha2",
+      "category": "enemies",
+      "file": "enemies/piranha2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 146,
+      "sheetY": 182
+    },
+    {
+      "key": "pokey1",
+      "category": "enemies",
+      "file": "enemies/pokey1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 182
+    },
+    {
+      "key": "pokey2",
+      "category": "enemies",
+      "file": "enemies/pokey2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 182
+    },
+    {
+      "key": "princessFemboyHappySprite",
+      "category": "scenery",
+      "file": "scenery/princessFemboyHappySprite.png",
+      "width": 16,
+      "height": 28,
+      "sheetX": 200,
+      "sheetY": 182
+    },
+    {
+      "key": "princessFemboySprite",
+      "category": "scenery",
+      "file": "scenery/princessFemboySprite.png",
+      "width": 16,
+      "height": 28,
+      "sheetX": 218,
+      "sheetY": 182
+    },
+    {
+      "key": "redKoopaShell",
+      "category": "enemies",
+      "file": "enemies/redKoopaShell.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 236,
+      "sheetY": 182
+    },
+    {
+      "key": "redKoopaWalk1",
+      "category": "enemies",
+      "file": "enemies/redKoopaWalk1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 254,
+      "sheetY": 182
+    },
+    {
+      "key": "redKoopaWalk2",
+      "category": "enemies",
+      "file": "enemies/redKoopaWalk2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 272,
+      "sheetY": 182
+    },
+    {
+      "key": "rexSquished1",
+      "category": "enemies",
+      "file": "enemies/rexSquished1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 290,
+      "sheetY": 182
+    },
+    {
+      "key": "rexSquished2",
+      "category": "enemies",
+      "file": "enemies/rexSquished2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 308,
+      "sheetY": 182
+    },
+    {
+      "key": "rexTall1",
+      "category": "enemies",
+      "file": "enemies/rexTall1.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 326,
+      "sheetY": 182
+    },
+    {
+      "key": "rexTall2",
+      "category": "enemies",
+      "file": "enemies/rexTall2.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 344,
+      "sheetY": 182
+    },
+    {
+      "key": "shyGuy1",
+      "category": "enemies",
+      "file": "enemies/shyGuy1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 362,
+      "sheetY": 182
+    },
+    {
+      "key": "shyGuy2",
+      "category": "enemies",
+      "file": "enemies/shyGuy2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 380,
+      "sheetY": 182
+    },
+    {
+      "key": "smokePuff",
+      "category": "particles",
+      "file": "particles/smokePuff.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 398,
+      "sheetY": 182
+    },
+    {
+      "key": "spikeTop1",
+      "category": "enemies",
+      "file": "enemies/spikeTop1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 408,
+      "sheetY": 182
+    },
+    {
+      "key": "spikeTop2",
+      "category": "enemies",
+      "file": "enemies/spikeTop2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 426,
+      "sheetY": 182
+    },
+    {
+      "key": "spiny1",
+      "category": "enemies",
+      "file": "enemies/spiny1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 444,
+      "sheetY": 182
+    },
+    {
+      "key": "spiny2",
+      "category": "enemies",
+      "file": "enemies/spiny2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 462,
+      "sheetY": 182
+    },
+    {
+      "key": "sumoBro1",
+      "category": "enemies",
+      "file": "enemies/sumoBro1.png",
+      "width": 18,
+      "height": 24,
+      "sheetX": 480,
+      "sheetY": 182
+    },
+    {
+      "key": "sumoBro2",
+      "category": "enemies",
+      "file": "enemies/sumoBro2.png",
+      "width": 18,
+      "height": 24,
+      "sheetX": 2,
+      "sheetY": 216
+    },
+    {
+      "key": "swoopFly1",
+      "category": "enemies",
+      "file": "enemies/swoopFly1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 22,
+      "sheetY": 216
+    },
+    {
+      "key": "swoopFly2",
+      "category": "enemies",
+      "file": "enemies/swoopFly2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 40,
+      "sheetY": 216
+    },
+    {
+      "key": "swoopHang",
+      "category": "enemies",
+      "file": "enemies/swoopHang.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 58,
+      "sheetY": 216
+    },
+    {
+      "key": "thwompAngry",
+      "category": "enemies",
+      "file": "enemies/thwompAngry.png",
+      "width": 24,
+      "height": 24,
+      "sheetX": 76,
+      "sheetY": 216
+    },
+    {
+      "key": "thwompIdle",
+      "category": "enemies",
+      "file": "enemies/thwompIdle.png",
+      "width": 24,
+      "height": 24,
+      "sheetX": 102,
+      "sheetY": 216
+    },
+    {
+      "key": "tileAxeFrames_0",
+      "category": "tiles",
+      "file": "tiles/tileAxeFrames_0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 128,
+      "sheetY": 216
+    },
+    {
+      "key": "tileAxeFrames_1",
+      "category": "tiles",
+      "file": "tiles/tileAxeFrames_1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 146,
+      "sheetY": 216
+    },
+    {
+      "key": "tileBlueSwitch",
+      "category": "tiles",
+      "file": "tiles/tileBlueSwitch.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 164,
+      "sheetY": 216
+    },
+    {
+      "key": "tileBlueSwitchPressed",
+      "category": "tiles",
+      "file": "tiles/tileBlueSwitchPressed.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 182,
+      "sheetY": 216
+    },
+    {
+      "key": "tileBrick",
+      "category": "tiles",
+      "file": "tiles/tileBrick.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 200,
+      "sheetY": 216
+    },
+    {
+      "key": "tileBrickUnderground",
+      "category": "tiles",
+      "file": "tiles/tileBrickUnderground.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 218,
+      "sheetY": 216
+    },
+    {
+      "key": "tileBridge",
+      "category": "tiles",
+      "file": "tiles/tileBridge.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 236,
+      "sheetY": 216
+    },
+    {
+      "key": "tileCloudBlock",
+      "category": "tiles",
+      "file": "tiles/tileCloudBlock.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 254,
+      "sheetY": 216
+    },
+    {
+      "key": "tileCoral",
+      "category": "tiles",
+      "file": "tiles/tileCoral.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 272,
+      "sheetY": 216
+    },
+    {
+      "key": "tileDirt",
+      "category": "tiles",
+      "file": "tiles/tileDirt.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 290,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamBlueActive",
+      "category": "tiles",
+      "file": "tiles/tileExclamBlueActive.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 308,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamBlueLocked",
+      "category": "tiles",
+      "file": "tiles/tileExclamBlueLocked.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 326,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamGreenActive",
+      "category": "tiles",
+      "file": "tiles/tileExclamGreenActive.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 344,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamGreenLocked",
+      "category": "tiles",
+      "file": "tiles/tileExclamGreenLocked.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 362,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamPinkActive",
+      "category": "tiles",
+      "file": "tiles/tileExclamPinkActive.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 380,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamPinkLocked",
+      "category": "tiles",
+      "file": "tiles/tileExclamPinkLocked.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 398,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamRedActive",
+      "category": "tiles",
+      "file": "tiles/tileExclamRedActive.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 416,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamRedLocked",
+      "category": "tiles",
+      "file": "tiles/tileExclamRedLocked.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 434,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamYellowActive",
+      "category": "tiles",
+      "file": "tiles/tileExclamYellowActive.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 452,
+      "sheetY": 216
+    },
+    {
+      "key": "tileExclamYellowLocked",
+      "category": "tiles",
+      "file": "tiles/tileExclamYellowLocked.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 470,
+      "sheetY": 216
+    },
+    {
+      "key": "tileGhostBrick",
+      "category": "tiles",
+      "file": "tiles/tileGhostBrick.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 488,
+      "sheetY": 216
+    },
+    {
+      "key": "tileGhostFloor",
+      "category": "tiles",
+      "file": "tiles/tileGhostFloor.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 2,
+      "sheetY": 242
+    },
+    {
+      "key": "tileGrassGround",
+      "category": "tiles",
+      "file": "tiles/tileGrassGround.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 20,
+      "sheetY": 242
+    },
+    {
+      "key": "tileGreenSwitch",
+      "category": "tiles",
+      "file": "tiles/tileGreenSwitch.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 38,
+      "sheetY": 242
+    },
+    {
+      "key": "tileGreenSwitchPressed",
+      "category": "tiles",
+      "file": "tiles/tileGreenSwitchPressed.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 56,
+      "sheetY": 242
+    },
+    {
+      "key": "tileGround",
+      "category": "tiles",
+      "file": "tiles/tileGround.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 74,
+      "sheetY": 242
+    },
+    {
+      "key": "tileGroundUnderground",
+      "category": "tiles",
+      "file": "tiles/tileGroundUnderground.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 92,
+      "sheetY": 242
+    },
+    {
+      "key": "tileHardBlock",
+      "category": "tiles",
+      "file": "tiles/tileHardBlock.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 110,
+      "sheetY": 242
+    },
+    {
+      "key": "tileIceBlock",
+      "category": "tiles",
+      "file": "tiles/tileIceBlock.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 128,
+      "sheetY": 242
+    },
+    {
+      "key": "tileLavaFrames_0",
+      "category": "tiles",
+      "file": "tiles/tileLavaFrames_0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 146,
+      "sheetY": 242
+    },
+    {
+      "key": "tileLavaFrames_1",
+      "category": "tiles",
+      "file": "tiles/tileLavaFrames_1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 164,
+      "sheetY": 242
+    },
+    {
+      "key": "tileMessageBlock",
+      "category": "tiles",
+      "file": "tiles/tileMessageBlock.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 182,
+      "sheetY": 242
+    },
+    {
+      "key": "tileMossStone",
+      "category": "tiles",
+      "file": "tiles/tileMossStone.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 200,
+      "sheetY": 242
+    },
+    {
+      "key": "tileNoteBlock",
+      "category": "tiles",
+      "file": "tiles/tileNoteBlock.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 218,
+      "sheetY": 242
+    },
+    {
+      "key": "tileObsidianBrick",
+      "category": "tiles",
+      "file": "tiles/tileObsidianBrick.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 236,
+      "sheetY": 242
+    },
+    {
+      "key": "tilePinkSwitch",
+      "category": "tiles",
+      "file": "tiles/tilePinkSwitch.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 254,
+      "sheetY": 242
+    },
+    {
+      "key": "tilePinkSwitchPressed",
+      "category": "tiles",
+      "file": "tiles/tilePinkSwitchPressed.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 272,
+      "sheetY": 242
+    },
+    {
+      "key": "tileQuestionEmpty",
+      "category": "tiles",
+      "file": "tiles/tileQuestionEmpty.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 290,
+      "sheetY": 242
+    },
+    {
+      "key": "tileQuestionFrames_0",
+      "category": "tiles",
+      "file": "tiles/tileQuestionFrames_0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 308,
+      "sheetY": 242
+    },
+    {
+      "key": "tileQuestionFrames_1",
+      "category": "tiles",
+      "file": "tiles/tileQuestionFrames_1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 326,
+      "sheetY": 242
+    },
+    {
+      "key": "tileQuestionFrames_2",
+      "category": "tiles",
+      "file": "tiles/tileQuestionFrames_2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 344,
+      "sheetY": 242
+    },
+    {
+      "key": "tileQuestionFrames_3",
+      "category": "tiles",
+      "file": "tiles/tileQuestionFrames_3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 362,
+      "sheetY": 242
+    },
+    {
+      "key": "tileRedSwitch",
+      "category": "tiles",
+      "file": "tiles/tileRedSwitch.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 380,
+      "sheetY": 242
+    },
+    {
+      "key": "tileRedSwitchPressed",
+      "category": "tiles",
+      "file": "tiles/tileRedSwitchPressed.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 398,
+      "sheetY": 242
+    },
+    {
+      "key": "tileSandGround",
+      "category": "tiles",
+      "file": "tiles/tileSandGround.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 416,
+      "sheetY": 242
+    },
+    {
+      "key": "tileSandstoneBrick",
+      "category": "tiles",
+      "file": "tiles/tileSandstoneBrick.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 434,
+      "sheetY": 242
+    },
+    {
+      "key": "tileSeaGround",
+      "category": "tiles",
+      "file": "tiles/tileSeaGround.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 452,
+      "sheetY": 242
+    },
+    {
+      "key": "tileSnowGround",
+      "category": "tiles",
+      "file": "tiles/tileSnowGround.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 470,
+      "sheetY": 242
+    },
+    {
+      "key": "tileTurnBlock",
+      "category": "tiles",
+      "file": "tiles/tileTurnBlock.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 488,
+      "sheetY": 242
+    },
+    {
+      "key": "tileTurnBlockSpinFrames_0",
+      "category": "tiles",
+      "file": "tiles/tileTurnBlockSpinFrames_0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 2,
+      "sheetY": 260
+    },
+    {
+      "key": "tileTurnBlockSpinFrames_1",
+      "category": "tiles",
+      "file": "tiles/tileTurnBlockSpinFrames_1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 20,
+      "sheetY": 260
+    },
+    {
+      "key": "tileTurnBlockSpinFrames_2",
+      "category": "tiles",
+      "file": "tiles/tileTurnBlockSpinFrames_2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 38,
+      "sheetY": 260
+    },
+    {
+      "key": "tileTurnBlockSpinFrames_3",
+      "category": "tiles",
+      "file": "tiles/tileTurnBlockSpinFrames_3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 56,
+      "sheetY": 260
+    },
+    {
+      "key": "tileWoodPlank",
+      "category": "tiles",
+      "file": "tiles/tileWoodPlank.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 74,
+      "sheetY": 260
+    },
+    {
+      "key": "tileYellowSwitch",
+      "category": "tiles",
+      "file": "tiles/tileYellowSwitch.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 92,
+      "sheetY": 260
+    },
+    {
+      "key": "tileYellowSwitchPressed",
+      "category": "tiles",
+      "file": "tiles/tileYellowSwitchPressed.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 110,
+      "sheetY": 260
+    },
+    {
+      "key": "toodleHappySprite",
+      "category": "scenery",
+      "file": "scenery/toodleHappySprite.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 128,
+      "sheetY": 260
+    },
+    {
+      "key": "toodleSprite",
+      "category": "scenery",
+      "file": "scenery/toodleSprite.png",
+      "width": 16,
+      "height": 24,
+      "sheetX": 146,
+      "sheetY": 260
+    },
+    {
+      "key": "torpedoTed1",
+      "category": "enemies",
+      "file": "enemies/torpedoTed1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 164,
+      "sheetY": 260
+    },
+    {
+      "key": "torpedoTed2",
+      "category": "enemies",
+      "file": "enemies/torpedoTed2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 182,
+      "sheetY": 260
+    },
+    {
+      "key": "urchin1",
+      "category": "enemies",
+      "file": "enemies/urchin1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 200,
+      "sheetY": 260
+    },
+    {
+      "key": "urchin2",
+      "category": "enemies",
+      "file": "enemies/urchin2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 218,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeCrouch",
+      "category": "characters",
+      "file": "characters/wazzimaCapeCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeGlide1",
+      "category": "characters",
+      "file": "characters/wazzimaCapeGlide1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeGlide2",
+      "category": "characters",
+      "file": "characters/wazzimaCapeGlide2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 272,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeIdle",
+      "category": "characters",
+      "file": "characters/wazzimaCapeIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 290,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeJump",
+      "category": "characters",
+      "file": "characters/wazzimaCapeJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 308,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeRun1",
+      "category": "characters",
+      "file": "characters/wazzimaCapeRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 326,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeRun2",
+      "category": "characters",
+      "file": "characters/wazzimaCapeRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 344,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeRun3",
+      "category": "characters",
+      "file": "characters/wazzimaCapeRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 362,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeSkid",
+      "category": "characters",
+      "file": "characters/wazzimaCapeSkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 380,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeSlide",
+      "category": "characters",
+      "file": "characters/wazzimaCapeSlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 398,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeSpin1",
+      "category": "characters",
+      "file": "characters/wazzimaCapeSpin1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 416,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaCapeSpin2",
+      "category": "characters",
+      "file": "characters/wazzimaCapeSpin2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 434,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaFemboyCrouch",
+      "category": "characters",
+      "file": "characters/wazzimaFemboyCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 452,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaFemboyIdle",
+      "category": "characters",
+      "file": "characters/wazzimaFemboyIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 470,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaFemboyJump",
+      "category": "characters",
+      "file": "characters/wazzimaFemboyJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 488,
+      "sheetY": 260
+    },
+    {
+      "key": "wazzimaFemboyRun1",
+      "category": "characters",
+      "file": "characters/wazzimaFemboyRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 2,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFemboyRun2",
+      "category": "characters",
+      "file": "characters/wazzimaFemboyRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 20,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFemboyRun3",
+      "category": "characters",
+      "file": "characters/wazzimaFemboyRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 38,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFemboySkid",
+      "category": "characters",
+      "file": "characters/wazzimaFemboySkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 56,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFemboySlide",
+      "category": "characters",
+      "file": "characters/wazzimaFemboySlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 74,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFireCrouch",
+      "category": "characters",
+      "file": "characters/wazzimaFireCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 92,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFireIdle",
+      "category": "characters",
+      "file": "characters/wazzimaFireIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFireJump",
+      "category": "characters",
+      "file": "characters/wazzimaFireJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFireRun1",
+      "category": "characters",
+      "file": "characters/wazzimaFireRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFireRun2",
+      "category": "characters",
+      "file": "characters/wazzimaFireRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFireRun3",
+      "category": "characters",
+      "file": "characters/wazzimaFireRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFireSkid",
+      "category": "characters",
+      "file": "characters/wazzimaFireSkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaFireSlide",
+      "category": "characters",
+      "file": "characters/wazzimaFireSlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSmallDead",
+      "category": "characters",
+      "file": "characters/wazzimaSmallDead.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 236,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSmallIdle",
+      "category": "characters",
+      "file": "characters/wazzimaSmallIdle.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 254,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSmallJump",
+      "category": "characters",
+      "file": "characters/wazzimaSmallJump.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 272,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSmallRun1",
+      "category": "characters",
+      "file": "characters/wazzimaSmallRun1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 290,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSmallRun2",
+      "category": "characters",
+      "file": "characters/wazzimaSmallRun2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 308,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSmallRun3",
+      "category": "characters",
+      "file": "characters/wazzimaSmallRun3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 326,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSmallSkid",
+      "category": "characters",
+      "file": "characters/wazzimaSmallSkid.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 344,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSmallSlide",
+      "category": "characters",
+      "file": "characters/wazzimaSmallSlide.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 362,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSuperCrouch",
+      "category": "characters",
+      "file": "characters/wazzimaSuperCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 380,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSuperIdle",
+      "category": "characters",
+      "file": "characters/wazzimaSuperIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 398,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSuperJump",
+      "category": "characters",
+      "file": "characters/wazzimaSuperJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 416,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSuperRun1",
+      "category": "characters",
+      "file": "characters/wazzimaSuperRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 434,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSuperRun2",
+      "category": "characters",
+      "file": "characters/wazzimaSuperRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 452,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSuperRun3",
+      "category": "characters",
+      "file": "characters/wazzimaSuperRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 470,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSuperSkid",
+      "category": "characters",
+      "file": "characters/wazzimaSuperSkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 488,
+      "sheetY": 294
+    },
+    {
+      "key": "wazzimaSuperSlide",
+      "category": "characters",
+      "file": "characters/wazzimaSuperSlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 2,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiCrouch",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiCrouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 20,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiFlutter1",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiFlutter1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 38,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiFlutter2",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiFlutter2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 56,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiIdle",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiIdle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 74,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiJump",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiJump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 92,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiRun1",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiRun1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiRun2",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiRun2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiRun3",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiRun3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiSkid",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiSkid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiSlide",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiSlide.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiStatue",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiStatue.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiTailSpin1",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiTailSpin1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiTailSpin2",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiTailSpin2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiTailSpin3",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiTailSpin3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 328
+    },
+    {
+      "key": "wazzimaTanookiTailSpin4",
+      "category": "characters",
+      "file": "characters/wazzimaTanookiTailSpin4.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 272,
+      "sheetY": 328
+    },
+    {
+      "key": "whiteFireballFrames_0",
+      "category": "particles",
+      "file": "particles/whiteFireballFrames_0.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 290,
+      "sheetY": 328
+    },
+    {
+      "key": "whiteFireballFrames_1",
+      "category": "particles",
+      "file": "particles/whiteFireballFrames_1.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 300,
+      "sheetY": 328
+    },
+    {
+      "key": "whiteFireballFrames_2",
+      "category": "particles",
+      "file": "particles/whiteFireballFrames_2.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 310,
+      "sheetY": 328
+    },
+    {
+      "key": "whiteFireballFrames_3",
+      "category": "particles",
+      "file": "particles/whiteFireballFrames_3.png",
+      "width": 8,
+      "height": 8,
+      "sheetX": 320,
+      "sheetY": 328
+    },
+    {
+      "key": "wiggler1",
+      "category": "enemies",
+      "file": "enemies/wiggler1.png",
+      "width": 24,
+      "height": 16,
+      "sheetX": 330,
+      "sheetY": 328
+    },
+    {
+      "key": "wiggler2",
+      "category": "enemies",
+      "file": "enemies/wiggler2.png",
+      "width": 24,
+      "height": 16,
+      "sheetX": 356,
+      "sheetY": 328
+    },
+    {
+      "key": "wigglerAngry1",
+      "category": "enemies",
+      "file": "enemies/wigglerAngry1.png",
+      "width": 24,
+      "height": 16,
+      "sheetX": 382,
+      "sheetY": 328
+    },
+    {
+      "key": "wigglerAngry2",
+      "category": "enemies",
+      "file": "enemies/wigglerAngry2.png",
+      "width": 24,
+      "height": 16,
+      "sheetX": 408,
+      "sheetY": 328
+    },
+    {
+      "key": "yoshiIdle",
+      "category": "scenery",
+      "file": "scenery/yoshiIdle.png",
+      "width": 20,
+      "height": 20,
+      "sheetX": 434,
+      "sheetY": 328
+    },
+    {
+      "key": "yoshiJump",
+      "category": "scenery",
+      "file": "scenery/yoshiJump.png",
+      "width": 20,
+      "height": 20,
+      "sheetX": 456,
+      "sheetY": 328
+    },
+    {
+      "key": "yoshiTongue",
+      "category": "scenery",
+      "file": "scenery/yoshiTongue.png",
+      "width": 20,
+      "height": 20,
+      "sheetX": 478,
+      "sheetY": 328
+    },
+    {
+      "key": "yoshiWalk",
+      "category": "scenery",
+      "file": "scenery/yoshiWalk.png",
+      "width": 20,
+      "height": 20,
+      "sheetX": 2,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_small_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_small_idle.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 24,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_small_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_small_run1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 42,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_small_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_small_run2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 60,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_small_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_small_run3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 78,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_small_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_small_jump.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 96,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_small_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_small_skid.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 114,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_small_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_small_ride_t0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 132,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_small_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_small_ride_t1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 150,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_small_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_small_jump_t0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 168,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_small_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_small_jump_t1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 186,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_small_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_small_duck_t0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 204,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_small_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_small_duck_t1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 222,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_super_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_super_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 240,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_super_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_super_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 258,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_super_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_super_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 276,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_super_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_super_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 294,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_super_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_super_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 312,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_super_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_super_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 330,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_super_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_super_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 348,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_super_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_super_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 366,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_super_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_super_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 384,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_super_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_super_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 402,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_super_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_super_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 420,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_super_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_super_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 438,
+      "sheetY": 362
+    },
+    {
+      "key": "yoshi_mario_super_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_super_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 456,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_fire_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_fire_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 474,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_fire_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_fire_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 492,
+      "sheetY": 362
+    },
+    {
+      "key": "carry_mario_fire_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_fire_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 2,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_fire_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_fire_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 20,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_fire_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_fire_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 38,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_fire_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_fire_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 56,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_fire_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_fire_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 74,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_fire_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_fire_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 92,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_fire_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_fire_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_fire_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_fire_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_fire_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_fire_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_fire_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_fire_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_fire_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_fire_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_tanooki_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_tanooki_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_tanooki_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_tanooki_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_tanooki_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_tanooki_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_tanooki_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_tanooki_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_tanooki_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_tanooki_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 272,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_tanooki_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_tanooki_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 290,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_tanooki_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_tanooki_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 308,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_tanooki_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_tanooki_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 326,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_tanooki_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_tanooki_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 344,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_tanooki_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_tanooki_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 362,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_tanooki_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_tanooki_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 380,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_tanooki_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_tanooki_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 398,
+      "sheetY": 396
+    },
+    {
+      "key": "yoshi_mario_tanooki_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_tanooki_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 416,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_femboy_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_femboy_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 434,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_femboy_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_femboy_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 452,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_femboy_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_femboy_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 470,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_femboy_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_femboy_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 488,
+      "sheetY": 396
+    },
+    {
+      "key": "carry_mario_femboy_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_femboy_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 2,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_femboy_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_femboy_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 20,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_femboy_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_femboy_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 38,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_femboy_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_femboy_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 56,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_femboy_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_femboy_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 74,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_femboy_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_femboy_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 92,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_femboy_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_femboy_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_femboy_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_femboy_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_femboy_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_femboy_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_cape_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_cape_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_cape_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_cape_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_cape_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_cape_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_cape_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_cape_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_cape_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_cape_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_cape_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_cape_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_mario_cape_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_mario_cape_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 272,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_cape_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_cape_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 290,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_cape_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_cape_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 308,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_cape_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_cape_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 326,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_cape_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_cape_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 344,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_cape_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_cape_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 362,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_mario_cape_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_mario_cape_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 380,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_wazzima_small_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_small_idle.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 398,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_wazzima_small_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_small_run1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 416,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_wazzima_small_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_small_run2.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 434,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_wazzima_small_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_small_run3.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 452,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_wazzima_small_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_small_jump.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 470,
+      "sheetY": 430
+    },
+    {
+      "key": "carry_wazzima_small_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_small_skid.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 488,
+      "sheetY": 430
+    },
+    {
+      "key": "yoshi_wazzima_small_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_small_ride_t0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 2,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_small_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_small_ride_t1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 20,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_small_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_small_jump_t0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 38,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_small_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_small_jump_t1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 56,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_small_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_small_duck_t0.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 74,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_small_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_small_duck_t1.png",
+      "width": 16,
+      "height": 16,
+      "sheetX": 92,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_super_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_super_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_super_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_super_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_super_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_super_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_super_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_super_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_super_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_super_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_super_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_super_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_super_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_super_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_super_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_super_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_super_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_super_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_super_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_super_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 272,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_super_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_super_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 290,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_super_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_super_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 308,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_super_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_super_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 326,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_fire_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_fire_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 344,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_fire_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_fire_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 362,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_fire_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_fire_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 380,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_fire_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_fire_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 398,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_fire_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_fire_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 416,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_fire_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_fire_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 434,
+      "sheetY": 464
+    },
+    {
+      "key": "carry_wazzima_fire_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_fire_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 452,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_fire_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_fire_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 470,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_fire_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_fire_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 488,
+      "sheetY": 464
+    },
+    {
+      "key": "yoshi_wazzima_fire_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_fire_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 2,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_fire_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_fire_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 20,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_fire_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_fire_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 38,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_fire_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_fire_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 56,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_tanooki_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_tanooki_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 74,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_tanooki_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_tanooki_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 92,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_tanooki_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_tanooki_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_tanooki_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_tanooki_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_tanooki_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_tanooki_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_tanooki_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_tanooki_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_tanooki_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_tanooki_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_tanooki_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_tanooki_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_tanooki_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_tanooki_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_tanooki_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_tanooki_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_tanooki_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_tanooki_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_tanooki_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_tanooki_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 272,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_tanooki_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_tanooki_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 290,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_femboy_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_femboy_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 308,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_femboy_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_femboy_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 326,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_femboy_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_femboy_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 344,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_femboy_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_femboy_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 362,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_femboy_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_femboy_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 380,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_femboy_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_femboy_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 398,
+      "sheetY": 498
+    },
+    {
+      "key": "carry_wazzima_femboy_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_femboy_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 416,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_femboy_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_femboy_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 434,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_femboy_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_femboy_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 452,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_femboy_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_femboy_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 470,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_femboy_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_femboy_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 488,
+      "sheetY": 498
+    },
+    {
+      "key": "yoshi_wazzima_femboy_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_femboy_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 2,
+      "sheetY": 532
+    },
+    {
+      "key": "yoshi_wazzima_femboy_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_femboy_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 20,
+      "sheetY": 532
+    },
+    {
+      "key": "carry_wazzima_cape_idle",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_cape_idle.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 38,
+      "sheetY": 532
+    },
+    {
+      "key": "carry_wazzima_cape_run1",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_cape_run1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 56,
+      "sheetY": 532
+    },
+    {
+      "key": "carry_wazzima_cape_run2",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_cape_run2.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 74,
+      "sheetY": 532
+    },
+    {
+      "key": "carry_wazzima_cape_run3",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_cape_run3.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 92,
+      "sheetY": 532
+    },
+    {
+      "key": "carry_wazzima_cape_jump",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_cape_jump.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 110,
+      "sheetY": 532
+    },
+    {
+      "key": "carry_wazzima_cape_skid",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_cape_skid.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 128,
+      "sheetY": 532
+    },
+    {
+      "key": "carry_wazzima_cape_crouch",
+      "category": "characters_derived",
+      "file": "characters_derived/carry_wazzima_cape_crouch.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 146,
+      "sheetY": 532
+    },
+    {
+      "key": "yoshi_wazzima_cape_ride_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_cape_ride_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 164,
+      "sheetY": 532
+    },
+    {
+      "key": "yoshi_wazzima_cape_ride_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_cape_ride_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 182,
+      "sheetY": 532
+    },
+    {
+      "key": "yoshi_wazzima_cape_jump_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_cape_jump_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 200,
+      "sheetY": 532
+    },
+    {
+      "key": "yoshi_wazzima_cape_jump_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_cape_jump_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 218,
+      "sheetY": 532
+    },
+    {
+      "key": "yoshi_wazzima_cape_duck_t0",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_cape_duck_t0.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 236,
+      "sheetY": 532
+    },
+    {
+      "key": "yoshi_wazzima_cape_duck_t1",
+      "category": "characters_derived",
+      "file": "characters_derived/yoshi_wazzima_cape_duck_t1.png",
+      "width": 16,
+      "height": 32,
+      "sheetX": 254,
+      "sheetY": 532
+    }
+  ]
+}
