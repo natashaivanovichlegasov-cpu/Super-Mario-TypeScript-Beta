@@ -1222,6 +1222,7 @@ export interface HexLevelCatalogItem {
   sourceFile: string;
   isEmbeddedMultiMap: boolean;
   isExampleMap?: boolean;
+  isSecondaryMap?: boolean;
   loadLevel: () => LevelData;
 }
 
@@ -1426,6 +1427,7 @@ for (const [hexCode, standalone] of sortedStandaloneEntries) {
   const label = manifestMeta?.label || `Hex ${hexCode} · ${stageName} (${standalone.filename})`;
   const hexNum = parseInt(hexCode, 16);
   const isExampleMap = Number.isFinite(hexNum) && hexNum >= 0x0200 && hexNum <= 0x02fe;
+  const isSecondaryMap = Number.isFinite(hexNum) && hexNum >= 0x0300 && hexNum <= 0x03fe;
   HEX_CATALOG_BY_CODE.set(hexCode, {
     hexId: hexCode,
     key: manifestMeta?.key || `hex-${hexCode}`,
@@ -1433,13 +1435,14 @@ for (const [hexCode, standalone] of sortedStandaloneEntries) {
     sourceFile: standalone.filename,
     isEmbeddedMultiMap: false,
     isExampleMap,
+    isSecondaryMap,
     loadLevel: () =>
       parseWorldStageFromJson(standalone.rawJson, {
         id: `hex-${hexCode}`,
         name: stageName,
         hexId: hexCode,
         smwWorldName: SMW_WORLD_ISLAND_NAME,
-        biomeLabel: `HEX ${hexCode} · ${stageName}`,
+        biomeLabel: `${isSecondaryMap ? 'SECUNDÁRIO' : 'HEX'} ${hexCode} · ${stageName}`,
       }),
   });
 }

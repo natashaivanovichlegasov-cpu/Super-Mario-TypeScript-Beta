@@ -196,6 +196,7 @@ import {
   resolveHexLevelTarget,
 } from '../game/smwWorldMap.ts';
 import { WorldEditorPanel } from './WorldEditorPanel.tsx';
+import { MidiComposerModal } from './MidiComposerModal.tsx';
 import { SpriteAtlas } from '../game/sprites.ts';
 import { SoundEngine } from '../game/audio.ts';
 import { MIDI_MAX_FILE_BYTES, parseMidiFileToCustomBgm } from '../game/midiBgm.ts';
@@ -211,8 +212,9 @@ import {
 
 export const EDITOR_MAX_HISTORY = 35;
 const EDITOR_MAX_CANVAS_BACKING_WIDTH = 2048;
-const CORE_HEX_LEVELS = HEX_LEVEL_LIST.filter(item => !item.isExampleMap);
+const CORE_HEX_LEVELS = HEX_LEVEL_LIST.filter(item => !item.isExampleMap && !item.isSecondaryMap);
 const EXAMPLE_HEX_LEVELS = HEX_LEVEL_LIST.filter(item => Boolean(item.isExampleMap));
+const SECONDARY_HEX_LEVELS = HEX_LEVEL_LIST.filter(item => Boolean(item.isSecondaryMap));
 
 interface LevelEditorModalProps {
   isOpen: boolean;
@@ -707,6 +709,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   const isPreviewingMidiRef = useRef(false);
   const [cloudMidiTracks, setCloudMidiTracks] = useState<CloudMidiTrackRecord[]>([]);
   const [cloudMidiBusy, setCloudMidiBusy] = useState(false);
+  const [showMidiComposerModal, setShowMidiComposerModal] = useState(false);
   const [worldOnlineTargetKey, setWorldOnlineTargetKey] = useState('wiki-1-overworld');
   const [worldOnlinePendingMidi, setWorldOnlinePendingMidi] = useState<
     LevelData['customMidiBgm'] | null
@@ -5496,6 +5499,15 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   ))}
                 </optgroup>
               )}
+              {SECONDARY_HEX_LEVELS.length > 0 && (
+                <optgroup label={`Mapas Secundários Hex 0300–03FE (${SECONDARY_HEX_LEVELS.length} JSONs)`}>
+                  {SECONDARY_HEX_LEVELS.map(item => (
+                    <option key={item.hexId} value={`hex:${item.hexId}`}>
+                      [{item.hexId}] {item.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               <optgroup label="Modo World (JSON)">
                 {WORLD_STAGE_JSON_REGISTRY.map(entry => (
                   <option key={entry.key} value={`world:${entry.key}`}>
@@ -5572,6 +5584,18 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             >
               <Music className="w-3 h-3 text-fuchsia-400" />
               <span>{currentLevel.customMidiBgm ? 'MIDI (Testes) ✓' : 'Importar .MIDI'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                stopMidiPreview();
+                setShowMidiComposerModal(true);
+              }}
+              title="Abrir Compositor MIDI estilo Mario Paint (criar trilha do zero, importar e exportar .mid)"
+              className="px-1.5 py-0.5 rounded bg-amber-950/90 hover:bg-amber-900 border border-amber-400/70 text-amber-100 text-[10px] flex items-center gap-1 cursor-pointer transition whitespace-nowrap"
+            >
+              <Stamp className="w-3 h-3 text-amber-300" />
+              <span>Compositor MIDI</span>
             </button>
 
               <input
@@ -6246,6 +6270,18 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   className="px-2 py-0.5 rounded bg-fuchsia-900/80 hover:bg-fuchsia-800 border border-fuchsia-400/60 text-fuchsia-100 cursor-pointer"
                 >
                   {currentLevel.customMidiBgm ? 'Trocar Local' : 'Importar .mid / .midi'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopMidiPreview();
+                    setShowMidiComposerModal(true);
+                  }}
+                  title="Criar ou editar trilha MIDI estilo Mario Paint e exportar .mid"
+                  className="px-2 py-0.5 rounded bg-amber-900/80 hover:bg-amber-800 border border-amber-400/70 text-amber-100 flex items-center gap-1 cursor-pointer"
+                >
+                  <Stamp className="w-3 h-3 text-amber-300" />
+                  <span>Compositor MIDI</span>
                 </button>
                 <label className="flex items-center gap-1 text-[11px]">
                   <span className="text-cyan-300 font-bold">Nuvem:</span>
@@ -6985,6 +7021,11 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     [{h.hexId}] {h.label}
                   </option>
                 ))}
+                {SECONDARY_HEX_LEVELS.slice(0, 40).map(h => (
+                  <option key={h.hexId} value={h.hexId}>
+                    [{h.hexId}] {h.label}
+                  </option>
+                ))}
               </select>
                 <button
                   type="button"
@@ -7538,6 +7579,15 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                           {EXAMPLE_HEX_LEVELS.length > 0 && (
                             <optgroup label={`Mapas Exemplo Hex (${EXAMPLE_HEX_LEVELS.length} JSONs)`}>
                               {EXAMPLE_HEX_LEVELS.map(item => (
+                                <option key={item.hexId} value={`hex:${item.hexId}`}>
+                                  [{item.hexId}] {item.label}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
+                          {SECONDARY_HEX_LEVELS.length > 0 && (
+                            <optgroup label={`Mapas Secundários Hex (${SECONDARY_HEX_LEVELS.length} JSONs)`}>
+                              {SECONDARY_HEX_LEVELS.map(item => (
                                 <option key={item.hexId} value={`hex:${item.hexId}`}>
                                   [{item.hexId}] {item.label}
                                 </option>
@@ -9281,6 +9331,15 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                               ))}
                             </optgroup>
                           )}
+                          {SECONDARY_HEX_LEVELS.length > 0 && (
+                            <optgroup label={`Mapas Secundários Hex (${SECONDARY_HEX_LEVELS.length} JSONs)`}>
+                              {SECONDARY_HEX_LEVELS.map(item => (
+                                <option key={item.hexId} value={`hex:${item.hexId}`}>
+                                  [{item.hexId}] {item.label}
+                                </option>
+                              ))}
+                            </optgroup>
+                          )}
                           <optgroup label="Sub-Áreas & Mapas Clássicos">
                             <option value="secret-vault">Cofre Secreto (Bônus)</option>
                             <option value="smw-wiki-1-secret">Caverna da Chave (SMW)</option>
@@ -9407,6 +9466,15 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                       {EXAMPLE_HEX_LEVELS.length > 0 && (
                         <optgroup label={`Mapas Exemplo Hex (${EXAMPLE_HEX_LEVELS.length} JSONs)`}>
                           {EXAMPLE_HEX_LEVELS.map(item => (
+                            <option key={item.hexId} value={`hex:${item.hexId}`}>
+                              [{item.hexId}] {item.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      {SECONDARY_HEX_LEVELS.length > 0 && (
+                        <optgroup label={`Mapas Secundários Hex (${SECONDARY_HEX_LEVELS.length} JSONs)`}>
+                          {SECONDARY_HEX_LEVELS.map(item => (
                             <option key={item.hexId} value={`hex:${item.hexId}`}>
                               [{item.hexId}] {item.label}
                             </option>
@@ -10473,6 +10541,29 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             </div>
           </div>
         )}
+
+        <MidiComposerModal
+          isOpen={showMidiComposerModal}
+          initialBgm={currentLevel.customMidiBgm}
+          stageTheme={currentLevel.theme}
+          stageMusicTrack={currentLevel.musicTrack}
+          onApplyToStage={composedBgm => {
+            stopMidiPreview();
+            updateCurrentLevel(
+              draft => {
+                draft.customMidiBgm = composedBgm;
+                draft.cloudMidiTrackId = undefined;
+                draft.cloudMidiTrackName = undefined;
+                return draft;
+              },
+              { recordUndo: true }
+            );
+            notify(
+              `Trilha "${composedBgm.name}" aplicada à fase (${composedBgm.notes.length} notas • ${composedBgm.bpm} BPM)!`
+            );
+          }}
+          onClose={() => setShowMidiComposerModal(false)}
+        />
       </div>
     </div>
   );

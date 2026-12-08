@@ -25,6 +25,47 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.07X.76.00',
+    version: 'R1.07X.76.00',
+    label: 'Ciclo R1.07X · Atualização Consolidada & Elenco Completo de Monstros',
+    title: 'Ciclo de Updates Versão R1.07X + Todos os 40 Monstros nos Créditos Finais',
+    items: [
+      'Ciclo de updates versão R1.07X consolidando melhorias de áudio 16-bit (R1.07.SJ.00), expansão hexadecimal com +255 mapas secundários (R1.07.LD.00) e o novo Compositor MIDI estilo Mario Paint (R1.07.1D9.00).',
+      'Apresentação de monstros nos créditos finais ampliada de 20 para todos os 40 inimigos e chefes do jogo, com ajuste dinâmico de escala no pedestal para sprites grandes (Bowser, Bowser Jr., Boom Boom, Thwomp, Pokey e Chain Chomp).',
+    ],
+  },
+  {
+    uid: 'R1.07.1D9.00',
+    version: 'R1.07.1D9.00',
+    label: 'Editor · Compositor de Trilhas MIDI (Estilo Mario Paint)',
+    title: 'Editor de Trilhas MIDI Integrado com Carimbos SNES, Criação do Zero, Importação e Exportação .MID',
+    items: [
+      'Novo Compositor MIDI SNES acessível diretamente na barra do Editor de Fases e no painel BGM .MIDI.',
+      'Grade musical interativa C3–C6 + faixas de bateria SPC700 (Canal 9) com 12 carimbos temáticos de instrumentos (Cogumelo, Flor, Estrela, Moeda, Yoshi, Goomba, Koopa, Boo, Pena, Casco, Bloco [?] e Bomba).',
+      'Permite compor músicas do zero, carregar temas de exemplo ou trilhas do jogo, importar arquivos .mid / .midi, ouvir em loop com cabeçote animado, aplicar direto na fase ou exportar arquivo .mid binário.',
+    ],
+  },
+  {
+    uid: 'R1.07.LD.00',
+    version: 'R1.07.LD.00',
+    label: 'Expansão · +255 Mapas Secundários Hexadecimais (0300–03FE)',
+    title: 'Mais 255 Mapas Hexadecimais Adicionais Editáveis no Editor de Fases e Modo World',
+    items: [
+      'Adicionados 255 novos mapas secundários em hexadecimal (0300.json até 03FE.json) cobrindo todos os 13 biomas com arquiteturas variadas, warps encadeados e conformidade com as regras R1.16.PX.4.',
+      'Catálogo hexadecimal do Editor de Fases, Carregador de Templates, Seletor SMB3 e alvos de Cano/Porta Warp expandidos com seção dedicada para os 255 Mapas Secundários (0300–03FE).',
+    ],
+  },
+  {
+    uid: 'R1.07.SJ.00',
+    version: 'R1.07.SJ.00',
+    label: 'Áudio · Refino 16-Bit das 18 Trilhas .MIDI do Jogo',
+    title: 'Aprimoramento Multi-Timbral de Todos os Arquivos .MIDI para Qualidade 16 Bits SNES S-DSP',
+    items: [
+      'Todas as 18 trilhas .mid padrão do repositório (overworld, desert, snow, sky, forest, volcano, night, sunset, star_world, ghost_house, castle, bonus, starman, underground, underwater e credits) foram refinadas em SMF Formato 1.',
+      'Adicionados bancos de instrumentos GM/SNES dedicados por bioma, contra-melodia harmônica, panorâmica estéreo (CC 10), modulação de vibrato (CC 1), envio de eco S-DSP (CC 91) e percussão completa no canal 9 SPC700.',
+    ],
+  },
+  {
     uid: 'R1.12.SNES.SP',
     version: 'R1.12.SNES.SP',
     label: 'Gráficos · Sprites 16-Bit no Padrão Super Nintendo (SMW / All-Stars)',

@@ -1259,6 +1259,26 @@ export class SoundEngine {
     this.startCustomMidiScheduler();
   }
 
+  public previewSingleMidiNote(note: MidiBgmNote) {
+    if (this.commercialSuspended || this.isMuted) return;
+    this.init();
+    if (!this.ctx || !this.musicGain) return;
+    const play = () => {
+      if (!this.ctx || !this.musicGain) return;
+      const playAt = this.ctx.currentTime + 0.005;
+      if (note.r === 3) {
+        this.triggerMidiDrumHit(playAt, note);
+      } else {
+        this.triggerMidiMelodicVoice(playAt, note);
+      }
+    };
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(play).catch(() => {});
+    } else {
+      play();
+    }
+  }
+
   public playMusic(track: RepoMusicTrack) {
     this.soundTestBypassMusicDisable = false;
     this.startTrackPlaybackInternal(track);

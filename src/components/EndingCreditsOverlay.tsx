@@ -721,7 +721,8 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
             ctx.fillRect(CANVAS_W / 2 - 64, GROUND_Y - 26, 128, 6);
 
             // Monster sprite scaled cleanly
-            const scale = monster.type === 'bowser' ? 2.1 : 2.8;
+            const maxDim = Math.max(sprite.width, sprite.height);
+            const scale = maxDim >= 28 ? 2.05 : maxDim >= 22 ? 2.35 : 2.8;
             const mw = Math.round(sprite.width * scale);
             const mh = Math.round(sprite.height * scale);
             const bounce = Math.abs(Math.sin(elapsedSec * 5.2)) * 6;

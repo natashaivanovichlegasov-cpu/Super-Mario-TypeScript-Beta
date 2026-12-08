@@ -228,24 +228,44 @@ export const CREDITS_JOURNEY_BIOMES: CreditsJourneyBiome[] = [
 
 export const CREDITS_MONSTER_CAST: CreditsMonsterEntry[] = [
   { type: 'goomba', name: 'Goomba', subtitle: 'Patrulheiro clássico dos campos' },
+  { type: 'para_goomba', name: 'Para-Goomba', subtitle: 'Goomba voador com asas' },
+  { type: 'galoomba', name: 'Galoomba', subtitle: 'Criatura redonda arremessável' },
   { type: 'koopa', name: 'Koopa Troopa', subtitle: 'Tartaruga de casco verde' },
   { type: 'red_koopa', name: 'Koopa Vermelho', subtitle: 'Guardião atento das bordas' },
   { type: 'paratroopa', name: 'Koopa Paratroopa', subtitle: 'Koopa alado saltitante' },
+  { type: 'koopatrol', name: 'Koopatrol', subtitle: 'Sentinela de elmo e armadura' },
+  { type: 'shy_guy', name: 'Shy Guy', subtitle: 'Patrulheiro mascarado das fronteiras' },
   { type: 'piranha', name: 'Planta Piranha', subtitle: 'Emboscada nos canos' },
   { type: 'blooper', name: 'Blooper', subtitle: 'Lula veloz das profundezas' },
   { type: 'cheep_cheep', name: 'Cheep Cheep', subtitle: 'Peixe nadador dos mares' },
   { type: 'fast_cheep', name: 'Cheep Cheep Veloz', subtitle: 'Peixe dourado em alta velocidade' },
+  { type: 'urchin', name: 'Urchin', subtitle: 'Ouriço espinhoso dos oceanos' },
+  { type: 'torpedo_ted', name: 'Torpedo Ted', subtitle: 'Submarino teleguiado veloz' },
   { type: 'bullet_bill', name: 'Bullet Bill', subtitle: 'Projétil dos canhões de ferro' },
+  { type: 'bob_omb', name: 'Bob-omb', subtitle: 'Bomba ambulante de pavio curto' },
   { type: 'boo', name: 'Boo', subtitle: 'Fantasma tímido das mansões' },
+  { type: 'swoop', name: 'Swoop', subtitle: 'Morcego mergulhador das cavernas' },
   { type: 'dry_bones', name: 'Dry Bones', subtitle: 'Esqueleto imortal das fortalezas' },
   { type: 'hammer_bro', name: 'Hammer Bro', subtitle: 'Atirador de martelos' },
+  { type: 'fire_bro', name: 'Fire Bro', subtitle: 'Lançador de bolas de fogo quicantes' },
+  { type: 'boomerang_bro', name: 'Boomerang Bro', subtitle: 'Arremessador de bumerangues' },
+  { type: 'sumo_bro', name: 'Sumo Bro', subtitle: 'Guerreiro sísmico de chamas duplas' },
   { type: 'spiny', name: 'Spiny', subtitle: 'Casco espinhoso invulnerável' },
   { type: 'buzzy_beetle', name: 'Buzzy Beetle', subtitle: 'Besouro resistente ao fogo' },
+  { type: 'spike_top', name: 'Spike Top', subtitle: 'Besouro blindado com espinho' },
   { type: 'monty_mole', name: 'Monty Mole', subtitle: 'Toupeira saltadora de toca' },
+  { type: 'pokey', name: 'Pokey', subtitle: 'Cacto gigante do deserto' },
+  { type: 'wiggler', name: 'Wiggler', subtitle: 'Lagarta pacífica que se enfurece' },
+  { type: 'lakitu', name: 'Lakitu', subtitle: 'Piloto das nuvens lançador de Spinys' },
   { type: 'chargin_chuck', name: "Chargin' Chuck", subtitle: 'Atacante blindado em investida' },
   { type: 'rex', name: 'Rex', subtitle: 'Dinossauro veloz de dois pisões' },
+  { type: 'fuzzy', name: 'Fuzzy', subtitle: 'Criatura elétrica de órbita livre' },
+  { type: 'chain_chomp', name: 'Chain Chomp', subtitle: 'Fera metálica presa à corrente' },
   { type: 'thwomp', name: 'Thwomp', subtitle: 'Bloco esmagador de pedra' },
+  { type: 'magikoopa', name: 'Magikoopa', subtitle: 'Feiticeiro de magia geométrica' },
   { type: 'lava_bubble', name: 'Podoboo', subtitle: 'Esfera flamejante da lava' },
+  { type: 'boom_boom', name: 'Boom Boom', subtitle: 'Mini-chefe giratório dos bastiões' },
+  { type: 'bowser_jr', name: 'Bowser Jr.', subtitle: 'Príncipe Koopa do casco espinhoso' },
   { type: 'bowser', name: 'Bowser & Chronus', subtitle: 'Líderes supremos do Castelo Final' },
 ];
 
@@ -269,14 +289,15 @@ export interface CreditsTimingConfig {
   targetMidiDurationSec: number | null;
 }
 
-export const DEFAULT_CREDITS_FALLBACK_DURATION_SEC = 75;
+export const DEFAULT_CREDITS_FALLBACK_DURATION_SEC =
+  38 + 9 + CREDITS_MONSTER_CAST.length * 1.4;
 
 const FALLBACK_TIMING_CONFIG: CreditsTimingConfig = {
   journeyDurationSec: 38,
   castleArrivalDurationSec: 9,
   monsterStepSec: 1.4,
   monstersDurationSec: CREDITS_MONSTER_CAST.length * 1.4,
-  totalDurationSec: 38 + 9 + CREDITS_MONSTER_CAST.length * 1.4,
+  totalDurationSec: DEFAULT_CREDITS_FALLBACK_DURATION_SEC,
   targetMidiDurationSec: null,
 };
 

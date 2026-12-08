@@ -1647,7 +1647,7 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                           </optgroup>
                         )}
                         <optgroup label="Mapas Hexadecimais Core (0105..0119, 00D0+)">
-                          {HEX_LEVEL_LIST.filter(item => !item.isExampleMap).map(item => (
+                          {HEX_LEVEL_LIST.filter(item => !item.isExampleMap && !item.isSecondaryMap).map(item => (
                             <option key={item.hexId} value={`hex:${item.hexId}`}>
                               [{item.hexId}] {item.label}
                             </option>
@@ -1655,6 +1655,13 @@ export const WorldEditorPanel: React.FC<WorldEditorPanelProps> = ({
                         </optgroup>
                         <optgroup label="Mapas Exemplo Hex (0200–02FE)">
                           {HEX_LEVEL_LIST.filter(item => Boolean(item.isExampleMap)).map(item => (
+                            <option key={item.hexId} value={`hex:${item.hexId}`}>
+                              [{item.hexId}] {item.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="Mapas Secundários Hex (0300–03FE)">
+                          {HEX_LEVEL_LIST.filter(item => Boolean(item.isSecondaryMap)).map(item => (
                             <option key={item.hexId} value={`hex:${item.hexId}`}>
                               [{item.hexId}] {item.label}
                             </option>

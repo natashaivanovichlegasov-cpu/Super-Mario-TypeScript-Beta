@@ -190,6 +190,15 @@ import {
   setRepositoryMidiDisabledForTest,
 } from '../src/game/midiRepo.ts';
 import {
+  MARIO_PAINT_STAMPS,
+  COMPOSER_DRUM_LANES,
+  composerProjectToCustomMidiBgm,
+  createEmptyComposerProject,
+  exportComposerProjectToStandardMidiBytes,
+  importStandardMidiBytesToComposerProject,
+  makeComposerNoteId,
+} from '../src/game/midiComposer.ts';
+import {
   buildCloudMidiTrackDocument,
   downloadAndCompileCloudMidiTrack,
   resolveLevelCloudMidiForExecution,
@@ -7495,9 +7504,22 @@ async function runEndingCreditsTests() {
     assert.equal(CREDITS_FINAL_WORD, 'Fim');
   });
 
-  await test('Cenas dos créditos cobrem todos os 13 biomas, jogadores variados, 20 monstros e tela Fim', () => {
+  await test('Cenas dos créditos cobrem todos os 13 biomas, jogadores variados, 40 monstros e tela Fim', () => {
     assert.equal(CREDITS_JOURNEY_BIOMES.length, 13);
-    assert.equal(CREDITS_MONSTER_CAST.length, 20);
+    assert.equal(CREDITS_MONSTER_CAST.length, 40);
+    const castTypes = new Set(CREDITS_MONSTER_CAST.map(m => m.type));
+    assert.equal(castTypes.size, 40, 'Todos os 40 monstros do jogo devem estar sem duplicidade no elenco');
+    for (const expectedMonster of [
+      'goomba', 'para_goomba', 'galoomba', 'koopa', 'red_koopa', 'paratroopa', 'koopatrol',
+      'shy_guy', 'piranha', 'blooper', 'cheep_cheep', 'fast_cheep', 'urchin', 'torpedo_ted',
+      'bullet_bill', 'bob_omb', 'boo', 'swoop', 'dry_bones', 'hammer_bro', 'fire_bro',
+      'boomerang_bro', 'sumo_bro', 'spiny', 'buzzy_beetle', 'spike_top', 'monty_mole',
+      'pokey', 'wiggler', 'lakitu', 'chargin_chuck', 'rex', 'fuzzy', 'chain_chomp',
+      'thwomp', 'magikoopa', 'lava_bubble', 'boom_boom', 'bowser_jr', 'bowser',
+    ] as const) {
+      assert.ok(castTypes.has(expectedMonster), `Monstro ausente nos créditos: ${expectedMonster}`);
+    }
+    assert.equal(CREDITS_MONSTER_CAST[CREDITS_MONSTER_CAST.length - 1].type, 'bowser');
     assert.ok(CREDITS_CELEBRATION_PLAYERS.length >= 6);
 
     const uniqueSizes = new Set(CREDITS_CELEBRATION_PLAYERS.map(p => p.size));
@@ -10789,6 +10811,95 @@ async function main() {
     assert.equal(engine.floatingPlatforms.length, 2);
     for (const plat of engine.floatingPlatforms) {
       assert.ok(plat.speed > 0 && plat.speed <= 0.06, `Velocidade normalizada deve ser suave (${plat.speed})`);
+    }
+  });
+
+  await test('R1.07X.76.00 (R1.07.SJ.00 + R1.07.LD.00 + R1.07.1D9.00): MIDIs 16-bit, +255 Mapas Secundários Hex e Compositor MIDI Mario Paint', () => {
+    // 1. R1.07.SJ.00: Todas as 18 trilhas .mid em midiLevels têm qualidade multi-timbral 16-bit
+    const midiDir = path.resolve(process.cwd(), 'src/game/midiLevels');
+    const midiFiles = fs.readdirSync(midiDir).filter(f => /\.(mid|midi)$/i.test(f)).sort();
+    assert.ok(midiFiles.length >= 18, `Esperado >= 18 arquivos MIDI em midiLevels (encontrado ${midiFiles.length})`);
+    for (const f of midiFiles) {
+      const buf = fs.readFileSync(path.join(midiDir, f));
+      const parsed = parseMidiFileRichBgm(buf, f);
+      assert.ok(parsed.notes.length > 0 && parsed.notes.length <= MIDI_RICH_MAX_NOTES, `${f}: notas válidas (${parsed.notes.length})`);
+      const hasPercussion = parsed.notes.some(n => n.r === 3);
+      const hasPrograms = parsed.notes.some(n => typeof n.p === 'number' && n.p > 0);
+      assert.ok(hasPercussion, `${f}: deve conter faixa de bateria SPC700 (Canal 9)`);
+      assert.ok(hasPrograms, `${f}: deve conter timbres multi-timbrais GM/SNES (Program Change)`);
+    }
+
+    // 2. R1.07.LD.00: +255 mapas secundários hexadecimais (0300..03FE) preservando os 255 de exemplo (0200..02FE)
+    const exampleItems = HEX_LEVEL_LIST.filter(item => item.isExampleMap);
+    const secondaryItems = HEX_LEVEL_LIST.filter(item => item.isSecondaryMap);
+    assert.equal(exampleItems.length, 255, 'Mapas exemplo 0200..02FE devem permanecer em 255');
+    assert.equal(secondaryItems.length, 255, 'Mapas secundários 0300..03FE devem somar exatamente 255');
+    assert.ok(HEX_LEVEL_LIST.length >= 524, 'Catálogo Hex total deve incluir base + 255 exemplo + 255 secundários');
+
+    for (let i = 0; i < 255; i++) {
+      const expectedHex = (0x0300 + i).toString(16).toUpperCase().padStart(4, '0');
+      const res = resolveHexLevelTarget(expectedHex);
+      assert.equal(res.valid, true, `Mapa secundário ${expectedHex} deve existir e ser válido`);
+      assert.equal(res.sourceFile, `${expectedHex}.json`);
+      assert.equal(res.level.hexId, expectedHex);
+      assert.equal(res.level.tiles.length, 15);
+      assert.equal(res.level.tiles[0].length, res.level.width);
+      assert.ok(hasValidStageGoal(res.level), `Mapa secundário ${expectedHex} deve ter meta válida`);
+
+      for (const row of res.level.tiles) {
+        for (const tile of row) {
+          if (tile && (tile.type === 'question' || tile.type === 'brick')) {
+            assert.ok(
+              tile.content === 'none' || tile.content === 'coin',
+              `Mapa secundário ${expectedHex}: bloco ${tile.type} respeita R1.16.PX.4`
+            );
+          }
+        }
+      }
+
+      if (i % 51 === 0) {
+        const eng = createFreshEngine();
+        eng.loadLevel(res.level, false, false, false);
+        assert.equal(eng.level.hexId, expectedHex);
+      }
+    }
+
+    // 3. R1.07.1D9.00: Compositor MIDI estilo Mario Paint (criar do zero, converter, exportar .mid e reimportar)
+    assert.equal(MARIO_PAINT_STAMPS.length, 12);
+    assert.ok(COMPOSER_DRUM_LANES.length >= 5);
+
+    const blankProj = createEmptyComposerProject('Trilha Do Zero', 132, 64);
+    assert.equal(blankProj.notes.length, 0);
+    blankProj.notes.push(
+      { id: makeComposerNoteId(0, 72, false), step: 0, midiNote: 72, durationSteps: 2, stampId: 'yoshi', velocity: 0.9, isDrum: false },
+      { id: makeComposerNoteId(4, 48, false), step: 4, midiNote: 48, durationSteps: 2, stampId: 'blue_shell', velocity: 0.85, isDrum: false },
+      { id: makeComposerNoteId(0, 36, true), step: 0, midiNote: 36, durationSteps: 1, stampId: 'bob_omb', velocity: 0.88, isDrum: true }
+    );
+    const compiledBgm = composerProjectToCustomMidiBgm(blankProj);
+    assert.equal(compiledBgm.bpm, 132);
+    assert.equal(compiledBgm.notes.length, 3);
+
+    const smfBytes = exportComposerProjectToStandardMidiBytes(blankProj);
+    assert.equal(String.fromCharCode(smfBytes[0], smfBytes[1], smfBytes[2], smfBytes[3]), 'MThd');
+    const reimportedProj = importStandardMidiBytesToComposerProject(smfBytes, 'trilha_do_zero.mid');
+    assert.equal(reimportedProj.bpm, 132);
+    assert.ok(reimportedProj.notes.some(n => !n.isDrum && n.midiNote === 72));
+    assert.ok(reimportedProj.notes.some(n => n.isDrum && n.midiNote === 36));
+
+    // Importar arquivo .mid existente do repositório no editor estilo Mario Paint e reexportar
+    const overworldMidiBuf = fs.readFileSync(path.join(midiDir, 'overworld.mid'));
+    const importedRepoProj = importStandardMidiBytesToComposerProject(overworldMidiBuf, 'overworld.mid');
+    assert.ok(importedRepoProj.notes.length > 0, 'Deve importar notas da trilha do repositório para o compositor');
+    const reexportedRepoBytes = exportComposerProjectToStandardMidiBytes(importedRepoProj);
+    assert.equal(String.fromCharCode(reexportedRepoBytes[0], reexportedRepoBytes[1], reexportedRepoBytes[2], reexportedRepoBytes[3]), 'MThd');
+
+    const editorSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    assert.ok(editorSource.includes('MidiComposerModal'), 'LevelEditorModal deve integrar o MidiComposerModal');
+    assert.ok(editorSource.includes('Compositor MIDI'), 'LevelEditorModal deve expor o botão Compositor MIDI');
+
+    // 4. R1.07X.76.00: Registro completo no histórico de atualizações
+    for (const uid of ['R1.07.SJ.00', 'R1.07.LD.00', 'R1.07.1D9.00', 'R1.07X.76.00']) {
+      assert.ok(GAME_UPDATES.some(u => u.uid === uid), `GAME_UPDATES deve registrar ${uid}`);
     }
   });
 
