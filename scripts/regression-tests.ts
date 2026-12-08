@@ -10320,7 +10320,7 @@ async function main() {
     smf.set(trackEvents, 22);
 
     const parsedRich = parseMidiFileRichBgm(smf, 'poly_test.mid');
-    assert.equal(MIDI_RICH_MAX_NOTES, 6000);
+    assert.equal(MIDI_RICH_MAX_NOTES, 10000);
     const stringNote = parsedRich.notes.find(n => n.r !== 3 && n.m === 72);
     const drumNote = parsedRich.notes.find(n => n.r === 3 && n.m === 36);
     assert.ok(stringNote, 'Nota melódica deve estar presente');
@@ -10590,9 +10590,9 @@ async function main() {
     assert.ok((reparsed.notes[0].mod ?? 0) > 0.5, 'CC 1 Modulação deve sobreviver round-trip em SMF');
     assert.ok((reparsed.notes[0].echo ?? 0) > 0.7, 'CC 91 Eco Send deve sobreviver round-trip em SMF');
 
-    // 4. SoundEngine estado SNES (64 vozes + seletor de eco + UI)
+    // 4. SoundEngine estado SNES (128 vozes + seletor de eco + UI)
     const snd = SoundEngine.get();
-    assert.equal(snd.getStatus().snesMaxPolyphony, 64);
+    assert.equal(snd.getStatus().snesMaxPolyphony, 128);
     const prevEcho = snd.getSnesEchoMode();
     snd.setSnesEchoMode('cavern');
     assert.equal(snd.getSnesEchoMode(), 'cavern');
@@ -10901,6 +10901,160 @@ async function main() {
     for (const uid of ['R1.07.SJ.00', 'R1.07.LD.00', 'R1.07.1D9.00', 'R1.07X.76.00']) {
       assert.ok(GAME_UPDATES.some(u => u.uid === uid), `GAME_UPDATES deve registrar ${uid}`);
     }
+  });
+
+  await test('R1.13.SNES.ULTRA: Sintetizador MIDI Ultra S-DSP (128 vozes, 48 harmônicos, Chorus Estéreo, CC 93/74, RPN & Modo Sinfônico)', () => {
+    // 1. Limite rico de notas ampliado para 10.000
+    assert.equal(MIDI_RICH_MAX_NOTES, 10000);
+
+    // 2. Parser SMF suporta CC 93 (Chorus), CC 74 (Brightness), Aftertouch (0xD0) e RPN 00/00 Pitch Bend Range (±7 semitons)
+    const header = [
+      0x4d, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
+      0x00, 0x00, 0x00, 0x01, 0x01, 0xe0, // 480 TPQN
+    ];
+    const trackEvents: number[] = [
+      // Tempo 120 BPM (500000 us = 0x07A120)
+      0x00, 0xff, 0x51, 0x03, 0x07, 0xa1, 0x20,
+      // RPN 00/00 Pitch Bend Range = 7 semitons (CC 101=0, CC 100=0, CC 6=7)
+      0x00, 0xb0, 101, 0,
+      0x00, 0xb0, 100, 0,
+      0x00, 0xb0, 6, 7,
+      // CC 93 Chorus = 110 (~0.866) e CC 74 Brightness = 112 (~+0.76)
+      0x00, 0xb0, 93, 110,
+      0x00, 0xb0, 74, 112,
+      // Note On C5 (72) vel 100
+      0x00, 0x90, 72, 100,
+      // Pitch Bend full up (0x7F 0x7F -> +1.0 => +7 semitones com RPN 7) + Channel Aftertouch 96
+      0x81, 0x70, 0xe0, 0x7f, 0x7f, // delta 240 ticks
+      0x00, 0xd0, 96,
+      // Note Off C5 após mais 240 ticks
+      0x81, 0x70, 0x80, 72, 0x00,
+      // End of Track
+      0x00, 0xff, 0x2f, 0x00,
+    ];
+    const mtrkLen = trackEvents.length;
+    const smfBuf = new Uint8Array([
+      ...header,
+      0x4d, 0x54, 0x72, 0x6b,
+      (mtrkLen >> 24) & 0xff, (mtrkLen >> 16) & 0xff, (mtrkLen >> 8) & 0xff, mtrkLen & 0xff,
+      ...trackEvents,
+    ]);
+    const parsedUltra = parseMidiFileRichBgm(smfBuf, 'ultra_synth_test.mid');
+    assert.ok(parsedUltra.notes.length >= 1, 'Deve extrair nota MIDI com expressividade Ultra');
+    const n0 = parsedUltra.notes[0];
+    assert.ok((n0.chorus ?? 0) > 0.8, `CC 93 Chorus esperado > 0.8, obtido ${n0.chorus}`);
+    assert.ok((n0.bright ?? 0) > 0.65, `CC 74 Brightness esperado > 0.65, obtido ${n0.bright}`);
+    assert.ok((n0.bend ?? 0) > 6.5, `RPN 00/00 Pitch Bend ±7 esperado > 6.5, obtido ${n0.bend}`);
+    assert.ok((n0.mod ?? 0) > 0.4, `Channel Aftertouch deve elevar modulação, obtido ${n0.mod}`);
+
+    // Round-trip via compileCustomMidiBgmToStandardMidiBytes + sanitizeCustomMidiBgm
+    const sanitizedUltra = sanitizeCustomMidiBgm({
+      name: 'Ultra Roundtrip',
+      bpm: 120,
+      durationSec: 2,
+      notes: [
+        { t: 0, d: 0.5, m: 72, v: 0.9, r: 0, p: 48, chorus: 0.82, bright: 0.64 },
+        { t: 0.5, d: 0.5, m: 60, v: 0.8, r: 2, p: 48, chorus: 0, bright: 0 },
+      ],
+    });
+    assert.ok(sanitizedUltra);
+    assert.equal(sanitizedUltra.notes[0].chorus, 0.82);
+    assert.equal(sanitizedUltra.notes[0].bright, 0.64);
+    assert.equal(sanitizedUltra.notes[1].chorus, undefined, 'Chorus zero não deve inflar JSON');
+    assert.equal(sanitizedUltra.notes[1].bright, undefined, 'Brightness neutro não deve inflar JSON');
+    const recompiledBytes = compileCustomMidiBgmToStandardMidiBytes(sanitizedUltra);
+    const reParsedUltra = parseMidiFileRichBgm(recompiledBytes, 'ultra_roundtrip.mid');
+    assert.ok((reParsedUltra.notes[0].chorus ?? 0) > 0.7, 'CC 93 deve sobreviver round-trip em SMF');
+    assert.ok((reParsedUltra.notes[0].bright ?? 0) > 0.5, 'CC 74 deve sobreviver round-trip em SMF');
+
+    // 3. Bus S-DSP com Matriz de Chorus Dual-LFO, Wavetables 48 harmônicos e modo 'orchestral'
+    const waveSizes: number[] = [];
+    const fakeParam = () => ({
+      value: 0,
+      setValueAtTime: () => {},
+      linearRampToValueAtTime: () => {},
+      exponentialRampToValueAtTime: () => {},
+      setTargetAtTime: () => {},
+    });
+    const fakeAudioNode = () => ({
+      connect: () => {},
+      disconnect: () => {},
+      start: () => {},
+      stop: () => {},
+      gain: fakeParam(),
+      frequency: fakeParam(),
+      Q: fakeParam(),
+      delayTime: fakeParam(),
+      threshold: fakeParam(),
+      knee: fakeParam(),
+      ratio: fakeParam(),
+      attack: fakeParam(),
+      release: fakeParam(),
+      type: 'lowpass',
+      curve: null as Float32Array | null,
+      oversample: 'none',
+    });
+    const fullFakeCtx = {
+      currentTime: 0,
+      createPeriodicWave: (real: Float32Array, imag: Float32Array) => {
+        waveSizes.push(real.length);
+        return { real, imag };
+      },
+      createGain: fakeAudioNode,
+      createBiquadFilter: fakeAudioNode,
+      createWaveShaper: fakeAudioNode,
+      createDynamicsCompressor: fakeAudioNode,
+      createDelay: fakeAudioNode,
+      createChannelSplitter: fakeAudioNode,
+      createChannelMerger: fakeAudioNode,
+      createOscillator: fakeAudioNode,
+    } as unknown as AudioContext;
+
+    const ultraBank = new SnesWavetableBank(fullFakeCtx);
+    const waveIdsUltra: SnesWavetableId[] = [
+      'pulse50', 'pulse25', 'pulse12', 'warmSaw', 'snesPiano', 'snesHarpsi',
+      'snesOrgan', 'snesGuitar', 'snesBass', 'snesStrings', 'snesBrass',
+      'snesReed', 'snesFlute', 'snesChoir', 'snesEthnic', 'metallicHat',
+    ];
+    for (const id of waveIdsUltra) {
+      assert.ok(ultraBank.getWave(id), `Wavetable Ultra '${id}' deve ser criada`);
+    }
+    assert.equal(waveSizes.length, 16);
+    assert.ok(waveSizes.every(len => len === 49), 'Cada wavetable BRR deve ter 48 harmônicos (+DC = length 49)');
+
+    const dspUltra = buildSnesDspBus(fullFakeCtx, fakeAudioNode() as unknown as GainNode, 'orchestral');
+    assert.ok(dspUltra, 'Bus S-DSP deve ser construído no modo sinfônico');
+    assert.ok(dspUltra.chorusSendInput, 'Bus S-DSP deve expor entrada dedicada chorusSendInput');
+    dspUltra.setUltraChorusEnabled(false);
+    dspUltra.setUltraChorusEnabled(true);
+    dspUltra.setEchoMode('classic');
+    dspUltra.setEchoMode('orchestral');
+
+    // 4. SoundEngine Ultra Synth + 128 vozes + SettingsModal + GAME_UPDATES
+    const snd = SoundEngine.get();
+    const prevUltra = snd.isUltraSynthEnabled();
+    const prevEcho = snd.getSnesEchoMode();
+    snd.setUltraSynthEnabled(false);
+    assert.equal(snd.isUltraSynthEnabled(), false);
+    assert.equal(snd.getStatus().ultraSynthEnabled, false);
+    snd.setUltraSynthEnabled(true);
+    assert.equal(snd.isUltraSynthEnabled(), true);
+    assert.equal(snd.getStatus().ultraSynthEnabled, true);
+    assert.equal(snd.getStatus().snesMaxPolyphony, 128);
+    snd.setSnesEchoMode('orchestral');
+    assert.equal(snd.getSnesEchoMode(), 'orchestral');
+    snd.setUltraSynthEnabled(prevUltra);
+    snd.setSnesEchoMode(prevEcho);
+
+    const specStrings = getSnesInstrumentSpec(classifySnesInstrument(48, 2));
+    assert.ok((specStrings.chorusSend ?? 0) > 0 && (specStrings.stereoWidth ?? 0) > 0);
+    const specFantasia = getSnesInstrumentSpec(classifySnesInstrument(88, 2));
+    assert.ok((specFantasia.fmShimmerRatio ?? 0) > 1 && (specFantasia.fmShimmerIndexHz ?? 0) > 0);
+
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    assert.ok(settingsSrc.includes('ULTRA SYNTH'), 'SettingsModal deve conter toggle ULTRA SYNTH');
+    assert.ok(settingsSrc.includes('SINFÔNICO'), 'SettingsModal deve conter modo SINFÔNICO');
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.13.SNES.ULTRA'), 'GAME_UPDATES deve registrar R1.13.SNES.ULTRA');
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

@@ -116,6 +116,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [soundTestPlayingId, setSoundTestPlayingId] = useState<string | null>(null);
   const [soundTestListOpen, setSoundTestListOpen] = useState<boolean>(false);
   const [snesEchoMode, setSnesEchoMode] = useState<SnesEchoMode>(() => SoundEngine.get().getSnesEchoMode());
+  const [ultraSynthEnabled, setUltraSynthEnabled] = useState<boolean>(() => SoundEngine.get().isUltraSynthEnabled());
 
   const soundTestCatalog = useMemo(() => getSoundTestCatalog(), []);
   const selectedSoundItem = soundTestCatalog[soundTestIdx] || soundTestCatalog[0];
@@ -146,9 +147,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setSnesEchoMode(mode);
   };
 
+  const handleToggleUltraSynth = () => {
+    const next = !ultraSynthEnabled;
+    SoundEngine.get().setUltraSynthEnabled(next);
+    setUltraSynthEnabled(next);
+  };
+
   useEffect(() => {
     if (isOpen) {
       setSnesEchoMode(SoundEngine.get().getSnesEchoMode());
+      setUltraSynthEnabled(SoundEngine.get().isUltraSynthEnabled());
       if (currentEndlessSeedCode) {
         setEndlessSeedInput(currentEndlessSeedCode);
       }
@@ -668,7 +676,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 />
               </div>
 
-              {/* SNES S-DSP Stereo Echo Control */}
+              {/* SNES S-DSP Stereo Echo & Ultra Synth Control */}
               <div className="pt-3 mt-1 border-t border-stone-700/70 space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
@@ -676,16 +684,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       Eco S-DSP (Super Nintendo)
                     </div>
                     <div className="text-[10px] text-stone-400">
-                      Motor SPC700 · Wavetables 16-bit · 64 vozes · Eco Estéreo
+                      Motor SPC700 · Wavetables 48 harmônicos · 128 vozes · Chorus Estéreo
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    aria-pressed={ultraSynthEnabled}
+                    onClick={handleToggleUltraSynth}
+                    className={`px-2 py-1 rounded text-[10px] font-bold transition cursor-pointer border ${
+                      ultraSynthEnabled
+                        ? 'bg-amber-600 border-amber-400 text-stone-950'
+                        : 'bg-stone-900/80 hover:bg-stone-800 border-stone-700 text-stone-300'
+                    }`}
+                  >
+                    {ultraSynthEnabled ? 'ULTRA SYNTH: ON' : 'ULTRA SYNTH: OFF'}
+                  </button>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Eco S-DSP (Super Nintendo)">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label="Eco S-DSP (Super Nintendo)">
                   {(
                     [
                       { id: 'off', label: 'DESLIGADO' },
                       { id: 'classic', label: 'SNES CLÁSSICO' },
                       { id: 'cavern', label: 'CAVERNA' },
+                      { id: 'orchestral', label: 'SINFÔNICO' },
                     ] as const
                   ).map(opt => {
                     const active = snesEchoMode === opt.id;

@@ -25,6 +25,10 @@ export interface MidiBgmNote {
   mod?: number;
   /** Optional MIDI CC 91 reverb / SNES S-DSP echo send (0..1) */
   echo?: number;
+  /** Optional MIDI CC 93 stereo chorus send (0..1) */
+  chorus?: number;
+  /** Optional MIDI CC 74 filter brightness offset (-1.0..+1.0) */
+  bright?: number;
 }
 
 export interface CustomMidiBgm {
@@ -37,7 +41,7 @@ export interface CustomMidiBgm {
 
 export const MIDI_MAX_FILE_BYTES = 512 * 1024; // 512 KB cap
 export const MIDI_MAX_NOTES = 1800;
-export const MIDI_RICH_MAX_NOTES = 6000;
+export const MIDI_RICH_MAX_NOTES = 10000;
 export const MIDI_MAX_DURATION_SEC = 240;
 
 interface TempoSegment {
@@ -57,6 +61,8 @@ interface RawMidiNoteEvent {
   bend: number;
   mod: number;
   echo: number;
+  chorus: number;
+  bright: number;
 }
 
 function readUint16BE(bytes: Uint8Array, offset: number): number {
@@ -193,6 +199,11 @@ export function parseMidiFileWithOptions(
     const chBend = new Float32Array(16).fill(0);
     const chMod = new Uint8Array(16).fill(0);
     const chEcho = new Uint8Array(16).fill(48);
+    const chChorus = new Uint8Array(16).fill(0);
+    const chBright = new Uint8Array(16).fill(64);
+    const chBendRange = new Float32Array(16).fill(2);
+    const chRpnMsb = new Uint8Array(16).fill(127);
+    const chRpnLsb = new Uint8Array(16).fill(127);
 
     interface ActiveRawNote {
       startTick: number;
@@ -204,6 +215,8 @@ export function parseMidiFileWithOptions(
       bend: number;
       mod: number;
       echo: number;
+      chorus: number;
+      bright: number;
       sustained: boolean;
     }
 
@@ -222,6 +235,8 @@ export function parseMidiFileWithOptions(
         bend: prev.bend,
         mod: prev.mod,
         echo: prev.echo,
+        chorus: prev.chorus,
+        bright: prev.bright,
       });
     };
 
@@ -302,20 +317,45 @@ export function parseMidiFileWithOptions(
         if (eventType === 0xc0) {
           // Program Change
           chProgram[channel] = d1 & 0x7f;
+        } else if (eventType === 0xd0) {
+          // Channel Aftertouch -> organic vibrato & expression lift (also lifts active notes)
+          const pressure = d1 & 0x7f;
+          if (pressure > chMod[channel]) {
+            chMod[channel] = pressure;
+          }
+          const pressureNorm = Number((pressure / 127).toFixed(2));
+          activeNotes.forEach(active => {
+            if (active.channel === channel && pressureNorm > active.mod) {
+              active.mod = pressureNorm;
+            }
+          });
         } else if (eventType === 0xb0) {
           // Control Change
           const cc = d1 & 0x7f;
           const val = d2 & 0x7f;
           if (cc === 1) {
             chMod[channel] = val;
+          } else if (cc === 6) {
+            // RPN 00/00 Data Entry MSB: Pitch Bend Sensitivity (semitones)
+            if (chRpnMsb[channel] === 0 && chRpnLsb[channel] === 0) {
+              chBendRange[channel] = Math.max(1, Math.min(24, val || 2));
+            }
           } else if (cc === 7) {
             chVolume[channel] = val;
           } else if (cc === 10) {
             chPan[channel] = val;
           } else if (cc === 11) {
             chExpression[channel] = val;
+          } else if (cc === 74) {
+            chBright[channel] = val;
           } else if (cc === 91) {
             chEcho[channel] = val;
+          } else if (cc === 93) {
+            chChorus[channel] = val;
+          } else if (cc === 100) {
+            chRpnLsb[channel] = val;
+          } else if (cc === 101) {
+            chRpnMsb[channel] = val;
           } else if (cc === 64) {
             const wasHeld = chSustain[channel] >= 64;
             chSustain[channel] = val;
@@ -336,12 +376,22 @@ export function parseMidiFileWithOptions(
             chSustain[channel] = 0;
             chBend[channel] = 0;
             chMod[channel] = 0;
+            chChorus[channel] = 0;
+            chBright[channel] = 64;
+            chBendRange[channel] = 2;
             flushSustainForChannel(channel, absTick);
           }
         } else if (eventType === 0xe0) {
-          // Pitch Bend (14-bit LSB/MSB, center = 8192)
+          // Pitch Bend (14-bit LSB/MSB, center = 8192) scaled by RPN 00/00 bend sensitivity
           const rawBend = ((d2 & 0x7f) << 7) | (d1 & 0x7f);
-          chBend[channel] = Number((((rawBend - 8192) / 8192) * 2).toFixed(2));
+          const range = chBendRange[channel] || 2;
+          const semitoneBend = Number((((rawBend - 8192) / 8192) * range).toFixed(2));
+          chBend[channel] = semitoneBend;
+          activeNotes.forEach(active => {
+            if (active.channel === channel && Math.abs(semitoneBend) > Math.abs(active.bend)) {
+              active.bend = semitoneBend;
+            }
+          });
         } else if (eventType === 0x90 && d2 > 0) {
           const key = `${channel}:${d1}`;
           const prev = activeNotes.get(key);
@@ -353,6 +403,8 @@ export function parseMidiFileWithOptions(
           const normPan = Number(Math.max(-1, Math.min(1, (chPan[channel] - 64) / 63)).toFixed(2));
           const normMod = Number((chMod[channel] / 127).toFixed(2));
           const normEcho = Number((chEcho[channel] / 127).toFixed(2));
+          const normChorus = Number((chChorus[channel] / 127).toFixed(2));
+          const normBright = Number(Math.max(-1, Math.min(1, (chBright[channel] - 64) / 63)).toFixed(2));
           activeNotes.set(key, {
             startTick: absTick,
             velocity: scaledVel,
@@ -363,6 +415,8 @@ export function parseMidiFileWithOptions(
             bend: chBend[channel],
             mod: normMod,
             echo: normEcho,
+            chorus: normChorus,
+            bright: normBright,
             sustained: false,
           });
         } else if (eventType === 0x80 || (eventType === 0x90 && d2 === 0)) {
@@ -480,13 +534,19 @@ export function parseMidiFileWithOptions(
       noteObj.pan = Number(Math.max(-1, Math.min(1, raw.pan)).toFixed(2));
     }
     if (!isDrum && Math.abs(raw.bend) >= 0.05) {
-      noteObj.bend = Number(Math.max(-12, Math.min(12, raw.bend)).toFixed(2));
+      noteObj.bend = Number(Math.max(-24, Math.min(24, raw.bend)).toFixed(2));
     }
     if (!isDrum && raw.mod >= 0.05) {
       noteObj.mod = Number(Math.max(0, Math.min(1, raw.mod)).toFixed(2));
     }
     if (Math.abs(raw.echo - 0.38) >= 0.08) {
       noteObj.echo = Number(Math.max(0, Math.min(1, raw.echo)).toFixed(2));
+    }
+    if (!isDrum && raw.chorus >= 0.05) {
+      noteObj.chorus = Number(Math.max(0, Math.min(1, raw.chorus)).toFixed(2));
+    }
+    if (!isDrum && Math.abs(raw.bright) >= 0.08) {
+      noteObj.bright = Number(Math.max(-1, Math.min(1, raw.bright)).toFixed(2));
     }
 
     notes.push(noteObj);
@@ -564,13 +624,19 @@ export function sanitizeCustomMidiBgm(
       noteObj.pan = Number(Math.max(-1, Math.min(1, n.pan)).toFixed(2));
     }
     if (r !== 3 && typeof n.bend === 'number' && Number.isFinite(n.bend) && Math.abs(n.bend) >= 0.05) {
-      noteObj.bend = Number(Math.max(-12, Math.min(12, n.bend)).toFixed(2));
+      noteObj.bend = Number(Math.max(-24, Math.min(24, n.bend)).toFixed(2));
     }
     if (r !== 3 && typeof n.mod === 'number' && Number.isFinite(n.mod) && n.mod >= 0.05) {
       noteObj.mod = Number(Math.max(0, Math.min(1, n.mod)).toFixed(2));
     }
     if (typeof n.echo === 'number' && Number.isFinite(n.echo) && n.echo >= 0 && n.echo <= 1) {
       noteObj.echo = Number(n.echo.toFixed(2));
+    }
+    if (r !== 3 && typeof n.chorus === 'number' && Number.isFinite(n.chorus) && n.chorus >= 0.05 && n.chorus <= 1) {
+      noteObj.chorus = Number(n.chorus.toFixed(2));
+    }
+    if (r !== 3 && typeof n.bright === 'number' && Number.isFinite(n.bright) && Math.abs(n.bright) >= 0.08 && n.bright >= -1 && n.bright <= 1) {
+      noteObj.bright = Number(n.bright.toFixed(2));
     }
 
     cleanNotes.push(noteObj);
@@ -749,6 +815,8 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
   const currentChannelPan = new Map<number, number>();
   const currentChannelMod = new Map<number, number>();
   const currentChannelEcho = new Map<number, number>();
+  const currentChannelChorus = new Map<number, number>();
+  const currentChannelBright = new Map<number, number>();
 
   const allocateMelodicChannel = (role: 0 | 1 | 2, prog: number): number => {
     const key = `${role}:${prog}`;
@@ -803,6 +871,20 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
       if ((currentChannelEcho.get(ch) ?? 64) !== echoByte) {
         currentChannelEcho.set(ch, echoByte);
         events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 91, d2: echoByte });
+      }
+    }
+    if (!isDrum && typeof n.chorus === 'number') {
+      const chorusByte = Math.max(0, Math.min(127, Math.round(n.chorus * 127)));
+      if ((currentChannelChorus.get(ch) ?? 0) !== chorusByte) {
+        currentChannelChorus.set(ch, chorusByte);
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 93, d2: chorusByte });
+      }
+    }
+    if (!isDrum && typeof n.bright === 'number') {
+      const brightByte = Math.max(0, Math.min(127, Math.round(n.bright * 63 + 64)));
+      if ((currentChannelBright.get(ch) ?? 64) !== brightByte) {
+        currentChannelBright.set(ch, brightByte);
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 74, d2: brightByte });
       }
     }
 

@@ -25,6 +25,18 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.13.SNES.ULTRA',
+    version: 'R1.13.SNES.ULTRA',
+    label: 'Áudio · Motor Sintetizador MIDI Ultra S-DSP (128 Vozes)',
+    title: 'Sintetizador MIDI Super Nintendo Elevado ao Nível de Estúdio S-DSP + Chorus Estéreo',
+    items: [
+      'Polifonia dobrada de 64 para 128 vozes simultâneas com roubo inteligente por prioridade musical (protegendo melodia e baixo sobre notas de acompanhamento e bateria).',
+      'Nova matriz de Chorus Estéreo Dual-LFO no bus S-DSP, somada a wavetables BRR de 48 harmônicos, filtro de formantes vocais/metais, camada sub-harmônica e modulação FM de 3 operadores para sinos e fantasias.',
+      'Suporte avançado a MIDI padrão: RPN 00/00 para alcance dinâmico de Pitch Bend (±1 a ±24 semitons), CC 93 (Chorus), CC 74 (Brilho do Filtro), Aftertouch de Canal (0xD0) e capacidade ampliada para até 10.000 notas em trilhas locais/SMF.',
+      'Novo modo de ambiência SINFÔNICO no Eco S-DSP e interruptor ULTRA SYNTH (ON/OFF) nas Opções de Áudio para máxima profundidade orquestral.',
+    ],
+  },
+  {
     uid: 'R1.07X.76.00',
     version: 'R1.07X.76.00',
     label: 'Ciclo R1.07X · Atualização Consolidada & Elenco Completo de Monstros',
