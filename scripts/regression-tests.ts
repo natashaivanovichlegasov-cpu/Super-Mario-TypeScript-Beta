@@ -11057,6 +11057,26 @@ async function main() {
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.13.SNES.ULTRA'), 'GAME_UPDATES deve registrar R1.13.SNES.ULTRA');
   });
 
+  await test('Menu de Desenvolvedor: Exibe animação dos créditos finais em modo dev_preview sem alterar campanha/placar', () => {
+    const cheatSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/CheatMenuModal.tsx'), 'utf8');
+    assert.ok(cheatSrc.includes('ANIMAÇÃO DOS CRÉDITOS'), 'CheatMenuModal deve ter seção ANIMAÇÃO DOS CRÉDITOS');
+    assert.ok(cheatSrc.includes('EXIBIR CRÉDITOS'), 'CheatMenuModal deve ter botão EXIBIR CRÉDITOS');
+    assert.ok(cheatSrc.includes('onShowEndingCredits'), 'CheatMenuModal deve receber prop onShowEndingCredits');
+
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    assert.ok(canvasSrc.includes("startEndingCredits('dev_preview')"), 'GameCanvas deve conectar botão do desenvolvedor ao startEndingCredits(dev_preview)');
+
+    const eng = createFreshEngine();
+    eng.isCampaignVictory = false;
+    eng.startEndingCredits('dev_preview');
+    assert.equal(eng.isEndingCreditsActive, true);
+    assert.equal(eng.endingCreditsSource, 'dev_preview');
+    eng.finishEndingCredits();
+    assert.equal(eng.isEndingCreditsActive, false);
+    assert.equal(eng.endingCreditsSource, null);
+    assert.equal(eng.isCampaignVictory, false, 'Prévia dos créditos no menu dev não deve marcar vitória de campanha');
+  });
+
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

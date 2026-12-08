@@ -342,7 +342,7 @@ export class GameEngine {
   public singleplayerStage: number = 1;
   public isCampaignVictory: boolean = false;
   public isEndingCreditsActive: boolean = false;
-  public endingCreditsSource: 'singleplayer' | 'smw_world_map' | null = null;
+  public endingCreditsSource: 'singleplayer' | 'smw_world_map' | 'dev_preview' | null = null;
   public lastClearWasSecretExit: boolean = false;
   public onSmwStageCompleted?: (nodeId: string, meta?: { secretExit?: boolean }) => void;
   public isWorldOnlineMode: boolean = false;
@@ -9606,14 +9606,19 @@ export class GameEngine {
     }
   }
 
-  public startEndingCredits(source: 'singleplayer' | 'smw_world_map') {
-    this.isStageClear = false;
-    this.isCampaignVictory = false;
+  public startEndingCredits(source: 'singleplayer' | 'smw_world_map' | 'dev_preview') {
+    if (source !== 'dev_preview') {
+      this.isStageClear = false;
+      this.isCampaignVictory = false;
+    }
     this.bonusStageIrisProgress = 0;
     this.isEndingCreditsActive = true;
     this.endingCreditsSource = source;
-    this.syncHighScore(true);
-    this.persistRunScoreToRanking();
+    if (source !== 'dev_preview') {
+      this.syncHighScore(true);
+      this.persistRunScoreToRanking();
+    }
+    this.sound.setMusicPaused(false);
     this.sound.stopMusic();
     this.sound.playMusic('credits');
   }
@@ -9633,6 +9638,17 @@ export class GameEngine {
       this.sound.playStageClear();
     } else if (source === 'smw_world_map') {
       this.returnToSmwOverworldState();
+    } else if (source === 'dev_preview') {
+      if (this.isGameStarted && !this.isGameOver && !this.isStageClear && !this.isCampaignVictory) {
+        if (this.marioStarTimer > 0) {
+          this.sound.playMusic('starman');
+        } else {
+          this.startLevelMusic(this.level.theme);
+        }
+        if (this.isPaused) {
+          this.sound.setMusicPaused(true);
+        }
+      }
     }
   }
 

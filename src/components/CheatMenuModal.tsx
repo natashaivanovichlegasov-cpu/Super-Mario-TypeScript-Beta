@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { Flame, Sparkles, Heart, PlusCircle, X, Check, Flag, Bug, Crosshair, Compass } from 'lucide-react';
+import { Flame, Sparkles, Heart, PlusCircle, X, Check, Flag, Bug, Crosshair, Compass, Film } from 'lucide-react';
 import { MarioPower, SmwSwitchColor } from '../game/types.ts';
 import { SMW_DEV_ONLY_SWITCH_PALACES, SMW_WIKIWORLD_NODES } from '../game/smwWorldMap.ts';
 
@@ -24,6 +24,7 @@ interface CheatMenuModalProps {
   onAddScore: (points: number) => void;
   onTeleportToEnd: () => void;
   onWarpToSpecificStage?: (stageId: string) => void;
+  onShowEndingCredits?: () => void;
 }
 
 export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
@@ -42,6 +43,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
   onAddScore,
   onTeleportToEnd,
   onWarpToSpecificStage,
+  onShowEndingCredits,
 }) => {
   const [customPoints, setCustomPoints] = useState('');
   const [selectedStageId, setSelectedStageId] = useState('wiki-switch-green');
@@ -487,6 +489,35 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          )}
+
+          {/* 6. Exibir Animação dos Créditos */}
+          {onShowEndingCredits && (
+            <div className="bg-stone-800/80 p-3.5 rounded-lg border border-pink-500/45">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Film className="w-5 h-5 text-pink-400 shrink-0" />
+                  <div>
+                    <h3 className="font-['Press_Start_2P',monospace] text-[10px] text-pink-300">
+                      ANIMAÇÃO DOS CRÉDITOS
+                    </h3>
+                    <p className="text-[10px] text-stone-300">
+                      Exibe a sequência completa de créditos finais (13 biomas, 40 monstros e tela Fim)
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onShowEndingCredits();
+                    onClose();
+                  }}
+                  className="px-3 py-2 rounded bg-pink-600 hover:bg-pink-500 text-white font-['Press_Start_2P',monospace] text-[9px] font-bold shrink-0 shadow-lg shadow-pink-900/40 cursor-pointer transition"
+                >
+                  EXIBIR CRÉDITOS
+                </button>
               </div>
             </div>
           )}

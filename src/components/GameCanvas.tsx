@@ -6818,6 +6818,12 @@ export const GameCanvas: React.FC = () => {
           }
         }}
         onWarpToSpecificStage={handleWarpToSpecificStage}
+        onShowEndingCredits={() => {
+          if (engineRef.current) {
+            engineRef.current.startEndingCredits('dev_preview');
+            setIsEndingCreditsActive(true);
+          }
+        }}
       />
 
       {/* Multiplayer por IP Modal (WazzimaGiygg / Mario) */}
