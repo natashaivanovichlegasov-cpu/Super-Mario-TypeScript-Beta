@@ -11077,6 +11077,22 @@ async function main() {
     assert.equal(eng.isCampaignVictory, false, 'Prévia dos créditos no menu dev não deve marcar vitória de campanha');
   });
 
+  await test('Menu Principal: Atalho do repositório GitHub e frase de efeito WazzimaGiygg presentes', () => {
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    assert.ok(
+      canvasSrc.includes('https://github.com/natashaivanovichlegasov-cpu/Super-Mario-TypeScript-Beta'),
+      'Menu principal deve conter atalho para o repositório GitHub'
+    );
+    assert.ok(
+      canvasSrc.includes('Este jogo pertence ao ecossistema WazzimaGiygg, wazzimagiygg.com.'),
+      'Menu principal deve exibir a frase de efeito do ecossistema WazzimaGiygg'
+    );
+    assert.ok(
+      canvasSrc.includes("Don&apos;t Play Fool, Chronus!") || canvasSrc.includes("Don't Play Fool, Chronus!"),
+      'Menu principal deve exibir a citação "Don\'t Play Fool, Chronus!"'
+    );
+  });
+
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 
