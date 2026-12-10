@@ -20,7 +20,7 @@ import {
   isSmwExclamTileType,
   sanitizeMessageBlockText,
 } from '../src/game/levels.ts';
-import { JOHANNNNES_CASTLE_1_BOSS_NAME } from '../src/game/smwWorldMap.ts';
+import { getDefaultWorldMapJson, JOHANNNNES_CASTLE_1_BOSS_NAME } from '../src/game/smwWorldMap.ts';
 
 const MAX_WORLD_STAGE_WIDTH = EDITOR_MAX_LEVEL_WIDTH; // 720 tiles (45 screens)
 const MAX_SAFE_BLOCKS = 5800; // Firestore rule limit is 6400
@@ -137,7 +137,7 @@ function getPaletteForTheme(theme: LevelTheme): PaletteConfig {
       };
     case 'castle':
       return {
-        topTile: 'castle_brick',
+        topTile: 'castle_stone',
         subTile: 'castle_stone',
         platformTile: 'castle_stone',
         accentTile: 'hard_block',
@@ -747,7 +747,11 @@ function makeBuildCtx(
   const addPlatform: StageBuildCtx['addPlatform'] = (plat) => {
     if (!level.floatingPlatforms) level.floatingPlatforms = [];
     if (level.floatingPlatforms.length < MAX_SAFE_PLATFORMS) {
-      level.floatingPlatforms.push(plat);
+      const normalizedSpeed =
+        plat.speed > 0.12
+          ? Number(Math.min(0.06, Math.max(0.025, plat.speed * 0.035)).toFixed(3))
+          : Math.max(0.015, plat.speed);
+      level.floatingPlatforms.push({ ...plat, speed: normalizedSpeed });
     }
   };
 
@@ -1250,16 +1254,16 @@ function finalizeGoal(ctx: StageBuildCtx, isCastleBoss: boolean, bossName?: stri
     const bridgeStart = level.width - 24;
     const bridgeEnd = level.width - 13;
     const axeTx = level.width - 12;
-    fillGround(bridgeStart - 8, bridgeStart - 1, 13, 'castle_brick', 'castle_stone');
+    fillGround(bridgeStart - 8, bridgeStart - 1, 13, 'castle_stone', 'castle_stone');
     clearGround(bridgeStart, axeTx, true);
     addRow(bridgeStart, bridgeEnd, 12, 'bridge');
-    addRow(bridgeStart + 3, bridgeStart + 8, 7, 'castle_brick');
-    fillGround(axeTx, level.width - 1, 13, 'castle_brick', 'castle_stone');
+    addRow(bridgeStart + 3, bridgeStart + 8, 7, 'castle_stone');
+    fillGround(axeTx, level.width - 1, 13, 'castle_stone', 'castle_stone');
     addRow(0, level.width - 1, 0, 'castle_stone');
 
-    for (let y = 1; y <= 8; y++) setTile(axeTx, y, 'castle_brick');
+    for (let y = 1; y <= 8; y++) setTile(axeTx, y, 'castle_stone');
     setTile(axeTx, 11, 'axe');
-    setTile(axeTx, 12, 'castle_brick');
+    setTile(axeTx, 12, 'castle_stone');
 
     level.flagX = 999999;
     level.castleX = (level.width - 5) * 16;
@@ -1382,8 +1386,16 @@ function enforcePayloadCaps(level: LevelData, label: string) {
   if (level.coins.length > MAX_SAFE_COINS) {
     level.coins = level.coins.slice(0, MAX_SAFE_COINS);
   }
-  if ((level.floatingPlatforms?.length ?? 0) > MAX_SAFE_PLATFORMS) {
-    level.floatingPlatforms = level.floatingPlatforms!.slice(0, MAX_SAFE_PLATFORMS);
+  if (level.floatingPlatforms && level.floatingPlatforms.length > 0) {
+    level.floatingPlatforms = level.floatingPlatforms
+      .slice(0, MAX_SAFE_PLATFORMS)
+      .map(fp => ({
+        ...fp,
+        speed:
+          fp.speed > 0.12
+            ? Number(Math.min(0.06, Math.max(0.025, fp.speed * 0.035)).toFixed(3))
+            : Math.max(0.015, fp.speed),
+      }));
   }
   return blockCount;
 }
@@ -1495,8 +1507,13 @@ function buildUniqueWorldStage(opts: {
     return { x: cpTx * 16, respawnPos: { x: cpTx * 16, y: 12 * 16 }, visible: true };
   });
 
-  // Preserve secret exit Key + Keyhole for secret nodes (2-2, 3-3, 4-3, 5-3)
-  const hasSecretKey = (existingLevel.carryables || []).some(c => c.kind === 'key') && (existingLevel.keyholes?.length ?? 0) > 0;
+  // Preserve secret exit Key + Keyhole for secret nodes (2-2, 3-3, 4-3, 5-3, 6-3/0224, 7-2/022E, 8-2/0348, 9-2/0320)
+  const hasSecretKey =
+    hexId === '0224' ||
+    hexId === '022E' ||
+    hexId === '0348' ||
+    hexId === '0320' ||
+    ((existingLevel.carryables || []).some(c => c.kind === 'key') && (existingLevel.keyholes?.length ?? 0) > 0);
   if (hasSecretKey) {
     const keyTx = startX + actSpan * 15 + 4;
     ctx.fillGround(keyTx - 3, keyTx + 12, 13);
@@ -2267,10 +2284,115 @@ function writeStageJson(filePath: string, level: LevelData) {
 }
 
 function main() {
-  const wm = JSON.parse(fs.readFileSync(WORLD_MAP_PATH, 'utf8')) as RawWorldMap;
+  const wm = getDefaultWorldMapJson() as unknown as RawWorldMap;
   const usedSignatures = new Set<string>();
   let rebuiltCount = 0;
   let stageIdx = 0;
+
+  // Pre-register World 1 signatures so 02xx/03xx stages never mirror wiki-1..wiki-5
+  const preSeed: Array<[string, string[]]> = [
+    ['overworld', ['rolling_terraces','canopy_dual_route','pipe_garden','chain_chomp_alley','turn_block_skybridge','note_bounce_tower','moving_gorge','bro_citadel_terrace','pit_bridge_gauntlet']],
+    ['underground', ['stalactite_tunnel','swoop_cavern','subterranean_chasm_bridge','crystal_vault_maze','chain_chomp_alley','thwomp_corridor','pipe_foundry','bro_citadel_terrace']],
+    ['underwater', ['coral_pillars','torpedo_trench','sunken_wreck_hull','abyssal_trench','kelp_slalom']],
+    ['ghost_house', ['haunted_gallery','magikoopa_library','phantom_elevator_hall','library_stacks','boo_courtyard','swoop_cavern','turn_block_skybridge']],
+    ['castle', ['lava_moat_bridges','fortress_crushers','bro_citadel_terrace','magma_stair_climb','twin_rampart_catwalk','magikoopa_library','lava_platform_gauntlet']],
+  ];
+  for (const [th, seq] of preSeed) {
+    const acts22 = Array.from({ length: 22 }, (_, i) => seq[i % seq.length]);
+    usedSignatures.add(`${th}:${acts22.join('|')}`);
+  }
+
+  const only03xxWorldNodes = process.argv.includes('--only-03xx-world-nodes');
+  if (only03xxWorldNodes) {
+    // Recompute existing 01xx/02xx signatures so new 03xx world stages are guaranteed distinct
+    const fpExisting = (lvl: LevelData) => {
+      const cols: string[] = [];
+      for (let x = 0; x < lvl.width; x++) {
+        let b = '';
+        for (let y = 0; y < lvl.height; y++) b += lvl.tiles[y]?.[x]?.type[0] || '.';
+        cols.push(b);
+      }
+      return `${lvl.width}|${cols.join('')}|${(lvl.floatingPlatforms || []).map(f => `${f.x},${f.y},${f.axis}`).join(';')}`;
+    };
+    const existingFingerprints = new Set<string>();
+    for (const island of wm.islands) {
+      for (const node of island.nodes) {
+        if (node.nodeKind === 'subworld_portal' || !node.hexId || node.hexId.startsWith('03')) continue;
+        const p = path.join(WORLD_LEVELS_DIR, `${node.hexId}.json`);
+        if (fs.existsSync(p)) {
+          const r = JSON.parse(fs.readFileSync(p, 'utf8'));
+          existingFingerprints.add(fpExisting(r.level || r));
+        }
+      }
+    }
+
+    let secIdx = 120;
+    for (const island of wm.islands) {
+      for (const node of island.nodes) {
+        if (node.nodeKind === 'subworld_portal' || !node.hexId || !node.hexId.startsWith('03')) continue;
+        const filePath = path.join(WORLD_LEVELS_DIR, `${node.hexId}.json`);
+        if (!fs.existsSync(filePath)) continue;
+        const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+        const existingLevel: LevelData = raw.level || raw;
+
+        let nextLevel: LevelData;
+        let guard = 0;
+        do {
+          nextLevel = buildUniqueWorldStage({
+            hexId: node.hexId,
+            node,
+            worldNum: island.number || 8,
+            existingLevel,
+            stageIndex: secIdx + guard,
+            usedModuleSignatures: usedSignatures,
+          });
+          guard++;
+        } while (existingFingerprints.has(fpExisting(nextLevel)) && guard < 30);
+
+        // Preserve world ownership metadata
+        nextLevel.smwWorldName = island.name;
+
+        // Add 2 alternative secondary entrances (#01, #02) on clear ground + shortcut pipeWarp (toEntranceId: 1)
+        const se1Tx = 180;
+        const se2Tx = 420;
+        const pipeTx = 76;
+        const pal = getPaletteForTheme(node.theme);
+        for (const gx of [pipeTx - 1, pipeTx, pipeTx + 1, pipeTx + 2, se1Tx - 1, se1Tx, se1Tx + 1, se2Tx - 1, se2Tx, se2Tx + 1]) {
+          for (let y = 8; y <= 12; y++) nextLevel.tiles[y][gx] = null;
+          nextLevel.tiles[13][gx] = { type: pal.topTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
+          nextLevel.tiles[14][gx] = { type: pal.subTile, content: 'none', bumpOffset: 0, bumpVel: 0 };
+        }
+        placePipe(nextLevel.tiles, pipeTx, 12, 2, true);
+        nextLevel.secondaryEntrances = [
+          { id: 1, name: 'Atalho Central #01', x: se1Tx * 16, y: 12 * 16, entryMode: 'normal' },
+          { id: 2, name: 'Rota Avançada #02', x: se2Tx * 16, y: 12 * 16, entryMode: 'normal' },
+        ];
+        nextLevel.pipeWarps = [
+          {
+            from: { x: pipeTx * 16, y: 10 * 16, width: 32, height: 16 },
+            toLevel: nextLevel.id,
+            toPos: { x: se1Tx * 16, y: 12 * 16 },
+            toEntranceId: 1,
+            type: 'down',
+            entryMode: 'normal',
+          },
+        ];
+
+        existingFingerprints.add(fpExisting(nextLevel));
+        if (!hasValidStageGoal(nextLevel)) {
+          throw new Error(`Invalid goal generated for ${node.hexId} (${node.code})`);
+        }
+        writeStageJson(filePath, nextLevel);
+        rebuiltCount++;
+        secIdx++;
+        console.log(
+          `[REBUILT 03XX WORLD] ${node.hexId} (${island.id}/${node.code} ${node.title}) -> w=${nextLevel.width}, theme=${nextLevel.theme}, keys=${nextLevel.carryables?.filter(c => c.kind === 'key').length ?? 0}, secEnt=${nextLevel.secondaryEntrances.length}`
+        );
+      }
+    }
+    console.log(`\nTotal rebuilt 03xx World stages: ${rebuiltCount}`);
+    return;
+  }
 
   // 1. World 1 main stages (wiki-1..5)
   const w1Builders: Array<{ file: string; build: (l: LevelData) => LevelData }> = [
@@ -2306,19 +2428,6 @@ function main() {
     ];
     writeStageJson(secretPath, secretLevel);
     console.log(`[UPDATED SECRET] smw-wiki-1-secret.json -> w=${secretLevel.width}, enemies=galoomba,shy_guy`);
-  }
-
-  // Pre-register World 1 signatures so 02xx stages never mirror wiki-1..wiki-5
-  const preSeed: Array<[string, string[]]> = [
-    ['overworld', ['rolling_terraces','canopy_dual_route','pipe_garden','chain_chomp_alley','turn_block_skybridge','note_bounce_tower','moving_gorge','bro_citadel_terrace','pit_bridge_gauntlet']],
-    ['underground', ['stalactite_tunnel','swoop_cavern','subterranean_chasm_bridge','crystal_vault_maze','chain_chomp_alley','thwomp_corridor','pipe_foundry','bro_citadel_terrace']],
-    ['underwater', ['coral_pillars','torpedo_trench','sunken_wreck_hull','abyssal_trench','kelp_slalom']],
-    ['ghost_house', ['haunted_gallery','magikoopa_library','phantom_elevator_hall','library_stacks','boo_courtyard','swoop_cavern','turn_block_skybridge']],
-    ['castle', ['lava_moat_bridges','fortress_crushers','bro_citadel_terrace','magma_stair_climb','twin_rampart_catwalk','magikoopa_library','lava_platform_gauntlet']],
-  ];
-  for (const [th, seq] of preSeed) {
-    const acts22 = Array.from({ length: 22 }, (_, i) => seq[i % seq.length]);
-    usedSignatures.add(`${th}:${acts22.join('|')}`);
   }
 
   // 2. All 02xx stages mapped across Worlds 2..7 and Subworlds 1..7

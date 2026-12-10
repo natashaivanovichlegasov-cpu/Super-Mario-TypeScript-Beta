@@ -18,7 +18,8 @@ import {
   getCreditsTimingForDuration,
   resolveCreditsPhase,
 } from '../game/creditsData.ts';
-import { CreditsPlaybackState, SoundEngine } from '../game/audio.ts';
+import { SoundEngine, type CreditsPlaybackState } from '../game/audio.ts';
+import { getPrincessDisplayTitle, isFamilySafeModeEnabled } from '../game/ageRating.ts';
 import { SpriteAtlas } from '../game/sprites.ts';
 import type { EnemyType, LevelTheme } from '../game/types.ts';
 import { FastForward, SkipForward, Sparkles } from 'lucide-react';
@@ -27,6 +28,7 @@ interface EndingCreditsOverlayProps {
   isOpen: boolean;
   score: number;
   coins: number;
+  isFamilySafeMode?: boolean;
   onComplete: () => void;
   getPlaybackState?: () => CreditsPlaybackState | null;
 }
@@ -40,10 +42,11 @@ interface CreditRow {
   text: string;
 }
 
-const CREDIT_ROWS: CreditRow[] = (() => {
+function getCreditRows(safeMode: boolean): CreditRow[] {
+  const princessTitle = getPrincessDisplayTitle(safeMode);
   const rows: CreditRow[] = [
     { kind: 'header', text: 'SUPER MARIO TYPESCRIPT' },
-    { kind: 'entry', text: 'Princesa Femboy foi resgatada!' },
+    { kind: 'entry', text: `${princessTitle} foi resgatada!` },
     { kind: 'spacer', text: '' },
   ];
   for (const section of CREDITS_SECTIONS) {
@@ -54,7 +57,7 @@ const CREDIT_ROWS: CreditRow[] = (() => {
     rows.push({ kind: 'spacer', text: '' });
   }
   return rows;
-})();
+}
 
 function getBiomeGroundTile(atlas: SpriteAtlas, theme: LevelTheme): HTMLCanvasElement {
   switch (theme) {
@@ -499,8 +502,10 @@ function drawCelebrationCrowdAndBanner(
 
 function drawScrollingCreditsPanel(
   ctx: CanvasRenderingContext2D,
-  journeyProgress: number
+  journeyProgress: number,
+  safeMode: boolean
 ) {
+  const creditRows = getCreditRows(safeMode);
   const panelX = 166;
   const panelY = 14;
   const panelW = CANVAS_W - panelX - 16;
@@ -519,7 +524,7 @@ function drawScrollingCreditsPanel(
   ctx.clip();
 
   const lineHeight = 15;
-  const totalTextHeight = CREDIT_ROWS.length * lineHeight;
+  const totalTextHeight = creditRows.length * lineHeight;
   const startOffset = panelH - 20;
   const endOffset = -totalTextHeight - 12;
   const scrollTop = panelY + startOffset + (endOffset - startOffset) * journeyProgress;
@@ -528,8 +533,8 @@ function drawScrollingCreditsPanel(
   ctx.textBaseline = 'top';
   const textCenterX = panelX + panelW / 2;
 
-  for (let i = 0; i < CREDIT_ROWS.length; i++) {
-    const row = CREDIT_ROWS[i];
+  for (let i = 0; i < creditRows.length; i++) {
+    const row = creditRows[i];
     const ry = Math.round(scrollTop + i * lineHeight);
     if (ry < panelY - 20 || ry > panelY + panelH + 10) continue;
 
@@ -559,9 +564,13 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
   isOpen,
   score,
   coins,
+  isFamilySafeMode,
   onComplete,
   getPlaybackState,
 }) => {
+  const safeMode = isFamilySafeMode ?? isFamilySafeModeEnabled();
+  const safeModeRef = useRef<boolean>(safeMode);
+  safeModeRef.current = safeMode;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const atlasRef = useRef<SpriteAtlas | null>(null);
   const elapsedRef = useRef<number>(0);
@@ -677,7 +686,7 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
             drawBackdropAtmosphere(ctx, biome, elapsedSec);
             drawBiomeFloor(ctx, atlas, biome, elapsedSec * 72);
             drawEscortTrio(ctx, atlas, elapsedSec, 56, GROUND_Y, true);
-            drawScrollingCreditsPanel(ctx, state.journeyProgress);
+            drawScrollingCreditsPanel(ctx, state.journeyProgress, safeModeRef.current);
           } else if (state.phase === 'castle_arrival') {
             const overworld = CREDITS_JOURNEY_BIOMES[0];
             drawBackdropAtmosphere(ctx, overworld, elapsedSec);
@@ -770,7 +779,11 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
 
             ctx.font = '9px monospace';
             ctx.fillStyle = '#fbcfe8';
-            ctx.fillText('Obrigado por resgatar a Princesa Femboy!', CANVAS_W / 2, 82);
+            ctx.fillText(
+              `Obrigado por resgatar a ${getPrincessDisplayTitle(safeModeRef.current)}!`,
+              CANVAS_W / 2,
+              82
+            );
           }
         }
       }
@@ -828,7 +841,7 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
       ? `Castelo ${CREDITS_CASTLE_NAME} · ${CREDITS_BANNER_TEXT}`
       : phase === 'monsters'
       ? `Elenco · ${monsterLabel || 'Monstros'}`
-      : `${CREDITS_FINAL_WORD} · Princesa Femboy Resgatada`;
+      : `${CREDITS_FINAL_WORD} · ${getPrincessDisplayTitle(safeMode)} Resgatada`;
 
   return (
     <div

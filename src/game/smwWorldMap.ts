@@ -34,6 +34,8 @@ import world4Json from './worldLevels/worlds/world-4.json';
 import world5Json from './worldLevels/worlds/world-5.json';
 import world6Json from './worldLevels/worlds/world-6.json';
 import world7Json from './worldLevels/worlds/world-7.json';
+import world8Json from './worldLevels/worlds/world-8.json';
+import world9Json from './worldLevels/worlds/world-9.json';
 import subworld1Json from './worldLevels/worlds/subworld-1.json';
 import subworld2Json from './worldLevels/worlds/subworld-2.json';
 import subworld3Json from './worldLevels/worlds/subworld-3.json';
@@ -41,6 +43,8 @@ import subworld4Json from './worldLevels/worlds/subworld-4.json';
 import subworld5Json from './worldLevels/worlds/subworld-5.json';
 import subworld6Json from './worldLevels/worlds/subworld-6.json';
 import subworld7Json from './worldLevels/worlds/subworld-7.json';
+import subworld8Json from './worldLevels/worlds/subworld-8.json';
+import subworld9Json from './worldLevels/worlds/subworld-9.json';
 import wiki1OverworldJson from './worldLevels/wiki-1-overworld.json';
 import smwWiki1SecretJson from './worldLevels/smw-wiki-1-secret.json';
 import wiki2CavernaJson from './worldLevels/wiki-2-caverna.json';
@@ -242,6 +246,8 @@ export const WORLD_JSON_FILES_REGISTRY: readonly WorldFileEntry[] = [
   { id: 'world-5', number: 5, worldType: 'main', filename: 'worlds/world-5.json', rawJson: world5Json },
   { id: 'world-6', number: 6, worldType: 'main', filename: 'worlds/world-6.json', rawJson: world6Json },
   { id: 'world-7', number: 7, worldType: 'main', filename: 'worlds/world-7.json', rawJson: world7Json },
+  { id: 'world-8', number: 8, worldType: 'main', filename: 'worlds/world-8.json', rawJson: world8Json },
+  { id: 'world-9', number: 9, worldType: 'main', filename: 'worlds/world-9.json', rawJson: world9Json },
   { id: 'subworld-1', number: 1, worldType: 'subworld', filename: 'worlds/subworld-1.json', rawJson: subworld1Json },
   { id: 'subworld-2', number: 2, worldType: 'subworld', filename: 'worlds/subworld-2.json', rawJson: subworld2Json },
   { id: 'subworld-3', number: 3, worldType: 'subworld', filename: 'worlds/subworld-3.json', rawJson: subworld3Json },
@@ -249,6 +255,8 @@ export const WORLD_JSON_FILES_REGISTRY: readonly WorldFileEntry[] = [
   { id: 'subworld-5', number: 5, worldType: 'subworld', filename: 'worlds/subworld-5.json', rawJson: subworld5Json },
   { id: 'subworld-6', number: 6, worldType: 'subworld', filename: 'worlds/subworld-6.json', rawJson: subworld6Json },
   { id: 'subworld-7', number: 7, worldType: 'subworld', filename: 'worlds/subworld-7.json', rawJson: subworld7Json },
+  { id: 'subworld-8', number: 8, worldType: 'subworld', filename: 'worlds/subworld-8.json', rawJson: subworld8Json },
+  { id: 'subworld-9', number: 9, worldType: 'subworld', filename: 'worlds/subworld-9.json', rawJson: subworld9Json },
 ];
 
 const VALID_BOARD_PALETTES = new Set<SmwBoardPalette>([

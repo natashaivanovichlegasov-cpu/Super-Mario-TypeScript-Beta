@@ -112,6 +112,22 @@
       "unlocksAfterNodeId": "w6-2-galeria",
       "mapX": 36,
       "mapY": 80
+    },
+    {
+      "id": "w6-secret-cripta",
+      "order": 6,
+      "code": "6-S",
+      "title": "Bosque das Sombras 6-S",
+      "subtitle": "Entrada alternativa por Chave em 6-3 (Subsolo Lacrado)",
+      "theme": "forest",
+      "nodeKind": "stage",
+      "stageKey": "hex:0322",
+      "hexId": "0322",
+      "gridX": 14,
+      "gridY": 16,
+      "mapX": 56,
+      "mapY": 80,
+      "unlocksAfterSecretNodeId": "w6-3-subsolo"
     }
   ],
   "paths": [
@@ -296,6 +312,20 @@
       ],
       "lineStyle": "straight",
       "eventId": 7
+    },
+    {
+      "fromId": "w6-3-subsolo",
+      "toId": "w6-secret-cripta",
+      "fromOrder": 2,
+      "toOrder": 6,
+      "p0": [56, 60],
+      "c1": [56, 80],
+      "c2": [56, 60],
+      "p1": [56, 80],
+      "waypoints": [[56, 60], [56, 80]],
+      "lineStyle": "orthogonal",
+      "isSecretRoute": true,
+      "eventId": 17
     }
   ],
   "decorations": [

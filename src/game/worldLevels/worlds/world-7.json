@@ -112,6 +112,22 @@
       "unlocksAfterNodeId": "w7-3-caldeira",
       "mapX": 56,
       "mapY": 25
+    },
+    {
+      "id": "w7-secret-fornalha",
+      "order": 6,
+      "code": "7-S",
+      "title": "Fornalha Secreta 7-S",
+      "subtitle": "Entrada alternativa por Chave em 7-2 (Forja Ardente)",
+      "theme": "forest",
+      "nodeKind": "stage",
+      "stageKey": "hex:032F",
+      "hexId": "032F",
+      "gridX": 9,
+      "gridY": 15,
+      "mapX": 36,
+      "mapY": 75,
+      "unlocksAfterSecretNodeId": "w7-2-forja"
     }
   ],
   "paths": [
@@ -296,6 +312,20 @@
       ],
       "lineStyle": "straight",
       "eventId": 8
+    },
+    {
+      "fromId": "w7-2-forja",
+      "toId": "w7-secret-fornalha",
+      "fromOrder": 1,
+      "toOrder": 6,
+      "p0": [36, 40],
+      "c1": [36, 75],
+      "c2": [36, 40],
+      "p1": [36, 75],
+      "waypoints": [[36, 40], [36, 75]],
+      "lineStyle": "orthogonal",
+      "isSecretRoute": true,
+      "eventId": 18
     }
   ],
   "decorations": [

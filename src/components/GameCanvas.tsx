@@ -35,7 +35,16 @@ import {
 import { multiplayerClient } from '../game/multiplayer.ts';
 import { SpriteAtlas } from '../game/sprites.ts';
 import { SoundEngine } from '../game/audio.ts';
-import { BlockTile, Enemy, GamepadControls, GameStats, ItemContent, LevelData, MarioPower, MarioState, Rect, TileType, GameDifficulty, ResolutionScale, MultiplayerMatchResult, MultiplayerLogoffEvent, SmwSwitchColor, StageEntryContext } from '../game/types.ts';
+import { BlockTile, DebugPlaceableId, Enemy, GamepadControls, GameStats, ItemContent, LevelData, MarioPower, MarioState, Rect, TileType, GameDifficulty, ResolutionScale, MultiplayerMatchResult, MultiplayerLogoffEvent, SmwSwitchColor, StageEntryContext } from '../game/types.ts';
+import {
+  AgeRatingSettings,
+  getAgeRatingBadgeLabel,
+  getAgeRatingSettings,
+  getPrincessDisplayTitle,
+  isFamilySafeModeEnabled,
+  setAgeRatingChoice,
+  setReplaceFemboyWithPeach,
+} from '../game/ageRating.ts';
 import {
   AchievementManager,
   AchievementProgressView,
@@ -2632,6 +2641,12 @@ export const GameCanvas: React.FC = () => {
   const [splashCheatInput, setSplashCheatInput] = useState('');
   const [hasStarted, setHasStarted] = useState(false);
   const [isCommercialOpen, setIsCommercialOpen] = useState(true);
+  const [ageSettings, setAgeSettings] = useState<AgeRatingSettings>(() => getAgeRatingSettings());
+  const isFamilySafeMode = isFamilySafeModeEnabled(ageSettings);
+  const [isAgeGateOpen, setIsAgeGateOpen] = useState(false);
+  const [pendingStartAction, setPendingStartAction] = useState<
+    null | 'classic' | 'singleplayer' | 'smw' | 'world_online' | 'community'
+  >(null);
   const [activeCommercial] = useState<WazzimaCommercial>(() => {
     try {
       const lastId = localStorage.getItem(LAST_COMMERCIAL_STORAGE_KEY);
@@ -2975,6 +2990,7 @@ export const GameCanvas: React.FC = () => {
   // Initialize engine once
   useEffect(() => {
     const engine = new GameEngine();
+    engine.setFamilySafeMode(isFamilySafeModeEnabled(getAgeRatingSettings()));
     engine.stats.highScore = getTopScore();
     setAchievements(engine.getAchievements());
     setAchievementsSummary(engine.getAchievementSummary());
@@ -3395,6 +3411,13 @@ export const GameCanvas: React.FC = () => {
     setDebugSelectedLabel(spec.label);
   }, []);
 
+  const handleSelectDebugItemById = useCallback((id: DebugPlaceableId) => {
+    const engine = engineRef.current;
+    if (!engine || engine.isDebugLockedAtStageEnd()) return;
+    const spec = engine.setDebugPlaceableById(id);
+    setDebugSelectedLabel(spec.label);
+  }, []);
+
   const handlePlaceDebugItem = useCallback(() => {
     const engine = engineRef.current;
     if (!engine || !engine.isDebugMode) return;
@@ -3405,6 +3428,18 @@ export const GameCanvas: React.FC = () => {
       return;
     }
     engine.placeDebugItemAt();
+  }, []);
+
+  const syncEngineFamilySafeState = useCallback((safeEnabled: boolean) => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.setFamilySafeMode(safeEnabled);
+    setMarioPower(engine.marioPower);
+    setDebugSelectedLabel(engine.getCurrentDebugPlaceable().label);
+    setStats(prev => ({
+      ...prev,
+      reservePowerUp: engine.stats.reservePowerUp ?? null,
+    }));
   }, []);
 
   const handleCanvasDebugClick = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -4799,7 +4834,7 @@ export const GameCanvas: React.FC = () => {
     }
   }, [isFullscreen]);
 
-  const handleStartGame = () => {
+  const startClassicDirect = () => {
     if (!canSwitchGameMode(getModePolicyInput())) {
       setCheatToast('Troca de modo bloqueada após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
       setTimeout(() => setCheatToast(''), 3500);
@@ -4823,7 +4858,16 @@ export const GameCanvas: React.FC = () => {
     }
   };
 
-  const handleStartSingleplayer = () => {
+  const handleStartGame = () => {
+    if (ageSettings.ageChoice === 'unset') {
+      setPendingStartAction('classic');
+      setIsAgeGateOpen(true);
+      return;
+    }
+    startClassicDirect();
+  };
+
+  const startSingleplayerDirect = () => {
     if (!canSwitchGameMode(getModePolicyInput())) {
       setCheatToast('Troca de modo bloqueada após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
       setTimeout(() => setCheatToast(''), 3500);
@@ -4855,6 +4899,15 @@ export const GameCanvas: React.FC = () => {
     }
   };
 
+  const handleStartSingleplayer = () => {
+    if (ageSettings.ageChoice === 'unset') {
+      setPendingStartAction('singleplayer');
+      setIsAgeGateOpen(true);
+      return;
+    }
+    startSingleplayerDirect();
+  };
+
   const handleReplaySingleplayerVictory = useCallback(() => {
     if (multiplayerStatus.connected) return;
     SoundEngine.get().resume();
@@ -4878,7 +4931,7 @@ export const GameCanvas: React.FC = () => {
     }
   }, [multiplayerStatus.connected, deactivateWorldOnlineMode]);
 
-  const handleOpenSmwWorldMap = useCallback(() => {
+  const openSmwWorldMapDirect = useCallback(() => {
     if (!canSwitchGameMode(getModePolicyInput())) {
       setCheatToast('Troca de modo bloqueada após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
       setTimeout(() => setCheatToast(''), 3500);
@@ -4922,7 +4975,16 @@ export const GameCanvas: React.FC = () => {
     }
   }, [multiplayerStatus.connected, getModePolicyInput, deactivateWorldOnlineMode]);
 
-  const handleOpenWorldOnline = useCallback(async () => {
+  const handleOpenSmwWorldMap = useCallback(() => {
+    if (ageSettings.ageChoice === 'unset') {
+      setPendingStartAction('smw');
+      setIsAgeGateOpen(true);
+      return;
+    }
+    openSmwWorldMapDirect();
+  }, [ageSettings.ageChoice, openSmwWorldMapDirect]);
+
+  const openWorldOnlineDirect = useCallback(async () => {
     if (!canSwitchGameMode(getModePolicyInput())) {
       setCheatToast('Troca de modo bloqueada após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
       setTimeout(() => setCheatToast(''), 3500);
@@ -5026,6 +5088,68 @@ export const GameCanvas: React.FC = () => {
     smwProgress.selectedIslandId,
     smwProgress.selectedNodeId,
   ]);
+
+  const handleOpenWorldOnline = useCallback(async () => {
+    if (ageSettings.ageChoice === 'unset') {
+      setPendingStartAction('world_online');
+      setIsAgeGateOpen(true);
+      return;
+    }
+    await openWorldOnlineDirect();
+  }, [ageSettings.ageChoice, openWorldOnlineDirect]);
+
+  const handleSelectAgeChoice = useCallback(
+    (choice: 'under18' | 'adult18plus') => {
+      const next = setAgeRatingChoice(choice);
+      const safe = isFamilySafeModeEnabled(next);
+      setAgeSettings(next);
+      syncEngineFamilySafeState(safe);
+      setIsAgeGateOpen(false);
+      setCheatToast(
+        safe
+          ? 'Modo Livre (-18) ativado: Princesa Peach em cena e power-up Femboy desativado.'
+          : 'Modo 18+ ativado: conteúdo padrão completo habilitado.'
+      );
+      setTimeout(() => setCheatToast(''), 3800);
+
+      const action = pendingStartAction;
+      setPendingStartAction(null);
+      if (action === 'classic') {
+        startClassicDirect();
+      } else if (action === 'singleplayer') {
+        startSingleplayerDirect();
+      } else if (action === 'smw') {
+        openSmwWorldMapDirect();
+      } else if (action === 'world_online') {
+        void openWorldOnlineDirect();
+      } else if (action === 'community') {
+        handleOpenCommunityMode();
+      }
+    },
+    [
+      pendingStartAction,
+      syncEngineFamilySafeState,
+      openSmwWorldMapDirect,
+      openWorldOnlineDirect,
+      handleOpenCommunityMode,
+    ]
+  );
+
+  const handleToggleReplaceFemboyWithPeach = useCallback(
+    (enabled: boolean) => {
+      const next = setReplaceFemboyWithPeach(enabled);
+      const safe = isFamilySafeModeEnabled(next);
+      setAgeSettings(next);
+      syncEngineFamilySafeState(safe);
+      setCheatToast(
+        safe
+          ? 'Princesa Peach e linguagem livre ativadas!'
+          : 'Textos originais restaurados.'
+      );
+      setTimeout(() => setCheatToast(''), 3200);
+    },
+    [syncEngineFamilySafeState]
+  );
 
   const handleOpenSmwLoadProgress = useCallback(() => {
     if (!canSwitchGameMode(getModePolicyInput())) {
@@ -5286,6 +5410,7 @@ export const GameCanvas: React.FC = () => {
         isCheatActive={isCheatActive}
         isCustomLevel={isCustomLevelActive}
         isFemboy={marioPower === 'femboy'}
+        isFamilySafeMode={isFamilySafeMode}
         onOpenCheatMenu={handleDeveloperButtonClick}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
@@ -5334,6 +5459,50 @@ export const GameCanvas: React.FC = () => {
                 <ChevronRight className="w-3.5 h-3.5" />
               </button>
             </div>
+
+            {(() => {
+              const allPlaceables =
+                engineRef.current?.getAvailableDebugPlaceables() ??
+                GameEngine.DEBUG_PLACEABLES.filter(
+                  p => !(isFamilySafeMode && p.id === 'femboy')
+                );
+              const currentId =
+                engineRef.current?.getCurrentDebugPlaceable().id ??
+                allPlaceables[0]?.id ??
+                'coin';
+              const categories: { key: 'item' | 'tile' | 'enemy' | 'special'; label: string }[] = [
+                { key: 'item', label: 'Itens & Power-Ups' },
+                { key: 'tile', label: 'Blocos, Terreno, Canos & Portas' },
+                { key: 'enemy', label: 'Inimigos & Chefes' },
+                { key: 'special', label: 'Especiais & Ferramentas' },
+              ];
+              return (
+                <select
+                  aria-label="Selecionar item do Modo Debug"
+                  value={currentId}
+                  onChange={e =>
+                    handleSelectDebugItemById(e.target.value as DebugPlaceableId)
+                  }
+                  className="bg-stone-900 border border-cyan-700/70 rounded px-2 py-1 text-cyan-200 text-[10px] max-w-[200px] cursor-pointer"
+                >
+                  {categories.map(cat => {
+                    const groupItems = allPlaceables.filter(
+                      p => p.category === cat.key
+                    );
+                    if (groupItems.length === 0) return null;
+                    return (
+                      <optgroup key={cat.key} label={cat.label}>
+                        {groupItems.map(spec => (
+                          <option key={spec.id} value={spec.id}>
+                            {spec.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    );
+                  })}
+                </select>
+              );
+            })()}
 
             <button
               type="button"
@@ -5460,19 +5629,34 @@ export const GameCanvas: React.FC = () => {
               ref={splashOverlayRef}
               className="absolute inset-0 z-20 flex flex-col items-center justify-between bg-black/88 p-3 sm:p-6 text-center animate-in fade-in overflow-y-auto"
             >
-              {/* Top Utility Strip: Compact 16+ Badge + Quick Display/TV Toggles */}
+              {/* Top Utility Strip: Age Rating Badge + Quick Display/TV Toggles */}
               <div className="w-full max-w-xl flex items-center justify-between gap-2">
-                <div
-                  title="Recomendado para maiores de 16 anos (pode haver mensagens sugestivas no jogo)."
-                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-amber-950/80 border border-amber-500/70 text-[10px] sm:text-xs text-amber-200"
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingStartAction(null);
+                    setIsAgeGateOpen(true);
+                  }}
+                  title="Alterar classificação etária (-18 / 18+)"
+                  className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-lg border text-[10px] sm:text-xs cursor-pointer transition ${
+                    isFamilySafeMode
+                      ? 'bg-emerald-950/85 hover:bg-emerald-900 border-emerald-500/70 text-emerald-200'
+                      : 'bg-amber-950/80 hover:bg-amber-900 border-amber-500/70 text-amber-200'
+                  }`}
                 >
-                  <span className="px-1.5 py-0.5 rounded bg-amber-500 text-stone-950 font-['Press_Start_2P',monospace] text-[9px] font-extrabold">
-                    16+
+                  <span
+                    className={`px-1.5 py-0.5 rounded font-['Press_Start_2P',monospace] text-[9px] font-extrabold ${
+                      isFamilySafeMode
+                        ? 'bg-emerald-500 text-stone-950'
+                        : 'bg-amber-500 text-stone-950'
+                    }`}
+                  >
+                    {isFamilySafeMode ? 'LIVRE' : '16+'}
                   </span>
                   <span className="hidden sm:inline font-medium">
-                    Recomendado 16+ · Mensagens sugestivas
+                    {getAgeRatingBadgeLabel(isFamilySafeMode)}
                   </span>
-                </div>
+                </button>
 
                 <div className="flex flex-wrap items-center justify-end gap-1.5">
                   <OfflineIndicator />
@@ -5951,6 +6135,7 @@ export const GameCanvas: React.FC = () => {
             isCustomWorldLoaded={isCustomWorldMapLoaded}
             customLevels={customLevels}
             isDeveloperMode={isDeveloperModeActive}
+            isFamilySafeMode={isFamilySafeMode}
             onLoadWorldMapJson={nextWorld => {
               const cloned = cloneWorldMapJson(nextWorld);
               setWorldMapConfig(cloned);
@@ -6211,8 +6396,8 @@ export const GameCanvas: React.FC = () => {
                 </div>
               )}
               <p className="text-stone-300 font-mono text-sm mb-2">
-                {marioPower === 'femboy' ? 'LOVE POINTS FINAIS: ' : 'PONTUAÇÃO FINAL: '}
-                <span className={`font-bold text-base ${marioPower === 'femboy' ? 'text-pink-400' : 'text-amber-400'}`}>
+                {marioPower === 'femboy' && !isFamilySafeMode ? 'LOVE POINTS FINAIS: ' : 'PONTUAÇÃO FINAL: '}
+                <span className={`font-bold text-base ${marioPower === 'femboy' && !isFamilySafeMode ? 'text-pink-400' : 'text-amber-400'}`}>
                   {stats.score.toLocaleString()}
                 </span>
               </p>
@@ -6273,11 +6458,12 @@ export const GameCanvas: React.FC = () => {
             </div>
           )}
 
-          {/* Ending Credits Sequence after rescuing Princesa Femboy */}
+          {/* Ending Credits Sequence after rescuing Princesa */}
           <EndingCreditsOverlay
             isOpen={isEndingCreditsActive && !isGameOver && !isMultiplayerMatchOver}
             score={stats.score}
             coins={stats.coins}
+            isFamilySafeMode={isFamilySafeMode}
             onComplete={handleCompleteEndingCredits}
             getPlaybackState={() => engineRef.current?.getCreditsPlaybackState() ?? null}
           />
@@ -6304,7 +6490,7 @@ export const GameCanvas: React.FC = () => {
                   ? `Fase "${activeCommunityLevel.title}" por ${activeCommunityLevel.authorName}`
                   : isCustomLevelActive
                   ? 'Você venceu todas as fases da sua campanha personalizada!'
-                  : 'Você salvou a Princesa Femboy no Castelo Final (7-5)!'}
+                  : `Você salvou a ${getPrincessDisplayTitle(isFamilySafeMode)} no Castelo Final (7-5)!`}
               </p>
               <p className="text-stone-300 font-mono text-xs mb-3">
                 Pontuação Final:{' '}
@@ -6768,6 +6954,10 @@ export const GameCanvas: React.FC = () => {
         onSoundTestPlayed={() => {
           soundTestDirtyRef.current = true;
         }}
+        ageChoice={ageSettings.ageChoice}
+        replaceFemboyWithPeach={ageSettings.replaceFemboyWithPeach}
+        onSelectAgeChoice={handleSelectAgeChoice}
+        onToggleReplaceFemboyWithPeach={handleToggleReplaceFemboyWithPeach}
       />
 
       {/* Leaderboard / Placar Modal */}
@@ -6806,6 +6996,7 @@ export const GameCanvas: React.FC = () => {
         infiniteLives={engineRef.current?.infiniteLives || false}
         isInfiniteLivesDisabled={Boolean(engineRef.current?.isFiniteLivesEnforcedMode())}
         isFemboy={marioPower === 'femboy'}
+        isFamilySafeMode={isFamilySafeMode}
         isDebugMode={isDebugMode}
         isDebugPlacementActive={isDebugPlacementActive}
         switchStates={{
@@ -6875,6 +7066,7 @@ export const GameCanvas: React.FC = () => {
           }
         }}
         onOpenCommunityMode={handleOpenCommunityMode}
+        isFamilySafeMode={isFamilySafeMode}
         worldMapConfig={worldMapConfig}
         onApplyWorldMapJson={(nextWorld, openWorldMode, focusTarget) => {
           const cloned = cloneWorldMapJson(nextWorld);
@@ -7281,6 +7473,67 @@ export const GameCanvas: React.FC = () => {
                 className="px-4 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs font-medium cursor-pointer transition"
               >
                 Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Age Rating Selection Modal (-18 vs 18+ — R1.08.1N2.02) */}
+      {(isAgeGateOpen || (!hasStarted && !isCommercialOpen && ageSettings.ageChoice === 'unset')) && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border-2 border-amber-500/70 bg-stone-900 p-5 shadow-2xl text-stone-100">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-emerald-400 shrink-0" />
+                <h2 className="font-['Press_Start_2P',monospace] text-xs sm:text-sm text-amber-300">
+                  VERIFICAÇÃO DE IDADE
+                </h2>
+              </div>
+              {ageSettings.ageChoice !== 'unset' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingStartAction(null);
+                    setIsAgeGateOpen(false);
+                  }}
+                  className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs cursor-pointer"
+                >
+                  Fechar
+                </button>
+              )}
+            </div>
+
+            <p className="text-xs sm:text-sm text-stone-300 leading-relaxed mb-4">
+              Para iniciar o jogo, informe sua faixa etária. Jogadores menores de 18 anos jogam no{' '}
+              <strong className="text-emerald-300">Modo Livre (Princesa Peach)</strong>, com termos sugestivos filtrados e o power-up especial alternativo desativado.
+            </p>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleSelectAgeChoice('under18')}
+                className="w-full px-4 py-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/80 text-white text-left cursor-pointer transition shadow-lg"
+              >
+                <div className="font-['Press_Start_2P',monospace] text-[10px] sm:text-xs text-emerald-100">
+                  MENOR DE 18 ANOS (-18 / LIVRE)
+                </div>
+                <div className="text-[11px] text-emerald-50/90 mt-1">
+                  Substitui pela Princesa Peach, filtra termos inapropriados e desativa o power-up Femboy.
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectAgeChoice('adult18plus')}
+                className="w-full px-4 py-3 rounded-xl bg-amber-700/90 hover:bg-amber-600 border border-amber-400/70 text-white text-left cursor-pointer transition shadow-lg"
+              >
+                <div className="font-['Press_Start_2P',monospace] text-[10px] sm:text-xs text-amber-100">
+                  18 ANOS OU MAIS (18+)
+                </div>
+                <div className="text-[11px] text-amber-50/90 mt-1">
+                  Mantém a versão padrão completa (você ainda pode ativar "Princesa Peach" nas Opções).
+                </div>
               </button>
             </div>
           </div>

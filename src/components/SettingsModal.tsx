@@ -6,6 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale } from '../game/types.ts';
+import type { AgeRatingChoice } from '../game/ageRating.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
 import { SoundEngine, type SnesEchoMode } from '../game/audio.ts';
 import { formatSoundTestDuration, getSoundTestCatalog, stepSoundTestIndex } from '../game/soundTest.ts';
@@ -57,6 +58,10 @@ interface SettingsModalProps {
   onOpenDeveloperPage?: () => void;
   onOpenLegalModal?: () => void;
   onSoundTestPlayed?: () => void;
+  ageChoice?: AgeRatingChoice;
+  replaceFemboyWithPeach?: boolean;
+  onSelectAgeChoice?: (choice: 'under18' | 'adult18plus') => void;
+  onToggleReplaceFemboyWithPeach?: (enabled: boolean) => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -106,6 +111,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onOpenDeveloperPage,
   onOpenLegalModal,
   onSoundTestPlayed,
+  ageChoice = 'unset',
+  replaceFemboyWithPeach = false,
+  onSelectAgeChoice,
+  onToggleReplaceFemboyWithPeach,
 }) => {
   const [authBusy, setAuthBusy] = useState(false);
   const [authErr, setAuthErr] = useState('');
@@ -1228,6 +1237,72 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Classificação Etária (-18 / Princesa Peach & Power-Up Seguro) */}
+          {(onSelectAgeChoice || onToggleReplaceFemboyWithPeach) && (
+            <div className="bg-pink-950/30 border border-pink-500/45 rounded-lg p-3.5 space-y-3">
+              <div className="flex items-start gap-2.5">
+                <ShieldAlert className="w-4 h-4 text-pink-300 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="font-['Press_Start_2P',monospace] text-[10px] text-pink-200">
+                    CLASSIFICAÇÃO ETÁRIA &amp; MODO LIVRE (-18)
+                  </div>
+                  <div className="text-[10px] text-stone-300 mt-1 leading-relaxed">
+                    Quando o modo para menores de 18 anos está ativo, &quot;Princesa Femboy&quot; é substituída por &quot;Princesa Peach&quot;, expressões sugestivas são filtradas e o power-up Femboy fica desativado.
+                  </div>
+                </div>
+              </div>
+
+              {onSelectAgeChoice && (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSelectAgeChoice('under18')}
+                    className={`px-2.5 py-2 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
+                      ageChoice === 'under18'
+                        ? 'bg-emerald-700 border-emerald-400 text-white shadow'
+                        : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                    }`}
+                  >
+                    Menor de 18 anos (-18)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSelectAgeChoice('adult18plus')}
+                    className={`px-2.5 py-2 rounded-lg border text-[11px] font-bold transition cursor-pointer ${
+                      ageChoice === 'adult18plus'
+                        ? 'bg-amber-700 border-amber-400 text-white shadow'
+                        : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                    }`}
+                  >
+                    18 anos ou mais (18+)
+                  </button>
+                </div>
+              )}
+
+              {onToggleReplaceFemboyWithPeach && (
+                <div className="flex items-center justify-between gap-3 pt-1 border-t border-pink-500/20">
+                  <span className="text-[11px] text-pink-100 font-medium">
+                    Substituir &quot;Princesa Femboy&quot; por &quot;Princesa Peach&quot; e desativar power-up Femboy
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onToggleReplaceFemboyWithPeach(!replaceFemboyWithPeach)}
+                    disabled={ageChoice === 'under18'}
+                    className={`px-3 py-1.5 rounded-lg text-[10px] font-['Press_Start_2P',monospace] shrink-0 transition ${
+                      ageChoice === 'under18'
+                        ? 'bg-emerald-800 text-emerald-200 border border-emerald-500/60 cursor-not-allowed'
+                        : replaceFemboyWithPeach
+                        ? 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer'
+                        : 'bg-stone-700 hover:bg-stone-600 text-stone-200 cursor-pointer'
+                    }`}
+                  >
+                    {ageChoice === 'under18' || replaceFemboyWithPeach ? 'ATIVO' : 'DESAT.'}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* LGPD & Marco Civil Privacy Controls */}
           {onOpenLegalModal && (

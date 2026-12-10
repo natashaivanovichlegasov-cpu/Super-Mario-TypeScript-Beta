@@ -5771,6 +5771,10 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
         pw.destPipeDir === 'right'
           ? pw.destPipeDir
           : undefined;
+      const toEntranceId =
+        typeof pw.toEntranceId === 'number' && Number.isFinite(pw.toEntranceId) && pw.toEntranceId >= 1
+          ? Math.max(1, Math.min(32, Math.floor(pw.toEntranceId)))
+          : undefined;
       pipeWarps.push({
         from: {
           x: Math.max(0, Math.min(width * 16 - w, fromObj.x)),
@@ -5787,6 +5791,7 @@ export function parseImportedLevelFile(rawJson: string): LevelData {
         type: warpType,
         ...(entryMode ? { entryMode } : {}),
         ...(destPipeDir ? { destPipeDir } : {}),
+        ...(toEntranceId ? { toEntranceId } : {}),
       });
     }
   }

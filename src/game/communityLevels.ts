@@ -118,6 +118,7 @@ export interface CommunityLevelPayload {
     targetHex?: string;
     entryMode?: 'normal' | 'pipe';
     destPipeDir?: 'up' | 'down' | 'left' | 'right';
+    toEntranceId?: number;
   }[];
   keyholes: { x: number; y: number }[];
   carryables: { kind: CarryableKind; x: number; y: number }[];
@@ -378,6 +379,9 @@ export function levelDataToFirestorePayload(level: LevelData): CommunityLevelPay
       pw.destPipeDir === 'right'
     ) {
       mapped.destPipeDir = pw.destPipeDir;
+    }
+    if (typeof pw.toEntranceId === 'number' && Number.isFinite(pw.toEntranceId) && pw.toEntranceId >= 1) {
+      mapped.toEntranceId = Math.floor(pw.toEntranceId);
     }
     return mapped;
   });
@@ -744,6 +748,13 @@ export function firestoreDocToCommunityLevel(
             rawPw.destPipeDir === 'right'
           ) {
             entry.destPipeDir = rawPw.destPipeDir;
+          }
+          if (
+            typeof rawPw.toEntranceId === 'number' &&
+            Number.isFinite(rawPw.toEntranceId) &&
+            rawPw.toEntranceId >= 1
+          ) {
+            entry.toEntranceId = Math.floor(rawPw.toEntranceId);
           }
           return entry;
         })

@@ -1,0 +1,127 @@
+{
+  "format": "smb-world-single",
+  "version": 1,
+  "design": "smb3",
+  "id": "subworld-8",
+  "number": 8,
+  "worldType": "subworld",
+  "parentWorldId": "world-8",
+  "name": "Submundo 8 · Nebulosa Oculta",
+  "subtitle": "Submundo 8 · Setor Secreto da Estrada Estelar",
+  "playable": true,
+  "boardPalette": "night",
+  "overworldGrid": {
+    "cols": 25,
+    "rows": 20
+  },
+  "introStory": "Sob o manto da Estrada Estelar esconde-se a Nebulosa Oculta! Rotas secretas levam diretamente ao Bastião Astral.",
+  "nodes": [
+    {
+      "id": "sw8-return",
+      "order": 0,
+      "code": "M8",
+      "title": "Voltar ao Mundo 8",
+      "subtitle": "Retornar à Estrada Estelar",
+      "theme": "star_world",
+      "nodeKind": "star_warp",
+      "targetIslandId": "world-8",
+      "targetNodeId": "w8-subworld-portal",
+      "gridX": 4,
+      "gridY": 10,
+      "mapX": 16,
+      "mapY": 50
+    },
+    {
+      "id": "sw8-1-pulsar",
+      "order": 1,
+      "code": "S8-1",
+      "title": "Bosque Astral",
+      "subtitle": "Submundo 8 · Trilha dos Cometas",
+      "theme": "forest",
+      "nodeKind": "stage",
+      "stageKey": "hex:0315",
+      "hexId": "0315",
+      "gridX": 10,
+      "gridY": 13,
+      "mapX": 40,
+      "mapY": 65
+    },
+    {
+      "id": "sw8-2-abismo",
+      "order": 2,
+      "code": "S8-2",
+      "title": "Mar Cósmico",
+      "subtitle": "Correntes abissais sob luz estelar",
+      "theme": "underwater",
+      "nodeKind": "stage",
+      "stageKey": "hex:031C",
+      "hexId": "031C",
+      "gridX": 16,
+      "gridY": 7,
+      "unlocksAfterNodeId": "sw8-1-pulsar",
+      "mapX": 64,
+      "mapY": 35
+    },
+    {
+      "id": "sw8-3-bastiao",
+      "order": 3,
+      "code": "S8-C",
+      "title": "Bastião da Nebulosa",
+      "subtitle": "Subchefe: Espectro Sideral",
+      "bossName": "Espectro Sideral",
+      "theme": "castle",
+      "nodeKind": "castle",
+      "stageKey": "hex:034B",
+      "hexId": "034B",
+      "gridX": 21,
+      "gridY": 11,
+      "isCastle": true,
+      "unlocksAfterNodeId": "sw8-2-abismo",
+      "mapX": 84,
+      "mapY": 55
+    }
+  ],
+  "paths": [
+    {
+      "fromId": "sw8-return",
+      "toId": "sw8-1-pulsar",
+      "fromOrder": 0,
+      "toOrder": 1,
+      "p0": [16, 50],
+      "c1": [40, 50],
+      "c2": [40, 50],
+      "p1": [40, 65],
+      "waypoints": [[16, 50], [40, 50], [40, 65]],
+      "lineStyle": "orthogonal"
+    },
+    {
+      "fromId": "sw8-1-pulsar",
+      "toId": "sw8-2-abismo",
+      "fromOrder": 1,
+      "toOrder": 2,
+      "p0": [40, 65],
+      "c1": [40, 35],
+      "c2": [40, 35],
+      "p1": [64, 35],
+      "waypoints": [[40, 65], [40, 35], [64, 35]],
+      "lineStyle": "orthogonal"
+    },
+    {
+      "fromId": "sw8-2-abismo",
+      "toId": "sw8-3-bastiao",
+      "fromOrder": 2,
+      "toOrder": 3,
+      "p0": [64, 35],
+      "c1": [84, 35],
+      "c2": [84, 35],
+      "p1": [84, 55],
+      "waypoints": [[64, 35], [84, 35], [84, 55]],
+      "lineStyle": "orthogonal"
+    }
+  ],
+  "decorations": [
+    { "id": "sw8-rock-1", "kind": "rock", "gridX": 7, "gridY": 6, "x": 28, "y": 30 },
+    { "id": "sw8-water-1", "kind": "water", "gridX": 15, "gridY": 13, "width": 12, "height": 10, "x": 60, "y": 65 },
+    { "id": "sw8-fort-1", "kind": "castle_fort", "gridX": 21, "gridY": 5, "x": 84, "y": 25 }
+  ]
+}

@@ -34,6 +34,7 @@ import {
   CarryableKind,
   CarryableObject,
   KeyholeEntity,
+  SecondaryEntrance,
   StageEntryContext,
   MESSAGE_BLOCK_MAX_LEN,
 } from './types.ts';
@@ -67,6 +68,12 @@ import {
   normalizeHexLevelCode,
   applyStageEntryConditionsToLevel,
   sanitizeMessageBlockText,
+  placeWarpPipeInLevel,
+  placeKeyCavePipeInLevel,
+  placeSurfaceExitPipeInLevel,
+  placeGhostDoorInLevel,
+  placeSecondaryEntranceInLevel,
+  placeMidwayCheckpointInLevel,
 } from './levels.ts';
 import {
   createSmwWikiWorldStage,
@@ -82,6 +89,13 @@ import {
   AchievementProgressView,
   AchievementUnlockEvent,
 } from './achievements.ts';
+import {
+  getPrincessSpeakerLabel,
+  isFamilySafeModeEnabled,
+  sanitizeItemContentForAgeRating,
+  sanitizeItemTypeForAgeRating,
+  sanitizeMarioPowerForAgeRating,
+} from './ageRating.ts';
 
 export class GameEngine {
   // Screen Dimensions (NES native 256x240)
@@ -179,6 +193,7 @@ export class GameEngine {
     returnPos?: Point;
     entryMode?: 'normal' | 'pipe';
     destPipeDir?: 'up' | 'down' | 'left' | 'right';
+    toEntranceId?: number;
   } | null = null;
   public warpDir: 'down' | 'right' | 'left' | 'door' = 'down';
   public pipeExitDir: 'up' | 'down' | 'right' | 'left' = 'up';
@@ -214,6 +229,12 @@ export class GameEngine {
     'leaf',
     'femboy',
   ];
+
+  private getActiveBonusFaces(): readonly BonusBlockFace[] {
+    return this.isFamilySafeMode
+      ? GameEngine.BONUS_BLOCK_FACES.filter(f => f !== 'femboy')
+      : GameEngine.BONUS_BLOCK_FACES;
+  }
   public onSmwGoalWalletChanged?: (wallet: number) => void;
   // R1.16.13U.4: Carteira de Power-UPs (SMW Reserve Item Box)
   public reservePowerUp: ReservePowerItem | null = null;
@@ -443,9 +464,14 @@ export class GameEngine {
   public onAchievementUnlocked?: (event: AchievementUnlockEvent) => void;
   public onAchievementsChanged?: (views: AchievementProgressView[]) => void;
 
-  // Sonic-style Debug Mode & Item Placement Cursor
+  // Age rating / family-safe filter (<18 replaces "Princesa Femboy" with "Princesa Peach" and disables femboy power-up)
+  public isFamilySafeMode: boolean = isFamilySafeModeEnabled();
+
+  // Sonic-style Debug Mode & Item Placement Cursor (R1.08.H1.02: all editor items supported)
   public static readonly DEBUG_PLACEABLES: readonly DebugPlaceableSpec[] = [
+    // Items & Collectibles
     { id: 'coin', label: 'MOEDA', category: 'item' },
+    { id: 'w_coin', label: 'MOEDA W GIGANTE', category: 'item' },
     { id: 'mushroom', label: 'COGUMELO', category: 'item' },
     { id: 'fireflower', label: 'FLOR DE FOGO', category: 'item' },
     { id: 'leaf', label: 'FOLHA TANOOKI', category: 'item' },
@@ -453,23 +479,93 @@ export class GameEngine {
     { id: 'femboy', label: 'LAÇO FEMBOY', category: 'item' },
     { id: 'star', label: 'ESTRELA', category: 'item' },
     { id: '1up', label: '1-UP', category: 'item' },
+    { id: 'yoshi', label: 'YOSHI', category: 'item' },
+    { id: 'key', label: 'CHAVE SMW', category: 'item' },
+    { id: 'keyhole', label: 'BURACO CHAVE', category: 'item' },
+    { id: 'p_switch_blue', label: 'BOTÃO AZUL', category: 'item' },
+    { id: 'p_switch_cyan', label: 'BOTÃO CIANO', category: 'item' },
+
+    // Question & Special Blocks
     { id: 'question_coin', label: 'BLOCO ? MOEDA', category: 'tile' },
+    { id: 'question_mushroom', label: 'BLOCO ? COGUMELO', category: 'tile' },
+    { id: 'question_fireflower', label: 'BLOCO ? FLOR FOGO', category: 'tile' },
+    { id: 'question_leaf', label: 'BLOCO ? FOLHA', category: 'tile' },
+    { id: 'question_feather', label: 'BLOCO ? PENA', category: 'tile' },
+    { id: 'question_star', label: 'BLOCO ? ESTRELA', category: 'tile' },
+    { id: 'question_1up', label: 'BLOCO ? 1-UP', category: 'tile' },
+    { id: 'question_empty', label: 'BLOCO ? VAZIO', category: 'tile' },
+    { id: 'bonus_block', label: 'BLOCO BÔNUS SMW', category: 'tile' },
     { id: 'exclam_yellow', label: 'BLOCO [!] SMW', category: 'tile' },
     { id: 'exclam_green', label: 'BLOCO [!] VERDE', category: 'tile' },
     { id: 'exclam_red', label: 'BLOCO [!] VERMELHO', category: 'tile' },
     { id: 'exclam_pink', label: 'BLOCO [!] ROSA', category: 'tile' },
     { id: 'exclam_blue', label: 'BLOCO [!] AZUL', category: 'tile' },
+
+    // Terrain, Bricks & Biome Tiles
     { id: 'brick', label: 'TIJOLO', category: 'tile' },
     { id: 'turn_block', label: 'BLOCO GIRATÓRIO', category: 'tile' },
     { id: 'message_block', label: 'CAIXA MENSAGEM', category: 'tile' },
+    { id: 'note_block', label: 'BLOCO NOTA MUSICAL', category: 'tile' },
     { id: 'hard_block', label: 'BLOCO DURO', category: 'tile' },
+    { id: 'ground', label: 'CHÃO OVERWORLD', category: 'tile' },
+    { id: 'grass_ground', label: 'CHÃO GRAMADO', category: 'tile' },
+    { id: 'dirt', label: 'TERRA SUBSOLO', category: 'tile' },
+    { id: 'sand_ground', label: 'AREIA DESERTO', category: 'tile' },
+    { id: 'sandstone_brick', label: 'TIJOLO ARENITO', category: 'tile' },
+    { id: 'snow_ground', label: 'CHÃO NEVE', category: 'tile' },
+    { id: 'ice_block', label: 'BLOCO GELO', category: 'tile' },
+    { id: 'wood_plank', label: 'MADEIRA', category: 'tile' },
+    { id: 'moss_stone', label: 'PEDRA MUSGO', category: 'tile' },
+    { id: 'cloud_block', label: 'BLOCO NUVEM', category: 'tile' },
+    { id: 'obsidian_brick', label: 'OBSIDIANA', category: 'tile' },
+    { id: 'underground_ground', label: 'CHÃO CAVERNA', category: 'tile' },
+    { id: 'underground_brick', label: 'TIJOLO CAVERNA', category: 'tile' },
+    { id: 'sea_ground', label: 'FUNDO MARINHO', category: 'tile' },
+    { id: 'coral', label: 'CORAL MARINHO', category: 'tile' },
+    { id: 'castle_stone', label: 'PEDRA CASTELO', category: 'tile' },
+    { id: 'castle_crenel', label: 'AMEIA CASTELO', category: 'tile' },
+    { id: 'castle_window', label: 'JANELA CASTELO', category: 'tile' },
+    { id: 'bridge', label: 'PONTE CASTELO', category: 'tile' },
+    { id: 'lava', label: 'LAVA', category: 'tile' },
+    { id: 'ghost_floor', label: 'CHÃO MANSÃO', category: 'tile' },
+    { id: 'ghost_brick', label: 'TIJOLO MANSÃO', category: 'tile' },
+
+    // Horizontal Pipe Segments & Floating Platforms
+    { id: 'pipe_horiz_top', label: 'CANO HORIZ ESQ TOPO', category: 'tile' },
+    { id: 'pipe_horiz_bottom', label: 'CANO HORIZ ESQ BASE', category: 'tile' },
+    { id: 'pipe_horiz_right_top', label: 'CANO HORIZ DIR TOPO', category: 'tile' },
+    { id: 'pipe_horiz_right_bottom', label: 'CANO HORIZ DIR BASE', category: 'tile' },
+    { id: 'floating_plat_horiz', label: 'PLATAFORMA HORIZ', category: 'special' },
+    { id: 'floating_plat_vert', label: 'PLATAFORMA VERT', category: 'special' },
+    { id: 'floating_plat_bob', label: 'PLATAFORMA FLUT.', category: 'special' },
+
+    // Vertical Pipes, Warp Pipes & Doors
+    { id: 'pipe_2', label: 'CANO 2 BLOCOS', category: 'special' },
+    { id: 'pipe_3', label: 'CANO 3 BLOCOS', category: 'special' },
+    { id: 'pipe_4_piranha', label: 'CANO C/ PIRANHA', category: 'special' },
+    { id: 'pipe_warp_down', label: 'CANO WARP BAIXO', category: 'special' },
+    { id: 'pipe_warp_right', label: 'CANO WARP DIREITA', category: 'special' },
+    { id: 'pipe_warp_left', label: 'CANO WARP ESQUERDA', category: 'special' },
+    { id: 'pipe_key_cave', label: 'CANO CAVERNA CHAVE', category: 'special' },
+    { id: 'pipe_surface_exit', label: 'CANO SAÍDA SUPERF.', category: 'special' },
+    { id: 'ghost_door_outside', label: 'PORTA SAÍDA MANSÃO', category: 'special' },
+    { id: 'ghost_door_map', label: 'PORTA SUBMUNDO', category: 'special' },
+
+    // All 40 Enemies
     { id: 'goomba', label: 'GOOMBA', category: 'enemy' },
     { id: 'koopa', label: 'KOOPA VERDE', category: 'enemy' },
     { id: 'red_koopa', label: 'KOOPA VERMELHO', category: 'enemy' },
     { id: 'paratroopa', label: 'PARATROOPA', category: 'enemy' },
     { id: 'hammer_bro', label: 'HAMMER BRO', category: 'enemy' },
+    { id: 'piranha', label: 'PLANTA PIRANHA', category: 'enemy' },
+    { id: 'cheep_cheep', label: 'CHEEP-CHEEP', category: 'enemy' },
+    { id: 'fast_cheep', label: 'CHEEP RÁPIDO', category: 'enemy' },
+    { id: 'blooper', label: 'BLOOPER', category: 'enemy' },
+    { id: 'bullet_bill', label: 'BULLET BILL', category: 'enemy' },
+    { id: 'lava_bubble', label: 'BOLA DE LAVA', category: 'enemy' },
     { id: 'boo', label: 'FANTASMA BOO', category: 'enemy' },
     { id: 'dry_bones', label: 'DRY BONES', category: 'enemy' },
+    { id: 'bowser', label: 'BOWSER (REI KOOPA)', category: 'enemy' },
     { id: 'spiny', label: 'SPINY (ESPINHOSO)', category: 'enemy' },
     { id: 'buzzy_beetle', label: 'BUZZY BEETLE', category: 'enemy' },
     { id: 'monty_mole', label: 'MONTY MOLE', category: 'enemy' },
@@ -496,11 +592,19 @@ export class GameEngine {
     { id: 'sumo_bro', label: 'SUMO BRO', category: 'enemy' },
     { id: 'urchin', label: 'URCHIN (MARINHO)', category: 'enemy' },
     { id: 'bowser_jr', label: 'BOWSER JR. (CHEFE)', category: 'enemy' },
-    { id: 'yoshi', label: 'YOSHI', category: 'item' },
-    { id: 'key', label: 'CHAVE SMW', category: 'item' },
-    { id: 'keyhole', label: 'BURACO CHAVE', category: 'item' },
-    { id: 'p_switch_blue', label: 'BOTÃO AZUL', category: 'item' },
-    { id: 'p_switch_cyan', label: 'BOTÃO CIANO', category: 'item' },
+
+    // Special Goals, Entrances & Switches
+    { id: 'mario_start', label: 'INÍCIO DO MARIO', category: 'special' },
+    { id: 'secondary_entrance', label: 'ENTRADA SECUNDÁRIA', category: 'special' },
+    { id: 'checkpoint', label: 'CHECKPOINT SMW', category: 'special' },
+    { id: 'flagpole_goal', label: 'BANDEIRA + CASTELO', category: 'special' },
+    { id: 'axe', label: 'MACHADO CASTELO', category: 'special' },
+    { id: 'yellow_switch', label: 'SWITCH AMARELO', category: 'special' },
+    { id: 'green_switch', label: 'SWITCH VERDE', category: 'special' },
+    { id: 'red_switch', label: 'SWITCH VERMELHO', category: 'special' },
+    { id: 'pink_switch', label: 'SWITCH ROSA', category: 'special' },
+    { id: 'blue_switch', label: 'SWITCH AZUL', category: 'special' },
+    { id: 'erase', label: 'BORRACHA (APAGAR)', category: 'special' },
   ];
   public isDebugMode: boolean = false;
   public isDebugPlacementActive: boolean = false;
@@ -752,6 +856,15 @@ export class GameEngine {
       this.usedPSwitchKindsBeforeDeath.clear();
     } else if (isRespawn) {
       this.usedPSwitchKindsBeforeDeath.delete('p_switch_cyan');
+    }
+    if (this.isFamilySafeMode) {
+      this.marioPower = sanitizeMarioPowerForAgeRating(this.marioPower, true);
+      if (this.marioTransitionFrom === 'femboy') {
+        this.marioTransitionFrom = 'cape';
+      }
+      if (this.reservePowerUp === 'femboy') {
+        this.reservePowerUp = 'feather';
+      }
     }
     this.stats.reservePowerUp = this.reservePowerUp;
     this.bossFireballs = [];
@@ -1702,12 +1815,13 @@ export class GameEngine {
         return;
       }
 
+      const activeFaces = this.getActiveBonusFaces();
       for (const b of this.bonusStageBlocks) {
         if (!b.resolved) {
           b.timer++;
           if (b.timer >= 20) {
             b.timer = 0;
-            b.faceIndex = (b.faceIndex + 1) % GameEngine.BONUS_BLOCK_FACES.length;
+            b.faceIndex = (b.faceIndex + 1) % activeFaces.length;
           }
         }
       }
@@ -3367,7 +3481,7 @@ export class GameEngine {
       case 'red':
         return 'fireflower';
       case 'pink':
-        return 'femboy';
+        return this.isFamilySafeMode ? 'feather' : 'femboy';
       case 'blue':
         return 'leaf';
       case 'yellow':
@@ -3411,7 +3525,10 @@ export class GameEngine {
       yellow: { title: 'SWITCH AMARELO!', detail: 'BLOCOS [!] LIBERADOS!' },
       green: { title: 'SWITCH VERDE!', detail: 'BLOCOS [!] PENA LIBERADOS!' },
       red: { title: 'SWITCH VERMELHO!', detail: 'BLOCOS [!] FOGO LIBERADOS!' },
-      pink: { title: 'SWITCH ROSA!', detail: 'BLOCOS [!] FEMBOY LIBERADOS!' },
+      pink: {
+        title: 'SWITCH ROSA!',
+        detail: this.isFamilySafeMode ? 'BLOCOS [!] PENA ROSA LIBERADOS!' : 'BLOCOS [!] FEMBOY LIBERADOS!',
+      },
       blue: { title: 'SWITCH AZUL!', detail: 'BLOCOS [!] TANOOKI LIBERADOS!' },
     };
 
@@ -3500,20 +3617,21 @@ export class GameEngine {
         emergeY: y - 24,
       });
     } else if (content === 'femboy') {
+      const safeType = sanitizeItemTypeForAgeRating('femboy', this.isFamilySafeMode);
       this.sound.playPowerUpAppear();
       this.items.push({
         id: this.nextEntityId++,
-        type: 'femboy',
+        type: safeType,
         x,
-        y,
-        vx: 1.15,
-        vy: 0,
+        y: safeType === 'feather' ? y - 8 : y,
+        vx: safeType === 'feather' ? 0 : 1.15,
+        vy: safeType === 'feather' ? -2.0 : 0,
         width: 16,
         height: 16,
         grounded: false,
         collected: false,
         emerging: true,
-        emergeY: y - 16,
+        emergeY: safeType === 'feather' ? y - 24 : y - 16,
       });
     } else if (content === 'fireflower') {
       // Explicit Fire Flower block: emerges and remains stationary on the block
@@ -5080,7 +5198,7 @@ export class GameEngine {
   private awardExtraLife(x: number, y: number) {
     this.awardLives(1);
     this.sound.play1Up();
-    const isFemboy = this.marioPower === 'femboy';
+    const isFemboy = !this.isFamilySafeMode && this.marioPower === 'femboy';
     const message = isFemboy ? 'Cumming' : 'Life UP';
     this.particleSystem.emitScoreText(message, x - 8, y - 10, {
       maxLife: 45,
@@ -5845,7 +5963,7 @@ export class GameEngine {
       case 'cape':
         return 'feather';
       case 'femboy':
-        return 'femboy';
+        return this.isFamilySafeMode ? 'feather' : 'femboy';
       default:
         return null;
     }
@@ -5898,11 +6016,13 @@ export class GameEngine {
   }
 
   private transitionMarioPower(targetPower: MarioPower, itemX: number, itemY: number, label: string) {
+    const safeTarget = sanitizeMarioPowerForAgeRating(targetPower, this.isFamilySafeMode);
+    const safeLabel = this.isFamilySafeMode && targetPower === 'femboy' ? 'PENA!' : label;
     this.sound.playPowerUpEat();
     const prevPower = this.marioPower;
 
     // Super Mushroom never downgrades an already powered-up Big/Fire/Suit Mario (R0.15.6J.3 + R1.16.13U.4)
-    if (targetPower === 'super' && prevPower !== 'small') {
+    if (safeTarget === 'super' && prevPower !== 'small') {
       if (!this.reservePowerUp) {
         this.reservePowerUp = 'mushroom';
         this.stats.reservePowerUp = 'mushroom';
@@ -5914,8 +6034,8 @@ export class GameEngine {
 
     // R1.16.13U.4: Store displaced or duplicate power-up in the SMW Reserve Box
     if (prevPower !== 'small') {
-      if (prevPower === targetPower) {
-        const dupReserve = this.powerToReserveItem(targetPower);
+      if (prevPower === safeTarget) {
+        const dupReserve = this.powerToReserveItem(safeTarget);
         if (dupReserve) {
           this.reservePowerUp = dupReserve;
           this.stats.reservePowerUp = dupReserve;
@@ -5930,9 +6050,9 @@ export class GameEngine {
     }
 
     this.marioTransitionFrom = prevPower;
-    this.marioPower = targetPower;
+    this.marioPower = safeTarget;
 
-    if (prevPower === 'small' && targetPower !== 'small') {
+    if (prevPower === 'small' && safeTarget !== 'small') {
       // Shift up 16px so feet remain anchored on ground, while protecting against tight ceiling clipping
       const targetY = this.marioY - 16;
       const headTiles = this.getTilesIntersecting({ x: this.marioX + 1, y: targetY, width: 14, height: 14 }).filter(t =>
@@ -5957,13 +6077,13 @@ export class GameEngine {
       }
       this.marioTransitionKind = 'grow';
       this.marioGrowthTimer = 36;
-    } else if (prevPower !== targetPower) {
+    } else if (prevPower !== safeTarget) {
       // Already Big -> switching/upgrading suit (e.g. Super -> Fire Flower) flashes palette without shrinking
       this.marioTransitionKind = 'power_flash';
       this.marioGrowthTimer = 28;
     }
 
-    this.addScore(1000, itemX, itemY, label);
+    this.addScore(1000, itemX, itemY, safeLabel);
     this.spawnPowerUpSparkles(this.marioX, this.marioY);
     this.onMultiplayerSyncNeeded?.();
   }
@@ -6008,13 +6128,21 @@ export class GameEngine {
   }
 
   private collectItem(item: Item) {
-    this.spawnItemCollectParticles(item.x, item.y, item.type);
+    this.spawnItemCollectParticles(
+      item.x,
+      item.y,
+      sanitizeItemTypeForAgeRating(item.type, this.isFamilySafeMode)
+    );
     if (item.type === 'leaf') {
       this.transitionMarioPower('tanooki', item.x, item.y, 'TANOOKI!');
     } else if (item.type === 'feather') {
       this.transitionMarioPower('cape', item.x, item.y, 'PENA!');
     } else if (item.type === 'femboy') {
-      this.transitionMarioPower('femboy', item.x, item.y, 'FEMBOY!');
+      if (this.isFamilySafeMode) {
+        this.transitionMarioPower('cape', item.x, item.y, 'PENA!');
+      } else {
+        this.transitionMarioPower('femboy', item.x, item.y, 'FEMBOY!');
+      }
     } else if (item.type === 'mushroom') {
       this.transitionMarioPower('super', item.x, item.y, 'SUPER!');
     } else if (item.type === 'fireflower') {
@@ -6674,13 +6802,14 @@ export class GameEngine {
       this.sound.playPowerUpEat();
       this.sound.playMusic('starman');
     } else {
+      const safePower = sanitizeMarioPowerForAgeRating(power, this.isFamilySafeMode);
       const prevPower = this.marioPower;
       this.marioTransitionFrom = prevPower;
-      this.marioPower = power;
-      if (prevPower === 'small' && power !== 'small') {
+      this.marioPower = safePower;
+      if (prevPower === 'small' && safePower !== 'small') {
         this.marioY -= 16;
         this.marioTransitionKind = 'grow';
-      } else if (prevPower !== 'small' && power === 'small') {
+      } else if (prevPower !== 'small' && safePower === 'small') {
         this.marioY += 16;
         this.marioTransitionKind = 'shrink';
       } else {
@@ -6823,12 +6952,69 @@ export class GameEngine {
     return true;
   }
 
+  public setFamilySafeMode(enabled: boolean): void {
+    this.isFamilySafeMode = Boolean(enabled);
+    if (this.isFamilySafeMode) {
+      if (this.marioPower === 'femboy') {
+        this.marioPower = 'cape';
+      }
+      if (this.marioTransitionFrom === 'femboy') {
+        this.marioTransitionFrom = 'cape';
+      }
+      if (this.reservePowerUp === 'femboy') {
+        this.reservePowerUp = 'feather';
+        this.stats.reservePowerUp = 'feather';
+      }
+      for (const item of this.items) {
+        if (item.type === 'femboy') {
+          item.type = 'feather';
+        }
+      }
+      const list = this.getAvailableDebugPlaceables();
+      const curr = GameEngine.DEBUG_PLACEABLES[this.debugPlaceIndex];
+      if (!curr || (curr.id === 'femboy' && list.length > 0)) {
+        const featherIdx = GameEngine.DEBUG_PLACEABLES.findIndex(p => p.id === 'feather');
+        this.debugPlaceIndex = featherIdx >= 0 ? featherIdx : 0;
+      }
+    }
+  }
+
+  public getAvailableDebugPlaceables(): DebugPlaceableSpec[] {
+    if (!this.isFamilySafeMode) {
+      return GameEngine.DEBUG_PLACEABLES.map(spec => ({ ...spec }));
+    }
+    return GameEngine.DEBUG_PLACEABLES
+      .filter(spec => spec.id !== 'femboy')
+      .map(spec =>
+        spec.id === 'exclam_pink'
+          ? { ...spec, label: 'BLOCO [!] ROSA (PENA)' }
+          : { ...spec }
+      );
+  }
+
   // --- SONIC-STYLE DEBUG MODE & ITEM PLACEMENT ---
   public getCurrentDebugPlaceable(): DebugPlaceableSpec {
-    const idx =
-      ((this.debugPlaceIndex % GameEngine.DEBUG_PLACEABLES.length) + GameEngine.DEBUG_PLACEABLES.length) %
-      GameEngine.DEBUG_PLACEABLES.length;
-    return GameEngine.DEBUG_PLACEABLES[idx];
+    const rawTotal = GameEngine.DEBUG_PLACEABLES.length;
+    const idx = ((this.debugPlaceIndex % rawTotal) + rawTotal) % rawTotal;
+    const raw = GameEngine.DEBUG_PLACEABLES[idx];
+    if (this.isFamilySafeMode && raw.id === 'femboy') {
+      const fallback = this.getAvailableDebugPlaceables().find(p => p.id === 'feather');
+      if (fallback) return fallback;
+    }
+    if (this.isFamilySafeMode && raw.id === 'exclam_pink') {
+      return { ...raw, label: 'BLOCO [!] ROSA (PENA)' };
+    }
+    return raw;
+  }
+
+  public setDebugPlaceableById(id: DebugPlaceableId): DebugPlaceableSpec {
+    const safeId = this.isFamilySafeMode && id === 'femboy' ? 'feather' : id;
+    const foundIdx = GameEngine.DEBUG_PLACEABLES.findIndex(p => p.id === safeId);
+    if (foundIdx >= 0) {
+      this.debugPlaceIndex = foundIdx;
+      this.sound.playDebugCycle();
+    }
+    return this.getCurrentDebugPlaceable();
   }
 
   public isDebugLockedAtStageEnd(): boolean {
@@ -6939,8 +7125,17 @@ export class GameEngine {
     if (!this.isDebugMode || this.isDebugLockedAtStageEnd()) {
       return this.getCurrentDebugPlaceable();
     }
-    const total = GameEngine.DEBUG_PLACEABLES.length;
-    this.debugPlaceIndex = (this.debugPlaceIndex + delta + total) % total;
+    const available = this.getAvailableDebugPlaceables();
+    const current = this.getCurrentDebugPlaceable();
+    const currAvailIdx = Math.max(
+      0,
+      available.findIndex(p => p.id === current.id)
+    );
+    const nextAvail = available[(currAvailIdx + delta + available.length) % available.length];
+    const nextRawIdx = GameEngine.DEBUG_PLACEABLES.findIndex(p => p.id === nextAvail.id);
+    if (nextRawIdx >= 0) {
+      this.debugPlaceIndex = nextRawIdx;
+    }
     this.sound.playDebugCycle();
     return this.getCurrentDebugPlaceable();
   }
@@ -7007,12 +7202,15 @@ export class GameEngine {
   public placeDebugItemAt(worldX?: number, worldY?: number): boolean {
     if (!this.isDebugMode || this.enforceStageEndDebugLock(true)) return false;
     const spec = this.getCurrentDebugPlaceable();
-    const maxPxX = Math.max(0, this.level.width * GameEngine.TILE_SIZE - 16);
+    const T = GameEngine.TILE_SIZE;
+    const maxPxX = Math.max(0, this.level.width * T - T);
     const px = Math.max(0, Math.min(maxPxX, Math.round(worldX ?? this.marioX)));
-    const py = Math.max(16, Math.min(GameEngine.NES_HEIGHT - 16, Math.round(worldY ?? this.marioY)));
+    const py = Math.max(16, Math.min(GameEngine.NES_HEIGHT - T, Math.round(worldY ?? this.marioY)));
+    const tx = Math.max(0, Math.min(this.level.width - 1, Math.floor((px + 8) / T)));
+    const ty = Math.max(0, Math.min(this.level.height - 1, Math.floor((py + 8) / T)));
 
     // R1.16.QO.4: Bloqueia inserção de objetos no modo debug em cima ou a até 3 blocos do final da fase
-    if (this.isDebugPlacementBlockedAt(px)) {
+    if (spec.id !== 'erase' && this.isDebugPlacementBlockedAt(px)) {
       this.sound.playBump();
       this.particleSystem.emitScoreText('PERTO DO FINAL!', Math.max(8, px - 24), Math.max(20, py - 14), {
         maxLife: 40,
@@ -7020,6 +7218,57 @@ export class GameEngine {
         color: '#ff6868',
       });
       return false;
+    }
+
+    if (spec.id === 'erase') {
+      if (this.level.tiles[ty]) {
+        this.level.tiles[ty][tx] = null;
+      }
+      const cellMinX = tx * T;
+      const cellMaxX = cellMinX + T;
+      const cellMinY = ty * T;
+      const cellMaxY = cellMinY + T;
+      for (const it of this.items) {
+        if (it.x + it.width > cellMinX && it.x < cellMaxX && it.y + it.height > cellMinY && it.y < cellMaxY) {
+          it.collected = true;
+        }
+      }
+      this.items = this.items.filter(it => !it.collected);
+      for (const en of this.enemies) {
+        if (en.x + en.width > cellMinX - 4 && en.x < cellMaxX + 4 && en.y + en.height > cellMinY - 4 && en.y < cellMaxY + 4) {
+          en.alive = false;
+        }
+      }
+      this.enemies = this.enemies.filter(en => en.alive);
+      this.floatingPlatforms = this.floatingPlatforms.filter(
+        fp => !(cellMaxX > fp.x && cellMinX < fp.x + fp.width && cellMaxY > fp.y && cellMinY < fp.y + fp.height)
+      );
+      if (this.level.floatingPlatforms) {
+        this.level.floatingPlatforms = this.level.floatingPlatforms.filter(
+          fp => !(cellMaxX > fp.x && cellMinX < fp.x + fp.width && cellMaxY > fp.y && cellMinY < fp.y + 16)
+        );
+      }
+      this.yoshis = this.yoshis.filter(
+        y => !(cellMaxX > y.x && cellMinX < y.x + y.width && cellMaxY > y.y && cellMinY < y.y + y.height)
+      );
+      this.carryables = this.carryables.filter(
+        c => !(cellMaxX > c.x && cellMinX < c.x + c.width && cellMaxY > c.y && cellMinY < c.y + c.height)
+      );
+      this.keyholes = this.keyholes.filter(
+        k => !(cellMaxX > k.x && cellMinX < k.x + k.width && cellMaxY > k.y && cellMinY < k.y + k.height)
+      );
+      if (this.level.checkpoints) {
+        this.level.checkpoints = this.level.checkpoints.filter(
+          cp => !(cellMaxX > cp.x - 4 && cellMinX < cp.x + 20 && cellMaxY > cp.respawnPos.y - 16 && cellMinY < cp.respawnPos.y + 16)
+        );
+      }
+      if (this.level.secondaryEntrances) {
+        this.level.secondaryEntrances = this.level.secondaryEntrances.filter(
+          se => !(cellMaxX > se.x && cellMinX < se.x + 16 && cellMaxY > se.y && cellMinY < se.y + 16)
+        );
+      }
+      this.sound.playBump();
+      return true;
     }
 
     // R1.16.1RZ.4: Yoshi cannot be inserted or spawned inside castle stages
@@ -7063,8 +7312,35 @@ export class GameEngine {
       return true;
     }
 
+    if (spec.id === 'w_coin') {
+      const wx = tx * T - 2;
+      const wy = ty * T - 2;
+      const nextIdx = this.wCoinsTotal;
+      this.wCoinsTotal++;
+      this.stats.wCoinsTotal = this.wCoinsTotal;
+      this.items.push({
+        id: this.nextEntityId++,
+        type: 'w_coin',
+        x: wx,
+        y: wy,
+        vx: 0,
+        vy: 0,
+        width: 20,
+        height: 26,
+        grounded: false,
+        collected: false,
+        emerging: false,
+        emergeY: wy,
+        wCoinIndex: nextIdx,
+      });
+      this.sound.playPowerUpAppear();
+      this.spawnPowerUpSparkles(wx + 2, wy + 4);
+      return true;
+    }
+
     if (spec.category === 'item') {
-      const itemType = spec.id as Item['type'];
+      const rawType = spec.id as Item['type'];
+      const itemType = sanitizeItemTypeForAgeRating(rawType, this.isFamilySafeMode);
       const dir = this.marioFacing === 'left' ? -1 : 1;
       const vx =
         itemType === 'mushroom' || itemType === '1up' || itemType === 'star'
@@ -7094,94 +7370,329 @@ export class GameEngine {
       return true;
     }
 
-    if (spec.category === 'tile') {
-      const tx = Math.max(0, Math.min(this.level.width - 1, Math.floor((px + 8) / GameEngine.TILE_SIZE)));
-      const ty = Math.max(0, Math.min(this.level.height - 1, Math.floor((py + 8) / GameEngine.TILE_SIZE)));
-      if (!this.level.tiles[ty]) return false;
-
-      let newTile: BlockTile;
-      if (spec.id === 'question_coin') {
-        newTile = { type: 'question', content: 'coin', bumpOffset: 0, bumpVel: 0, coinsLeft: 1 };
-      } else if (spec.id === 'exclam_yellow') {
-        newTile = { type: 'exclam_yellow', content: 'mushroom', bumpOffset: 0, bumpVel: 0 };
-      } else if (spec.id === 'exclam_green') {
-        newTile = { type: 'exclam_green', content: 'feather', bumpOffset: 0, bumpVel: 0 };
-      } else if (spec.id === 'exclam_red') {
-        newTile = { type: 'exclam_red', content: 'fireflower', bumpOffset: 0, bumpVel: 0 };
-      } else if (spec.id === 'exclam_pink') {
-        newTile = { type: 'exclam_pink', content: 'femboy', bumpOffset: 0, bumpVel: 0 };
-      } else if (spec.id === 'exclam_blue') {
-        newTile = { type: 'exclam_blue', content: 'leaf', bumpOffset: 0, bumpVel: 0 };
-      } else if (spec.id === 'brick') {
-        newTile = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      } else if (spec.id === 'turn_block') {
-        newTile = { type: 'turn_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      } else if (spec.id === 'message_block') {
-        newTile = {
-          type: 'message_block',
-          content: 'none',
-          bumpOffset: 0,
-          bumpVel: 0,
-          message: 'CAIXA DE MENSAGENS SMW! EDITE NO MODO EDITOR (ATE 127 CARACTERES).',
-        };
-      } else {
-        newTile = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
-      }
-      this.level.tiles[ty][tx] = newTile;
+    if (
+      spec.id === 'floating_plat_horiz' ||
+      spec.id === 'floating_plat_vert' ||
+      spec.id === 'floating_plat_bob'
+    ) {
+      const axis: 'horizontal' | 'vertical' | 'bob' =
+        spec.id === 'floating_plat_horiz'
+          ? 'horizontal'
+          : spec.id === 'floating_plat_vert'
+          ? 'vertical'
+          : 'bob';
+      const range = axis === 'bob' ? 12 : 48;
+      const platX = Math.max(0, Math.min((this.level.width - 3) * T, px));
+      const platY = Math.max(24, Math.min(GameEngine.NES_HEIGHT - 24, py));
+      this.level.floatingPlatforms = [
+        ...(this.level.floatingPlatforms ?? []),
+        { x: platX, y: platY, width: 48, axis, range, speed: 0.035 },
+      ];
+      this.floatingPlatforms.push({
+        id: this.nextEntityId++,
+        originX: platX,
+        originY: platY,
+        x: platX,
+        y: platY,
+        prevX: platX,
+        prevY: platY,
+        dx: 0,
+        dy: 0,
+        width: 48,
+        height: 10,
+        axis,
+        range,
+        speed: 0.035,
+        timer: 0,
+      });
       this.sound.playBump();
-      this.spawnCoinParticles(tx * GameEngine.TILE_SIZE, ty * GameEngine.TILE_SIZE);
+      this.spawnPowerUpSparkles(platX + 16, platY);
       return true;
     }
 
-    // Enemy placement
+    if (spec.id === 'mario_start') {
+      this.level.marioStart = { x: tx * T, y: ty * T };
+      this.sound.playPowerUpAppear();
+      this.particleSystem.emitScoreText('INÍCIO DEFINIDO!', tx * T - 12, Math.max(20, ty * T - 12), {
+        maxLife: 45,
+        vy: -0.9,
+        color: '#58f898',
+      });
+      return true;
+    }
+
+    if (spec.id === 'secondary_entrance') {
+      const placed = placeSecondaryEntranceInLevel(this.level, tx, ty);
+      this.sound.playPowerUpAppear();
+      this.particleSystem.emitScoreText(
+        placed ? `ENTRADA #${String(placed.id).padStart(2, '0')}` : 'LIMITE ENTRADAS',
+        tx * T - 12,
+        Math.max(20, ty * T - 12),
+        { maxLife: 45, vy: -0.9, color: placed ? '#58f8f8' : '#ff6868' }
+      );
+      return Boolean(placed);
+    }
+
+    if (spec.id === 'checkpoint') {
+      const safeTx = Math.max(1, Math.min(this.level.width - 2, tx));
+      const safeTy = Math.max(2, Math.min(this.level.height - 2, ty));
+      const ok = placeMidwayCheckpointInLevel(this.level, safeTx, safeTy);
+      if (ok) {
+        this.sound.playPowerUpAppear();
+        this.spawnPowerUpSparkles(safeTx * T, safeTy * T);
+      } else {
+        this.sound.playBump();
+      }
+      return ok;
+    }
+
+    if (spec.id === 'flagpole_goal') {
+      for (let ry = 0; ry < this.level.height; ry++) {
+        for (let rx = 0; rx < this.level.width; rx++) {
+          const t = this.level.tiles[ry]?.[rx];
+          if (t && (t.type === 'pole' || t.type === 'pole_top')) {
+            this.level.tiles[ry][rx] = null;
+          }
+        }
+      }
+      const flagTile = Math.max(4, Math.min(this.level.width - 8, tx));
+      if (this.level.tiles[12]) {
+        this.level.tiles[12][flagTile] = { type: 'hard_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      }
+      for (let y = 3; y <= 11; y++) {
+        if (this.level.tiles[y]) {
+          this.level.tiles[y][flagTile] = { type: 'pole', content: 'none', bumpOffset: 0, bumpVel: 0 };
+        }
+      }
+      if (this.level.tiles[2]) {
+        this.level.tiles[2][flagTile] = { type: 'pole_top', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      }
+      this.level.flagX = flagTile * T;
+      const cStart = Math.min(this.level.width - 6, flagTile + 3);
+      for (let cx = cStart; cx <= cStart + 4 && cx < this.level.width - 1; cx++) {
+        for (let cy = 8; cy <= 12; cy++) {
+          if (this.level.tiles[cy]) {
+            this.level.tiles[cy][cx] = { type: 'castle_brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+          }
+        }
+        if ((cx - cStart) % 2 === 0 && this.level.tiles[7]) {
+          this.level.tiles[7][cx] = { type: 'castle_crenel', content: 'none', bumpOffset: 0, bumpVel: 0 };
+        }
+      }
+      if (cStart + 2 < this.level.width - 1) {
+        if (this.level.tiles[11]) {
+          this.level.tiles[11][cStart + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
+        }
+        if (this.level.tiles[12]) {
+          this.level.tiles[12][cStart + 2] = { type: 'castle_door', content: 'none', bumpOffset: 0, bumpVel: 0 };
+        }
+        this.level.castleX = (cStart + 2) * T;
+      }
+      this.sound.playPowerUpAppear();
+      this.spawnPowerUpSparkles(flagTile * T, 10 * T);
+      return true;
+    }
+
+    if (spec.id === 'pipe_2' || spec.id === 'pipe_3' || spec.id === 'pipe_4_piranha') {
+      const pipeTx = Math.max(0, Math.min(this.level.width - 2, tx));
+      const height = spec.id === 'pipe_2' ? 2 : spec.id === 'pipe_3' ? 3 : 4;
+      const bottomY = Math.min(12, Math.max(3, ty));
+      const topY = Math.max(2, bottomY - height + 1);
+      this.level.tiles[topY][pipeTx] = { type: 'pipe_top_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      this.level.tiles[topY][pipeTx + 1] = { type: 'pipe_top_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      for (let ry = topY + 1; ry <= bottomY; ry++) {
+        this.level.tiles[ry][pipeTx] = { type: 'pipe_body_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+        this.level.tiles[ry][pipeTx + 1] = { type: 'pipe_body_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      }
+      if (spec.id === 'pipe_4_piranha') {
+        const speedMult = this.level.enemySpeedMultiplier ?? 1;
+        this.enemies.push(
+          this.buildEnemyFromPlacement({ type: 'piranha', x: pipeTx * T + 8, y: topY * T }, speedMult, 10)
+        );
+      }
+      this.sound.playBump();
+      this.spawnCoinParticles(pipeTx * T + 8, topY * T);
+      return true;
+    }
+
+    if (spec.id === 'pipe_key_cave') {
+      const pipeTx = Math.max(0, Math.min(this.level.width - 2, tx));
+      const ok = placeKeyCavePipeInLevel(this.level, pipeTx, ty, 2);
+      if (ok) {
+        this.sound.playPowerUpAppear();
+        this.spawnCoinParticles(pipeTx * T + 8, ty * T);
+      }
+      return ok;
+    }
+
+    if (spec.id === 'pipe_surface_exit') {
+      const pipeTx = Math.max(0, Math.min(this.level.width - 2, tx));
+      const ok = placeSurfaceExitPipeInLevel(this.level, pipeTx, ty, 2);
+      if (ok) {
+        this.sound.playPowerUpAppear();
+        this.spawnCoinParticles(pipeTx * T + 8, ty * T);
+      }
+      return ok;
+    }
+
+    if (spec.id === 'pipe_warp_down' || spec.id === 'pipe_warp_right' || spec.id === 'pipe_warp_left') {
+      const dir = spec.id === 'pipe_warp_right' ? 'right' : spec.id === 'pipe_warp_left' ? 'left' : 'down';
+      const pipeTx = Math.max(1, Math.min(this.level.width - 2, tx));
+      const ok = placeWarpPipeInLevel(this.level, pipeTx, Math.max(3, Math.min(12, ty)), {
+        dir,
+        height: 2,
+        toLevel: 'secret-vault',
+        toPos: { x: 48, y: 192 },
+      });
+      if (ok) {
+        this.sound.playPowerUpAppear();
+        this.spawnCoinParticles(pipeTx * T + 8, ty * T);
+      }
+      return ok;
+    }
+
+    if (spec.id === 'ghost_door_outside' || spec.id === 'ghost_door_map') {
+      const mode = spec.id === 'ghost_door_outside' ? 'outside_exit' : 'map';
+      if (this.level.theme === 'ghost_house') {
+        const ok = placeGhostDoorInLevel(
+          this.level,
+          tx,
+          ty,
+          mode === 'outside_exit'
+            ? { mode: 'outside_exit' }
+            : { mode: 'map', toLevel: 'secret-vault', toPos: { x: 48, y: 192 } }
+        );
+        if (ok) {
+          this.sound.playPowerUpAppear();
+          this.spawnCoinParticles(tx * T, ty * T);
+        }
+        return ok;
+      }
+      const bottomY = Math.min(12, Math.max(2, ty));
+      const topY = bottomY - 1;
+      this.level.tiles[topY][tx] = { type: 'ghost_door_top', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      this.level.tiles[bottomY][tx] = { type: 'ghost_door_bottom', content: 'none', bumpOffset: 0, bumpVel: 0 };
+      this.level.pipeWarps = [
+        ...(this.level.pipeWarps ?? []),
+        {
+          from: { x: tx * T, y: topY * T, width: T, height: T * 2 },
+          toLevel: mode === 'outside_exit' ? this.level.id : 'secret-vault',
+          toPos: mode === 'outside_exit' ? { x: Math.max(48, this.level.flagX - 64), y: 192 } : { x: 48, y: 192 },
+          type: 'door',
+          entryMode: 'normal',
+        },
+      ];
+      this.sound.playPowerUpAppear();
+      this.spawnCoinParticles(tx * T, topY * T);
+      return true;
+    }
+
+    if (
+      spec.category === 'tile' ||
+      spec.id === 'axe' ||
+      spec.id === 'yellow_switch' ||
+      spec.id === 'green_switch' ||
+      spec.id === 'red_switch' ||
+      spec.id === 'pink_switch' ||
+      spec.id === 'blue_switch'
+    ) {
+      if (!this.level.tiles[ty]) return false;
+
+      let newTile: BlockTile;
+      switch (spec.id) {
+        case 'question_coin':
+          newTile = { type: 'question', content: 'coin', bumpOffset: 0, bumpVel: 0, coinsLeft: 1 };
+          break;
+        case 'question_mushroom':
+          newTile = { type: 'question', content: 'mushroom', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'question_fireflower':
+          newTile = { type: 'question', content: 'fireflower', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'question_leaf':
+          newTile = { type: 'question', content: 'leaf', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'question_feather':
+          newTile = { type: 'question', content: 'feather', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'question_star':
+          newTile = { type: 'question', content: 'star', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'question_1up':
+          newTile = { type: 'question', content: '1up', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'question_empty':
+          newTile = { type: 'question_empty', content: 'none', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'bonus_block':
+          newTile = { type: 'bonus_block', content: 'none', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'exclam_yellow':
+          newTile = { type: 'exclam_yellow', content: 'mushroom', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'exclam_green':
+          newTile = { type: 'exclam_green', content: 'feather', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'exclam_red':
+          newTile = { type: 'exclam_red', content: 'fireflower', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'exclam_pink':
+          newTile = {
+            type: 'exclam_pink',
+            content: sanitizeItemContentForAgeRating('femboy', this.isFamilySafeMode),
+            bumpOffset: 0,
+            bumpVel: 0,
+          };
+          break;
+        case 'exclam_blue':
+          newTile = { type: 'exclam_blue', content: 'leaf', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'note_block':
+          newTile = { type: 'note_block', content: 'coin', bumpOffset: 0, bumpVel: 0 };
+          break;
+        case 'message_block':
+          newTile = {
+            type: 'message_block',
+            content: 'none',
+            bumpOffset: 0,
+            bumpVel: 0,
+            message: 'CAIXA DE MENSAGENS SMW! EDITE NO MODO EDITOR (ATE 127 CARACTERES).',
+          };
+          break;
+        case 'axe':
+          newTile = { type: 'axe', content: 'none', bumpOffset: 0, bumpVel: 0 };
+          this.level.flagX = 999999;
+          this.level.castleX = Math.min(this.level.width - 2, tx + 6) * T;
+          break;
+        default:
+          newTile = { type: spec.id as TileType, content: 'none', bumpOffset: 0, bumpVel: 0 };
+          break;
+      }
+
+      this.level.tiles[ty][tx] = newTile;
+      this.sound.playBump();
+      this.spawnCoinParticles(tx * T, ty * T);
+      return true;
+    }
+
+    // Enemy placement (all 40 editor enemies)
     const enemyType = spec.id as EnemyType;
     const speedMult = this.level.enemySpeedMultiplier ?? 1;
-    const { width: enemyWidth, height: enemyHeight } = EnemySpawnManager.getEnemyDimensions(enemyType);
+    const { height: enemyHeight } = EnemySpawnManager.getEnemyDimensions(enemyType);
     const spawnY = Math.max(16, Math.min(GameEngine.NES_HEIGHT - enemyHeight, py - (enemyHeight - 16)));
-    this.enemies.push({
-      id: this.nextEntityId++,
-      type: enemyType,
-      x: px,
-      y: spawnY,
-      vx: EnemySpawnManager.getInitialVelocity(enemyType, speedMult, -1),
-      vy: enemyType === 'paratroopa' ? -2.8 : enemyType === 'para_goomba' ? -2.2 : 0,
-      width: enemyWidth,
-      height: enemyHeight,
-      alive: true,
-      state: 'walk',
-      stateTimer: 0,
-      facing: 'left',
-      animFrame: 0,
-      animTimer: 0,
-      hp:
-        enemyType === 'bowser_jr'
-          ? 4
-          : enemyType === 'chargin_chuck' || enemyType === 'boom_boom'
-          ? 3
-          : enemyType === 'rex' || enemyType === 'wiggler' || enemyType === 'sumo_bro'
-          ? 2
-          : undefined,
-      homeY:
-        enemyType === 'thwomp' ||
-        enemyType === 'swoop' ||
-        enemyType === 'lakitu' ||
-        enemyType === 'chain_chomp' ||
-        enemyType === 'fuzzy' ||
-        enemyType === 'urchin'
-          ? spawnY
-          : undefined,
-      thwompPhase: enemyType === 'thwomp' ? 'idle' : undefined,
-      swoopPhase: enemyType === 'swoop' ? 'hanging' : undefined,
-      originX: px,
-      fireTimer:
-        enemyType === 'hammer_bro' || enemyType === 'fire_bro' || enemyType === 'boomerang_bro'
-          ? 42
-          : enemyType === 'magikoopa' || enemyType === 'sumo_bro' || enemyType === 'bowser_jr'
-          ? 68
-          : enemyType === 'lakitu'
-          ? 95
-          : undefined,
-    });
+    const bowserHp =
+      this.level.smwNodeId === 'wiki-5-castelo'
+        ? 6
+        : this.level.singleplayerWorld !== undefined
+        ? 3 + this.level.singleplayerWorld
+        : 5 + Math.floor(((this.level.endlessStage || 1) - 1) / 5) * 2;
+    const placedEnemy = this.buildEnemyFromPlacement(
+      { type: enemyType, x: px, y: spawnY, facing: 'left' },
+      speedMult,
+      bowserHp,
+      enemyType === 'bowser' ? this.level.bossName : undefined
+    );
+    this.enemies.push(placedEnemy);
     this.sound.playStomp();
     this.spawnPowerUpSparkles(px, spawnY);
     return true;
@@ -7625,6 +8136,7 @@ export class GameEngine {
           returnPos: { x: pw.from.x + (pw.type === 'door' ? 0 : 8), y: pw.from.y },
           entryMode: pw.entryMode,
           destPipeDir: pw.destPipeDir,
+          toEntranceId: pw.toEntranceId,
         };
         this.warpDir = pw.type;
         this.pipeExitDir = 'up';
@@ -7775,6 +8287,7 @@ export class GameEngine {
     const destPos = { ...this.warpTarget.toPos };
     const entryMode = this.warpTarget.entryMode;
     const destPipeDir = this.warpTarget.destPipeDir;
+    const targetEntranceId = this.warpTarget.toEntranceId;
     const isDoorWarp = this.warpDir === 'door';
     const isSmwWorldMode = this.gameMode === 'smw_world_map';
     const originSmwNodeId = isSmwWorldMode ? this.getActiveSmwNodeId() : null;
@@ -7886,16 +8399,22 @@ export class GameEngine {
         this.isWarpMapSwapActive = false;
       }
 
-      this.applyWarpArrivalState(destPos, {
+      const entranceMatch =
+        typeof targetEntranceId === 'number'
+          ? (this.level.secondaryEntrances || []).find(se => se.id === targetEntranceId)
+          : undefined;
+
+      this.applyWarpArrivalState(entranceMatch ? { x: entranceMatch.x, y: entranceMatch.y } : destPos, {
         isDoorWarp,
-        entryMode,
-        destPipeDir,
+        entryMode: entranceMatch?.entryMode ?? entryMode,
+        destPipeDir: entranceMatch?.pipeDir ?? destPipeDir,
         defaultPipeExitOnSameMap: !isDoorWarp,
       });
 
       if (
         this.level.dryFinishStartX !== undefined &&
-        (this.marioX >= this.level.dryFinishStartX || destPos.x >= this.level.dryFinishStartX)
+        (this.marioX >= this.level.dryFinishStartX ||
+          (entranceMatch ? entranceMatch.x : destPos.x) >= this.level.dryFinishStartX)
       ) {
         this.hasExitedToDryFinish = true;
         if (this.marioState !== 'pipe_exiting' && this.marioX < this.level.dryFinishStartX) {
@@ -7977,15 +8496,23 @@ export class GameEngine {
             entryMode: 'normal',
           });
         } else {
+          const entranceMatch =
+            typeof targetEntranceId === 'number'
+              ? (nextMap.secondaryEntrances || []).find(se => se.id === targetEntranceId)
+              : undefined;
           const useDefaultStart =
             isDoorWarp &&
             Math.abs(destPos.x - 48) < 1 &&
             Math.abs(destPos.y - 192) < 1;
-          const resolvedArrivalPos = useDefaultStart ? nextMap.marioStart : destPos;
+          const resolvedArrivalPos = entranceMatch
+            ? { x: entranceMatch.x, y: entranceMatch.y }
+            : useDefaultStart
+            ? nextMap.marioStart
+            : destPos;
           const resolvedEntryMode =
-            entryMode ?? nextMap.entryType;
+            entranceMatch?.entryMode ?? entryMode ?? nextMap.entryType;
           const resolvedPipeDir =
-            destPipeDir ?? nextMap.entryPipeDir;
+            entranceMatch?.pipeDir ?? destPipeDir ?? nextMap.entryPipeDir;
 
           this.applyWarpArrivalState(resolvedArrivalPos, {
             isDoorWarp,
@@ -9218,7 +9745,8 @@ export class GameEngine {
       return false;
     }
 
-    const chosen = GameEngine.BONUS_BLOCK_FACES[entry.faceIndex % GameEngine.BONUS_BLOCK_FACES.length];
+    const activeFaces = this.getActiveBonusFaces();
+    const chosen = activeFaces[entry.faceIndex % activeFaces.length];
     entry.resolved = true;
     entry.result = chosen;
 
@@ -9246,7 +9774,11 @@ export class GameEngine {
       this.transitionMarioPower('tanooki', entry.x, entry.y, 'TANOOKI!');
       this.spawnPowerUpSparkles(entry.x, entry.y - 8);
     } else if (chosen === 'femboy') {
-      this.transitionMarioPower('femboy', entry.x, entry.y, 'FEMBOY!');
+      if (this.isFamilySafeMode) {
+        this.transitionMarioPower('cape', entry.x, entry.y, 'PENA!');
+      } else {
+        this.transitionMarioPower('femboy', entry.x, entry.y, 'FEMBOY!');
+      }
       this.spawnPowerUpSparkles(entry.x, entry.y - 8);
     }
 
@@ -10903,7 +11435,7 @@ export class GameEngine {
 
     // 1. SCORE COLUMN (X: 16) - In Sonic Debug Mode, Score transforms into live X/Y coordinates!
     const isWazzima = this.playerCharacter === 'wazzima';
-    const isFemboy = this.marioPower === 'femboy';
+    const isFemboy = !this.isFamilySafeMode && this.marioPower === 'femboy';
     if (this.isDebugMode) {
       const hexX = Math.max(0, Math.round(this.marioX)).toString(16).toUpperCase().padStart(4, '0');
       const hexY = Math.max(0, Math.round(this.marioY)).toString(16).toUpperCase().padStart(4, '0');
@@ -12660,7 +13192,8 @@ export class GameEngine {
       ctx.fillStyle = '#182448';
       ctx.fillRect(bx + 2, by + 2, 12, 12);
 
-      const face = GameEngine.BONUS_BLOCK_FACES[b.faceIndex % GameEngine.BONUS_BLOCK_FACES.length];
+      const activeFaces = this.getActiveBonusFaces();
+      const face = activeFaces[b.faceIndex % activeFaces.length];
       const sprite =
         face === '1up'
           ? this.atlas.itemMushroom1Up
@@ -13699,16 +14232,17 @@ export class GameEngine {
     ctx.lineTo(pointerX + 6, boxY + boxH);
     ctx.stroke();
 
-    // Speaker badge: PRINCESA FEMBOY
+    // Speaker badge: PRINCESA FEMBOY / PRINCESA PEACH
+    const speakerLabel = getPrincessSpeakerLabel(this.isFamilySafeMode);
     ctx.fillStyle = '#d82878';
-    ctx.fillRect(boxX + 10, boxY - 6, 118, 11);
+    ctx.fillRect(boxX + 10, boxY - 6, speakerLabel.length * 7 + 12, 11);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
-    ctx.strokeRect(boxX + 10, boxY - 6, 118, 11);
+    ctx.strokeRect(boxX + 10, boxY - 6, speakerLabel.length * 7 + 12, 11);
     ctx.font = '7px "Press Start 2P", monospace';
     ctx.fillStyle = '#ffd6ee';
     ctx.textAlign = 'left';
-    ctx.fillText('PRINCESA FEMBOY', boxX + 15, boxY + 2);
+    ctx.fillText(speakerLabel, boxX + 15, boxY + 2);
 
     const heroName = this.playerCharacter === 'wazzima' ? 'WAZZIMAGIYGG' : 'MARIO';
     const line1 = `OBRIGADO, ${heroName}!`;
@@ -13884,6 +14418,9 @@ export class GameEngine {
     let sprite: HTMLCanvasElement | null = null;
     let drawY = cy;
     switch (spec.id) {
+      case 'w_coin':
+        sprite = this.atlas.itemCoinFrames[coinFrame];
+        break;
       case 'coin':
         sprite = this.atlas.itemCoinFrames[coinFrame];
         break;
@@ -13891,8 +14428,10 @@ export class GameEngine {
         sprite = this.atlas.itemMushroomSuper;
         break;
       case 'fireflower':
-      case 'star':
         sprite = this.atlas.itemFireFlowerFrames[flowerFrame];
+        break;
+      case 'star':
+        sprite = this.atlas.itemStarFrames[flowerFrame] || this.atlas.itemFireFlowerFrames[flowerFrame];
         break;
       case 'leaf':
         sprite = this.atlas.itemSuperLeaf;
@@ -13901,13 +14440,23 @@ export class GameEngine {
         sprite = this.atlas.itemFeather;
         break;
       case 'femboy':
-        sprite = this.atlas.itemFemboy;
+        sprite = this.isFamilySafeMode ? this.atlas.itemFeather : this.atlas.itemFemboy;
         break;
       case '1up':
         sprite = this.atlas.itemMushroom1Up;
         break;
       case 'question_coin':
+      case 'question_mushroom':
+      case 'question_fireflower':
+      case 'question_leaf':
+      case 'question_feather':
+      case 'question_star':
+      case 'question_1up':
+      case 'bonus_block':
         sprite = this.atlas.tileQuestionFrames[Math.floor((Date.now() / 180) % 3)];
+        break;
+      case 'question_empty':
+        sprite = this.atlas.tileQuestionEmpty;
         break;
       case 'exclam_yellow':
         sprite = this.yellowSwitchUnlocked
@@ -13934,6 +14483,21 @@ export class GameEngine {
           ? this.atlas.tileExclamBlueActive
           : this.atlas.tileExclamBlueLocked;
         break;
+      case 'yellow_switch':
+        sprite = this.atlas.tileYellowSwitch;
+        break;
+      case 'green_switch':
+        sprite = this.atlas.tileGreenSwitch;
+        break;
+      case 'red_switch':
+        sprite = this.atlas.tileRedSwitch;
+        break;
+      case 'pink_switch':
+        sprite = this.atlas.tilePinkSwitch;
+        break;
+      case 'blue_switch':
+        sprite = this.atlas.tileBlueSwitch;
+        break;
       case 'brick':
         sprite = this.atlas.tileBrick;
         break;
@@ -13943,8 +14507,109 @@ export class GameEngine {
       case 'message_block':
         sprite = this.atlas.tileMessageBlock;
         break;
+      case 'note_block':
+        sprite = this.atlas.tileNoteBlock;
+        break;
       case 'hard_block':
         sprite = this.atlas.tileHardBlock;
+        break;
+      case 'ground':
+        sprite = this.atlas.tileGround;
+        break;
+      case 'grass_ground':
+        sprite = this.atlas.tileGrassGround;
+        break;
+      case 'dirt':
+        sprite = this.atlas.tileDirt;
+        break;
+      case 'sand_ground':
+        sprite = this.atlas.tileSandGround;
+        break;
+      case 'sandstone_brick':
+        sprite = this.atlas.tileSandstoneBrick;
+        break;
+      case 'snow_ground':
+        sprite = this.atlas.tileSnowGround;
+        break;
+      case 'ice_block':
+        sprite = this.atlas.tileIceBlock;
+        break;
+      case 'wood_plank':
+        sprite = this.atlas.tileWoodPlank;
+        break;
+      case 'moss_stone':
+        sprite = this.atlas.tileMossStone;
+        break;
+      case 'cloud_block':
+        sprite = this.atlas.tileCloudBlock;
+        break;
+      case 'obsidian_brick':
+        sprite = this.atlas.tileObsidianBrick;
+        break;
+      case 'underground_ground':
+        sprite = this.atlas.tileGroundUnderground;
+        break;
+      case 'underground_brick':
+        sprite = this.atlas.tileBrickUnderground;
+        break;
+      case 'sea_ground':
+        sprite = this.atlas.tileSeaGround;
+        break;
+      case 'coral':
+        sprite = this.atlas.tileCoral;
+        break;
+      case 'castle_stone':
+        sprite = this.atlas.castleBrick;
+        break;
+      case 'castle_crenel':
+        sprite = this.atlas.castleCrenel;
+        break;
+      case 'castle_window':
+        sprite = this.atlas.castleWindow;
+        break;
+      case 'bridge':
+        sprite = this.atlas.tileBridge;
+        break;
+      case 'lava':
+        sprite = this.atlas.tileLavaFrames[0];
+        break;
+      case 'ghost_floor':
+        sprite = this.atlas.tileGhostFloor;
+        break;
+      case 'ghost_brick':
+        sprite = this.atlas.tileGhostBrick;
+        break;
+      case 'axe':
+        sprite = this.atlas.tileAxeFrames[0];
+        break;
+      case 'pipe_horiz_top':
+        sprite = this.atlas.pipeHorizTop;
+        break;
+      case 'pipe_horiz_bottom':
+        sprite = this.atlas.pipeHorizBottom;
+        break;
+      case 'pipe_horiz_right_top':
+        sprite = this.atlas.pipeHorizRightTop;
+        break;
+      case 'pipe_horiz_right_bottom':
+        sprite = this.atlas.pipeHorizRightBottom;
+        break;
+      case 'pipe_2':
+      case 'pipe_3':
+      case 'pipe_4_piranha':
+      case 'pipe_warp_down':
+      case 'pipe_warp_right':
+      case 'pipe_warp_left':
+      case 'pipe_key_cave':
+      case 'pipe_surface_exit':
+        sprite = this.atlas.pipeTopLeft;
+        break;
+      case 'ghost_door_outside':
+      case 'ghost_door_map':
+        sprite = this.atlas.ghostDoorTop;
+        break;
+      case 'flagpole_goal':
+        sprite = this.atlas.flagPoleTop;
         break;
       case 'goomba':
         sprite = this.atlas.goombaWalk1;
@@ -13965,11 +14630,33 @@ export class GameEngine {
         sprite = this.atlas.hammerBroWalk1;
         drawY = cy - 8;
         break;
+      case 'piranha':
+        sprite = this.atlas.piranha1;
+        break;
+      case 'cheep_cheep':
+        sprite = this.atlas.cheepCheep1;
+        break;
+      case 'fast_cheep':
+        sprite = this.atlas.fastCheep1;
+        break;
+      case 'blooper':
+        sprite = this.atlas.blooper1;
+        break;
+      case 'bullet_bill':
+        sprite = this.atlas.bulletBill;
+        break;
+      case 'lava_bubble':
+        sprite = this.atlas.lavaBubble1;
+        break;
       case 'boo':
         sprite = this.atlas.booChase;
         break;
       case 'dry_bones':
         sprite = this.atlas.dryBonesWalk1;
+        drawY = cy - 8;
+        break;
+      case 'bowser':
+        sprite = this.atlas.bowser1;
         drawY = cy - 8;
         break;
       case 'spiny':
@@ -14078,6 +14765,33 @@ export class GameEngine {
         break;
       case 'p_switch_cyan':
         sprite = this.atlas.itemPSwitchCyan;
+        break;
+      case 'mario_start':
+        sprite = this.atlas.marioSmallIdle;
+        break;
+      case 'secondary_entrance':
+        sprite = this.atlas.itemKey;
+        break;
+      case 'checkpoint':
+        sprite = this.atlas.flagPoleTop;
+        break;
+      case 'floating_plat_horiz':
+      case 'floating_plat_vert':
+      case 'floating_plat_bob':
+        ctx.fillStyle = '#e89838';
+        ctx.fillRect(cx, cy + 3, 24, 6);
+        ctx.strokeStyle = '#683008';
+        ctx.strokeRect(cx, cy + 3, 24, 6);
+        break;
+      case 'erase':
+        ctx.strokeStyle = '#ff4444';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx + 2, cy + 2);
+        ctx.lineTo(cx + 14, cy + 14);
+        ctx.moveTo(cx + 14, cy + 2);
+        ctx.lineTo(cx + 2, cy + 14);
+        ctx.stroke();
         break;
     }
 

@@ -209,6 +209,10 @@ import {
   uploadCustomMidiJsonToCloud,
   uploadMidiFileToCloud,
 } from '../game/cloudMidi.ts';
+import {
+  isFamilySafeModeEnabled,
+  sanitizeItemContentForAgeRating,
+} from '../game/ageRating.ts';
 
 export const EDITOR_MAX_HISTORY = 35;
 const EDITOR_MAX_CANVAS_BACKING_WIDTH = 2048;
@@ -240,6 +244,7 @@ interface LevelEditorModalProps {
     focusTarget?: { islandId?: string; nodeId?: string }
   ) => void;
   onResetWorldMapJson?: () => void;
+  isFamilySafeMode?: boolean;
 }
 
 type EditorBrushKind =
@@ -434,7 +439,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   worldMapConfig,
   onApplyWorldMapJson,
   onResetWorldMapJson,
+  isFamilySafeMode,
 }) => {
+  const safeMode = isFamilySafeMode ?? isFamilySafeModeEnabled();
   const atlas = useMemo(() => SpriteAtlas.get(), []);
   const keyCavePipePreview = useMemo(() => {
     if (typeof document === 'undefined') return null;
@@ -1368,12 +1375,12 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       },
       {
         id: 'tile_exclam_pink',
-        label: 'Bloco [!] Rosa (Femboy)',
+        label: safeMode ? 'Bloco [!] Rosa (Pena)' : 'Bloco [!] Rosa (Femboy)',
         tab: 'items',
         brush: {
           kind: 'tile',
           tileType: 'exclam_pink',
-          content: 'femboy',
+          content: safeMode ? 'feather' : 'femboy',
         },
         preview: () => atlas.tileExclamPinkActive || null,
       },
@@ -1898,6 +1905,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       questionContent,
       invisibleBlock,
       secondaryEntrancePreview,
+      safeMode,
     ]
   );
 
@@ -2062,7 +2070,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
             : brush.tileType === 'exclam_red'
             ? brush.content || 'fireflower'
             : brush.tileType === 'exclam_pink'
-            ? brush.content || 'femboy'
+            ? sanitizeItemContentForAgeRating(brush.content || 'femboy', safeMode)
             : brush.tileType === 'exclam_blue'
             ? brush.content || 'leaf'
             : 'none';
@@ -2357,7 +2365,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                 : brush.tileType === 'exclam_red'
                 ? brush.content || 'fireflower'
                 : brush.tileType === 'exclam_pink'
-                ? brush.content || 'femboy'
+                ? sanitizeItemContentForAgeRating(brush.content || 'femboy', safeMode)
                 : brush.tileType === 'exclam_blue'
                 ? brush.content || 'leaf'
                 : 'none',
@@ -2574,6 +2582,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       warpPipeDestY,
       messageBlockDraft,
       notify,
+      safeMode,
     ]
   );
 
@@ -2648,7 +2657,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     : brush.tileType === 'exclam_red'
                     ? brush.content || 'fireflower'
                     : brush.tileType === 'exclam_pink'
-                    ? brush.content || 'femboy'
+                    ? sanitizeItemContentForAgeRating(brush.content || 'femboy', safeMode)
                     : brush.tileType === 'exclam_blue'
                     ? brush.content || 'leaf'
                     : 'none',
@@ -2666,7 +2675,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         return draft;
       }, { recordUndo: true });
     },
-    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
+    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft, safeMode]
   );
 
   // Lunar Magic Tool: Bresenham Straight Line Draw / Erase
@@ -2725,7 +2734,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   : brush.tileType === 'exclam_red'
                   ? brush.content || 'fireflower'
                   : brush.tileType === 'exclam_pink'
-                  ? brush.content || 'femboy'
+                  ? sanitizeItemContentForAgeRating(brush.content || 'femboy', safeMode)
                   : brush.tileType === 'exclam_blue'
                   ? brush.content || 'leaf'
                   : 'none',
@@ -2740,7 +2749,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         return draft;
       }, { recordUndo: true });
     },
-    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
+    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft, safeMode]
   );
 
   // Lunar Magic Tool: Hollow Frame / Border Draw & Erase
@@ -2806,7 +2815,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     : brush.tileType === 'exclam_red'
                     ? brush.content || 'fireflower'
                     : brush.tileType === 'exclam_pink'
-                    ? brush.content || 'femboy'
+                    ? sanitizeItemContentForAgeRating(brush.content || 'femboy', safeMode)
                     : brush.tileType === 'exclam_blue'
                     ? brush.content || 'leaf'
                     : 'none',
@@ -2822,7 +2831,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         return draft;
       }, { recordUndo: true });
     },
-    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
+    [currentLevel, activeOption, activeLayer, applyBrushAtCell, updateCurrentLevel, messageBlockDraft, safeMode]
   );
 
   // Lunar Magic Stamps (Prefabs rápidos)
@@ -3079,7 +3088,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   : brush.tileType === 'exclam_red'
                   ? brush.content || 'fireflower'
                   : brush.tileType === 'exclam_pink'
-                  ? brush.content || 'femboy'
+                  ? sanitizeItemContentForAgeRating(brush.content || 'femboy', safeMode)
                   : brush.tileType === 'exclam_blue'
                   ? brush.content || 'leaf'
                   : 'none',
@@ -3096,7 +3105,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         return draft;
       }, { recordUndo: true });
     },
-    [currentLevel, activeOption, applyBrushAtCell, updateCurrentLevel, messageBlockDraft]
+    [currentLevel, activeOption, applyBrushAtCell, updateCurrentLevel, messageBlockDraft, safeMode]
   );
 
   // Lunar Magic Tool 3: Eyedropper (Alt+Click or Pipette tool)
@@ -3328,7 +3337,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                   : brush.tileType === 'exclam_red'
                   ? brush.content || 'fireflower'
                   : brush.tileType === 'exclam_pink'
-                  ? brush.content || 'femboy'
+                  ? sanitizeItemContentForAgeRating(brush.content || 'femboy', safeMode)
                   : brush.tileType === 'exclam_blue'
                   ? brush.content || 'leaf'
                   : 'none',
@@ -3664,7 +3673,9 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
               : block.content === 'feather'
               ? atlas.itemFeather
               : block.content === 'femboy'
-              ? atlas.itemFemboy
+              ? safeMode
+                ? atlas.itemFeather
+                : atlas.itemFemboy
               : block.content === '1up'
               ? atlas.itemMushroom1Up
               : atlas.itemCoinFrames[0];
@@ -7267,7 +7278,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     <option value="fire">Fogo</option>
                     <option value="tanooki">Tanooki</option>
                     <option value="cape">Capa</option>
-                    <option value="femboy">Femboy</option>
+                    {!safeMode && <option value="femboy">Femboy</option>}
                   </select>
                   <label className="flex items-center gap-1">
                     <span>Moedas:</span>
@@ -7323,7 +7334,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                     <option value="fire">Flor de Fogo</option>
                     <option value="tanooki">Folha Tanooki</option>
                     <option value="cape">Capa / Pena</option>
-                    <option value="femboy">Laço Femboy</option>
+                    {!safeMode && <option value="femboy">Laço Femboy</option>}
                   </select>
                 )}
 

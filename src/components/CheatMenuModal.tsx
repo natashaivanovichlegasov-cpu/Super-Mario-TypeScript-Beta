@@ -6,6 +6,7 @@
 import React, { useState } from 'react';
 import { Flame, Sparkles, Heart, PlusCircle, X, Check, Flag, Bug, Crosshair, Compass, Film } from 'lucide-react';
 import { MarioPower, SmwSwitchColor } from '../game/types.ts';
+import { isFamilySafeModeEnabled, sanitizeTextForAgeRating } from '../game/ageRating.ts';
 import { SMW_DEV_ONLY_SWITCH_PALACES, SMW_WIKIWORLD_NODES } from '../game/smwWorldMap.ts';
 
 interface CheatMenuModalProps {
@@ -14,6 +15,7 @@ interface CheatMenuModalProps {
   infiniteLives: boolean;
   isInfiniteLivesDisabled?: boolean;
   isFemboy?: boolean;
+  isFamilySafeMode?: boolean;
   isDebugMode?: boolean;
   isDebugPlacementActive?: boolean;
   switchStates?: Record<SmwSwitchColor, boolean>;
@@ -33,6 +35,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
   infiniteLives,
   isInfiniteLivesDisabled = false,
   isFemboy = false,
+  isFamilySafeMode,
   isDebugMode = false,
   isDebugPlacementActive = false,
   switchStates = { yellow: false, green: false, red: false, pink: false, blue: false },
@@ -45,6 +48,8 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
   onWarpToSpecificStage,
   onShowEndingCredits,
 }) => {
+  const safeMode = isFamilySafeMode ?? isFamilySafeModeEnabled();
+  const effectiveFemboy = isFemboy && !safeMode;
   const [customPoints, setCustomPoints] = useState('');
   const [selectedStageId, setSelectedStageId] = useState('wiki-switch-green');
   const [successMessage, setSuccessMessage] = useState('');
@@ -61,7 +66,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
     const pts = parseInt(customPoints, 10);
     if (!isNaN(pts) && pts > 0) {
       onAddScore(pts);
-      showSuccess(`+${pts.toLocaleString()} ${isFemboy ? 'love points' : 'pontos'} adicionados!`);
+      showSuccess(`+${pts.toLocaleString()} ${effectiveFemboy ? 'love points' : 'pontos'} adicionados!`);
       setCustomPoints('');
     }
   };
@@ -268,17 +273,19 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                 <span className="text-[10px] text-yellow-200/80">Planar, mergulho e giro da capa</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  onSetPowerUp('femboy');
-                  showSuccess('Power-up Femboy ativado! Pulo 2x e 2 bolas brancas ao cair no chão!');
-                }}
-                className="p-2 rounded bg-stone-900 hover:bg-stone-700 border border-pink-500/60 text-left font-medium transition shadow-md shadow-pink-900/30"
-              >
-                <span className="block text-pink-400 font-bold">🎀 Femboy</span>
-                <span className="text-[10px] text-pink-200/80">Pulo 2x + 2 bolas brancas ao pousar</span>
-              </button>
+              {!safeMode && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onSetPowerUp('femboy');
+                    showSuccess('Power-up Femboy ativado! Pulo 2x e 2 bolas brancas ao cair no chão!');
+                  }}
+                  className="p-2 rounded bg-stone-900 hover:bg-stone-700 border border-pink-500/60 text-left font-medium transition shadow-md shadow-pink-900/30"
+                >
+                  <span className="block text-pink-400 font-bold">🎀 Femboy</span>
+                  <span className="text-[10px] text-pink-200/80">Pulo 2x + 2 bolas brancas ao pousar</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -297,9 +304,9 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
           {/* 3. Adicionar Pontuação */}
           <div className="bg-stone-800/80 p-3.5 rounded-lg border border-stone-700 space-y-2">
             <div className="flex items-center gap-2">
-              <PlusCircle className={`w-4 h-4 ${isFemboy ? 'text-pink-400' : 'text-emerald-400'}`} />
-              <h3 className={`font-['Press_Start_2P',monospace] text-[10px] ${isFemboy ? 'text-pink-300' : 'text-stone-200'}`}>
-                {isFemboy ? 'ADICIONAR LOVE POINTS' : 'ADICIONAR PONTOS'}
+              <PlusCircle className={`w-4 h-4 ${effectiveFemboy ? 'text-pink-400' : 'text-emerald-400'}`} />
+              <h3 className={`font-['Press_Start_2P',monospace] text-[10px] ${effectiveFemboy ? 'text-pink-300' : 'text-stone-200'}`}>
+                {effectiveFemboy ? 'ADICIONAR LOVE POINTS' : 'ADICIONAR PONTOS'}
               </h3>
             </div>
 
@@ -309,7 +316,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                 type="button"
                 onClick={() => {
                   onAddScore(1000);
-                  showSuccess(`+1.000 ${isFemboy ? 'love points' : 'pontos'}!`);
+                  showSuccess(`+1.000 ${effectiveFemboy ? 'love points' : 'pontos'}!`);
                 }}
                 className="py-1.5 rounded bg-stone-900 hover:bg-stone-700 border border-stone-700 text-amber-300 transition"
               >
@@ -319,7 +326,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                 type="button"
                 onClick={() => {
                   onAddScore(10000);
-                  showSuccess(`+10.000 ${isFemboy ? 'love points' : 'pontos'}!`);
+                  showSuccess(`+10.000 ${effectiveFemboy ? 'love points' : 'pontos'}!`);
                 }}
                 className="py-1.5 rounded bg-stone-900 hover:bg-stone-700 border border-stone-700 text-amber-300 transition"
               >
@@ -329,7 +336,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                 type="button"
                 onClick={() => {
                   onAddScore(50000);
-                  showSuccess(`+50.000 ${isFemboy ? 'love points' : 'pontos'}!`);
+                  showSuccess(`+50.000 ${effectiveFemboy ? 'love points' : 'pontos'}!`);
                 }}
                 className="py-1.5 rounded bg-stone-900 hover:bg-stone-700 border border-stone-700 text-amber-300 transition"
               >
@@ -339,7 +346,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                 type="button"
                 onClick={() => {
                   onAddScore(100000);
-                  showSuccess(`+100.000 ${isFemboy ? 'love points' : 'pontos'}!`);
+                  showSuccess(`+100.000 ${effectiveFemboy ? 'love points' : 'pontos'}!`);
                 }}
                 className="py-1.5 rounded bg-stone-900 hover:bg-stone-700 border border-stone-700 text-amber-300 transition"
               >
@@ -361,10 +368,10 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                 type="submit"
                 disabled={!customPoints}
                 className={`px-3 py-1 disabled:opacity-50 text-white text-xs font-bold rounded flex items-center gap-1 font-['Press_Start_2P',monospace] text-[9px] ${
-                  isFemboy ? 'bg-pink-600 hover:bg-pink-500' : 'bg-red-700 hover:bg-red-600'
+                  effectiveFemboy ? 'bg-pink-600 hover:bg-pink-500' : 'bg-red-700 hover:bg-red-600'
                 }`}
               >
-                {isFemboy ? '+ LOVE POINTS' : '+ PONTOS'}
+                {effectiveFemboy ? '+ LOVE POINTS' : '+ PONTOS'}
               </button>
             </form>
           </div>
@@ -421,7 +428,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                   <optgroup label="Palácios Switchers SMW (Expansão Dev)">
                     {SMW_DEV_ONLY_SWITCH_PALACES.map(palace => (
                       <option key={palace.id} value={palace.id}>
-                        {palace.title} ({palace.rewardLabel})
+                        {palace.title} ({sanitizeTextForAgeRating(palace.rewardLabel, safeMode)})
                       </option>
                     ))}
                     <option value="wiki-switch-yellow">
@@ -484,7 +491,7 @@ export const CheatMenuModal: React.FC<CheatMenuModalProps> = ({
                         </span>
                       </div>
                       <span className="block text-[10px] text-stone-300 mt-0.5">
-                        {palace.rewardLabel}
+                        {sanitizeTextForAgeRating(palace.rewardLabel, safeMode)}
                       </span>
                     </button>
                   );

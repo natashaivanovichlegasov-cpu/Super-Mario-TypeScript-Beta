@@ -5,6 +5,7 @@
 
 import React from 'react';
 import { GameStats } from '../game/types.ts';
+import { isFamilySafeModeEnabled } from '../game/ageRating.ts';
 import { Trophy, Heart, Flame, Maximize2, Minimize2, Bug, Crosshair } from 'lucide-react';
 
 interface RetroHUDProps {
@@ -13,6 +14,7 @@ interface RetroHUDProps {
   isCheatActive?: boolean;
   isCustomLevel?: boolean;
   isFemboy?: boolean;
+  isFamilySafeMode?: boolean;
   onOpenCheatMenu?: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
@@ -29,6 +31,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
   isCheatActive = false,
   isCustomLevel = false,
   isFemboy = false,
+  isFamilySafeMode,
   onOpenCheatMenu,
   isFullscreen = false,
   onToggleFullscreen,
@@ -38,6 +41,8 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
   isIllegalInstructionBug = false,
   onToggleDebugPlacement,
 }) => {
+  const safeMode = isFamilySafeMode ?? isFamilySafeModeEnabled();
+  const effectiveFemboy = isFemboy && !safeMode;
   const hexX = Math.max(0, Math.round(debugCoords.x)).toString(16).toUpperCase().padStart(4, '0');
   const hexY = Math.max(0, Math.round(debugCoords.y)).toString(16).toUpperCase().padStart(4, '0');
   // Format numbers with leading zeroes
@@ -104,7 +109,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
             className={`flex flex-col items-center sm:items-start bg-stone-900/60 p-1.5 sm:p-2 rounded-lg border ${
               isDebugMode
                 ? 'border-cyan-400/70 shadow-[0_0_10px_rgba(34,211,238,0.2)]'
-                : isFemboy
+                : effectiveFemboy
                 ? 'border-pink-500/60'
                 : 'border-stone-800/80'
             }`}
@@ -124,7 +129,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
               </>
             ) : (
               <>
-                {isFemboy ? (
+                {effectiveFemboy ? (
                   <span className="text-[9px] sm:text-[11px] text-pink-400 font-bold tracking-wider mb-0.5 flex items-center gap-1">
                     <Heart className="w-3 h-3 fill-pink-500 text-pink-400 animate-pulse" />
                     <span>LOVE POINTS</span>
@@ -136,7 +141,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
                 )}
                 <span
                   className={`tabular-nums font-mono text-xs sm:text-sm md:text-base tracking-widest ${
-                    isFemboy
+                    effectiveFemboy
                       ? 'text-pink-100 drop-shadow-[0_0_6px_rgba(244,114,182,0.6)]'
                       : 'text-white drop-shadow-[0_0_6px_rgba(255,255,255,0.4)]'
                   }`}

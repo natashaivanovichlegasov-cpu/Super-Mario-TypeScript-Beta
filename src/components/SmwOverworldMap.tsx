@@ -75,6 +75,7 @@ import { LevelData, PlayerCharacter, SmwSwitchColor } from '../game/types.ts';
 import { sanitizeCustomMidiBgm } from '../game/midiBgm.ts';
 import { resolveTvRemoteAction } from '../game/smartTv.ts';
 import { formatFirebaseUploadError } from '../firebase.ts';
+import { isFamilySafeModeEnabled, sanitizeTextForAgeRating } from '../game/ageRating.ts';
 
 interface SmwOverworldMapProps {
   isOpen: boolean;
@@ -88,6 +89,7 @@ interface SmwOverworldMapProps {
   isCustomWorldLoaded?: boolean;
   customLevels?: LevelData[];
   isDeveloperMode?: boolean;
+  isFamilySafeMode?: boolean;
   onLoadWorldMapJson?: (world: SmwWorldMapJson) => void;
   onResetWorldMapJson?: () => void;
   onSelectNode: (nodeId: string) => void;
@@ -225,6 +227,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   isCustomWorldLoaded = false,
   customLevels = [],
   isDeveloperMode = false,
+  isFamilySafeMode,
   onLoadWorldMapJson,
   onResetWorldMapJson,
   onSelectNode,
@@ -382,7 +385,8 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   const activeSegments = activeIslandConfig.paths;
   const activeDecorations = activeIslandConfig.decorations || [];
   const activePlayable = activeIslandConfig.playable;
-  const activeStory = activeIslandConfig.introStory || SMW_INTRO_STORY;
+  const safeMode = isFamilySafeMode ?? isFamilySafeModeEnabled();
+  const activeStory = sanitizeTextForAgeRating(activeIslandConfig.introStory || SMW_INTRO_STORY, safeMode);
   const activeIslandUnlock = useMemo(
     () => getSmwIslandUnlockStatus(activeIsland, progress, effectiveWorld, isDeveloperMode),
     [activeIsland, progress, effectiveWorld, isDeveloperMode]

@@ -25,6 +25,45 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'R1.08.6I.02',
+    version: 'R1.08.6I.02',
+    label: 'Ciclo R1.08 · Expansão World, Debug Total & Modo Livre (-18)',
+    title: 'Ciclo de Updates Versão R1.08',
+    items: [
+      'Ciclo de updates versão R1.08 consolidando os novos mundos e entradas alternativas do Modo World (R1.08.OM.02), todos os itens do Editor no Modo Debug (R1.08.H1.02) e o filtro etário com Princesa Peach (-18) (R1.08.1N2.02).',
+    ],
+  },
+  {
+    uid: 'R1.08.OM.02',
+    version: 'R1.08.OM.02',
+    label: 'Modo World · Novos Mundos 8 e 9 + Entradas Alternativas',
+    title: 'Mais Mapas no Modo World e Novas Entradas Secundárias / Canos de Atalho',
+    items: [
+      'Adicionados 4 novos mundos jogáveis ao Modo World (Mundo 8, Submundo 8, Mundo 9 e Submundo 9), expandindo a campanha para 18 mapas interconectados (9 mundos principais + 9 submundos).',
+      'Adicionadas saídas secretas inéditas nos Mundos 6 e 7 para acessar o Submundo 6 e o Submundo 7, além de entradas secundárias (#01/#02) e canos warp alternativos (toEntranceId) em 15 fases do Modo World.',
+    ],
+  },
+  {
+    uid: 'R1.08.H1.02',
+    version: 'R1.08.H1.02',
+    label: 'Debug · Catálogo Completo do Editor no Modo Debug',
+    title: 'Todos os Itens, Blocos, Canos, Portas, Plataformas e 40 Inimigos do Editor no Modo Debug',
+    items: [
+      'Catálogo do Modo Debug ampliado para incluir todos os itens, blocos de efeito e terreno, canos simples e warp, portas de mansão fantasma, plataformas móveis, Moeda W, checkpoint, bandeira final, entrada secundária, borracha e todos os 40 inimigos e chefes do Editor.',
+      'Adicionado seletor direto por categoria na barra do Modo Debug para escolher qualquer item instantaneamente ou alternar pelos botões e teclas [ / ].',
+    ],
+  },
+  {
+    uid: 'R1.08.1N2.02',
+    version: 'R1.08.1N2.02',
+    label: 'Acessibilidade · Verificação de Idade (-18) & Princesa Peach',
+    title: 'Substituição pela Princesa Peach, Filtro de Expressões e Power-Up Femboy Desativado (-18)',
+    items: [
+      'Adicionada seleção de faixa etária ao iniciar o jogo (-18 ou 18+) e opção manual nas Configurações para substituir "Princesa Femboy" por "Princesa Peach".',
+      'Quando o usuário escolhe menor de 18 anos (-18) ou ativa o Modo Livre, expressões inapropriadas/sugestivas são filtradas em menus, diálogos e créditos e o power-up Femboy é completamente desativado.',
+    ],
+  },
+  {
     uid: 'R1.13.SNES.ULTRA',
     version: 'R1.13.SNES.ULTRA',
     label: 'Áudio · Motor Sintetizador MIDI Ultra S-DSP (128 Vozes)',

@@ -325,6 +325,20 @@ import {
 import { buildStraightPathSvgData } from '../src/components/Smb3WorldBoardSvg.tsx';
 import { GAME_UPDATES } from '../src/components/UpdatesModal.tsx';
 import {
+  getAgeRatingBadgeLabel,
+  getAgeRatingSettings,
+  getPrincessDisplayTitle,
+  getPrincessSpeakerLabel,
+  isFamilySafeModeEnabled,
+  isFemboyPowerDisabled,
+  sanitizeItemContentForAgeRating,
+  sanitizeItemTypeForAgeRating,
+  sanitizeMarioPowerForAgeRating,
+  sanitizeTextForAgeRating,
+  setAgeRatingChoice,
+  setReplaceFemboyWithPeach,
+} from '../src/game/ageRating.ts';
+import {
   isSmartTvUserAgent,
   resolveTvRemoteAction,
   findBestSpatialCandidateIndex,
@@ -2830,9 +2844,9 @@ async function runR116FixesTests() {
     assert.equal(imported.tiles[9][8]?.type, 'exclam_yellow');
     assert.equal(imported.tiles[9][8]?.content, 'mushroom');
 
-    // Debug Placeables e Editor: apenas exclam_yellow como caixa de power-up
+    // Debug Placeables e Editor: inclui exclam_yellow e catálogo completo do Editor (R1.08.H1.02)
     assert.ok(GameEngine.DEBUG_PLACEABLES.some(p => p.id === 'exclam_yellow'));
-    assert.ok(!GameEngine.DEBUG_PLACEABLES.some(p => (p.id as string) === 'question_mushroom'));
+    assert.ok(GameEngine.DEBUG_PLACEABLES.some(p => p.id === 'question_coin'));
   });
 
   await test('R1.16.GT.4: Poste de pontos só concede pontuação quando o personagem acerta o cursor móvel (fita) no lugar exato', () => {
@@ -6295,22 +6309,22 @@ async function runR116FixesTests() {
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.26.280.0'));
   });
 
-  await test('R1.26.1J9.0: 7 Mundos + 7 Submundos (14 mapas) em JSON de coordenadas e edição estilo Lunar Magic', () => {
+  await test('R1.26.1J9.0 + R1.08.OM.02: 9 Mundos + 9 Submundos (18 mapas) em JSON de coordenadas e edição estilo Lunar Magic', () => {
     // 1. Verificar arquivos JSON individuais em src/game/worldLevels/worlds/
     const worldsDir = path.resolve(process.cwd(), 'src/game/worldLevels/worlds');
-    for (let i = 1; i <= 7; i++) {
+    for (let i = 1; i <= 9; i++) {
       assert.ok(fs.existsSync(path.join(worldsDir, `world-${i}.json`)), `Falta world-${i}.json`);
       assert.ok(fs.existsSync(path.join(worldsDir, `subworld-${i}.json`)), `Falta subworld-${i}.json`);
     }
-    assert.equal(Object.keys(WORLD_JSON_FILES_REGISTRY).length, 14);
+    assert.equal(Object.keys(WORLD_JSON_FILES_REGISTRY).length, 18);
 
-    // 2. Verificar pacote padrão completo: 7 Mundos Principais + 7 Submundos vinculados
+    // 2. Verificar pacote padrão completo: 9 Mundos Principais + 9 Submundos vinculados
     const worldPack = getDefaultWorldMapJson();
-    assert.equal(worldPack.islands.length, 14);
+    assert.equal(worldPack.islands.length, 18);
     const mainWorlds = getMainWorlds(worldPack);
     const subworlds = getSubworlds(worldPack);
-    assert.equal(mainWorlds.length, 7);
-    assert.equal(subworlds.length, 7);
+    assert.equal(mainWorlds.length, 9);
+    assert.equal(subworlds.length, 9);
     assert.equal(LM_OVERWORLD_GRID_COLS, 25);
     assert.equal(LM_OVERWORLD_GRID_ROWS, 20);
 
@@ -6368,7 +6382,7 @@ async function runR116FixesTests() {
     assert.equal(editedSingle.nodes[0].mapY, 70);
 
     const mergedPack = mergeSingleWorldIntoPack(worldPack, editedSingle);
-    assert.equal(mergedPack.islands.length, 14);
+    assert.equal(mergedPack.islands.length, 18);
     assert.equal(mergedPack.islands.find(i => i.id === 'world-3')?.nodes[0].mapX, 20);
 
     // parseWorldMapJson também deve aceitar diretamente um JSON individual de mundo
@@ -11091,6 +11105,216 @@ async function main() {
       canvasSrc.includes("Don&apos;t Play Fool, Chronus!") || canvasSrc.includes("Don't Play Fool, Chronus!"),
       'Menu principal deve exibir a citação "Don\'t Play Fool, Chronus!"'
     );
+  });
+
+  await test('R1.08.OM.02: Novos Mundos 8 e 9, saídas secretas e entradas secundárias / toEntranceId no Modo World', () => {
+    const pack = getDefaultWorldMapJson();
+    assert.equal(pack.islands.length, 18);
+    assert.ok(pack.islands.some(i => i.id === 'world-8' && i.playable));
+    assert.ok(pack.islands.some(i => i.id === 'subworld-8' && i.parentWorldId === 'world-8'));
+    assert.ok(pack.islands.some(i => i.id === 'world-9' && i.playable));
+    assert.ok(pack.islands.some(i => i.id === 'subworld-9' && i.parentWorldId === 'world-9'));
+
+    const w6 = pack.islands.find(i => i.id === 'world-6')!;
+    const w7 = pack.islands.find(i => i.id === 'world-7')!;
+    const w8 = pack.islands.find(i => i.id === 'world-8')!;
+    const w9 = pack.islands.find(i => i.id === 'world-9')!;
+    assert.ok(w6.nodes.some(n => n.id === 'w6-secret-cripta'), 'Mundo 6 deve ter saída secreta para Submundo 6');
+    assert.ok(w7.nodes.some(n => n.id === 'w7-secret-fornalha'), 'Mundo 7 deve ter saída secreta para Submundo 7');
+    assert.ok(w8.nodes.some(n => n.id === 'w8-secret-cometa'), 'Mundo 8 deve ter saída secreta para 8-S');
+    assert.ok(w9.nodes.some(n => n.id === 'w9-secret-santuario'), 'Mundo 9 deve ter saída secreta para 9-S');
+
+    // Verificar fases secretas com key + keyhole e entradas secundárias + toEntranceId
+    for (const hex of ['0224', '022E', '0348', '0320']) {
+      const stage = resolveHexLevelTarget(hex).level;
+      assert.ok((stage.keyholes?.length ?? 0) >= 1, `Mapa ${hex} deve ter fechadura secreta`);
+      assert.ok(stage.carryables?.some(c => c.kind === 'key'), `Mapa ${hex} deve ter chave`);
+    }
+
+    const stageWithAltEntrance = resolveHexLevelTarget('0105').level;
+    assert.ok((stageWithAltEntrance.secondaryEntrances?.length ?? 0) >= 1, 'Fase 0105 deve ter entrada secundária');
+    const warpWithEntrance = (stageWithAltEntrance.pipeWarps || []).find(pw => pw.toEntranceId !== undefined);
+    assert.ok(warpWithEntrance, 'Fase 0105 deve possuir pipeWarp com toEntranceId');
+
+    // Testar resolução de toEntranceId na GameEngine
+    const eng = createFreshEngine();
+    const srcLevel = createBlankCustomLevel('ORIGEM ENTRADA ALT', 'overworld', 40);
+    const dstLevel = createBlankCustomLevel('DESTINO ENTRADA ALT', 'underground', 40);
+    dstLevel.id = 'custom-dest-alt';
+    dstLevel.secondaryEntrances = [
+      { id: 2, name: 'Cano Secundário #02', x: 18 * 16, y: 9 * 16, entryMode: 'pipe', pipeDir: 'right' },
+    ];
+    srcLevel.pipeWarps = [
+      {
+        type: 'down',
+        from: { x: 10 * 16, y: 11 * 16, width: 32, height: 16 },
+        toLevel: dstLevel.id,
+        toPos: { x: 48, y: 192 },
+        toEntranceId: 2,
+        entryMode: 'normal',
+      },
+    ];
+    const firstWarp = srcLevel.pipeWarps[0];
+    eng.playCustomLevel(srcLevel, false);
+    eng.intermissionTimer = 0;
+    eng.marioX = firstWarp.from.x;
+    eng.marioY = firstWarp.from.y;
+    eng.registerCustomLevels([srcLevel, dstLevel]);
+    (eng as any).warpDir = 'down';
+    (eng as any).warpTarget = {
+      toLevel: dstLevel.id,
+      toPos: { ...firstWarp.toPos },
+      toEntranceId: 2,
+      entryMode: 'normal',
+    };
+    (eng as any).finishPipeWarp();
+    assert.equal(eng.level.id, dstLevel.id);
+    assert.equal(eng.marioState, 'pipe_exiting');
+    assert.equal((eng as any).pipeExitDir, 'right');
+    assert.equal((eng as any).pipeClipLipX, 18 * 16);
+    assert.equal(eng.marioX, 17 * 16);
+  });
+
+  await test('R1.08.H1.02: Todos os itens, blocos, canos, portas, 40 inimigos e ferramentas do Editor no Modo Debug', () => {
+    const placeables = GameEngine.DEBUG_PLACEABLES;
+    assert.ok(placeables.length >= 115, `Esperado >= 115 itens no Debug Mode, obtido ${placeables.length}`);
+    for (const id of [
+      'coin',
+      'w_coin',
+      'mushroom',
+      'fireflower',
+      'leaf',
+      'feather',
+      'femboy',
+      'star',
+      '1up',
+      'key',
+      'brick',
+      'question_coin',
+      'message_block',
+      'note_block',
+      'turn_block',
+      'pipe_2',
+      'pipe_4_piranha',
+      'pipe_warp_down',
+      'ghost_door_map',
+      'floating_plat_horiz',
+      'mario_start',
+      'secondary_entrance',
+      'checkpoint',
+      'flagpole_goal',
+      'erase',
+    ] as const) {
+      assert.ok(placeables.some(p => p.id === id), `DEBUG_PLACEABLES deve conter ${id}`);
+    }
+
+    const eng = createFreshEngine();
+    eng.playCustomLevel(createBlankCustomLevel('DEBUG TOTAL TEST', 'ghost_house', 60), false);
+    eng.intermissionTimer = 0;
+    eng.toggleDebugMode(true);
+    eng.toggleDebugPlacementCursor(true);
+    eng.marioX = 12 * 16;
+    eng.marioY = 10 * 16;
+
+    eng.setDebugPlaceableById('w_coin');
+    assert.equal(eng.placeDebugItemAt(12 * 16, 10 * 16), true);
+    assert.ok(eng.wCoinsTotal >= 1 && eng.items.some(i => i.type === 'w_coin'), 'Debug Mode deve inserir Moeda W');
+
+    eng.setDebugPlaceableById('ghost_door_map');
+    assert.equal(eng.placeDebugItemAt(12 * 16, 10 * 16), true);
+    assert.ok((eng.level.pipeWarps || []).some(pw => pw.type === 'door'), 'Debug Mode deve inserir Porta Warp em Mansão Fantasma');
+
+    eng.setDebugPlaceableById('floating_plat_horiz');
+    assert.equal(eng.placeDebugItemAt(12 * 16, 10 * 16), true);
+    assert.ok(eng.floatingPlatforms.length >= 1, 'Debug Mode deve inserir Plataforma Horizontal');
+
+    eng.setDebugPlaceableById('checkpoint');
+    assert.equal(eng.placeDebugItemAt(12 * 16, 10 * 16), true);
+    assert.ok((eng.level.checkpoints?.length ?? 0) >= 1, 'Debug Mode deve inserir Midway Checkpoint');
+
+    eng.setDebugPlaceableById('erase');
+    eng.marioX = 12 * 16;
+    eng.marioY = 10 * 16;
+    assert.equal(eng.placeDebugItemAt(12 * 16, 10 * 16), true);
+  });
+
+  await test('R1.08.1N2.02 & R1.08.6I.02: Modo Livre (-18 / Princesa Peach), desativação do Femboy e registro do Ciclo R1.08', () => {
+    // 1. Storage & helpers de classificação etária
+    const memMap = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => memMap.get(k) ?? null,
+      setItem: (k: string, v: string) => { memMap.set(k, v); },
+      removeItem: (k: string) => { memMap.delete(k); },
+    };
+    const u18 = setAgeRatingChoice('under18', fakeStorage);
+    assert.equal(u18.ageChoice, 'under18');
+    assert.equal(u18.replaceFemboyWithPeach, true);
+    assert.equal(isFamilySafeModeEnabled(u18), true);
+    assert.equal(getAgeRatingSettings(fakeStorage).replaceFemboyWithPeach, true);
+    assert.equal(getPrincessDisplayTitle(true), 'Princesa Peach');
+    assert.equal(getPrincessDisplayTitle(false), 'Princesa Femboy');
+    assert.equal(getPrincessSpeakerLabel(true), 'PRINCESA PEACH');
+    assert.equal(getAgeRatingBadgeLabel(true), 'LIVRE · Modo Família');
+    assert.equal(isFemboyPowerDisabled(true), true);
+    assert.equal(sanitizeMarioPowerForAgeRating('femboy', true), 'cape');
+    assert.equal(sanitizeItemTypeForAgeRating('femboy', true), 'feather');
+    assert.equal(sanitizeItemContentForAgeRating('femboy', true), 'feather');
+    assert.equal(
+      sanitizeTextForAgeRating('Resgate a Princesa Femboy e ganhe Love Points com Laço Femboy!', true),
+      'Resgate a Princesa Peach e ganhe Pontos com Capa Especial!'
+    );
+
+    const a18 = setAgeRatingChoice('adult18plus', fakeStorage);
+    assert.equal(isFamilySafeModeEnabled(a18), false);
+    const manualPeach = setReplaceFemboyWithPeach(true, fakeStorage);
+    assert.equal(isFamilySafeModeEnabled(manualPeach), true);
+
+    // 2. Engine bloqueia completamente o power-up femboy quando isFamilySafeMode = true
+    const safeEngine = createFreshEngine();
+    safeEngine.setFamilySafeMode(true);
+    safeEngine.setPowerUp('femboy');
+    assert.notEqual(safeEngine.marioPower, 'femboy', 'setPowerUp(femboy) não pode ativar femboy em modo -18');
+    (safeEngine as any).collectItem({
+      id: 999,
+      type: 'femboy',
+      x: 80,
+      y: 120,
+      vx: 0,
+      vy: 0,
+      width: 16,
+      height: 16,
+      grounded: true,
+      collected: false,
+      emerging: false,
+      emergeY: 120,
+    });
+    assert.notEqual(safeEngine.marioPower, 'femboy', 'collectItem(femboy) não pode ativar femboy em modo -18');
+    assert.equal((safeEngine as any).getExclamRewardItem('pink'), 'feather', 'Bloco [!] rosa deve entregar pena em modo -18');
+    assert.ok(!safeEngine.getAvailableDebugPlaceables().some(p => p.id === 'femboy'), 'Debug Mode deve ocultar Femboy em modo -18');
+    assert.ok(!(safeEngine as any).getActiveBonusFaces().includes('femboy'), 'Fases bônus não devem sortear Femboy em modo -18');
+
+    (safeEngine as any).spawnBlockContent(6, 8, 'femboy');
+    assert.ok(safeEngine.items.every(i => i.type !== 'femboy'), 'spawnBlockContent não deve gerar item femboy em modo -18');
+
+    // 3. Verificação nos componentes e UpdatesModal (R1.08.6I.02)
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    const creditsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EndingCreditsOverlay.tsx'), 'utf8');
+    const cheatSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/CheatMenuModal.tsx'), 'utf8');
+    assert.ok(canvasSrc.includes('VERIFICAÇÃO DE IDADE'), 'GameCanvas deve oferecer verificação de idade ao iniciar');
+    assert.ok(
+      settingsSrc.includes('onToggleReplaceFemboyWithPeach') && settingsSrc.includes('Princesa Peach'),
+      'SettingsModal deve permitir alternar Princesa Peach manualmente'
+    );
+    assert.ok(creditsSrc.includes('getPrincessDisplayTitle'), 'EndingCreditsOverlay deve usar título dinâmico da princesa');
+    assert.ok(
+      cheatSrc.includes('isFamilySafeMode') && cheatSrc.includes('!safeMode'),
+      'CheatMenuModal deve ocultar opções Femboy quando em modo seguro'
+    );
+
+    for (const uid of ['R1.08.6I.02', 'R1.08.OM.02', 'R1.08.H1.02', 'R1.08.1N2.02']) {
+      assert.ok(GAME_UPDATES.some(u => u.uid === uid), `GAME_UPDATES deve registrar ${uid}`);
+    }
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
