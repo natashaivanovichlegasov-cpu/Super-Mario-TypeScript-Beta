@@ -220,3 +220,15 @@ export function getActiveCommercialScene(
   );
   return found ?? commercial.scenes[commercial.scenes.length - 1];
 }
+
+export const WAZZIMA_EXTERNAL_LINK_PREFIX = 'https://wazzimagiygg.com/rv/?uid=';
+
+export function formatExternalLink(url: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return trimmed;
+  if (trimmed.startsWith(WAZZIMA_EXTERNAL_LINK_PREFIX)) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return `${WAZZIMA_EXTERNAL_LINK_PREFIX}${trimmed}`;
+  }
+  return trimmed;
+}

@@ -628,6 +628,8 @@ export interface GameStats {
   endlessBiome?: string;
   endlessChunksGenerated?: number;
   endlessTotalChunks?: number;
+  stageDeaths?: number;
+  suggestEasyMode?: boolean;
 }
 
 export type BonusBlockFace = '1up' | 'mushroom' | 'flower' | 'feather' | 'leaf' | 'femboy';

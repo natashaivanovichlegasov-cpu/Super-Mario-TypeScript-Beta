@@ -18,6 +18,7 @@ import {
   WAZZIMAGIYGG_COMMERCIALS,
   WazzimaCommercial,
   canSkipCommercial,
+  formatExternalLink,
   getActiveCommercialScene,
   getCommercialById,
   getCommercialRemainingSeconds,
@@ -463,7 +464,7 @@ export const WazzimaCommercialOverlay: React.FC<WazzimaCommercialOverlayProps> =
 
               <div className="flex items-center gap-2">
                 <a
-                  href={commercial.siteUrl}
+                  href={formatExternalLink(commercial.siteUrl)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
@@ -569,7 +570,7 @@ export const WazzimaCommercialOverlay: React.FC<WazzimaCommercialOverlayProps> =
           </div>
 
           <a
-            href={commercial.siteUrl}
+            href={formatExternalLink(commercial.siteUrl)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-100 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"

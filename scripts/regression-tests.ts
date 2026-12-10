@@ -346,7 +346,9 @@ import {
 import {
   COMMERCIAL_SKIP_DELAY_SECONDS,
   WAZZIMAGIYGG_COMMERCIALS,
+  WAZZIMA_EXTERNAL_LINK_PREFIX,
   canSkipCommercial,
+  formatExternalLink,
   getActiveCommercialScene,
   getCommercialById,
   getCommercialRemainingSeconds,
@@ -11315,6 +11317,114 @@ async function main() {
     for (const uid of ['R1.08.6I.02', 'R1.08.OM.02', 'R1.08.H1.02', 'R1.08.1N2.02']) {
       assert.ok(GAME_UPDATES.some(u => u.uid === uid), `GAME_UPDATES deve registrar ${uid}`);
     }
+  });
+
+  await test('Prefixo https://wazzimagiygg.com/rv/?uid= em todos os links externos', () => {
+    assert.equal(WAZZIMA_EXTERNAL_LINK_PREFIX, 'https://wazzimagiygg.com/rv/?uid=');
+    assert.equal(
+      formatExternalLink('https://github.com/natashaivanovichlegasov-cpu/Super-Mario-TypeScript-Beta'),
+      'https://wazzimagiygg.com/rv/?uid=https://github.com/natashaivanovichlegasov-cpu/Super-Mario-TypeScript-Beta'
+    );
+    assert.equal(
+      formatExternalLink('https://wazzimagiygg.com/rv/?uid=https://wikimaker.wazzimagiygg.com/'),
+      'https://wazzimagiygg.com/rv/?uid=https://wikimaker.wazzimagiygg.com/',
+      'Não deve duplicar o prefixo caso o link já esteja formatado'
+    );
+
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    const adOverlaySrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/WazzimaCommercialOverlay.tsx'), 'utf8');
+    assert.ok(
+      canvasSrc.includes('href="https://wazzimagiygg.com/rv/?uid=https://github.com/natashaivanovichlegasov-cpu/Super-Mario-TypeScript-Beta"'),
+      'Atalho do GitHub no menu principal deve iniciar com https://wazzimagiygg.com/rv/?uid='
+    );
+    const adHrefMatches = adOverlaySrc.match(/href=\{formatExternalLink\(commercial\.siteUrl\)\}/g) ?? [];
+    assert.equal(adHrefMatches.length, 2, 'Todos os links externos do comercial WazzimaGiygg devem usar formatExternalLink');
+  });
+
+  await test('Sugestão de Modo Fácil após mais de 6 mortes na mesma fase (Médio/Difícil)', () => {
+    // 1. Modo Médio (normal): 6 mortes não sugerem; na 7ª morte (> 6) ativa a sugestão e acumula através de Game Over
+    const normalEngine = createFreshEngine();
+    normalEngine.setDifficulty('normal');
+    normalEngine.restartGame();
+    normalEngine.intermissionTimer = 0;
+
+    for (let i = 1; i <= 6; i++) {
+      (normalEngine as any).killMario(true);
+      assert.equal(normalEngine.stageDeaths, i);
+      assert.equal(normalEngine.shouldSuggestEasyMode(), false, `Morte ${i} (<= 6) não deve sugerir Modo Fácil`);
+      assert.equal(normalEngine.isEasyModeSuggestionActive, false);
+      if (normalEngine.marioState === 'dead') {
+        (normalEngine as any).handleLifeLost();
+      }
+      if (normalEngine.isGameOver) {
+        normalEngine.restartGame();
+      }
+      normalEngine.intermissionTimer = 0;
+    }
+
+    (normalEngine as any).killMario(true);
+    assert.equal(normalEngine.stageDeaths, 7);
+    assert.equal(normalEngine.shouldSuggestEasyMode(), true);
+    assert.equal(normalEngine.isEasyModeSuggestionActive, true);
+    assert.equal(normalEngine.stats.stageDeaths, 7);
+    assert.equal(normalEngine.stats.suggestEasyMode, true);
+
+    // Aceitar sugestão muda para easy, garante >= 5 vidas, Super Mario e +80s no tempo
+    normalEngine.acceptEasyModeSuggestion();
+    assert.equal(normalEngine.difficulty, 'easy');
+    assert.equal(normalEngine.isEasyModeSuggestionActive, false);
+    assert.equal(normalEngine.stats.suggestEasyMode, false);
+    assert.ok(normalEngine.stats.lives >= 5);
+    assert.notEqual(normalEngine.marioPower, 'small');
+    assert.ok(normalEngine.stats.time >= 480);
+
+    // 2. Modo Difícil (hard): cada morte leva a Game Over, mas contador persiste ao tentar novamente a mesma fase
+    const hardEngine = createFreshEngine();
+    hardEngine.setDifficulty('hard');
+    hardEngine.restartGame();
+    hardEngine.intermissionTimer = 0;
+
+    for (let i = 1; i <= 7; i++) {
+      (hardEngine as any).killMario(true);
+      assert.equal(hardEngine.stageDeaths, i);
+      if (i <= 6) {
+        assert.equal(hardEngine.shouldSuggestEasyMode(), false);
+        hardEngine.restartGame();
+        hardEngine.intermissionTimer = 0;
+      }
+    }
+    assert.equal(hardEngine.shouldSuggestEasyMode(), true);
+    assert.equal(hardEngine.isEasyModeSuggestionActive, true);
+
+    // Recusar sugestão mantém a escolha e não reabre na mesma fase; trocar de fase ou concluir zera o contador
+    hardEngine.dismissEasyModeSuggestion();
+    assert.equal(hardEngine.isEasyModeSuggestionActive, false);
+    assert.equal(hardEngine.shouldSuggestEasyMode(), false);
+
+    hardEngine.resetStageDeathTracker('campaign:world-1-2');
+    assert.equal(hardEngine.stageDeaths, 0);
+    assert.equal(hardEngine.stats.stageDeaths, 0);
+
+    // 3. Modo Fácil nunca sugere troca para Modo Fácil mesmo com > 6 mortes
+    const easyEngine = createFreshEngine();
+    easyEngine.setDifficulty('easy');
+    easyEngine.restartGame();
+    easyEngine.intermissionTimer = 0;
+    for (let i = 1; i <= 8; i++) {
+      (easyEngine as any).killMario(true);
+      if (easyEngine.marioState === 'dead') (easyEngine as any).handleLifeLost();
+      if (easyEngine.isGameOver) easyEngine.restartGame();
+      easyEngine.intermissionTimer = 0;
+    }
+    assert.equal(easyEngine.stageDeaths, 8);
+    assert.equal(easyEngine.shouldSuggestEasyMode(), false);
+    assert.equal(easyEngine.isEasyModeSuggestionActive, false);
+
+    // 4. UI em GameCanvas possui diálogo de sugestão e ação de troca para Modo Fácil
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    assert.ok(canvasSrc.includes('Sugestão de Modo Fácil'), 'GameCanvas deve renderizar o diálogo de sugestão do Modo Fácil');
+    assert.ok(canvasSrc.includes('Trocar para o Modo Fácil'), 'Modal deve oferecer botão para trocar para o Modo Fácil');
+    assert.ok(canvasSrc.includes('TROCAR PARA MODO FÁCIL'), 'Tela de Game Over deve oferecer atalho para Modo Fácil após > 6 mortes');
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

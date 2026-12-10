@@ -2644,6 +2644,7 @@ export const GameCanvas: React.FC = () => {
   const [ageSettings, setAgeSettings] = useState<AgeRatingSettings>(() => getAgeRatingSettings());
   const isFamilySafeMode = isFamilySafeModeEnabled(ageSettings);
   const [isAgeGateOpen, setIsAgeGateOpen] = useState(false);
+  const [isEasyModeSuggestionOpen, setIsEasyModeSuggestionOpen] = useState(false);
   const [pendingStartAction, setPendingStartAction] = useState<
     null | 'classic' | 'singleplayer' | 'smw' | 'world_online' | 'community'
   >(null);
@@ -3717,12 +3718,23 @@ export const GameCanvas: React.FC = () => {
         isUpdatesOpen ||
         isLegalModalOpen ||
         isAchievementsOpen ||
-        isCheatMenuOpen;
+        isCheatMenuOpen ||
+        isEasyModeSuggestionOpen;
 
       if (anyModalOpen) {
         if (tv.isBack && !e.repeat) {
           e.preventDefault();
-          if (isCheatMenuOpen) setIsCheatMenuOpen(false);
+          if (isEasyModeSuggestionOpen) {
+            if (engineRef.current) {
+              engineRef.current.dismissEasyModeSuggestion();
+              if (!engineRef.current.isGameOver) {
+                engineRef.current.isPaused = false;
+                setIsPaused(false);
+              }
+            }
+            setIsEasyModeSuggestionOpen(false);
+          }
+          else if (isCheatMenuOpen) setIsCheatMenuOpen(false);
           else if (isLegalModalOpen) setIsLegalModalOpen(false);
           else if (isAchievementsOpen) setIsAchievementsOpen(false);
           else if (isUpdatesOpen) setIsUpdatesOpen(false);
@@ -4095,6 +4107,7 @@ export const GameCanvas: React.FC = () => {
     isUpdatesOpen,
     isLegalModalOpen,
     isAchievementsOpen,
+    isEasyModeSuggestionOpen,
     isSmwMapOpen,
     smartTvMode,
     smartTvJumpWithUp,
@@ -4124,7 +4137,8 @@ export const GameCanvas: React.FC = () => {
       isCommunityOpen ||
       isUpdatesOpen ||
       isLegalModalOpen ||
-      isAchievementsOpen;
+      isAchievementsOpen ||
+      isEasyModeSuggestionOpen;
 
     if (
       isCommercialOpen ||
@@ -4214,6 +4228,7 @@ export const GameCanvas: React.FC = () => {
     isUpdatesOpen,
     isLegalModalOpen,
     isAchievementsOpen,
+    isEasyModeSuggestionOpen,
     handleSelectAction,
   ]);
 
@@ -4301,6 +4316,18 @@ export const GameCanvas: React.FC = () => {
             setDebugCoords({ x: engine.marioX, y: engine.marioY });
             setDebugSelectedLabel(engine.getCurrentDebugPlaceable().label);
             setIsIllegalInstructionBug(engine.isIllegalInstructionBug);
+            if (
+              !multiplayerClient.getStatus().connected &&
+              engine.isEasyModeSuggestionActive &&
+              (engine.difficulty === 'normal' || engine.difficulty === 'hard') &&
+              (engine.isGameOver || (engine.marioState !== 'dead' && engine.intermissionTimer <= 0))
+            ) {
+              if (!engine.isGameOver && !engine.isPaused) {
+                engine.isPaused = true;
+                setIsPaused(true);
+              }
+              setIsEasyModeSuggestionOpen(true);
+            }
           }
         }
       }
@@ -4712,6 +4739,7 @@ export const GameCanvas: React.FC = () => {
     setIsSettingsOpen(false);
     setIsUpdatesOpen(false);
     setIsCheatMenuOpen(false);
+    setIsEasyModeSuggestionOpen(false);
     setIsSmwMapOpen(false);
     setIsSmwModeActive(false);
     setSmwJustClearedNodeId(null);
@@ -4760,11 +4788,46 @@ export const GameCanvas: React.FC = () => {
       return;
     }
     if (engineRef.current) {
+      setIsEasyModeSuggestionOpen(false);
       engineRef.current.restartGame();
       setIsPaused(false);
       setIsGameOver(false);
       setIsStageClear(false);
     }
+  };
+
+  const handleAcceptEasyModeSuggestion = () => {
+    const engine = engineRef.current;
+    setIsEasyModeSuggestionOpen(false);
+    if (!engine) return;
+    const wasGameOver = engine.isGameOver;
+    engine.acceptEasyModeSuggestion();
+    setDifficulty('easy');
+    if (wasGameOver) {
+      engine.restartGame();
+      setIsGameOver(false);
+      setIsStageClear(false);
+      setIsPaused(false);
+    } else {
+      engine.isPaused = false;
+      setIsPaused(false);
+    }
+    setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
+    setMarioPower(engine.marioPower);
+    setCheatToast('Modo Fácil ativado! 5 vidas, +80s de tempo e Super Mario.');
+    setTimeout(() => setCheatToast(''), 3500);
+  };
+
+  const handleDismissEasyModeSuggestion = () => {
+    const engine = engineRef.current;
+    setIsEasyModeSuggestionOpen(false);
+    if (!engine) return;
+    engine.dismissEasyModeSuggestion();
+    if (!engine.isGameOver) {
+      engine.isPaused = false;
+      setIsPaused(false);
+    }
+    setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
   };
 
   useEffect(() => {
@@ -5823,7 +5886,7 @@ export const GameCanvas: React.FC = () => {
                   </button>
 
                   <a
-                    href="https://github.com/natashaivanovichlegasov-cpu/Super-Mario-TypeScript-Beta"
+                    href="https://wazzimagiygg.com/rv/?uid=https://github.com/natashaivanovichlegasov-cpu/Super-Mario-TypeScript-Beta"
                     target="_blank"
                     rel="noopener noreferrer"
                     title="Repositório oficial no GitHub: Super-Mario-TypeScript-Beta"
@@ -5956,7 +6019,7 @@ export const GameCanvas: React.FC = () => {
           )}
 
           {/* Pause Overlay */}
-          {isPaused && hasStarted && (
+          {isPaused && hasStarted && !isEasyModeSuggestionOpen && (
             <div
               ref={pauseOverlayRef}
               role="dialog"
@@ -6418,6 +6481,16 @@ export const GameCanvas: React.FC = () => {
                   <RotateCcw className="w-4 h-4" />
                   JOGAR NOVAMENTE
                 </button>
+                {(stats.stageDeaths ?? 0) > 6 && (difficulty === 'normal' || difficulty === 'hard') && (
+                  <button
+                    type="button"
+                    onClick={handleAcceptEasyModeSuggestion}
+                    className="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white border border-emerald-300/80 font-['Press_Start_2P',monospace] text-xs font-bold shadow-lg transform hover:scale-105 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <Shield className="w-4 h-4 text-emerald-100" />
+                    TROCAR PARA MODO FÁCIL
+                  </button>
+                )}
                 {isSmwModeActive && (
                   <button
                     type="button"
@@ -7473,6 +7546,58 @@ export const GameCanvas: React.FC = () => {
                 className="px-4 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs font-medium cursor-pointer transition"
               >
                 Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Easy Mode Suggestion Modal after > 6 deaths on Medium/Hard */}
+      {isEasyModeSuggestionOpen && (difficulty === 'normal' || difficulty === 'hard') && (
+        <div
+          role="dialog"
+          aria-label="Sugestão de Modo Fácil"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/88 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md rounded-2xl border-2 border-emerald-400/80 bg-stone-900 p-5 shadow-2xl text-stone-100">
+            <div className="flex items-center gap-2.5 mb-3">
+              <Shield className="w-5 h-5 text-emerald-400 shrink-0" />
+              <h2 className="font-['Press_Start_2P',monospace] text-xs sm:text-sm text-emerald-300 leading-snug">
+                FASE DESAFIADORA?
+              </h2>
+            </div>
+
+            <p className="text-xs sm:text-sm text-stone-200 leading-relaxed mb-3">
+              Você morreu{' '}
+              <strong className="text-amber-300">{stats.stageDeaths ?? 7} vezes</strong> na fase{' '}
+              <strong className="text-white">
+                {engineRef.current?.level?.name || engineRef.current?.level?.biomeLabel || 'atual'}
+              </strong>{' '}
+              jogando no modo{' '}
+              <strong className="text-amber-300">{difficulty === 'hard' ? 'Difícil' : 'Médio'}</strong>.
+            </p>
+
+            <div className="rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3 mb-4 text-[11px] sm:text-xs text-emerald-100 space-y-1">
+              <div className="font-bold text-emerald-300">Deseja trocar para o Modo Fácil?</div>
+              <p className="text-emerald-100/90 leading-relaxed">
+                No Modo Fácil você joga com mais fôlego: 5 vidas garantidas, Super Mario e +80 segundos extras no relógio.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5">
+              <button
+                type="button"
+                onClick={handleAcceptEasyModeSuggestion}
+                className="w-full px-4 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/80 text-white font-['Press_Start_2P',monospace] text-[10px] sm:text-xs font-bold shadow-lg cursor-pointer transition"
+              >
+                Trocar para o Modo Fácil
+              </button>
+              <button
+                type="button"
+                onClick={handleDismissEasyModeSuggestion}
+                className="w-full px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 font-mono text-xs font-semibold cursor-pointer transition"
+              >
+                Continuar no modo {difficulty === 'hard' ? 'Difícil' : 'Médio'}
               </button>
             </div>
           </div>

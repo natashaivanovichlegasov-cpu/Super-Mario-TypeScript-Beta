@@ -396,6 +396,10 @@ export class GameEngine {
 
   // Difficulty Setting: Easy (5 lives, start Super, more time), Normal (3 lives), Hard (1 life, aggressive timer)
   public difficulty: GameDifficulty = 'normal';
+  public stageDeaths: number = 0;
+  private stageDeathsKey: string = '';
+  private easyModeSuggestionDismissedForKey: string = '';
+  public isEasyModeSuggestionActive: boolean = false;
 
   // Stats & Scoring
   public stats: GameStats = {
@@ -414,6 +418,8 @@ export class GameEngine {
     reservePowerUp: null,
     wCoinsCollected: 0,
     wCoinsTotal: 0,
+    stageDeaths: 0,
+    suggestEasyMode: false,
   };
 
   // Local High Score & Ranking Run Tracking
@@ -729,6 +735,14 @@ export class GameEngine {
     this.activeMessageBoxText = null;
     this.activeMessageBoxTimer = 0;
     this.messageBoxDismissCooldown = 0;
+    if (!isRespawn && !this.isWarpMapSwapActive && !this.customSubAreaOrigin && !this.isBonusStageActive) {
+      const nextDeathKey = this.computeStageDeathKey(resolvedLevel);
+      if (nextDeathKey !== this.stageDeathsKey) {
+        this.resetStageDeathTracker(nextDeathKey);
+      }
+    }
+    this.stats.stageDeaths = this.stageDeaths;
+    this.stats.suggestEasyMode = this.isEasyModeSuggestionActive;
     if (!isRespawn) {
       this.stageElapsedMs = 0;
       this.stageEntrySnapshot = {
@@ -5799,6 +5813,17 @@ export class GameEngine {
       this.marioVy = 0; // Brief freeze before launching upward
       this.marioDeathTimer = 0;
     }
+    if (!this.isBonusStageActive) {
+      if (!this.stageDeathsKey && this.level) {
+        this.stageDeathsKey = this.computeStageDeathKey(this.level);
+      }
+      this.stageDeaths++;
+      this.stats.stageDeaths = this.stageDeaths;
+      if (this.shouldSuggestEasyMode()) {
+        this.isEasyModeSuggestionActive = true;
+        this.stats.suggestEasyMode = true;
+      }
+    }
     this.onMultiplayerSyncNeeded?.();
   }
 
@@ -5806,6 +5831,8 @@ export class GameEngine {
     if (this.isGameOver) return;
     this.marioPower = 'small';
     this.marioStarTimer = 0;
+    this.stats.stageDeaths = this.stageDeaths;
+    this.stats.suggestEasyMode = this.isEasyModeSuggestionActive || this.shouldSuggestEasyMode();
 
     if (this.isFiniteLivesEnforcedMode()) {
       this.infiniteLives = false;
@@ -9820,6 +9847,7 @@ export class GameEngine {
     this.marioVy = 0;
     this.isStageClear = true;
     this.marioState = 'castle_entered';
+    this.resetStageDeathTracker();
 
     if (this.bonusReturnLevelMeta) {
       this.level.id = this.bonusReturnLevelMeta.id;
@@ -9966,6 +9994,7 @@ export class GameEngine {
     this.releaseHeldObject(true);
     this.isStageClear = true;
     this.marioState = 'castle_entered';
+    this.resetStageDeathTracker();
     this.stageClearTallyDelay = this.keyholeTransitionActive ? 34 : 40;
     this.stageClearDelayTimer = 0;
     this.timeCountTickCounter = 0;
@@ -10322,10 +10351,55 @@ export class GameEngine {
     }
   }
 
+  private computeStageDeathKey(level: LevelData): string {
+    const baseId = level.smwNodeId || level.hexId || level.id || level.name || 'stage';
+    const endlessPart = level.endlessStage ? `:endless_${level.endlessStage}` : '';
+    return `${this.gameMode}:${baseId}${endlessPart}`;
+  }
+
+  public shouldSuggestEasyMode(): boolean {
+    if (this.difficulty !== 'normal' && this.difficulty !== 'hard') return false;
+    if (this.stageDeaths <= 6) return false;
+    if (this.isMultiplayerMatchOver || this.isEndingCreditsActive || this.isCampaignVictory) return false;
+    if (
+      this.easyModeSuggestionDismissedForKey &&
+      this.easyModeSuggestionDismissedForKey === this.stageDeathsKey
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  public acceptEasyModeSuggestion(): void {
+    this.setDifficulty('easy');
+    this.isEasyModeSuggestionActive = false;
+    this.stats.suggestEasyMode = false;
+    this.stats.time = Math.max(this.stats.time, (this.level?.timeLimit || 400) + 80);
+  }
+
+  public dismissEasyModeSuggestion(): void {
+    if (this.stageDeathsKey) {
+      this.easyModeSuggestionDismissedForKey = this.stageDeathsKey;
+    }
+    this.isEasyModeSuggestionActive = false;
+    this.stats.suggestEasyMode = false;
+  }
+
+  public resetStageDeathTracker(nextKey?: string): void {
+    this.stageDeaths = 0;
+    this.stageDeathsKey = nextKey ?? '';
+    this.easyModeSuggestionDismissedForKey = '';
+    this.isEasyModeSuggestionActive = false;
+    this.stats.stageDeaths = 0;
+    this.stats.suggestEasyMode = false;
+  }
+
   public setDifficulty(diff: GameDifficulty) {
     this.difficulty = diff;
     this.stats.difficulty = diff;
     if (diff === 'easy') {
+      this.isEasyModeSuggestionActive = false;
+      this.stats.suggestEasyMode = false;
       this.stats.lives = Math.max(this.stats.lives, 5);
       if (this.marioPower === 'small') {
         this.marioPower = 'super';
@@ -10793,6 +10867,7 @@ export class GameEngine {
     this.isPaused = false;
     this.isGameOver = false;
     this.isStageClear = false;
+    this.resetStageDeathTracker();
     this.localStageCleared = false;
     this.waitingForPlayersFinish = false;
     this.waitingPlayersNames = [];
@@ -10971,6 +11046,7 @@ export class GameEngine {
     this.isGameStarted = false;
     this.isGameOver = false;
     this.isStageClear = false;
+    this.resetStageDeathTracker();
     this.endlessStage = 0;
     this.marioPower = 'small';
     this.marioStarTimer = 0;
