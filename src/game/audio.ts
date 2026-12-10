@@ -1503,7 +1503,7 @@ export class SoundEngine {
 
     const silenceGain = (g: GainNode, t: number) => {
       try {
-        g.gain.cancelScheduledValues(t);
+        g.gain.cancelScheduledValues(0);
         g.gain.setValueAtTime(0.0001, t);
       } catch {
         // Ignore AudioParam timing errors
@@ -1519,7 +1519,7 @@ export class SoundEngine {
       const entry = this.registerActiveMusicVoice(
         expiresAt,
         t => {
-          stopAll(t);
+          stopAll(Math.max(playAt + 0.002, t));
           if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
             window.setTimeout(disconnectAll, 35);
           } else {
@@ -1687,7 +1687,7 @@ export class SoundEngine {
         lastSrc = src;
         stops.push(t => {
           silenceGain(g, t);
-          src.stop(t);
+          src.stop(Math.max(start + 0.002, t));
         });
       });
       if (lastSrc) {
@@ -2218,14 +2218,15 @@ export class SoundEngine {
       stopAt + 0.008,
       t => {
         try {
-          voiceGain.gain.cancelScheduledValues(t);
+          voiceGain.gain.cancelScheduledValues(0);
           voiceGain.gain.setValueAtTime(0.0001, t);
         } catch {
           // Ignore AudioParam timing errors
         }
+        const safeStop = Math.max(playAt + 0.002, t + 0.014);
         for (const node of stoppableNodes) {
           try {
-            node.stop(t + 0.014);
+            node.stop(safeStop);
           } catch {
             // Ignore already-stopped oscillators
           }

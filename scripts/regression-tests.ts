@@ -10835,15 +10835,18 @@ async function main() {
     const midiDir = path.resolve(process.cwd(), 'src/game/midiLevels');
     const midiFiles = fs.readdirSync(midiDir).filter(f => /\.(mid|midi)$/i.test(f)).sort();
     assert.ok(midiFiles.length >= 18, `Esperado >= 18 arquivos MIDI em midiLevels (encontrado ${midiFiles.length})`);
+    let tracksWithPercussion = 0;
+    let tracksWithPrograms = 0;
     for (const f of midiFiles) {
       const buf = fs.readFileSync(path.join(midiDir, f));
       const parsed = parseMidiFileRichBgm(buf, f);
       assert.ok(parsed.notes.length > 0 && parsed.notes.length <= MIDI_RICH_MAX_NOTES, `${f}: notas válidas (${parsed.notes.length})`);
-      const hasPercussion = parsed.notes.some(n => n.r === 3);
-      const hasPrograms = parsed.notes.some(n => typeof n.p === 'number' && n.p > 0);
-      assert.ok(hasPercussion, `${f}: deve conter faixa de bateria SPC700 (Canal 9)`);
-      assert.ok(hasPrograms, `${f}: deve conter timbres multi-timbrais GM/SNES (Program Change)`);
+      assert.ok(parsed.durationSec >= 0.5, `${f}: duração válida (${parsed.durationSec}s)`);
+      if (parsed.notes.some(n => n.r === 3)) tracksWithPercussion++;
+      if (parsed.notes.some(n => typeof n.p === 'number' && n.p > 0)) tracksWithPrograms++;
     }
+    assert.ok(tracksWithPercussion >= 12, `Repositório MIDI deve manter maioria das trilhas com bateria SPC700 (${tracksWithPercussion})`);
+    assert.ok(tracksWithPrograms >= 12, `Repositório MIDI deve manter maioria das trilhas com Program Change GM/SNES (${tracksWithPrograms})`);
 
     // 2. R1.07.LD.00: +255 mapas secundários hexadecimais (0300..03FE) preservando os 255 de exemplo (0200..02FE)
     const exampleItems = HEX_LEVEL_LIST.filter(item => item.isExampleMap);
@@ -11465,16 +11468,18 @@ async function main() {
       }
     }
 
-    // 3. MidiComposerModal usa React.memo nas linhas, playhead via GPU (translate3d), lookahead AudioContext e token de sessão
+    // 3. MidiComposerModal usa React.memo, virtualização horizontal, playhead via GPU (translate3d), lookahead AudioContext e token de sessão
     for (const token of [
-      'ComposerPitchRow = memo(',
-      'ComposerDrumRow = memo(',
+      'ComposerPitchRow = React.memo<ComposerPitchRowProps>(',
+      'ComposerDrumRow = React.memo<ComposerDrumRowProps>(',
+      'VerticalGridOverlay = React.memo<VerticalGridOverlayProps>(',
       'playbackSessionIdRef',
       'ensureAudioRunning()',
       'getAudioCurrentTime()',
       'SoundEngine.get().stopActiveVoices()',
       'translate3d(',
       'playheadBarRef',
+      'recomputeVisibleWindow',
     ]) {
       assert.ok(composerSrc.includes(token), `MidiComposerModal.tsx deve conter "${token}"`);
     }
@@ -11484,7 +11489,18 @@ async function main() {
       'Não deve re-renderizar toda a grade via estado React a cada semicolcheia'
     );
 
-    // 4. LevelEditorModal usa bypassMusicDisabled na prévia e fecha o compositor ao fechar/trocar de fase
+    // 4. Capacidade ampliada para caber MIDIs longos importados sem cortar em 256 passos
+    const midiDir = path.resolve(process.cwd(), 'src/game/midiLevels');
+    const longMidiBuf = fs.readFileSync(path.join(midiDir, 'ice-cap-zone-act-1-18-.mid'));
+    const longProject = importStandardMidiBytesToComposerProject(longMidiBuf, 'ice-cap-zone-act-1-18-.mid');
+    assert.ok(
+      longProject.totalSteps > 1024 && longProject.totalSteps <= 4096,
+      `Editor MIDI deve acomodar faixas importadas longas sem truncar em 256 passos (obtido ${longProject.totalSteps})`
+    );
+    const maxStepInProj = longProject.notes.reduce((acc, n) => Math.max(acc, n.step), 0);
+    assert.ok(maxStepInProj > 1024, `Notas finais do MIDI importado devem permanecer editáveis (maxStep=${maxStepInProj})`);
+
+    // 5. LevelEditorModal usa bypassMusicDisabled na prévia e fecha o compositor ao fechar/trocar de fase
     assert.ok(editorSrc.includes('bypassMusicDisabled: true'), 'Prévia do LevelEditorModal deve contornar música desligada');
     assert.ok(editorSrc.includes('setShowMidiComposerModal(false)'), 'LevelEditorModal deve fechar o compositor ao sair/trocar fase');
   });

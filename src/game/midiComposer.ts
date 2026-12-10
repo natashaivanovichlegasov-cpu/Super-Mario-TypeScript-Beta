@@ -209,7 +209,7 @@ export const COMPOSER_DRUM_LANES: readonly ComposerDrumLane[] = [
 export const COMPOSER_MIN_MIDI_NOTE = 48; // C3
 export const COMPOSER_MAX_MIDI_NOTE = 84; // C6
 export const COMPOSER_DEFAULT_STEPS = 64; // 4 measures of 16 steps (sixteenth grid @ 4 steps/beat)
-export const COMPOSER_MAX_STEPS = 256;
+export const COMPOSER_MAX_STEPS = 4096; // Up to 256 measures to fit full 240s imported MIDIs
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
@@ -254,7 +254,7 @@ export function createEmptyComposerProject(
   const clampedSteps = Math.max(16, Math.min(COMPOSER_MAX_STEPS, Math.round(totalSteps / 16) * 16));
   return {
     name: name.slice(0, 64) || 'Nova Musica SNES',
-    bpm: Math.max(40, Math.min(240, Math.round(bpm))),
+    bpm: Math.max(30, Math.min(300, Math.round(bpm))),
     stepsPerBeat: 4,
     totalSteps: clampedSteps,
     notes: [],
@@ -347,7 +347,7 @@ function snapDrumMidiToLane(midiNote: number): number {
 }
 
 export function composerProjectToCustomMidiBgm(project: MidiComposerProject): CustomMidiBgm {
-  const bpm = Math.max(40, Math.min(240, Math.round(project.bpm || 120)));
+  const bpm = Math.max(30, Math.min(300, Math.round(project.bpm || 120)));
   const stepsPerBeat = Math.max(1, Math.round(project.stepsPerBeat || 4));
   const stepSec = 60 / bpm / stepsPerBeat;
   const totalSteps = Math.max(16, Math.min(COMPOSER_MAX_STEPS, project.totalSteps || COMPOSER_DEFAULT_STEPS));
@@ -405,10 +405,22 @@ export function composerProjectToCustomMidiBgm(project: MidiComposerProject): Cu
 }
 
 export function customMidiBgmToComposerProject(bgm: CustomMidiBgm): MidiComposerProject {
-  const bpm = Math.max(40, Math.min(240, Math.round(bgm.bpm || 120)));
+  const bpm = Math.max(30, Math.min(300, Math.round(bgm.bpm || 120)));
   const stepsPerBeat = 4;
   const stepSec = 60 / bpm / stepsPerBeat;
-  const rawSteps = Math.max(16, Math.ceil((bgm.durationSec || 4) / stepSec));
+  let maxNoteEndStep = 0;
+  for (const n of bgm.notes) {
+    const startStep = Math.round(n.t / stepSec);
+    const durSteps = Math.max(1, Math.min(8, Math.round(n.d / stepSec)));
+    if (startStep + durSteps > maxNoteEndStep) {
+      maxNoteEndStep = startStep + durSteps;
+    }
+  }
+  const rawSteps = Math.max(
+    16,
+    Math.ceil((bgm.durationSec || 4) / stepSec),
+    maxNoteEndStep
+  );
   const totalSteps = Math.min(
     COMPOSER_MAX_STEPS,
     Math.max(16, Math.ceil(rawSteps / 16) * 16)

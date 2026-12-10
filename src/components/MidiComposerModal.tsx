@@ -6,15 +6,18 @@
 /**
  * R1.07.1D9.00 — Mario Paint-style SNES MIDI Track Editor Modal.
  * Lets creators compose songs from scratch with character/item instrument stamps,
- * import existing .mid files, audition SNES S-DSP notes and looping sequences in
- * real time, apply them directly to any stage, or export valid binary .mid files.
+ * import existing .mid files (up to 256 measures / 4096 steps), audition SNES S-DSP
+ * notes and looping sequences in real time, apply them directly to any stage,
+ * or export valid binary .mid files.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Check,
   Download,
   Eraser,
+  Eye,
   FilePlus2,
   Music,
   Play,
@@ -23,7 +26,6 @@ import {
   Square,
   Trash2,
   Upload,
-  Check,
   X,
 } from 'lucide-react';
 import { SoundEngine } from '../game/audio.ts';
@@ -74,6 +76,25 @@ const CELL_W = 28;
 const ROW_H = 19;
 const DRUM_ROW_H = 22;
 const LABEL_W = 104;
+const VIRTUAL_CHUNK_STEPS = 16;
+const VIRTUAL_OVERSCAN_LEFT = 32;
+const VIRTUAL_OVERSCAN_RIGHT = 48;
+
+function formatDurationClock(totalSec: number): string {
+  const safe = Math.max(0, Math.round(totalSec));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function getStepFromPointerEvent(
+  e: React.MouseEvent<HTMLDivElement>,
+  totalSteps: number
+): number {
+  const rect = e.currentTarget.getBoundingClientRect();
+  const relX = e.clientX - rect.left;
+  return Math.max(0, Math.min(totalSteps - 1, Math.floor(relX / CELL_W)));
+}
 
 function StampPixelIcon({ stampId, size = 16 }: { stampId: MarioPaintStampId; size?: number }) {
   switch (stampId) {
@@ -211,26 +232,85 @@ function StampPixelIcon({ stampId, size = 16 }: { stampId: MarioPaintStampId; si
   }
 }
 
+interface VerticalGridOverlayProps {
+  totalSteps: number;
+  renderStartStep: number;
+  renderEndStep: number;
+}
+
+const VerticalGridOverlay = React.memo<VerticalGridOverlayProps>(
+  ({ totalSteps, renderStartStep, renderEndStep }) => {
+    const start = Math.max(0, renderStartStep);
+    const end = Math.min(totalSteps - 1, renderEndStep);
+    const lines: React.ReactNode[] = [];
+    for (let step = start; step <= end; step++) {
+      const isBarEnd = (step + 1) % 16 === 0;
+      const isBeatEnd = (step + 1) % 4 === 0;
+      lines.push(
+        <div
+          key={step}
+          style={{ left: step * CELL_W, width: CELL_W }}
+          className={`absolute top-0 bottom-0 border-r ${
+            isBarEnd
+              ? 'border-stone-500/75'
+              : isBeatEnd
+                ? 'border-stone-700/70'
+                : 'border-stone-800/45'
+          }`}
+        />
+      );
+    }
+    return (
+      <div
+        style={{ left: LABEL_W, width: totalSteps * CELL_W }}
+        className="pointer-events-none absolute top-0 bottom-0 z-0"
+      >
+        {lines}
+      </div>
+    );
+  }
+);
+
 interface ComposerPitchRowProps {
   midiNote: number;
   totalSteps: number;
-  rowNotes?: Map<number, MidiComposerNote>;
+  renderStartStep: number;
+  renderEndStep: number;
+  rowNotes?: MidiComposerNote[];
   onCellDown: (step: number, midiNote: number, isDrum: boolean, isRight: boolean) => void;
-  onCellEnter: (step: number, midiNote: number, isDrum: boolean) => void;
+  onCellMove: (step: number, midiNote: number, isDrum: boolean) => void;
   onCellContext: (step: number, midiNote: number, isDrum: boolean) => void;
 }
 
 const ComposerPitchRow = React.memo<ComposerPitchRowProps>(
-  ({ midiNote, totalSteps, rowNotes, onCellDown, onCellEnter, onCellContext }) => {
+  ({
+    midiNote,
+    totalSteps,
+    renderStartStep,
+    renderEndStep,
+    rowNotes,
+    onCellDown,
+    onCellMove,
+    onCellContext,
+  }) => {
     const sharp = isSharpMidiNote(midiNote);
     const isC = midiNote % 12 === 0;
     const isStaffLine = STAFF_LINE_NOTES.has(midiNote);
     const noteLabel = formatMidiNoteName(midiNote);
+    const gridWidthPx = totalSteps * CELL_W;
+
+    const visibleNotes = useMemo(() => {
+      if (!rowNotes || rowNotes.length === 0) return [];
+      const minStep = Math.max(0, renderStartStep - 8);
+      return rowNotes.filter(
+        n => n.step <= renderEndStep && n.step + n.durationSteps >= minStep
+      );
+    }, [rowNotes, renderStartStep, renderEndStep]);
 
     return (
       <div
         style={{ height: ROW_H }}
-        className={`flex border-b ${
+        className={`flex border-b relative z-10 ${
           isC
             ? 'border-cyan-500/40'
             : isStaffLine
@@ -252,46 +332,37 @@ const ComposerPitchRow = React.memo<ComposerPitchRowProps>(
           {isStaffLine && <span className="text-[9px] text-indigo-400">―</span>}
         </div>
 
-        <div className="flex relative">
-          {Array.from({ length: totalSteps }, (_, step) => {
-            const placed = rowNotes?.get(step);
-            const isBarStart = step % 16 === 0;
-            const isBeatStart = step % 4 === 0;
-            const stamp = placed ? MARIO_PAINT_STAMP_BY_ID.get(placed.stampId) : undefined;
-
+        <div
+          style={{ width: gridWidthPx, height: ROW_H }}
+          onMouseDown={e => {
+            e.preventDefault();
+            onCellDown(getStepFromPointerEvent(e, totalSteps), midiNote, false, e.button === 2);
+          }}
+          onMouseMove={e => {
+            if (e.buttons === 0) return;
+            onCellMove(getStepFromPointerEvent(e, totalSteps), midiNote, false);
+          }}
+          onContextMenu={e => {
+            e.preventDefault();
+            onCellContext(getStepFromPointerEvent(e, totalSteps), midiNote, false);
+          }}
+          className={`relative shrink-0 cursor-crosshair ${sharp ? 'bg-black/25' : ''}`}
+        >
+          {visibleNotes.map(placed => {
+            const stamp = MARIO_PAINT_STAMP_BY_ID.get(placed.stampId);
+            if (!stamp) return null;
             return (
               <div
-                key={step}
-                style={{ width: CELL_W, height: ROW_H }}
-                onMouseDown={e => {
-                  e.preventDefault();
-                  onCellDown(step, midiNote, false, e.button === 2);
+                key={placed.id}
+                style={{
+                  left: placed.step * CELL_W + 1,
+                  width: Math.max(CELL_W - 2, placed.durationSteps * CELL_W - 3),
+                  borderColor: stamp.color,
+                  backgroundColor: `${stamp.color}2e`,
                 }}
-                onMouseEnter={() => onCellEnter(step, midiNote, false)}
-                onContextMenu={e => {
-                  e.preventDefault();
-                  onCellContext(step, midiNote, false);
-                }}
-                className={`shrink-0 relative border-r flex items-center justify-center cursor-crosshair ${
-                  isBarStart
-                    ? 'border-stone-600/80'
-                    : isBeatStart
-                      ? 'border-stone-700/70'
-                      : 'border-stone-800/40'
-                } ${sharp ? 'bg-black/25' : ''}`}
+                className="absolute top-[1px] bottom-[1px] z-10 rounded border flex items-center pl-0.5 pointer-events-none shadow-sm"
               >
-                {placed && stamp && (
-                  <div
-                    style={{
-                      width: Math.max(CELL_W - 2, placed.durationSteps * CELL_W - 3),
-                      borderColor: stamp.color,
-                      backgroundColor: `${stamp.color}2e`,
-                    }}
-                    className="absolute left-[1px] top-[1px] bottom-[1px] z-10 rounded border flex items-center pl-0.5 pointer-events-none shadow-sm"
-                  >
-                    <StampPixelIcon stampId={stamp.id} size={14} />
-                  </div>
-                )}
+                <StampPixelIcon stampId={stamp.id} size={14} />
               </div>
             );
           })}
@@ -304,68 +375,79 @@ const ComposerPitchRow = React.memo<ComposerPitchRowProps>(
 interface ComposerDrumRowProps {
   lane: (typeof COMPOSER_DRUM_LANES)[number];
   totalSteps: number;
-  rowNotes?: Map<number, MidiComposerNote>;
+  renderStartStep: number;
+  renderEndStep: number;
+  rowNotes?: MidiComposerNote[];
   onCellDown: (step: number, midiNote: number, isDrum: boolean, isRight: boolean) => void;
-  onCellEnter: (step: number, midiNote: number, isDrum: boolean) => void;
+  onCellMove: (step: number, midiNote: number, isDrum: boolean) => void;
   onCellContext: (step: number, midiNote: number, isDrum: boolean) => void;
 }
 
 const ComposerDrumRow = React.memo<ComposerDrumRowProps>(
-  ({ lane, totalSteps, rowNotes, onCellDown, onCellEnter, onCellContext }) => (
-    <div style={{ height: DRUM_ROW_H }} className="flex border-b border-stone-800/80">
-      <div
-        style={{ width: LABEL_W, height: DRUM_ROW_H }}
-        className="sticky left-0 z-30 shrink-0 px-2 bg-stone-900 border-r border-stone-700 flex items-center justify-between font-mono text-[10px]"
-      >
-        <span className="truncate font-bold" style={{ color: lane.color }}>
-          {lane.shortLabel}
-        </span>
-        <span className="text-[9px] text-stone-400 truncate max-w-[60px]">
-          {lane.label.split(' ')[0]}
-        </span>
-      </div>
+  ({
+    lane,
+    totalSteps,
+    renderStartStep,
+    renderEndStep,
+    rowNotes,
+    onCellDown,
+    onCellMove,
+    onCellContext,
+  }) => {
+    const gridWidthPx = totalSteps * CELL_W;
+    const visibleNotes = useMemo(() => {
+      if (!rowNotes || rowNotes.length === 0) return [];
+      return rowNotes.filter(
+        n => n.step >= renderStartStep && n.step <= renderEndStep
+      );
+    }, [rowNotes, renderStartStep, renderEndStep]);
 
-      <div className="flex">
-        {Array.from({ length: totalSteps }, (_, step) => {
-          const placed = rowNotes?.get(step);
-          const isBarStart = step % 16 === 0;
-          const isBeatStart = step % 4 === 0;
+    return (
+      <div style={{ height: DRUM_ROW_H }} className="flex border-b border-stone-800/80 relative z-10">
+        <div
+          style={{ width: LABEL_W, height: DRUM_ROW_H }}
+          className="sticky left-0 z-30 shrink-0 px-2 bg-stone-900 border-r border-stone-700 flex items-center justify-between font-mono text-[10px]"
+        >
+          <span className="truncate font-bold" style={{ color: lane.color }}>
+            {lane.shortLabel}
+          </span>
+          <span className="text-[9px] text-stone-400 truncate max-w-[60px]">
+            {lane.label.split(' ')[0]}
+          </span>
+        </div>
 
-          return (
+        <div
+          style={{ width: gridWidthPx, height: DRUM_ROW_H }}
+          onMouseDown={e => {
+            e.preventDefault();
+            onCellDown(getStepFromPointerEvent(e, totalSteps), lane.midiNote, true, e.button === 2);
+          }}
+          onMouseMove={e => {
+            if (e.buttons === 0) return;
+            onCellMove(getStepFromPointerEvent(e, totalSteps), lane.midiNote, true);
+          }}
+          onContextMenu={e => {
+            e.preventDefault();
+            onCellContext(getStepFromPointerEvent(e, totalSteps), lane.midiNote, true);
+          }}
+          className="relative shrink-0 cursor-pointer"
+        >
+          {visibleNotes.map(placed => (
             <div
-              key={step}
-              style={{ width: CELL_W, height: DRUM_ROW_H }}
-              onMouseDown={e => {
-                e.preventDefault();
-                onCellDown(step, lane.midiNote, true, e.button === 2);
+              key={placed.id}
+              style={{
+                left: placed.step * CELL_W + (CELL_W - 16) / 2,
+                backgroundColor: lane.color,
               }}
-              onMouseEnter={() => onCellEnter(step, lane.midiNote, true)}
-              onContextMenu={e => {
-                e.preventDefault();
-                onCellContext(step, lane.midiNote, true);
-              }}
-              className={`shrink-0 border-r flex items-center justify-center cursor-pointer ${
-                isBarStart
-                  ? 'border-stone-600/80'
-                  : isBeatStart
-                    ? 'border-stone-700/70'
-                    : 'border-stone-800/40'
-              }`}
+              className="absolute top-[3px] w-4 h-4 rounded-sm flex items-center justify-center shadow pointer-events-none"
             >
-              {placed && (
-                <div
-                  style={{ backgroundColor: lane.color }}
-                  className="w-4 h-4 rounded-sm flex items-center justify-center shadow"
-                >
-                  <StampPixelIcon stampId="bob_omb" size={12} />
-                </div>
-              )}
+              <StampPixelIcon stampId="bob_omb" size={12} />
             </div>
-          );
-        })}
+          ))}
+        </div>
       </div>
-    </div>
-  )
+    );
+  }
 );
 
 export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
@@ -384,16 +466,28 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   const [noteDurationSteps, setNoteDurationSteps] = useState<1 | 2 | 4>(2);
   const [isPlaying, setIsPlaying] = useState(false);
   const [loopEnabled, setLoopEnabled] = useState(true);
+  const [followPlayhead, setFollowPlayhead] = useState(true);
   const [statusMessage, setStatusMessage] = useState<string>('');
+  const [visibleWindow, setVisibleWindow] = useState<{ startStep: number; endStep: number }>({
+    startStep: 0,
+    endStep: 127,
+  });
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const gridScrollRef = useRef<HTMLDivElement | null>(null);
+  const scrollRafPendingRef = useRef<boolean>(false);
   const pointerPaintingRef = useRef<'paint' | 'erase' | null>(null);
+  const lastDragCellRef = useRef<{ step: number; midiNote: number; isDrum: boolean } | null>(null);
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
   const projectRef = useRef(project);
   projectRef.current = project;
   const loopRef = useRef(loopEnabled);
   loopRef.current = loopEnabled;
+  const followPlayheadRef = useRef(followPlayhead);
+  followPlayheadRef.current = followPlayhead;
+  const isPlayingRef = useRef(isPlaying);
+  isPlayingRef.current = isPlaying;
   const selectedStampRef = useRef(selectedStamp);
   selectedStampRef.current = selectedStamp;
   const eraserActiveRef = useRef(eraserActive);
@@ -412,7 +506,40 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   const playheadBarRef = useRef<HTMLDivElement | null>(null);
   const headerPlayheadBarRef = useRef<HTMLDivElement | null>(null);
 
-  const setPlayheadVisualStep = useCallback((step: number) => {
+  const recomputeVisibleWindow = useCallback((totalStepsOverride?: number) => {
+    const total = Math.max(16, totalStepsOverride ?? projectRef.current.totalSteps);
+    const scroller = gridScrollRef.current;
+    const scrollLeft = scroller ? scroller.scrollLeft : 0;
+    const viewportPx = scroller && scroller.clientWidth > 0 ? scroller.clientWidth : 1200;
+
+    const firstVisibleStep = Math.floor(Math.max(0, scrollLeft - LABEL_W) / CELL_W);
+    const visibleStepsCount = Math.ceil(viewportPx / CELL_W);
+    const chunkBase =
+      Math.floor(Math.max(0, firstVisibleStep - VIRTUAL_OVERSCAN_LEFT) / VIRTUAL_CHUNK_STEPS) *
+      VIRTUAL_CHUNK_STEPS;
+    const startStep = Math.max(0, chunkBase);
+    const endStep = Math.min(
+      total - 1,
+      firstVisibleStep + visibleStepsCount + VIRTUAL_OVERSCAN_RIGHT
+    );
+
+    setVisibleWindow(prev =>
+      prev.startStep === startStep && prev.endStep === endStep
+        ? prev
+        : { startStep, endStep }
+    );
+  }, []);
+
+  const handleGridScroll = useCallback(() => {
+    if (scrollRafPendingRef.current) return;
+    scrollRafPendingRef.current = true;
+    requestAnimationFrame(() => {
+      scrollRafPendingRef.current = false;
+      recomputeVisibleWindow();
+    });
+  }, [recomputeVisibleWindow]);
+
+  const setPlayheadVisualStep = useCallback((step: number, allowFollow = false) => {
     currentStepRef.current = step;
     const x = Math.max(0, step) * CELL_W;
     const tx = `translate3d(${x}px, 0, 0)`;
@@ -422,14 +549,22 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
     if (headerPlayheadBarRef.current) {
       headerPlayheadBarRef.current.style.transform = tx;
     }
+    if (allowFollow && followPlayheadRef.current && gridScrollRef.current) {
+      const scroller = gridScrollRef.current;
+      const visibleLeft = scroller.scrollLeft;
+      const visibleRight = visibleLeft + scroller.clientWidth - LABEL_W - CELL_W * 3;
+      if (x < visibleLeft || x > visibleRight) {
+        scroller.scrollLeft = Math.max(0, x - CELL_W * 4);
+      }
+    }
   }, []);
 
-  // Index notes quickly for O(1) playback scheduling and per-row memoized rendering
-  const { noteLookup, notesByStep, melodyRowsMap, drumRowsMap } = useMemo(() => {
+  // Index notes quickly for O(1) playback scheduling and per-row memoized virtualization
+  const { noteLookup, notesByStep, melodyRowNotes, drumRowNotes } = useMemo(() => {
     const lookup = new Map<string, MidiComposerNote>();
     const byStep = new Map<number, MidiComposerNote[]>();
-    const melodyRows = new Map<number, Map<number, MidiComposerNote>>();
-    const drumRows = new Map<number, Map<number, MidiComposerNote>>();
+    const melodyRows = new Map<number, MidiComposerNote[]>();
+    const drumRows = new Map<number, MidiComposerNote[]>();
 
     for (const n of project.notes) {
       const key = makeComposerNoteId(n.step, n.midiNote, n.isDrum);
@@ -443,19 +578,19 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       stepArr.push(n);
 
       const targetGroup = n.isDrum ? drumRows : melodyRows;
-      let rowMap = targetGroup.get(n.midiNote);
-      if (!rowMap) {
-        rowMap = new Map<number, MidiComposerNote>();
-        targetGroup.set(n.midiNote, rowMap);
+      let rowArr = targetGroup.get(n.midiNote);
+      if (!rowArr) {
+        rowArr = [];
+        targetGroup.set(n.midiNote, rowArr);
       }
-      rowMap.set(n.step, n);
+      rowArr.push(n);
     }
 
     return {
       noteLookup: lookup,
       notesByStep: byStep,
-      melodyRowsMap: melodyRows,
-      drumRowsMap: drumRows,
+      melodyRowNotes: melodyRows,
+      drumRowNotes: drumRows,
     };
   }, [project.notes]);
 
@@ -480,6 +615,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       if (stopAudioVoices) {
         SoundEngine.get().stopActiveVoices();
       }
+      isPlayingRef.current = false;
       setIsPlaying(false);
     },
     []
@@ -494,19 +630,41 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
     }
     stopPlayback(true);
     setPlayheadVisualStep(0);
+    if (gridScrollRef.current) {
+      gridScrollRef.current.scrollLeft = 0;
+    }
     if (initialBgm && initialBgm.notes.length > 0) {
-      setProject(customMidiBgmToComposerProject(initialBgm));
-      setStatusMessage(`Trilha "${initialBgm.name}" carregada para edição.`);
+      const imported = customMidiBgmToComposerProject(initialBgm);
+      setProject(imported);
+      recomputeVisibleWindow(imported.totalSteps);
+      setStatusMessage(
+        `Trilha "${initialBgm.name}" carregada (${Math.round(imported.totalSteps / 16)} compassos • ${imported.notes.length} notas).`
+      );
     } else {
-      setProject(createMarioPaintStarterProject(`Trilha ${stageTheme}`));
+      const starter = createMarioPaintStarterProject(`Trilha ${stageTheme}`);
+      setProject(starter);
+      recomputeVisibleWindow(starter.totalSteps);
       setStatusMessage('Modelo Mario Paint carregado — clique ou arraste na pauta para compor!');
     }
-  }, [isOpen, initialBgm, stageTheme, stopPlayback, setPlayheadVisualStep]);
+  }, [isOpen, initialBgm, stageTheme, stopPlayback, setPlayheadVisualStep, recomputeVisibleWindow]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    recomputeVisibleWindow(project.totalSteps);
+  }, [isOpen, project.totalSteps, recomputeVisibleWindow]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onResize = () => recomputeVisibleWindow();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [isOpen, recomputeVisibleWindow]);
 
   // Global mouseup stops drag-painting
   useEffect(() => {
     const stopDrag = () => {
       pointerPaintingRef.current = null;
+      lastDragCellRef.current = null;
     };
     window.addEventListener('mouseup', stopDrag);
     return () => window.removeEventListener('mouseup', stopDrag);
@@ -520,7 +678,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
     (note: MidiComposerNote, bpmOverride?: number, targetAudioTime?: number) => {
       const stamp = MARIO_PAINT_STAMP_BY_ID.get(note.stampId) ?? MARIO_PAINT_STAMPS[0];
       const bpm = bpmOverride ?? projectRef.current.bpm;
-      const stepSec = 60 / Math.max(40, bpm) / 4;
+      const stepSec = 60 / Math.max(30, bpm) / 4;
       const isDrum = note.isDrum || stamp.role === 3;
       const previewNote: MidiBgmNote = {
         t: 0,
@@ -550,6 +708,26 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
     [auditionComposerNote]
   );
 
+  const seekStep = useCallback(
+    (step: number) => {
+      const clamped = Math.max(0, Math.min(projectRef.current.totalSteps - 1, step));
+      setPlayheadVisualStep(clamped, false);
+      if (isPlayingRef.current) {
+        const audioNow = SoundEngine.get().getAudioCurrentTime();
+        SoundEngine.get().stopActiveVoices();
+        nextScheduleStepRef.current = clamped;
+        scheduledStepsQueueRef.current = [];
+        stopAtAudioTimeRef.current = null;
+        if (audioNow !== null) {
+          nextStepAudioTimeRef.current = audioNow + 0.02;
+        }
+      } else {
+        triggerStepNotes(clamped);
+      }
+    },
+    [setPlayheadVisualStep, triggerStepNotes]
+  );
+
   const startPlayback = useCallback(async () => {
     stopPlayback(true);
     const sessionId = playbackSessionIdRef.current;
@@ -571,7 +749,8 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
     const startAudioTime = sound.getAudioCurrentTime();
     if (startAudioTime === null) return;
 
-    setPlayheadVisualStep(0);
+    setPlayheadVisualStep(0, true);
+    isPlayingRef.current = true;
     setIsPlaying(true);
 
     nextScheduleStepRef.current = 0;
@@ -592,13 +771,13 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       if (stopAtAudioTimeRef.current !== null) {
         if (now >= stopAtAudioTimeRef.current) {
           stopPlayback(false);
-          setPlayheadVisualStep(0);
+          setPlayheadVisualStep(0, false);
         }
         return;
       }
 
       const proj = projectRef.current;
-      const bpm = Math.max(40, Math.min(240, proj.bpm || 120));
+      const bpm = Math.max(30, Math.min(300, proj.bpm || 120));
       const stepSec = 60 / bpm / 4;
       const maxSteps = Math.max(16, proj.totalSteps);
 
@@ -644,7 +823,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
           matchedStep = queue.shift()!.step;
         }
         if (matchedStep !== null && matchedStep !== currentStepRef.current) {
-          setPlayheadVisualStep(matchedStep);
+          setPlayheadVisualStep(matchedStep, true);
         }
       }
       playheadRafRef.current = requestAnimationFrame(updatePlayheadFrame);
@@ -706,14 +885,20 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   const handleCellDown = useCallback(
     (step: number, midiNote: number, isDrumRow: boolean, isRight: boolean) => {
       pointerPaintingRef.current = isRight || eraserActiveRef.current ? 'erase' : 'paint';
+      lastDragCellRef.current = { step, midiNote, isDrum: isDrumRow };
       handleCellAction(step, midiNote, isDrumRow, isRight);
     },
     [handleCellAction]
   );
 
-  const handleCellEnter = useCallback(
+  const handleCellMove = useCallback(
     (step: number, midiNote: number, isDrumRow: boolean) => {
       if (!pointerPaintingRef.current) return;
+      const prev = lastDragCellRef.current;
+      if (prev && prev.step === step && prev.midiNote === midiNote && prev.isDrum === isDrumRow) {
+        return;
+      }
+      lastDragCellRef.current = { step, midiNote, isDrum: isDrumRow };
       handleCellAction(step, midiNote, isDrumRow, pointerPaintingRef.current === 'erase');
     },
     [handleCellAction]
@@ -729,17 +914,23 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   const handleLoadStageRepoTheme = useCallback(() => {
     stopPlayback(true);
     setPlayheadVisualStep(0);
+    if (gridScrollRef.current) gridScrollRef.current.scrollLeft = 0;
     const rawTrack = (stageMusicTrack || stageTheme || 'overworld') as RepoMusicTrack;
     const repoBgm = getRepositoryDefaultMidiBgm(rawTrack) ?? getRepositoryDefaultMidiBgm('overworld');
     if (!repoBgm) {
       setStatusMessage('Trilha padrão não encontrada; carregando modelo Mario Paint.');
-      setProject(createMarioPaintStarterProject());
+      const starter = createMarioPaintStarterProject();
+      setProject(starter);
+      recomputeVisibleWindow(starter.totalSteps);
       return;
     }
     const imported = customMidiBgmToComposerProject(repoBgm);
     setProject(imported);
-    setStatusMessage(`Trilha 16-bit "${repoBgm.name}" carregada na grade (${imported.notes.length} notas).`);
-  }, [stageMusicTrack, stageTheme, stopPlayback, setPlayheadVisualStep]);
+    recomputeVisibleWindow(imported.totalSteps);
+    setStatusMessage(
+      `Trilha 16-bit "${repoBgm.name}" carregada (${Math.round(imported.totalSteps / 16)} compassos • ${imported.notes.length} notas).`
+    );
+  }, [stageMusicTrack, stageTheme, stopPlayback, setPlayheadVisualStep, recomputeVisibleWindow]);
 
   const handleImportMidiFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -753,7 +944,11 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       const imported = importStandardMidiBytesToComposerProject(buf, file.name);
       setProject(imported);
       setPlayheadVisualStep(0);
-      setStatusMessage(`MIDI "${imported.name}" importado (${imported.notes.length} notas • ${imported.bpm} BPM).`);
+      if (gridScrollRef.current) gridScrollRef.current.scrollLeft = 0;
+      recomputeVisibleWindow(imported.totalSteps);
+      setStatusMessage(
+        `MIDI "${imported.name}" importado (${Math.round(imported.totalSteps / 16)} compassos • ${imported.notes.length} notas • ${imported.bpm} BPM).`
+      );
     } catch (err) {
       setStatusMessage(err instanceof Error ? err.message : 'Falha ao importar arquivo .mid.');
     } finally {
@@ -768,7 +963,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   };
 
   const handleApply = () => {
-    stopPlayback();
+    stopPlayback(true);
     const bgm = composerProjectToCustomMidiBgm(project);
     onApplyToStage(bgm);
     onClose();
@@ -779,7 +974,10 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       ...prev,
       notes: prev.notes.map(n => {
         if (n.isDrum) return n;
-        const shifted = Math.max(COMPOSER_MIN_MIDI_NOTE, Math.min(COMPOSER_MAX_MIDI_NOTE, n.midiNote + semitones));
+        const shifted = Math.max(
+          COMPOSER_MIN_MIDI_NOTE,
+          Math.min(COMPOSER_MAX_MIDI_NOTE, n.midiNote + semitones)
+        );
         return {
           ...n,
           midiNote: shifted,
@@ -790,7 +988,10 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   };
 
   const handleAdjustMeasures = (deltaMeasures: number) => {
-    const nextSteps = Math.max(16, Math.min(COMPOSER_MAX_STEPS, project.totalSteps + deltaMeasures * 16));
+    const nextSteps = Math.max(
+      16,
+      Math.min(COMPOSER_MAX_STEPS, project.totalSteps + deltaMeasures * 16)
+    );
     setProject(prev => ({
       ...prev,
       totalSteps: nextSteps,
@@ -801,6 +1002,15 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   if (!isOpen) return null;
 
   const gridWidthPx = project.totalSteps * CELL_W;
+  const maxMeasures = Math.round(COMPOSER_MAX_STEPS / 16);
+  const currentMeasures = Math.round(project.totalSteps / 16);
+  const totalDurationSec = project.totalSteps * (60 / Math.max(30, project.bpm) / 4);
+  const headerStart = Math.max(0, visibleWindow.startStep);
+  const headerEnd = Math.min(project.totalSteps - 1, visibleWindow.endStep);
+  const headerSteps: number[] = [];
+  for (let s = headerStart; s <= headerEnd; s++) {
+    headerSteps.push(s);
+  }
 
   return (
     <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
@@ -816,7 +1026,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
                 Compositor MIDI SNES — Estilo Mario Paint
               </h2>
               <p className="font-mono text-[10px] text-stone-400">
-                R1.07.1D9.00 · Clique ou arraste carimbos na pauta · Botão direito apaga
+                R1.07.1D9.00 · Até {maxMeasures} compassos ({COMPOSER_MAX_STEPS} passos) · Botão direito apaga
               </p>
             </div>
           </div>
@@ -828,17 +1038,17 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
               maxLength={48}
               onChange={e => setProject(prev => ({ ...prev, name: e.target.value }))}
               placeholder="Nome da Trilha"
-              className="px-2 py-1 rounded bg-stone-900 border border-stone-700 text-amber-100 w-40 focus:outline-none focus:border-fuchsia-400"
+              className="px-2 py-1 rounded bg-stone-900 border border-stone-700 text-amber-100 w-36 focus:outline-none focus:border-fuchsia-400"
             />
             <label className="flex items-center gap-1 bg-stone-900 border border-stone-700 rounded px-2 py-1 text-stone-300">
               <span>BPM</span>
               <input
                 type="number"
-                min={40}
-                max={240}
+                min={30}
+                max={300}
                 value={project.bpm}
                 onChange={e => {
-                  const val = Math.max(40, Math.min(240, Number(e.target.value) || 120));
+                  const val = Math.max(30, Math.min(300, Number(e.target.value) || 120));
                   setProject(prev => ({ ...prev, bpm: val }));
                 }}
                 className="w-12 bg-transparent text-cyan-300 font-bold text-right focus:outline-none"
@@ -872,25 +1082,55 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
               <span>Loop</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => setFollowPlayhead(v => !v)}
+              title="Rolar a pauta automaticamente acompanhando a agulha durante a reprodução"
+              className={`px-2 py-1 rounded border flex items-center gap-1 cursor-pointer ${
+                followPlayhead
+                  ? 'bg-amber-900/70 border-amber-400 text-amber-200'
+                  : 'bg-stone-900 border-stone-700 text-stone-400'
+              }`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>Seguir</span>
+            </button>
+
             <div className="flex items-center border border-stone-700 rounded overflow-hidden bg-stone-900">
               <button
                 type="button"
+                onClick={() => handleAdjustMeasures(-8)}
+                className="px-1.5 py-1 hover:bg-stone-800 text-stone-400 cursor-pointer border-r border-stone-800"
+                title="Remover 8 compassos"
+              >
+                -8C
+              </button>
+              <button
+                type="button"
                 onClick={() => handleAdjustMeasures(-2)}
-                className="px-2 py-1 hover:bg-stone-800 text-stone-300 cursor-pointer"
+                className="px-1.5 py-1 hover:bg-stone-800 text-stone-300 cursor-pointer"
                 title="Remover 2 compassos"
               >
                 -2C
               </button>
-              <span className="px-2 py-1 text-amber-300 border-x border-stone-700">
-                {Math.round(project.totalSteps / 16)} Comp.
+              <span className="px-2 py-1 text-amber-300 border-x border-stone-700 whitespace-nowrap">
+                {currentMeasures} Comp. · {formatDurationClock(totalDurationSec)}
               </span>
               <button
                 type="button"
                 onClick={() => handleAdjustMeasures(2)}
-                className="px-2 py-1 hover:bg-stone-800 text-stone-300 cursor-pointer"
-                title="Adicionar 2 compassos (até 16)"
+                className="px-1.5 py-1 hover:bg-stone-800 text-stone-300 cursor-pointer border-r border-stone-800"
+                title={`Adicionar 2 compassos (até ${maxMeasures})`}
               >
                 +2C
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAdjustMeasures(8)}
+                className="px-1.5 py-1 hover:bg-stone-800 text-cyan-300 cursor-pointer"
+                title={`Adicionar 8 compassos (até ${maxMeasures})`}
+              >
+                +8C
               </button>
             </div>
 
@@ -1017,8 +1257,11 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
               type="button"
               onClick={() => {
                 stopPlayback(true);
-                setProject(createEmptyComposerProject('Nova Musica SNES', project.bpm, 64));
+                const emptyProj = createEmptyComposerProject('Nova Musica SNES', project.bpm, 64);
+                setProject(emptyProj);
                 setPlayheadVisualStep(0);
+                if (gridScrollRef.current) gridScrollRef.current.scrollLeft = 0;
+                recomputeVisibleWindow(emptyProj.totalSteps);
                 setStatusMessage('Pauta limpa — comece sua música do zero!');
               }}
               className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 flex items-center gap-1 cursor-pointer"
@@ -1031,8 +1274,11 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
               type="button"
               onClick={() => {
                 stopPlayback(true);
-                setProject(createMarioPaintStarterProject());
+                const starter = createMarioPaintStarterProject();
+                setProject(starter);
                 setPlayheadVisualStep(0);
+                if (gridScrollRef.current) gridScrollRef.current.scrollLeft = 0;
+                recomputeVisibleWindow(starter.totalSteps);
                 setStatusMessage('Tema exemplo Mario Paint restaurado!');
               }}
               className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-200 flex items-center gap-1 cursor-pointer"
@@ -1097,8 +1343,12 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
           <div className="text-cyan-300 truncate max-w-[55%]">{statusMessage}</div>
         </div>
 
-        {/* Main Scrollable Staff & Percussion Grid */}
-        <div className="flex-1 overflow-auto bg-[#0d1017] select-none relative">
+        {/* Main Scrollable Staff & Percussion Grid (horizontally virtualized up to 4096 steps) */}
+        <div
+          ref={gridScrollRef}
+          onScroll={handleGridScroll}
+          className="flex-1 overflow-auto bg-[#0d1017] select-none relative"
+        >
           <div style={{ width: LABEL_W + gridWidthPx }} className="relative">
             {/* GPU-translated vertical Playhead Highlight Bar (0 grid cell re-renders during playback) */}
             <div
@@ -1112,7 +1362,14 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
               className="pointer-events-none absolute top-6 bottom-0 z-20 bg-amber-400/15 border-x border-amber-400/50"
             />
 
-            {/* Sticky Step Header / Measure Bar */}
+            {/* Single virtualized vertical gridlines layer for melodic lanes */}
+            <VerticalGridOverlay
+              totalSteps={project.totalSteps}
+              renderStartStep={visibleWindow.startStep}
+              renderEndStep={visibleWindow.endStep}
+            />
+
+            {/* Sticky Step Header / Measure Bar (only visible steps rendered) */}
             <div className="sticky top-0 z-30 flex bg-stone-900 border-b border-stone-700 relative">
               <div
                 ref={headerPlayheadBarRef}
@@ -1130,19 +1387,16 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
               >
                 Pauta / Nota
               </div>
-              <div className="flex">
-                {Array.from({ length: project.totalSteps }, (_, step) => {
+              <div style={{ width: gridWidthPx }} className="relative h-6 shrink-0">
+                {headerSteps.map(step => {
                   const isBarStart = step % 16 === 0;
                   const isBeatStart = step % 4 === 0;
                   return (
                     <div
                       key={step}
-                      style={{ width: CELL_W }}
-                      onClick={() => {
-                        setPlayheadVisualStep(step);
-                        triggerStepNotes(step);
-                      }}
-                      className={`h-6 shrink-0 border-r flex items-center justify-center font-mono text-[10px] cursor-pointer ${
+                      style={{ left: step * CELL_W, width: CELL_W }}
+                      onClick={() => seekStep(step)}
+                      className={`absolute top-0 bottom-0 border-r flex items-center justify-center font-mono text-[10px] cursor-pointer ${
                         isBarStart
                           ? 'bg-stone-800 text-amber-300 font-bold border-stone-500'
                           : isBeatStart
@@ -1163,23 +1417,32 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
                 key={midiNote}
                 midiNote={midiNote}
                 totalSteps={project.totalSteps}
-                rowNotes={melodyRowsMap.get(midiNote)}
+                renderStartStep={visibleWindow.startStep}
+                renderEndStep={visibleWindow.endStep}
+                rowNotes={melodyRowNotes.get(midiNote)}
                 onCellDown={handleCellDown}
-                onCellEnter={handleCellEnter}
+                onCellMove={handleCellMove}
                 onCellContext={handleCellContext}
               />
             ))}
 
             {/* Pinned Bottom Percussion Lanes (Channel 9 SPC700) */}
-            <div className="sticky bottom-0 z-25 border-t-2 border-rose-500/60 bg-stone-950">
+            <div className="sticky bottom-0 z-25 border-t-2 border-rose-500/60 bg-stone-950 relative">
+              <VerticalGridOverlay
+                totalSteps={project.totalSteps}
+                renderStartStep={visibleWindow.startStep}
+                renderEndStep={visibleWindow.endStep}
+              />
               {COMPOSER_DRUM_LANES.map(lane => (
                 <ComposerDrumRow
                   key={lane.id}
                   lane={lane}
                   totalSteps={project.totalSteps}
-                  rowNotes={drumRowsMap.get(lane.midiNote)}
+                  renderStartStep={visibleWindow.startStep}
+                  renderEndStep={visibleWindow.endStep}
+                  rowNotes={drumRowNotes.get(lane.midiNote)}
                   onCellDown={handleCellDown}
-                  onCellEnter={handleCellEnter}
+                  onCellMove={handleCellMove}
                   onCellContext={handleCellContext}
                 />
               ))}
