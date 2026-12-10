@@ -1259,26 +1259,48 @@ export class SoundEngine {
     }
   }
 
-  public playCustomMidi(bgm: CustomMidiBgm) {
+  public playCustomMidi(bgm: CustomMidiBgm, options?: { bypassMusicDisabled?: boolean }) {
     if (!bgm || bgm.notes.length === 0) return;
-    this.soundTestBypassMusicDisable = false;
+    this.soundTestBypassMusicDisable = Boolean(options?.bypassMusicDisabled);
     this.activeCustomMidi = bgm;
     this.activeMidiSource = 'custom_midi';
     this.currentTrack = 'custom_midi';
     this.musicPaused = false;
-    if (!this.musicEnabled || this.commercialSuspended) return;
+    if (!(this.musicEnabled || this.soundTestBypassMusicDisable) || this.commercialSuspended) return;
     this.stopMusicSequence();
     this.resume();
     this.startCustomMidiScheduler();
   }
 
-  public previewSingleMidiNote(note: MidiBgmNote) {
+  public getAudioCurrentTime(): number | null {
+    return this.ctx ? this.ctx.currentTime : null;
+  }
+
+  public async ensureAudioRunning(): Promise<boolean> {
+    if (this.commercialSuspended) return false;
+    this.init();
+    if (!this.ctx) return false;
+    if (this.ctx.state === 'suspended') {
+      try {
+        await this.ctx.resume();
+      } catch {
+        return false;
+      }
+    }
+    return this.ctx.state === 'running';
+  }
+
+  public previewSingleMidiNote(note: MidiBgmNote, targetAudioTime?: number) {
     if (this.commercialSuspended || this.isMuted) return;
     this.init();
     if (!this.ctx || !this.musicGain) return;
     const play = () => {
-      if (!this.ctx || !this.musicGain) return;
-      const playAt = this.ctx.currentTime + 0.005;
+      if (!this.ctx || !this.musicGain || this.commercialSuspended || this.isMuted) return;
+      const now = this.ctx.currentTime;
+      const playAt =
+        typeof targetAudioTime === 'number' && Number.isFinite(targetAudioTime)
+          ? Math.max(now + 0.002, targetAudioTime)
+          : now + 0.005;
       if (note.r === 3) {
         this.triggerMidiDrumHit(playAt, note);
       } else {
@@ -1286,6 +1308,10 @@ export class SoundEngine {
       }
     };
     if (this.ctx.state === 'suspended') {
+      if (typeof targetAudioTime === 'number') {
+        // Skip scheduling stale lookahead timestamps while suspended; caller awaits ensureAudioRunning()
+        return;
+      }
       this.ctx.resume().then(play).catch(() => {});
     } else {
       play();
@@ -1337,12 +1363,24 @@ export class SoundEngine {
     return this.musicBusGain || this.musicGain;
   }
 
+  public stopActiveVoices() {
+    const stopAt = this.ctx ? this.ctx.currentTime + 0.015 : 0;
+    for (const v of this.activeMusicVoices) {
+      try {
+        v.stop(stopAt);
+      } catch {
+        // Ignore stopped voices
+      }
+    }
+    this.activeMusicVoices.clear();
+  }
+
   private registerActiveMusicVoice(
     expiresAt: number,
     stopFn: (atTime: number) => void,
     role: 0 | 1 | 2 | 3 = 0
-  ) {
-    if (!this.ctx) return;
+  ): { stop: (atTime: number) => void; expiresAt: number; role: 0 | 1 | 2 | 3 } | null {
+    if (!this.ctx) return null;
     const now = this.ctx.currentTime;
     for (const v of this.activeMusicVoices) {
       if (v.expiresAt < now) {
@@ -1367,13 +1405,21 @@ export class SoundEngine {
         // Ignore already-stopped nodes
       }
     }
-    this.activeMusicVoices.add({ stop: stopFn, expiresAt, role });
+    const entry = { stop: stopFn, expiresAt, role };
+    this.activeMusicVoices.add(entry);
+    return entry;
   }
 
-  private connectMusicOut(node: AudioNode, pan: number, echoAmount = 0.35, chorusAmount = 0) {
+  private connectMusicOut(
+    node: AudioNode,
+    pan: number,
+    echoAmount = 0.35,
+    chorusAmount = 0
+  ): () => void {
     const dest = this.getMusicTargetNode();
-    if (!this.ctx || !dest) return;
+    if (!this.ctx || !dest) return () => {};
     let outSource: AudioNode = node;
+    const nodesToDisconnect: AudioNode[] = [node];
 
     if (Math.abs(pan) >= 0.04 && typeof this.ctx.createStereoPanner === 'function') {
       try {
@@ -1381,6 +1427,7 @@ export class SoundEngine {
         panner.pan.setValueAtTime(Math.max(-0.92, Math.min(0.92, pan)), this.ctx.currentTime);
         node.connect(panner);
         outSource = panner;
+        nodesToDisconnect.push(panner);
       } catch {
         outSource = node;
       }
@@ -1394,6 +1441,7 @@ export class SoundEngine {
         send.gain.setValueAtTime(Math.max(0, Math.min(1, echoAmount)), this.ctx.currentTime);
         outSource.connect(send);
         send.connect(this.snesDspBus.echoSendInput);
+        nodesToDisconnect.push(send);
       } catch {
         // Ignore echo routing errors
       }
@@ -1410,10 +1458,26 @@ export class SoundEngine {
         cSend.gain.setValueAtTime(Math.max(0, Math.min(1, chorusAmount)), this.ctx.currentTime);
         outSource.connect(cSend);
         cSend.connect(this.snesDspBus.chorusSendInput);
+        nodesToDisconnect.push(cSend);
       } catch {
         // Ignore chorus routing errors
       }
     }
+
+    let cleaned = false;
+    return () => {
+      if (cleaned) return;
+      cleaned = true;
+      for (const n of nodesToDisconnect) {
+        try {
+          if (typeof n.disconnect === 'function') {
+            n.disconnect();
+          }
+        } catch {
+          // Ignore disconnect errors
+        }
+      }
+    };
   }
 
   private stopMusicSequence() {
@@ -1426,15 +1490,7 @@ export class SoundEngine {
       clearInterval(this.customMidiTimer);
       this.customMidiTimer = null;
     }
-    const stopAt = this.ctx ? this.ctx.currentTime + 0.018 : 0;
-    for (const v of this.activeMusicVoices) {
-      try {
-        v.stop(stopAt);
-      } catch {
-        // Ignore stopped voices
-      }
-    }
-    this.activeMusicVoices.clear();
+    this.stopActiveVoices();
   }
 
   private triggerMidiDrumHit(playAt: number, note: MidiBgmNote) {
@@ -1444,6 +1500,41 @@ export class SoundEngine {
     const pan = note.pan ?? (m === 42 || m === 44 || m === 46 ? 0.28 : m === 49 || m === 57 ? -0.32 : m === 51 ? 0.34 : 0);
     const echoAmt = note.echo ?? (m === 38 || m === 39 || m === 40 || (m >= 49 && m <= 59) ? 0.42 : 0.1);
     const noiseBuf = this.getOrCreateNoiseBuffer();
+
+    const silenceGain = (g: GainNode, t: number) => {
+      try {
+        g.gain.cancelScheduledValues(t);
+        g.gain.setValueAtTime(0.0001, t);
+      } catch {
+        // Ignore AudioParam timing errors
+      }
+    };
+
+    const bindDrumCleanup = (
+      primaryNode: OscillatorNode | AudioBufferSourceNode,
+      expiresAt: number,
+      stopAll: (t: number) => void,
+      disconnectAll: () => void
+    ) => {
+      const entry = this.registerActiveMusicVoice(
+        expiresAt,
+        t => {
+          stopAll(t);
+          if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+            window.setTimeout(disconnectAll, 35);
+          } else {
+            disconnectAll();
+          }
+        },
+        3
+      );
+      if ('onended' in primaryNode) {
+        primaryNode.onended = () => {
+          if (entry) this.activeMusicVoices.delete(entry);
+          disconnectAll();
+        };
+      }
+    };
 
     // 1. Acoustic / Electric Kick (35, 36): punchy sub drop + transient beater click
     if (m === 35 || m === 36) {
@@ -1456,7 +1547,7 @@ export class SoundEngine {
       gain.gain.linearRampToValueAtTime(0.42 * vel, playAt + 0.003);
       gain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.16);
       osc.connect(gain);
-      this.connectMusicOut(gain, pan, 0.04);
+      const disconnectMain = this.connectMusicOut(gain, pan, 0.04);
       osc.start(playAt);
       osc.stop(playAt + 0.17);
 
@@ -1468,23 +1559,31 @@ export class SoundEngine {
       clickGain.gain.setValueAtTime(0.22 * vel, playAt);
       clickGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.028);
       clickOsc.connect(clickGain);
-      this.connectMusicOut(clickGain, pan, 0.04);
+      const disconnectClick = this.connectMusicOut(clickGain, pan, 0.04);
       clickOsc.start(playAt);
       clickOsc.stop(playAt + 0.032);
 
-      this.registerActiveMusicVoice(
+      bindDrumCleanup(
+        osc,
         playAt + 0.17,
         t => {
-          gain.gain.setValueAtTime(0.001, t);
-          clickGain.gain.setValueAtTime(0.001, t);
+          silenceGain(gain, t);
+          silenceGain(clickGain, t);
           try {
             osc.stop(t);
+          } catch {
+            // Ignore
+          }
+          try {
             clickOsc.stop(t);
           } catch {
             // Ignore
           }
         },
-        3
+        () => {
+          disconnectMain();
+          disconnectClick();
+        }
       );
       return;
     }
@@ -1493,7 +1592,8 @@ export class SoundEngine {
     if (m === 42 || m === 44 || m === 46) {
       const isOpen = m === 46;
       const dur = isOpen ? 0.25 : 0.052;
-      const stops: Array<() => void> = [];
+      const stops: Array<(t: number) => void> = [];
+      const disconnects: Array<() => void> = [];
 
       const hatWave = this.snesWavetableBank?.getWave('metallicHat');
       const mOsc = this.ctx.createOscillator();
@@ -1512,12 +1612,12 @@ export class SoundEngine {
       mGain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
       mOsc.connect(hpMetal);
       hpMetal.connect(mGain);
-      this.connectMusicOut(mGain, pan, echoAmt);
+      disconnects.push(this.connectMusicOut(mGain, pan, echoAmt));
       mOsc.start(playAt);
       mOsc.stop(playAt + dur + 0.01);
-      stops.push(() => {
-        mGain.gain.setValueAtTime(0.001, this.ctx!.currentTime);
-        mOsc.stop();
+      stops.push(t => {
+        silenceGain(mGain, t);
+        mOsc.stop(t);
       });
 
       if (noiseBuf) {
@@ -1532,27 +1632,30 @@ export class SoundEngine {
         gain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
         src.connect(hp);
         hp.connect(gain);
-        this.connectMusicOut(gain, pan, echoAmt);
+        disconnects.push(this.connectMusicOut(gain, pan, echoAmt));
         src.start(playAt);
         src.stop(playAt + dur + 0.01);
-        stops.push(() => {
-          gain.gain.setValueAtTime(0.001, this.ctx!.currentTime);
-          src.stop();
+        stops.push(t => {
+          silenceGain(gain, t);
+          src.stop(t);
         });
       }
 
-      this.registerActiveMusicVoice(
+      bindDrumCleanup(
+        mOsc,
         playAt + dur + 0.015,
-        () => {
+        t => {
           for (const fn of stops) {
             try {
-              fn();
+              fn(t);
             } catch {
               // Ignore
             }
           }
         },
-        3
+        () => {
+          for (const d of disconnects) d();
+        }
       );
       return;
     }
@@ -1560,7 +1663,9 @@ export class SoundEngine {
     // 3. Hand Clap (39): Triple-burst SMW/SNES studio clap
     if (m === 39 && noiseBuf) {
       const burstOffsets = [0, 0.011, 0.022, 0.034];
-      const stops: Array<() => void> = [];
+      const stops: Array<(t: number) => void> = [];
+      const disconnects: Array<() => void> = [];
+      let lastSrc: AudioBufferSourceNode | null = null;
       burstOffsets.forEach((off, idx) => {
         const start = playAt + off;
         const tail = idx === burstOffsets.length - 1 ? 0.15 : 0.016;
@@ -1576,33 +1681,40 @@ export class SoundEngine {
         g.gain.exponentialRampToValueAtTime(0.001, start + tail);
         src.connect(bp);
         bp.connect(g);
-        this.connectMusicOut(g, pan, echoAmt);
+        disconnects.push(this.connectMusicOut(g, pan, echoAmt));
         src.start(start);
         src.stop(start + tail + 0.01);
-        stops.push(() => {
-          g.gain.setValueAtTime(0.001, this.ctx!.currentTime);
-          src.stop();
+        lastSrc = src;
+        stops.push(t => {
+          silenceGain(g, t);
+          src.stop(t);
         });
       });
-      this.registerActiveMusicVoice(
-        playAt + 0.2,
-        () => {
-          for (const fn of stops) {
-            try {
-              fn();
-            } catch {
-              // Ignore
+      if (lastSrc) {
+        bindDrumCleanup(
+          lastSrc,
+          playAt + 0.2,
+          t => {
+            for (const fn of stops) {
+              try {
+                fn(t);
+              } catch {
+                // Ignore
+              }
             }
+          },
+          () => {
+            for (const d of disconnects) d();
           }
-        },
-        3
-      );
+        );
+      }
       return;
     }
 
     // 4. Snare / Electric Snare / Side Stick (37, 38, 40)
     if (m === 37 || m === 38 || m === 40) {
-      const stops: Array<() => void> = [];
+      const stops: Array<(t: number) => void> = [];
+      const disconnects: Array<() => void> = [];
       const isRim = m === 37;
       if (noiseBuf && !isRim) {
         const src = this.ctx.createBufferSource();
@@ -1617,12 +1729,12 @@ export class SoundEngine {
         nGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.17);
         src.connect(bp);
         bp.connect(nGain);
-        this.connectMusicOut(nGain, pan, echoAmt);
+        disconnects.push(this.connectMusicOut(nGain, pan, echoAmt));
         src.start(playAt);
         src.stop(playAt + 0.18);
-        stops.push(() => {
-          nGain.gain.setValueAtTime(0.001, this.ctx!.currentTime);
-          src.stop();
+        stops.push(t => {
+          silenceGain(nGain, t);
+          src.stop(t);
         });
 
         if (this.ultraSynthEnabled) {
@@ -1637,12 +1749,12 @@ export class SoundEngine {
           snapGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.075);
           snapSrc.connect(snapHp);
           snapHp.connect(snapGain);
-          this.connectMusicOut(snapGain, pan, echoAmt);
+          disconnects.push(this.connectMusicOut(snapGain, pan, echoAmt));
           snapSrc.start(playAt);
           snapSrc.stop(playAt + 0.085);
-          stops.push(() => {
-            snapGain.gain.setValueAtTime(0.001, this.ctx!.currentTime);
-            snapSrc.stop();
+          stops.push(t => {
+            silenceGain(snapGain, t);
+            snapSrc.stop(t);
           });
         }
       }
@@ -1656,26 +1768,29 @@ export class SoundEngine {
       oGain.gain.linearRampToValueAtTime((isRim ? 0.2 : 0.22) * vel, playAt + 0.002);
       oGain.gain.exponentialRampToValueAtTime(0.001, playAt + (isRim ? 0.04 : 0.1));
       osc.connect(oGain);
-      this.connectMusicOut(oGain, pan, echoAmt);
+      disconnects.push(this.connectMusicOut(oGain, pan, echoAmt));
       osc.start(playAt);
       osc.stop(playAt + 0.11);
-      stops.push(() => {
-        oGain.gain.setValueAtTime(0.001, this.ctx!.currentTime);
-        osc.stop();
+      stops.push(t => {
+        silenceGain(oGain, t);
+        osc.stop(t);
       });
 
-      this.registerActiveMusicVoice(
+      bindDrumCleanup(
+        osc,
         playAt + 0.18,
-        () => {
+        t => {
           for (const fn of stops) {
             try {
-              fn();
+              fn(t);
             } catch {
               // Ignore
             }
           }
         },
-        3
+        () => {
+          for (const d of disconnects) d();
+        }
       );
       return;
     }
@@ -1683,7 +1798,8 @@ export class SoundEngine {
     // 5. Crash / Ride / Splash / China Cymbals (49, 51, 52, 53, 55, 57, 59)
     if (m >= 49 && m <= 59 && m !== 50 && m !== 54 && m !== 56 && m !== 58) {
       const dur = m === 51 || m === 53 || m === 59 ? 0.34 : 0.48;
-      const stops: Array<() => void> = [];
+      const stops: Array<(t: number) => void> = [];
+      const disconnects: Array<() => void> = [];
       const hatWave = this.snesWavetableBank?.getWave('metallicHat');
       const mOsc = this.ctx.createOscillator();
       if (hatWave && typeof mOsc.setPeriodicWave === 'function') {
@@ -1701,12 +1817,12 @@ export class SoundEngine {
       mGain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
       mOsc.connect(hpMetal);
       hpMetal.connect(mGain);
-      this.connectMusicOut(mGain, pan, Math.max(0.45, echoAmt));
+      disconnects.push(this.connectMusicOut(mGain, pan, Math.max(0.45, echoAmt)));
       mOsc.start(playAt);
       mOsc.stop(playAt + dur + 0.01);
-      stops.push(() => {
-        mGain.gain.setValueAtTime(0.001, this.ctx!.currentTime);
-        mOsc.stop();
+      stops.push(t => {
+        silenceGain(mGain, t);
+        mOsc.stop(t);
       });
 
       if (noiseBuf) {
@@ -1721,27 +1837,30 @@ export class SoundEngine {
         gain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
         src.connect(hp);
         hp.connect(gain);
-        this.connectMusicOut(gain, pan, Math.max(0.45, echoAmt));
+        disconnects.push(this.connectMusicOut(gain, pan, Math.max(0.45, echoAmt)));
         src.start(playAt);
         src.stop(playAt + dur + 0.01);
-        stops.push(() => {
-          gain.gain.setValueAtTime(0.001, this.ctx!.currentTime);
-          src.stop();
+        stops.push(t => {
+          silenceGain(gain, t);
+          src.stop(t);
         });
       }
 
-      this.registerActiveMusicVoice(
+      bindDrumCleanup(
+        mOsc,
         playAt + dur + 0.02,
-        () => {
+        t => {
           for (const fn of stops) {
             try {
-              fn();
+              fn(t);
             } catch {
               // Ignore
             }
           }
         },
-        3
+        () => {
+          for (const d of disconnects) d();
+        }
       );
       return;
     }
@@ -1765,23 +1884,28 @@ export class SoundEngine {
       o1.connect(bp);
       o2.connect(bp);
       bp.connect(g);
-      this.connectMusicOut(g, pan, echoAmt);
+      const disconnectOut = this.connectMusicOut(g, pan, echoAmt);
       o1.start(playAt);
       o2.start(playAt);
       o1.stop(playAt + 0.15);
       o2.stop(playAt + 0.15);
-      this.registerActiveMusicVoice(
+      bindDrumCleanup(
+        o1,
         playAt + 0.15,
         t => {
-          g.gain.setValueAtTime(0.001, t);
+          silenceGain(g, t);
           try {
             o1.stop(t);
+          } catch {
+            // Ignore
+          }
+          try {
             o2.stop(t);
           } catch {
             // Ignore
           }
         },
-        3
+        disconnectOut
       );
       return;
     }
@@ -1800,16 +1924,21 @@ export class SoundEngine {
       g.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
       src.connect(hp);
       hp.connect(g);
-      this.connectMusicOut(g, pan, echoAmt);
+      const disconnectOut = this.connectMusicOut(g, pan, echoAmt);
       src.start(playAt);
       src.stop(playAt + dur + 0.01);
-      this.registerActiveMusicVoice(
+      bindDrumCleanup(
+        src,
         playAt + dur + 0.01,
         t => {
-          g.gain.setValueAtTime(0.001, t);
-          src.stop(t);
+          silenceGain(g, t);
+          try {
+            src.stop(t);
+          } catch {
+            // Ignore
+          }
         },
-        3
+        disconnectOut
       );
       return;
     }
@@ -1837,16 +1966,21 @@ export class SoundEngine {
     gain.gain.linearRampToValueAtTime(0.24 * vel, playAt + 0.003);
     gain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
     osc.connect(gain);
-    this.connectMusicOut(gain, pan, echoAmt);
+    const disconnectOut = this.connectMusicOut(gain, pan, echoAmt);
     osc.start(playAt);
     osc.stop(playAt + dur + 0.01);
-    this.registerActiveMusicVoice(
+    bindDrumCleanup(
+      osc,
       playAt + dur + 0.01,
       t => {
-        gain.gain.setValueAtTime(0.001, t);
-        osc.stop(t);
+        silenceGain(gain, t);
+        try {
+          osc.stop(t);
+        } catch {
+          // Ignore
+        }
       },
-      3
+      disconnectOut
     );
   }
 
@@ -1934,7 +2068,7 @@ export class SoundEngine {
     }
     voiceGain.gain.exponentialRampToValueAtTime(0.001, stopAt);
 
-    this.connectMusicOut(voiceGain, pan, echoAmt, chorusAmt);
+    const disconnectOut = this.connectMusicOut(voiceGain, pan, echoAmt, chorusAmt);
 
     const stoppableNodes: Array<{ stop: (when?: number) => void }> = [];
     const mainOscs: OscillatorNode[] = [];
@@ -2080,20 +2214,36 @@ export class SoundEngine {
       stoppableNodes.push(lfo);
     }
 
-    this.registerActiveMusicVoice(
-      stopAt,
+    const entry = this.registerActiveMusicVoice(
+      stopAt + 0.008,
       t => {
-        voiceGain.gain.setValueAtTime(0.001, t);
+        try {
+          voiceGain.gain.cancelScheduledValues(t);
+          voiceGain.gain.setValueAtTime(0.0001, t);
+        } catch {
+          // Ignore AudioParam timing errors
+        }
         for (const node of stoppableNodes) {
           try {
-            node.stop(t);
+            node.stop(t + 0.014);
           } catch {
             // Ignore already-stopped oscillators
           }
         }
+        if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+          window.setTimeout(disconnectOut, 35);
+        } else {
+          disconnectOut();
+        }
       },
       note.r
     );
+    if (mainOscs[0] && 'onended' in mainOscs[0]) {
+      mainOscs[0].onended = () => {
+        if (entry) this.activeMusicVoices.delete(entry);
+        disconnectOut();
+      };
+    }
   }
 
   private startCustomMidiScheduler() {

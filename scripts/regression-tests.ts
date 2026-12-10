@@ -11427,6 +11427,68 @@ async function main() {
     assert.ok(canvasSrc.includes('TROCAR PARA MODO FÁCIL'), 'Tela de Game Over deve oferecer atalho para Modo Fácil após > 6 mortes');
   });
 
+  await test('Estabilidade do Editor MIDI: limpeza de vozes Web Audio, agendador lookahead e ciclos de abrir/fechar', async () => {
+    const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+    const audioSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/game/audio.ts'), 'utf8');
+
+    // 1. SoundEngine oferece stopActiveVoices, ensureAudioRunning, getAudioCurrentTime, disconnect por voz e bypassMusicDisabled
+    for (const token of [
+      'public stopActiveVoices()',
+      'public async ensureAudioRunning(): Promise<boolean>',
+      'public getAudioCurrentTime(): number | null',
+      'bypassMusicDisabled?: boolean',
+      'disconnectOut',
+      'disconnectMain',
+      'primaryNode.onended',
+    ]) {
+      assert.ok(audioSrc.includes(token), `audio.ts deve incluir "${token}" para evitar acúmulo de nós/vozes`);
+    }
+
+    // 2. Comportamento do SoundEngine ao tocar prévia MIDI customizada com música desativada e parada limpa
+    const snd = SoundEngine.get();
+    const wasMusicEnabled = snd.getStatus().musicEnabled;
+    if (wasMusicEnabled) {
+      snd.toggleMusic();
+    }
+    try {
+      const sampleBgm = getRepositoryDefaultMidiBgm('overworld')!;
+      snd.playCustomMidi(sampleBgm, { bypassMusicDisabled: true });
+      assert.equal(snd.getStatus().currentTrack, 'custom_midi');
+      assert.equal(snd.getStatus().musicEnabled, false, 'Prévia no editor não deve alterar toggle permanente de música');
+      snd.stopActiveVoices();
+      snd.stopMusic();
+      assert.equal(snd.getStatus().currentTrack, 'none');
+    } finally {
+      if (wasMusicEnabled && !snd.getStatus().musicEnabled) {
+        snd.toggleMusic();
+      }
+    }
+
+    // 3. MidiComposerModal usa React.memo nas linhas, playhead via GPU (translate3d), lookahead AudioContext e token de sessão
+    for (const token of [
+      'ComposerPitchRow = memo(',
+      'ComposerDrumRow = memo(',
+      'playbackSessionIdRef',
+      'ensureAudioRunning()',
+      'getAudioCurrentTime()',
+      'SoundEngine.get().stopActiveVoices()',
+      'translate3d(',
+      'playheadBarRef',
+    ]) {
+      assert.ok(composerSrc.includes(token), `MidiComposerModal.tsx deve conter "${token}"`);
+    }
+    assert.equal(
+      composerSrc.includes('useState<number | null>(null); // playhead'),
+      false,
+      'Não deve re-renderizar toda a grade via estado React a cada semicolcheia'
+    );
+
+    // 4. LevelEditorModal usa bypassMusicDisabled na prévia e fecha o compositor ao fechar/trocar de fase
+    assert.ok(editorSrc.includes('bypassMusicDisabled: true'), 'Prévia do LevelEditorModal deve contornar música desligada');
+    assert.ok(editorSrc.includes('setShowMidiComposerModal(false)'), 'LevelEditorModal deve fechar o compositor ao sair/trocar fase');
+  });
+
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 

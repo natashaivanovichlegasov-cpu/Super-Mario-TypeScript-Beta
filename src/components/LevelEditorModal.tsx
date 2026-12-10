@@ -875,6 +875,12 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
   }, [isOpen, stopMidiPreview]);
 
   useEffect(() => {
+    if (!isOpen) {
+      setShowMidiComposerModal(false);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
     return () => {
       stopMidiPreview();
     };
@@ -882,6 +888,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
 
   useEffect(() => {
     stopMidiPreview();
+    setShowMidiComposerModal(false);
     setLastCopiedRect(null);
   }, [currentLevelId, stopMidiPreview]);
 
@@ -6448,7 +6455,10 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                           return;
                         }
                         const sound = SoundEngine.get();
-                        sound.resume();
+                        await sound.ensureAudioRunning();
+                        if (sound.getStatus().muted) {
+                          notify('Aviso: áudio está no mudo no controle de som.');
+                        }
                         if (currentLevel.cloudMidiTrackId) {
                           setCloudMidiBusy(true);
                           try {
@@ -6456,12 +6466,12 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                               currentLevel.cloudMidiTrackId
                             );
                             if (compiled) {
-                              sound.playCustomMidi(compiled.bgm);
+                              sound.playCustomMidi(compiled.bgm, { bypassMusicDisabled: true });
                               isPreviewingMidiRef.current = true;
                               setIsPreviewingMidi(true);
                               notify(`Prévia compilada (.mid) da nuvem: ${compiled.title}`);
                             } else {
-                              sound.playMusic(
+                              sound.playSoundTestMusic(
                                 currentLevel.musicTrack ||
                                   (currentLevel.theme as Parameters<typeof sound.playMusic>[0]) ||
                                   'overworld'
@@ -6474,7 +6484,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
                             setCloudMidiBusy(false);
                           }
                         } else if (currentLevel.customMidiBgm) {
-                          sound.playCustomMidi(currentLevel.customMidiBgm);
+                          sound.playCustomMidi(currentLevel.customMidiBgm, { bypassMusicDisabled: true });
                           isPreviewingMidiRef.current = true;
                           setIsPreviewingMidi(true);
                         }
