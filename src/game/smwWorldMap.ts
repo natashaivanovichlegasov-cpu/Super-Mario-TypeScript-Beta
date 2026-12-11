@@ -2408,5 +2408,118 @@ export function canExitSmwStageWithSelect(params: {
   return isSmwNodeCleared(params.activeNodeId, params.progress);
 }
 
+export const SMW_WORLD_ENTRY_DURATION_MS = 1350;
 
+export interface SmwWorldEntryAnimationFrame {
+  progress: number;
+  irisProgress: number;
+  irisRadiusPx: number;
+  heroDropOffsetPx: number;
+  heroScaleX: number;
+  heroScaleY: number;
+  sparkleProgress: number;
+  bannerOpacity: number;
+  bannerOffsetY: number;
+  walkUnlocked: boolean;
+  isComplete: boolean;
+}
 
+export function computeSmwWorldEntryFrame(
+  elapsedMs: number,
+  options?: {
+    durationMs?: number;
+    isStageReturn?: boolean;
+    reducedMotion?: boolean;
+  }
+): SmwWorldEntryAnimationFrame {
+  const durationMs = Math.max(100, options?.durationMs ?? SMW_WORLD_ENTRY_DURATION_MS);
+  const isStageReturn = Boolean(options?.isStageReturn);
+  if (options?.reducedMotion || elapsedMs >= durationMs) {
+    return {
+      progress: 1,
+      irisProgress: 1,
+      irisRadiusPx: 1300,
+      heroDropOffsetPx: 0,
+      heroScaleX: 1,
+      heroScaleY: 1,
+      sparkleProgress: 0,
+      bannerOpacity: 0,
+      bannerOffsetY: 0,
+      walkUnlocked: true,
+      isComplete: true,
+    };
+  }
+
+  const t = Math.max(0, Math.min(1, elapsedMs / durationMs));
+  const irisRaw = Math.min(1, t / 0.56);
+  const irisProgress = 1 - Math.pow(1 - irisRaw, 3);
+  const irisRadiusPx = Math.round(irisProgress * 1300 * 100) / 100;
+
+  let heroDropOffsetPx = 0;
+  let heroScaleX = 1;
+  let heroScaleY = 1;
+  let sparkleProgress = 0;
+
+  if (!isStageReturn) {
+    if (t < 0.08) {
+      heroDropOffsetPx = -96;
+    } else if (t < 0.44) {
+      const u = (t - 0.08) / 0.36;
+      heroDropOffsetPx = -96 * (1 - u * u);
+    } else if (t < 0.62) {
+      const u = (t - 0.44) / 0.18;
+      heroDropOffsetPx = -18 * Math.sin(u * Math.PI);
+    } else if (t < 0.74) {
+      const u = (t - 0.62) / 0.12;
+      heroDropOffsetPx = -6 * Math.sin(u * Math.PI);
+    }
+
+    const touchDist = Math.abs(t - 0.44) / 0.08;
+    if (touchDist < 1) {
+      const squash = (1 - touchDist) * 0.16;
+      heroScaleX = 1 + squash;
+      heroScaleY = 1 - squash * 0.9;
+    }
+
+    if (t >= 0.44 && t <= 0.84) {
+      sparkleProgress = (t - 0.44) / 0.4;
+    }
+  } else {
+    if (t >= 0.2 && t < 0.56) {
+      const u = (t - 0.2) / 0.36;
+      heroDropOffsetPx = -24 * Math.sin(u * Math.PI);
+    }
+    if (t >= 0.35 && t <= 0.75) {
+      sparkleProgress = (t - 0.35) / 0.4;
+    }
+  }
+
+  let bannerOpacity = 0;
+  let bannerOffsetY = -14;
+  if (t >= 0.18 && t < 0.36) {
+    const u = (t - 0.18) / 0.18;
+    bannerOpacity = u;
+    bannerOffsetY = -14 * (1 - u);
+  } else if (t >= 0.36 && t < 0.8) {
+    bannerOpacity = 1;
+    bannerOffsetY = 0;
+  } else if (t >= 0.8) {
+    const u = (t - 0.8) / 0.2;
+    bannerOpacity = 1 - u;
+    bannerOffsetY = -6 * u;
+  }
+
+  return {
+    progress: t,
+    irisProgress,
+    irisRadiusPx,
+    heroDropOffsetPx,
+    heroScaleX,
+    heroScaleY,
+    sparkleProgress,
+    bannerOpacity,
+    bannerOffsetY,
+    walkUnlocked: t >= 0.44,
+    isComplete: false,
+  };
+}

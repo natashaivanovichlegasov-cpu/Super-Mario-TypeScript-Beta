@@ -1052,6 +1052,46 @@ export class SoundEngine {
     });
   }
 
+  public playSmwWorldEntry() {
+    this.resume();
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+
+    // Classic SMW overworld arrival arpeggio chime
+    const notes: Note[] = [
+      [N.C5, 0.075],
+      [N.E5, 0.075],
+      [N.G5, 0.075],
+      [N.C6, 0.22],
+    ];
+    let t = now;
+    notes.forEach(([freq, dur], idx) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = idx === notes.length - 1 ? 'triangle' : 'square';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(idx === notes.length - 1 ? 0.26 : 0.18, t);
+      gain.gain.exponentialRampToValueAtTime(0.008, t + dur);
+      osc.connect(gain);
+      gain.connect(this.sfxGain!);
+      osc.start(t);
+      osc.stop(t + dur);
+      t += 0.065;
+    });
+
+    const bass = this.ctx.createOscillator();
+    const bassGain = this.ctx.createGain();
+    bass.type = 'triangle';
+    bass.frequency.setValueAtTime(N.C4, now);
+    bass.frequency.setValueAtTime(N.G4, now + 0.195);
+    bassGain.gain.setValueAtTime(0.22, now);
+    bassGain.gain.exponentialRampToValueAtTime(0.008, now + 0.42);
+    bass.connect(bassGain);
+    bassGain.connect(this.sfxGain);
+    bass.start(now);
+    bass.stop(now + 0.42);
+  }
+
   public playCountTick() {
     this.resume();
     if (!this.ctx || !this.sfxGain) return;

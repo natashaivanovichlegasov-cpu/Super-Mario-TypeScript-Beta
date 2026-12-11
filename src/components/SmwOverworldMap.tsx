@@ -42,14 +42,17 @@ import {
   SMW_BETA_VERSION,
   SMW_INTRO_STORY,
   SMW_ISLAND2_UNAVAILABLE_MSG,
+  SMW_WORLD_ENTRY_DURATION_MS,
   SmwBetaProgress,
   SmwIslandId,
   SmwMapNode,
   SmwSaveSlotData,
   SmwWalkStep,
+  SmwWorldEntryAnimationFrame,
   SmwWorldIslandConfig,
   SmwWorldMapJson,
   SMW_SWITCH_COLOR_LABELS,
+  computeSmwWorldEntryFrame,
   evaluateSmwPathSegment,
   findSmwMapPath,
   getDefaultWorldMapJson,
@@ -71,6 +74,7 @@ import {
 } from '../game/smwWorldMap.ts';
 import { Smb3WorldBoardSvg } from './Smb3WorldBoardSvg.tsx';
 import { SpriteAtlas } from '../game/sprites.ts';
+import { SoundEngine } from '../game/audio.ts';
 import { LevelData, PlayerCharacter, SmwSwitchColor } from '../game/types.ts';
 import { sanitizeCustomMidiBgm } from '../game/midiBgm.ts';
 import { resolveTvRemoteAction } from '../game/smartTv.ts';
@@ -247,7 +251,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   onUploadWorldOnlineWorld,
   onUploadWorldOnlineJsonFile,
 }) => {
-  const [showStory, setShowStory] = useState<boolean>(!progress.storySeen);
+  const [showStory, setShowStory] = useState<boolean>(false);
   const [showSlotsModal, setShowSlotsModal] = useState<boolean>(false);
   const [slotsModalMode, setSlotsModalMode] = useState<'save' | 'load'>('load');
   const [switchLockedNotice, setSwitchLockedNotice] = useState<string>('');
@@ -375,11 +379,12 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
     onEnterStage(node.id);
   };
 
+  // Entry animation state moved into main Overworld sync & RAF loop below
   useEffect(() => {
-    if (isOpen && !progress.storySeen && !(openLoadSignal > 0 && showSlotsModal)) {
-      setShowStory(true);
+    if (!isOpen) {
+      setShowStory(false);
     }
-  }, [isOpen, progress.storySeen, openLoadSignal, showSlotsModal]);
+  }, [isOpen]);
 
   const activeNodes = activeIslandConfig.nodes;
   const activeSegments = activeIslandConfig.paths;
@@ -457,6 +462,26 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   const wasOpenRef = useRef<boolean>(false);
   const lastFacingRef = useRef<'left' | 'right'>('right');
 
+  // Authentic Super Mario World entry animation (iris-in reveal + hero drop-in + banner)
+  const entryAnimStartRef = useRef<number>(0);
+  const entryAnimActiveRef = useRef<boolean>(false);
+  const entryStageReturnRef = useRef<boolean>(false);
+  const entryWalkUnlockedRef = useRef<boolean>(true);
+  const pendingStoryAfterEntryRef = useRef<boolean>(false);
+  const [entryFrame, setEntryFrame] = useState<SmwWorldEntryAnimationFrame>(() =>
+    computeSmwWorldEntryFrame(SMW_WORLD_ENTRY_DURATION_MS, { reducedMotion: true })
+  );
+
+  const finishEntryAnimation = () => {
+    entryAnimActiveRef.current = false;
+    entryWalkUnlockedRef.current = true;
+    setEntryFrame(computeSmwWorldEntryFrame(SMW_WORLD_ENTRY_DURATION_MS, { reducedMotion: true }));
+    if (pendingStoryAfterEntryRef.current) {
+      pendingStoryAfterEntryRef.current = false;
+      setShowStory(true);
+    }
+  };
+
   const [walkState, setWalkState] = useState<MapWalkState>(() => {
     const pos = getNodePosById(selectedNode.id, activeNodes);
     return {
@@ -473,10 +498,13 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
     };
   });
 
-  // Sync target node when opening, changing island, or changing selection (supports mid-walk chaining)
+  // Sync target node & trigger SMW entry animation when opening or switching world
   useEffect(() => {
     if (!isOpen) {
       wasOpenRef.current = false;
+      entryAnimActiveRef.current = false;
+      entryWalkUnlockedRef.current = true;
+      pendingStoryAfterEntryRef.current = false;
       return;
     }
 
@@ -485,22 +513,75 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
     wasOpenRef.current = true;
     currentIslandRef.current = activeIsland;
 
-    if (!activePlayable) {
-      walkStepsRef.current = [];
-      walkProgressRef.current = 0;
-      currentNodeIdRef.current = activeNodes[0]?.id || selectedNode.id;
-      return;
-    }
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const openingSlotsDirectly =
+      Boolean(castleSavePromptNodeTitle) ||
+      (openLoadSignal > 0 && openLoadSignal !== lastLoadSignalRef.current) ||
+      showSlotsModal;
 
     if (justOpened || islandChanged) {
       const clearedNode =
         justOpened && justClearedNodeId
           ? activeNodes.find(n => n.id === justClearedNodeId)
           : undefined;
-      const startId = clearedNode ? clearedNode.id : selectedNode.id;
-      walkStepsRef.current = findSmwMapPath(startId, selectedNode.id, activeSegments);
+      const startId = activePlayable ? (clearedNode ? clearedNode.id : selectedNode.id) : activeNodes[0]?.id || selectedNode.id;
+
+      if (!activePlayable) {
+        walkStepsRef.current = [];
+        walkProgressRef.current = 0;
+        currentNodeIdRef.current = startId;
+      } else {
+        walkStepsRef.current = findSmwMapPath(startId, selectedNode.id, activeSegments);
+        walkProgressRef.current = 0;
+        currentNodeIdRef.current = selectedNode.id;
+      }
+
+      const startPos = getNodePosById(startId, activeNodes);
+      setWalkState(prev => ({
+        ...prev,
+        leadX: startPos.x,
+        leadY: startPos.y,
+        leadFacing: 'right',
+        companionX: startPos.x - 2.6,
+        companionY: startPos.y + 0.5,
+        companionFacing: 'right',
+      }));
+
+      const shouldPlayEntryAnim = !prefersReducedMotion && !(justOpened && openingSlotsDirectly);
+      if (shouldPlayEntryAnim) {
+        entryAnimStartRef.current = performance.now();
+        entryAnimActiveRef.current = true;
+        entryStageReturnRef.current = Boolean(justOpened && clearedNode);
+        entryWalkUnlockedRef.current = false;
+        pendingStoryAfterEntryRef.current = justOpened && !progress.storySeen;
+        setShowStory(false);
+        setEntryFrame(
+          computeSmwWorldEntryFrame(0, {
+            durationMs: SMW_WORLD_ENTRY_DURATION_MS,
+            isStageReturn: entryStageReturnRef.current,
+          })
+        );
+        if (justOpened) {
+          SoundEngine.get().playSmwWorldEntry();
+        }
+      } else {
+        entryAnimActiveRef.current = false;
+        entryWalkUnlockedRef.current = true;
+        pendingStoryAfterEntryRef.current = false;
+        setEntryFrame(computeSmwWorldEntryFrame(SMW_WORLD_ENTRY_DURATION_MS, { reducedMotion: true }));
+        if (justOpened && !progress.storySeen && !openingSlotsDirectly) {
+          setShowStory(true);
+        }
+      }
+      return;
+    }
+
+    if (!activePlayable) {
+      walkStepsRef.current = [];
       walkProgressRef.current = 0;
-      currentNodeIdRef.current = selectedNode.id;
+      currentNodeIdRef.current = activeNodes[0]?.id || selectedNode.id;
       return;
     }
 
@@ -537,9 +618,21 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       walkProgressRef.current = 0;
       currentNodeIdRef.current = selectedNode.id;
     }
-  }, [isOpen, activeIsland, activePlayable, activeNodes, activeSegments, selectedNode.id, justClearedNodeId]);
+  }, [
+    isOpen,
+    activeIsland,
+    activePlayable,
+    activeNodes,
+    activeSegments,
+    selectedNode.id,
+    justClearedNodeId,
+    progress.storySeen,
+    castleSavePromptNodeTitle,
+    openLoadSignal,
+    showSlotsModal,
+  ]);
 
-  // Smooth RAF loop for hero duo walking along straight SMB3 roads + biome creatures patrolling
+  // Smooth RAF loop for SMW entry sequence + hero duo walking along straight SMB3 roads + biome creatures patrolling
   useEffect(() => {
     if (!isOpen) return;
 
@@ -555,6 +648,26 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
+      let entryAnimating = entryAnimActiveRef.current;
+      if (entryAnimating) {
+        const nextEntry = computeSmwWorldEntryFrame(now - entryAnimStartRef.current, {
+          durationMs: SMW_WORLD_ENTRY_DURATION_MS,
+          isStageReturn: entryStageReturnRef.current,
+          reducedMotion: prefersReducedMotion,
+        });
+        entryWalkUnlockedRef.current = nextEntry.walkUnlocked;
+        setEntryFrame(nextEntry);
+        if (nextEntry.isComplete) {
+          entryAnimActiveRef.current = false;
+          entryWalkUnlockedRef.current = true;
+          entryAnimating = false;
+          if (pendingStoryAfterEntryRef.current) {
+            pendingStoryAfterEntryRef.current = false;
+            setShowStory(true);
+          }
+        }
+      }
+
       const steps = walkStepsRef.current;
       const totalSteps = steps.length;
       let current = walkProgressRef.current;
@@ -563,6 +676,9 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       if (prefersReducedMotion || totalSteps === 0) {
         current = totalSteps;
         walkProgressRef.current = current;
+      } else if (!entryWalkUnlockedRef.current) {
+        // Hold hero on the starting / cleared node until the SMW iris reveal opens
+        isWalking = false;
       } else if (current < totalSteps - 0.004) {
         isWalking = true;
         const speedSegmentsPerSec = 2.15;
@@ -577,7 +693,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         walkProgressRef.current = current;
       }
 
-      const minIntervalMs = isWalking ? 16 : 90;
+      const minIntervalMs = isWalking || entryAnimating ? 16 : 90;
       if (now - lastRenderSync >= minIntervalMs) {
         lastRenderSync = now;
         const leadSample = sampleWalkSteps(
@@ -643,7 +759,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         });
       }
 
-      if (!prefersReducedMotion || isWalking) {
+      if (!prefersReducedMotion || isWalking || entryAnimating) {
         rafId = requestAnimationFrame(tick);
       }
     };
@@ -674,6 +790,14 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           setShowSlotsModal(false);
           onDismissCastleSave?.();
           blurActiveElement();
+        }
+        return;
+      }
+
+      if (entryAnimActiveRef.current) {
+        if (tv.isConfirm || tv.isBack || tv.actions.includes('jump')) {
+          e.preventDefault();
+          finishEntryAnimation();
         }
         return;
       }
@@ -963,10 +1087,17 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
     }
   };
 
+  const headerFooterOpacity = entryFrame.isComplete
+    ? 1
+    : Math.max(0.12, Math.min(1, entryFrame.irisProgress * 1.35));
+
   return (
     <div className="absolute inset-0 z-20 flex flex-col justify-between bg-slate-950 text-stone-100 overflow-hidden">
       {/* Top World Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-stone-950/95 border-b border-stone-800 shrink-0">
+      <div
+        style={{ opacity: headerFooterOpacity }}
+        className="flex flex-wrap items-center justify-between gap-2 px-3 sm:px-4 py-2 bg-stone-950/95 border-b border-stone-800 shrink-0 transition-opacity duration-75"
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[10px] sm:text-xs text-amber-300 font-mono">
             <span className="font-bold">{SMW_BETA_VERSION}</span>
@@ -1521,13 +1652,61 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
 
         {/* Animated Hero Duo (Lead Character + Companion Walking Along the Path) */}
         <div className="absolute inset-0 pointer-events-none select-none z-20" aria-hidden="true">
+          {/* Touchdown Sparkle Burst (SMW Entry Landing) */}
+          {entryFrame.sparkleProgress > 0 && entryFrame.sparkleProgress < 1 && (
+            <div
+              style={{ left: `${walkState.leadX}%`, top: `${walkState.leadY}%` }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none"
+            >
+              {[
+                { dx: -1, dy: -0.9 },
+                { dx: 1, dy: -0.9 },
+                { dx: -1.15, dy: 0.45 },
+                { dx: 1.15, dy: 0.45 },
+              ].map((dir, i) => {
+                const dist = 10 + entryFrame.sparkleProgress * 22;
+                const opacity = Math.max(0, 1 - entryFrame.sparkleProgress);
+                return (
+                  <span
+                    key={i}
+                    style={{
+                      transform: `translate(${dir.dx * dist}px, ${dir.dy * dist - 14}px) scale(${1 - entryFrame.sparkleProgress * 0.4})`,
+                      opacity,
+                    }}
+                    className="absolute w-2 h-2 bg-amber-300 border border-stone-950 rotate-45 shadow-[0_0_6px_rgba(251,191,36,0.9)]"
+                  />
+                );
+              })}
+            </div>
+          )}
+
+          {/* Ground Shadows Anchored to Map Tile During SMW Drop-In */}
           <div
             style={{
               left: `${walkState.companionX}%`,
               top: `${walkState.companionY}%`,
-              transform: `translate(-50%, calc(-100% - 18px - ${walkState.bobOffsetPx * 0.85}px))`,
+              transform: `translate(-50%, -18px) scale(${Math.max(0.45, 1 + entryFrame.heroDropOffsetPx / 150)})`,
+              opacity: Math.max(0.25, 1 + entryFrame.heroDropOffsetPx / 120),
             }}
-            className="absolute flex flex-col items-center opacity-95"
+            className="absolute w-4 h-1 rounded-full bg-black/45"
+          />
+          <div
+            style={{
+              left: `${walkState.leadX}%`,
+              top: `${walkState.leadY}%`,
+              transform: `translate(-50%, -18px) scale(${Math.max(0.45, 1 + entryFrame.heroDropOffsetPx / 150)})`,
+              opacity: Math.max(0.25, 1 + entryFrame.heroDropOffsetPx / 120),
+            }}
+            className="absolute w-5 h-1.5 rounded-full bg-black/55"
+          />
+
+          <div
+            style={{
+              left: `${walkState.companionX}%`,
+              top: `${walkState.companionY}%`,
+              transform: `translate(-50%, calc(-100% - 18px - ${walkState.bobOffsetPx * 0.85}px + ${entryFrame.heroDropOffsetPx * 0.9}px)) scale(${entryFrame.heroScaleX}, ${entryFrame.heroScaleY})`,
+            }}
+            className="absolute flex flex-col items-center opacity-95 origin-bottom"
           >
             <PixelSpriteView
               sprite={companionSprite}
@@ -1536,16 +1715,15 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
               facing={walkState.companionFacing}
               className="drop-shadow-[0_2px_2px_rgba(0,0,0,0.75)]"
             />
-            <div className="w-4 h-1 rounded-full bg-black/45 -mt-0.5" />
           </div>
 
           <div
             style={{
               left: `${walkState.leadX}%`,
               top: `${walkState.leadY}%`,
-              transform: `translate(-50%, calc(-100% - 18px - ${walkState.bobOffsetPx}px))`,
+              transform: `translate(-50%, calc(-100% - 18px - ${walkState.bobOffsetPx}px + ${entryFrame.heroDropOffsetPx}px)) scale(${entryFrame.heroScaleX}, ${entryFrame.heroScaleY})`,
             }}
-            className="absolute flex flex-col items-center"
+            className="absolute flex flex-col items-center origin-bottom"
           >
             <span className="text-[9px] font-bold leading-none text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)] mb-0.5">
               ▼
@@ -1557,9 +1735,83 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
               facing={walkState.leadFacing}
               className="drop-shadow-[0_3px_3px_rgba(0,0,0,0.85)]"
             />
-            <div className="w-5 h-1.5 rounded-full bg-black/55 -mt-0.5" />
           </div>
         </div>
+
+        {/* Classic Super Mario World Entry Plaque Banner */}
+        {!entryFrame.isComplete && entryFrame.bannerOpacity > 0.02 && (
+          <div
+            style={{
+              opacity: entryFrame.bannerOpacity,
+              transform: `translate(-50%, ${entryFrame.bannerOffsetY}px)`,
+            }}
+            className="pointer-events-none absolute top-11 left-1/2 z-30 w-[90%] max-w-md px-4 py-2.5 rounded-sm bg-stone-950/95 border-[3px] border-[#f8d878] shadow-[4px_4px_0px_#000] text-center"
+          >
+            <div className="font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] text-amber-300 tracking-wider">
+              {isWorldOnlineMode ? 'SUPER MARIO TS WORLD ONLINE' : 'SUPER MARIO WORLD'}
+            </div>
+            <div className="font-['Press_Start_2P',monospace] text-[10px] sm:text-xs text-white mt-1.5 truncate">
+              {activeIslandConfig.worldType === 'subworld' ? 'SUBMUNDO' : 'WORLD'}{' '}
+              {activeIslandConfig.number} · {activeIslandConfig.name.toUpperCase()}
+            </div>
+          </div>
+        )}
+
+        {/* Authentic Super Mario World Circular Black Iris-In Transition Curtain */}
+        {!entryFrame.isComplete && (
+          <div
+            onClick={entryFrame.irisProgress < 1 ? finishEntryAnimation : undefined}
+            role="presentation"
+            className={`absolute inset-0 z-30 select-none ${
+              entryFrame.irisProgress < 1 ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'
+            }`}
+          >
+            {entryFrame.irisProgress < 1 && (
+              <svg
+                viewBox="0 0 1000 600"
+                preserveAspectRatio="xMidYMid slice"
+                className="w-full h-full block pointer-events-none"
+                aria-hidden="true"
+              >
+                <defs>
+                  <mask id="smw-world-entry-iris-mask">
+                    <rect x="0" y="0" width="1000" height="600" fill="white" />
+                    <circle
+                      cx={walkState.leadX * 10}
+                      cy={walkState.leadY * 6}
+                      r={Math.max(0, entryFrame.irisRadiusPx)}
+                      fill="black"
+                    />
+                  </mask>
+                </defs>
+                <rect
+                  x="0"
+                  y="0"
+                  width="1000"
+                  height="600"
+                  fill="#000000"
+                  mask="url(#smw-world-entry-iris-mask)"
+                />
+                <circle
+                  cx={walkState.leadX * 10}
+                  cy={walkState.leadY * 6}
+                  r={Math.max(0, entryFrame.irisRadiusPx)}
+                  fill="none"
+                  stroke="#f8d878"
+                  strokeWidth="3"
+                  strokeOpacity={Math.max(0, 1 - entryFrame.irisProgress)}
+                />
+              </svg>
+            )}
+            <button
+              type="button"
+              onClick={finishEntryAnimation}
+              className="pointer-events-auto absolute bottom-2 right-3 px-2 py-0.5 rounded bg-stone-950/85 hover:bg-stone-900 border border-stone-700 text-[9px] font-mono text-stone-300 cursor-pointer"
+            >
+              Espaço / Clique para pular
+            </button>
+          </div>
+        )}
 
         {/* Unavailable Island Notice Banner (RW0.15.0.PW.4) */}
         {!activePlayable && (
@@ -1606,7 +1858,10 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       </div>
 
       {/* Bottom Selected Stage Bar */}
-      <div className="px-3 sm:px-4 py-2.5 bg-stone-950 border-t border-stone-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+      <div
+        style={{ opacity: headerFooterOpacity }}
+        className="px-3 sm:px-4 py-2.5 bg-stone-950 border-t border-stone-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0 transition-opacity duration-75"
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-[10px] sm:text-xs text-stone-400 font-mono flex-wrap">
             <span className="text-amber-300 font-bold">{selectedNode.code}</span>

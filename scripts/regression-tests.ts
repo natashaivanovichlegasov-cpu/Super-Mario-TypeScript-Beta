@@ -281,6 +281,8 @@ import {
   getUnlockedSmwSwitchColors,
   getNextUnlockedWorldAfterCastle,
   getWorldCastleNode,
+  SMW_WORLD_ENTRY_DURATION_MS,
+  computeSmwWorldEntryFrame,
   type SmwBetaProgress,
 } from '../src/game/smwWorldMap.ts';
 import {
@@ -11561,6 +11563,51 @@ async function main() {
     const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
     assert.ok(updatesSrc.includes('parseSmtUpdateId'), 'UpdatesModal deve decodificar e exibir metadados do padrão SMT');
     assert.ok(canvasSrc.includes('SMT_CURRENT_UPDATE_ID'), 'GameCanvas deve exibir o ID atual SMT na tela inicial');
+  });
+
+  await test('Animação de entrada estilo Super Mario World ao abrir o Modo World', () => {
+    // 1. Quadro inicial (t=0): íris preta fechada, herói elevado pronto para cair no nó inicial e banner oculto
+    const startFrame = computeSmwWorldEntryFrame(0);
+    assert.equal(startFrame.isComplete, false);
+    assert.equal(startFrame.irisProgress, 0);
+    assert.equal(startFrame.irisRadiusPx, 0);
+    assert.equal(startFrame.heroDropOffsetPx, -96);
+    assert.equal(startFrame.walkUnlocked, false);
+
+    // 2. Meio da queda / aterrissagem (~44% de 1350ms = 594ms): íris abrindo, esmagamento suave e faíscas no nó
+    const landFrame = computeSmwWorldEntryFrame(Math.round(SMW_WORLD_ENTRY_DURATION_MS * 0.45));
+    assert.ok(landFrame.irisProgress > 0.7 && landFrame.irisProgress < 1, 'Íris circular deve estar abrindo suavemente');
+    assert.ok(landFrame.irisRadiusPx > 900);
+    assert.ok(landFrame.heroScaleX > 1 && landFrame.heroScaleY < 1, 'Aterrissagem deve aplicar squash retrô');
+    assert.ok(landFrame.sparkleProgress > 0, 'Deve emitir faíscas douradas ao pousar no nó inicial');
+    assert.ok(landFrame.bannerOpacity > 0.8, 'Placa SUPER MARIO WORLD deve estar visível');
+    assert.equal(landFrame.walkUnlocked, true, 'Caminhada pós-fase é liberada após abertura da íris');
+
+    // 3. Retorno de fase concluída: íris abre centrada no nó e herói faz salto de comemoração menor
+    const returnFrame = computeSmwWorldEntryFrame(Math.round(SMW_WORLD_ENTRY_DURATION_MS * 0.38), {
+      isStageReturn: true,
+    });
+    assert.ok(returnFrame.heroDropOffsetPx < 0 && returnFrame.heroDropOffsetPx >= -24);
+
+    // 4. Conclusão e prefers-reduced-motion
+    const endFrame = computeSmwWorldEntryFrame(SMW_WORLD_ENTRY_DURATION_MS);
+    assert.equal(endFrame.isComplete, true);
+    assert.equal(endFrame.irisProgress, 1);
+    assert.equal(endFrame.heroDropOffsetPx, 0);
+
+    const reducedFrame = computeSmwWorldEntryFrame(0, { reducedMotion: true });
+    assert.equal(reducedFrame.isComplete, true);
+    assert.equal(reducedFrame.walkUnlocked, true);
+
+    // 5. SoundEngine e SmwOverworldMap integrados corretamente
+    assert.equal(typeof SoundEngine.get().playSmwWorldEntry, 'function');
+    SoundEngine.get().playSmwWorldEntry();
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SmwOverworldMap.tsx'), 'utf8');
+    assert.ok(mapSrc.includes('smw-world-entry-iris-mask'), 'SmwOverworldMap deve renderizar cortina íris circular preta');
+    assert.ok(mapSrc.includes('computeSmwWorldEntryFrame'), 'SmwOverworldMap deve animar abertura do Modo World');
+    assert.ok(mapSrc.includes('playSmwWorldEntry'), 'SmwOverworldMap deve tocar fanfarra curta ao entrar no Modo World');
+    assert.ok(mapSrc.includes('pendingStoryAfterEntryRef'), 'História inicial deve aguardar a abertura da animação de entrada');
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
