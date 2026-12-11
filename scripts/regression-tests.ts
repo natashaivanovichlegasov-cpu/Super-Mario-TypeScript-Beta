@@ -283,6 +283,9 @@ import {
   getWorldCastleNode,
   SMW_WORLD_ENTRY_DURATION_MS,
   computeSmwWorldEntryFrame,
+  createFreshSmwProgress,
+  getLatestSmwSaveSlot,
+  resolveSmwGameOverResetProgress,
   type SmwBetaProgress,
 } from '../src/game/smwWorldMap.ts';
 import {
@@ -11608,6 +11611,135 @@ async function main() {
     assert.ok(mapSrc.includes('computeSmwWorldEntryFrame'), 'SmwOverworldMap deve animar abertura do Modo World');
     assert.ok(mapSrc.includes('playSmwWorldEntry'), 'SmwOverworldMap deve tocar fanfarra curta ao entrar no Modo World');
     assert.ok(mapSrc.includes('pendingStoryAfterEntryRef'), 'História inicial deve aguardar a abertura da animação de entrada');
+  });
+
+  await test('Modo World: morrer em fase volta ao Modo World e perder a última vida reinicia do último ponto salvo', () => {
+    // 1. Morrer em uma fase do Modo World com vidas > 1 decrementa a vida e retorna ao World (não renasce na fase)
+    const engine = createFreshEngine();
+    const deathEvents: { livesRemaining: number; isGameOver: boolean; nodeId: string | null }[] = [];
+    let restartToWorldCount = 0;
+    engine.onSmwReturnToWorldOnDeath = info => {
+      deathEvents.push(info);
+    };
+    engine.onSmwGameOverRestartToSavedWorld = () => {
+      restartToWorldCount++;
+    };
+
+    const w1Stage = createSmwWikiWorldStage('wiki-1-overworld');
+    engine.startSmwStage(w1Stage, true);
+    engine.intermissionTimer = 0;
+    engine.stats.lives = 3;
+    engine.activeCheckpoint = { x: 160, y: 176 };
+
+    engine.killMario(false);
+    engine.marioDeathTimer = 140;
+    engine.update(16.67);
+
+    assert.equal(engine.stats.lives, 2);
+    assert.equal(engine.isGameOver, false);
+    assert.equal(engine.gameMode, 'smw_world_map');
+    assert.equal(engine.isGameStarted, false, 'Morrer em fase do Modo World deve sair da fase e voltar ao mapa World');
+    assert.equal(engine.activeCheckpoint, null, 'Voltar ao World na morte deve limpar checkpoint interno da fase');
+    assert.equal(engine.stageDeaths, 1, 'Contador de mortes da fase deve ser preservado ao voltar ao World');
+    assert.deepEqual(deathEvents[0], {
+      livesRemaining: 2,
+      isGameOver: false,
+      nodeId: 'wiki-1-overworld',
+    });
+
+    // Reentrar na mesma fase preserva o acumulador de mortes (para sugestão de Modo Fácil > 6 mortes)
+    engine.startSmwStage(createSmwWikiWorldStage('wiki-1-overworld'), false);
+    assert.equal(engine.stageDeaths, 1);
+
+    // Mesmo com vidas infinitas no Modo World, morrer na fase volta ao Modo World
+    engine.infiniteLives = true;
+    engine.intermissionTimer = 0;
+    engine.killMario(false);
+    engine.marioDeathTimer = 140;
+    engine.update(16.67);
+    assert.equal(engine.stats.lives, 99);
+    assert.equal(engine.isGameStarted, false);
+    assert.equal(engine.gameMode, 'smw_world_map');
+    assert.equal(deathEvents.length, 2);
+
+    // 2. Perder a última vida entra em Game Over e reiniciar NUNCA renasce na mesma fase
+    engine.infiniteLives = false;
+    engine.startSmwStage(createSmwWikiWorldStage('wiki-2-caverna'), false);
+    engine.intermissionTimer = 0;
+    engine.stats.lives = 1;
+    engine.killMario(false);
+    engine.marioDeathTimer = 140;
+    engine.update(16.67);
+
+    assert.equal(engine.stats.lives, 0);
+    assert.equal(engine.isGameOver, true);
+    assert.deepEqual(deathEvents[2], {
+      livesRemaining: 0,
+      isGameOver: true,
+      nodeId: 'wiki-2-caverna',
+    });
+
+    engine.restartGame();
+    assert.equal(restartToWorldCount, 1, 'restartGame em Game Over no Modo World deve reiniciar no último ponto salvo do World');
+    assert.equal(engine.gameMode, 'smw_world_map');
+    assert.equal(engine.isGameStarted, false, 'Não deve renascer dentro da mesma fase após perder a última vida');
+    assert.equal(engine.isGameOver, false);
+    assert.equal(engine.getActiveSmwNodeId(), null);
+
+    // 3. Resolução do último ponto salvo (com slots salvos vs início limpo sem save)
+    const memMap = new Map<string, string>();
+    const memStorage = {
+      getItem: (k: string) => memMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memMap.delete(k);
+      },
+    };
+
+    const emptyReset = resolveSmwGameOverResetProgress(loadSmwSaveSlots(memStorage), null);
+    assert.equal(emptyReset.loadedFromSlot, null);
+    assert.deepEqual(emptyReset.progress.clearedNodeIds, []);
+    assert.equal(emptyReset.progress.selectedNodeId, 'wiki-1-overworld');
+    assert.equal(emptyReset.progress.storySeen, true);
+
+    const savedProgress: SmwBetaProgress = {
+      ...createFreshSmwProgress(),
+      clearedNodeIds: ['wiki-1-overworld', 'wiki-2-caverna', 'wiki-castle'],
+      selectedNodeId: 'wiki-castle',
+      selectedIslandId: 'wikiworld',
+      storySeen: true,
+      yellowSwitchUnlocked: true,
+      goalPointsWallet: 42,
+    };
+    const slotsAfterSave0 = saveSmwToSlot(
+      0,
+      savedProgress,
+      { stageName: 'Castelo 1', lives: 4, score: 12500 },
+      memStorage
+    );
+    const savedReset = resolveSmwGameOverResetProgress(slotsAfterSave0, 0);
+    assert.ok(savedReset.loadedFromSlot);
+    assert.equal(savedReset.loadedFromSlot?.slotIndex, 0);
+    assert.equal(savedReset.loadedFromSlot?.lives, 4);
+    assert.equal(savedReset.loadedFromSlot?.score, 12500);
+    assert.equal(savedReset.progress.selectedNodeId, 'wiki-castle');
+    assert.deepEqual(savedReset.progress.clearedNodeIds, [
+      'wiki-1-overworld',
+      'wiki-2-caverna',
+      'wiki-castle',
+    ]);
+    assert.equal(savedReset.progress.yellowSwitchUnlocked, true);
+    assert.equal(savedReset.progress.goalPointsWallet, 42);
+    assert.equal(getLatestSmwSaveSlot(slotsAfterSave0)?.slotIndex, 0);
+
+    // 4. GameCanvas deve rotear Game Over e retorno por morte corretamente
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    assert.ok(canvasSrc.includes('onSmwReturnToWorldOnDeath'));
+    assert.ok(canvasSrc.includes('onSmwGameOverRestartToSavedWorld'));
+    assert.ok(canvasSrc.includes('handleResetSmwToLastSavedPoint'));
+    assert.ok(canvasSrc.includes('REINICIAR NO WORLD'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

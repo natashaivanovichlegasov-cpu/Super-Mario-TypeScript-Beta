@@ -2018,6 +2018,45 @@ export function applySmwSlotToProgress(slot: SmwSaveSlotData): SmwBetaProgress {
   };
 }
 
+export function getLatestSmwSaveSlot(
+  slots: (SmwSaveSlotData | null)[]
+): SmwSaveSlotData | null {
+  let latest: SmwSaveSlotData | null = null;
+  for (const slot of slots) {
+    if (!slot) continue;
+    if (!latest || slot.savedAt > latest.savedAt) {
+      latest = slot;
+    }
+  }
+  return latest;
+}
+
+export function resolveSmwGameOverResetProgress(
+  slots: (SmwSaveSlotData | null)[],
+  preferredSlotIndex?: number | null
+): { progress: SmwBetaProgress; loadedFromSlot: SmwSaveSlotData | null } {
+  const preferred =
+    typeof preferredSlotIndex === 'number' &&
+    preferredSlotIndex >= 0 &&
+    preferredSlotIndex < slots.length
+      ? slots[preferredSlotIndex] ?? null
+      : null;
+  const targetSlot = preferred ?? getLatestSmwSaveSlot(slots);
+  if (targetSlot) {
+    return {
+      progress: applySmwSlotToProgress(targetSlot),
+      loadedFromSlot: targetSlot,
+    };
+  }
+  return {
+    progress: {
+      ...createFreshSmwProgress(),
+      storySeen: true,
+    },
+    loadedFromSlot: null,
+  };
+}
+
 export const SMW_SWITCH_COLOR_LABELS: Record<SmwSwitchColor, string> = {
   yellow: 'Amarelo',
   green: 'Verde',

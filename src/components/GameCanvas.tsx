@@ -71,6 +71,7 @@ import {
   deleteSmwSlot,
   applySmwSlotToProgress,
   applySmwStageCompletion,
+  resolveSmwGameOverResetProgress,
   canExitSmwStageWithSelect,
   resolveWorldStageForNode,
 } from '../game/smwWorldMap.ts';
@@ -2768,6 +2769,10 @@ export const GameCanvas: React.FC = () => {
   const [smwSaveSlots, setSmwSaveSlots] = useState<(SmwSaveSlotData | null)[]>(() => loadSmwSaveSlots());
   const [smwCastleSaveTitle, setSmwCastleSaveTitle] = useState<string | null>(null);
   const [smwOpenLoadSignal, setSmwOpenLoadSignal] = useState(0);
+  const lastSmwSaveSlotIndexRef = useRef<number | null>(null);
+  const handleResetSmwToLastSavedPointRef = useRef<
+    (options?: { keepEasyDifficulty?: boolean }) => void
+  >(() => {});
   const [customLevels, setCustomLevels] = useState<LevelData[]>([]);
   const [activeCustomLevelId, setActiveCustomLevelId] = useState<string | null>(null);
   const [customCampaignIds, setCustomCampaignIds] = useState<string[]>([]);
@@ -3099,6 +3104,62 @@ export const GameCanvas: React.FC = () => {
       });
       setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
     };
+    engine.onSmwReturnToWorldOnDeath = ({ livesRemaining, isGameOver: smwGameOver }) => {
+      if (smwGameOver) {
+        const slots = loadSmwSaveSlots();
+        const resolved = resolveSmwGameOverResetProgress(
+          slots,
+          lastSmwSaveSlotIndexRef.current
+        );
+        const cfg = worldMapConfigRef.current;
+        const firstIsland =
+          cfg.islands.find(i => i.id === cfg.defaultIslandId) || cfg.islands[0];
+        const nextProgress = resolved.loadedFromSlot
+          ? resolved.progress
+          : {
+              ...resolved.progress,
+              selectedNodeId:
+                firstIsland?.nodes[0]?.id || resolved.progress.selectedNodeId,
+              selectedIslandId:
+                firstIsland?.id || resolved.progress.selectedIslandId,
+            };
+        setSmwProgress(nextProgress);
+        setSmwSaveSlots(slots);
+        setIsGameOver(true);
+        setIsPaused(false);
+        setIsStageClear(false);
+        setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
+        setMarioPower(engine.marioPower);
+        return;
+      }
+      setSmwJustClearedNodeId(null);
+      setSmwCastleSaveTitle(null);
+      setActiveSmwNodeId(null);
+      setIsPaused(false);
+      setIsStageClear(false);
+      setIsGameOver(false);
+      setIsSmwModeActive(true);
+      setIsSmwMapOpen(true);
+      manualRunHeldRef.current = false;
+      setControls({
+        left: false,
+        right: false,
+        up: false,
+        down: false,
+        jump: false,
+        spinJump: false,
+        run: false,
+        select: false,
+        pause: false,
+      });
+      setStats({ ...engine.stats, isNewHighScore: engine.isNewHighScore });
+      setMarioPower(engine.marioPower);
+      setCheatToast(`Você morreu na fase! Voltando ao Modo World (${livesRemaining} vidas).`);
+      setTimeout(() => setCheatToast(''), 3200);
+    };
+    engine.onSmwGameOverRestartToSavedWorld = () => {
+      handleResetSmwToLastSavedPointRef.current();
+    };
     engine.onRequestWorldOnlineWarp = async (req) => {
       const ref = resolveWorldOnlineStageRef({
         toLevel: req.targetLevelId,
@@ -3218,6 +3279,8 @@ export const GameCanvas: React.FC = () => {
 
     return () => {
       engine.onSmwStageCompleted = undefined;
+      engine.onSmwReturnToWorldOnDeath = undefined;
+      engine.onSmwGameOverRestartToSavedWorld = undefined;
       engine.onSmwYellowSwitchActivated = undefined;
       engine.onSmwGoalWalletChanged = undefined;
       engine.onAchievementUnlocked = undefined;
@@ -4728,11 +4791,133 @@ export const GameCanvas: React.FC = () => {
     });
   }, []);
 
+  const handleResetSmwToLastSavedPoint = useCallback(
+    (options?: { keepEasyDifficulty?: boolean }) => {
+      const slots = loadSmwSaveSlots();
+      const resolved = resolveSmwGameOverResetProgress(
+        slots,
+        lastSmwSaveSlotIndexRef.current
+      );
+      const cfg = worldMapConfigRef.current;
+      const firstIsland =
+        cfg.islands.find(i => i.id === cfg.defaultIslandId) || cfg.islands[0];
+      const nextProgress = resolved.loadedFromSlot
+        ? resolved.progress
+        : {
+            ...resolved.progress,
+            selectedNodeId:
+              firstIsland?.nodes[0]?.id || resolved.progress.selectedNodeId,
+            selectedIslandId:
+              firstIsland?.id || resolved.progress.selectedIslandId,
+          };
+
+      if (resolved.loadedFromSlot) {
+        lastSmwSaveSlotIndexRef.current = resolved.loadedFromSlot.slotIndex;
+      }
+
+      SoundEngine.get().stopMusic();
+      setSmwProgress(nextProgress);
+      setSmwSaveSlots(slots);
+      setSmwJustClearedNodeId(null);
+      setSmwCastleSaveTitle(null);
+      setActiveSmwNodeId(null);
+      setIsPaused(false);
+      setIsGameOver(false);
+      setIsStageClear(false);
+      setIsCampaignVictory(false);
+      setIsEndingCreditsActive(false);
+      setIsEasyModeSuggestionOpen(false);
+      setHasStarted(true);
+      setIsSmwModeActive(true);
+      setIsSmwMapOpen(true);
+      manualRunHeldRef.current = false;
+      setControls({
+        left: false,
+        right: false,
+        up: false,
+        down: false,
+        jump: false,
+        spinJump: false,
+        run: false,
+        select: false,
+        pause: false,
+      });
+
+      const engine = engineRef.current;
+      if (engine) {
+        engine.returnToSmwOverworldState({ resetRunTracking: true });
+        engine.yellowSwitchUnlocked = nextProgress.yellowSwitchUnlocked;
+        engine.greenSwitchUnlocked = Boolean(nextProgress.greenSwitchUnlocked);
+        engine.redSwitchUnlocked = Boolean(nextProgress.redSwitchUnlocked);
+        engine.pinkSwitchUnlocked = Boolean(nextProgress.pinkSwitchUnlocked);
+        engine.blueSwitchUnlocked = Boolean(nextProgress.blueSwitchUnlocked);
+        engine.goalPointsWallet = nextProgress.goalPointsWallet ?? 0;
+        engine.stats.goalPointsWallet = engine.goalPointsWallet;
+
+        if (resolved.loadedFromSlot) {
+          const savedLives = Math.max(1, resolved.loadedFromSlot.lives);
+          engine.stats.lives = options?.keepEasyDifficulty
+            ? Math.max(5, savedLives)
+            : savedLives;
+          engine.stats.score = Math.max(0, resolved.loadedFromSlot.score);
+          engine.marioPower =
+            options?.keepEasyDifficulty || engine.difficulty === 'easy'
+              ? 'super'
+              : 'small';
+        } else {
+          const fallbackLives =
+            options?.keepEasyDifficulty || engine.difficulty === 'easy'
+              ? 5
+              : engine.difficulty === 'hard'
+              ? 1
+              : 3;
+          engine.stats.lives = engine.infiniteLives ? 99 : fallbackLives;
+          engine.stats.score = 0;
+          engine.stats.coins = 0;
+          engine.reservePowerUp = null;
+          engine.stats.reservePowerUp = null;
+          engine.marioPower =
+            options?.keepEasyDifficulty || engine.difficulty === 'easy'
+              ? 'super'
+              : 'small';
+        }
+        setStats({ ...engine.stats, isNewHighScore: false });
+        setLastSavedRank(null);
+        setMarioPower(engine.marioPower);
+      }
+
+      setCheatToast(
+        resolved.loadedFromSlot
+          ? `Game Over! Voltando ao último ponto salvo no World (Slot ${resolved.loadedFromSlot.slotIndex + 1}).`
+          : 'Game Over! Reiniciando do início do Modo World.'
+      );
+      setTimeout(() => setCheatToast(''), 3800);
+    },
+    []
+  );
+
+  useEffect(() => {
+    handleResetSmwToLastSavedPointRef.current = handleResetSmwToLastSavedPoint;
+  }, [handleResetSmwToLastSavedPoint]);
+
   const handleReturnToMainMenu = useCallback(() => {
     if (!canExitToMainMenu(getModePolicyInput())) {
       setCheatToast('Troca de modo bloqueada após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
       setTimeout(() => setCheatToast(''), 3500);
       return;
+    }
+    if (
+      isSmwModeActive &&
+      (isGameOver ||
+        (engineRef.current &&
+          (engineRef.current.isGameOver || engineRef.current.stats.lives <= 0)))
+    ) {
+      const slots = loadSmwSaveSlots();
+      const resolved = resolveSmwGameOverResetProgress(
+        slots,
+        lastSmwSaveSlotIndexRef.current
+      );
+      setSmwProgress(resolved.progress);
     }
     deactivateWorldOnlineMode();
     setIsLevelEditorOpen(false);
@@ -4771,7 +4956,7 @@ export const GameCanvas: React.FC = () => {
     } else {
       SoundEngine.get().stopMusic();
     }
-  }, [getModePolicyInput]);
+  }, [getModePolicyInput, isSmwModeActive, isGameOver]);
 
   const handleRestart = () => {
     SoundEngine.get().resume();
@@ -4786,6 +4971,14 @@ export const GameCanvas: React.FC = () => {
         setCheatToast('Apenas o anfitrião pode reiniciar a partida da sala!');
         setTimeout(() => setCheatToast(''), 3000);
       }
+      return;
+    }
+    if (
+      engineRef.current &&
+      engineRef.current.gameMode === 'smw_world_map' &&
+      (engineRef.current.isGameOver || engineRef.current.stats.lives <= 0 || isGameOver)
+    ) {
+      handleResetSmwToLastSavedPoint();
       return;
     }
     if (engineRef.current) {
@@ -4804,6 +4997,12 @@ export const GameCanvas: React.FC = () => {
     const wasGameOver = engine.isGameOver;
     engine.acceptEasyModeSuggestion();
     setDifficulty('easy');
+    if (wasGameOver && engine.gameMode === 'smw_world_map') {
+      handleResetSmwToLastSavedPoint({ keepEasyDifficulty: true });
+      setCheatToast('Modo Fácil ativado! Voltando ao último ponto salvo no World com 5 vidas.');
+      setTimeout(() => setCheatToast(''), 3500);
+      return;
+    }
     if (wasGameOver) {
       engine.restartGame();
       setIsGameOver(false);
@@ -5380,6 +5579,7 @@ export const GameCanvas: React.FC = () => {
         lives: engineRef.current?.stats.lives ?? stats.lives,
         score: engineRef.current?.stats.score ?? stats.score,
       });
+      lastSmwSaveSlotIndexRef.current = slotIndex;
       setSmwSaveSlots(nextSlots);
       setSmwCastleSaveTitle(null);
       setCheatToast(`Progresso salvo no Slot ${slotIndex + 1}!`);
@@ -5392,6 +5592,7 @@ export const GameCanvas: React.FC = () => {
     const slots = loadSmwSaveSlots();
     const slot = slots[slotIndex];
     if (!slot) return;
+    lastSmwSaveSlotIndexRef.current = slotIndex;
     const loadedProgress = applySmwSlotToProgress(slot);
     setSmwProgress(loadedProgress);
     setSmwSaveSlots(slots);
@@ -5439,6 +5640,9 @@ export const GameCanvas: React.FC = () => {
 
   const handleDeleteSmwSlot = useCallback((slotIndex: number) => {
     const nextSlots = deleteSmwSlot(slotIndex);
+    if (lastSmwSaveSlotIndexRef.current === slotIndex) {
+      lastSmwSaveSlotIndexRef.current = null;
+    }
     setSmwSaveSlots(nextSlots);
     setCheatToast(`Slot ${slotIndex + 1} apagado!`);
     setTimeout(() => setCheatToast(''), 2500);
@@ -6479,8 +6683,12 @@ export const GameCanvas: React.FC = () => {
                   onClick={handleRestart}
                   className="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-['Press_Start_2P',monospace] text-xs font-bold shadow-lg transform hover:scale-105 active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <RotateCcw className="w-4 h-4" />
-                  JOGAR NOVAMENTE
+                  {isSmwModeActive ? (
+                    <MapIcon className="w-4 h-4" />
+                  ) : (
+                    <RotateCcw className="w-4 h-4" />
+                  )}
+                  {isSmwModeActive ? 'REINICIAR NO WORLD' : 'JOGAR NOVAMENTE'}
                 </button>
                 {(stats.stageDeaths ?? 0) > 6 && (difficulty === 'normal' || difficulty === 'hard') && (
                   <button
@@ -6490,16 +6698,6 @@ export const GameCanvas: React.FC = () => {
                   >
                     <Shield className="w-4 h-4 text-emerald-100" />
                     TROCAR PARA MODO FÁCIL
-                  </button>
-                )}
-                {isSmwModeActive && (
-                  <button
-                    type="button"
-                    onClick={handleReturnToSmwOverworld}
-                    className="px-5 py-3 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-emerald-100 border border-emerald-400/70 font-['Press_Start_2P',monospace] text-xs font-bold shadow-lg flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <MapIcon className="w-4 h-4 text-amber-300" />
-                    OVERWORLD
                   </button>
                 )}
                 {activeCommunityLevel && (

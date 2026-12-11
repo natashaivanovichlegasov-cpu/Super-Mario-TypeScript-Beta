@@ -366,6 +366,12 @@ export class GameEngine {
   public endingCreditsSource: 'singleplayer' | 'smw_world_map' | 'dev_preview' | null = null;
   public lastClearWasSecretExit: boolean = false;
   public onSmwStageCompleted?: (nodeId: string, meta?: { secretExit?: boolean }) => void;
+  public onSmwReturnToWorldOnDeath?: (info: {
+    livesRemaining: number;
+    isGameOver: boolean;
+    nodeId: string | null;
+  }) => void;
+  public onSmwGameOverRestartToSavedWorld?: () => void;
   public isWorldOnlineMode: boolean = false;
   public onRequestWorldOnlineWarp?: (req: {
     targetLevelId: string;
@@ -5834,11 +5840,24 @@ export class GameEngine {
     this.stats.stageDeaths = this.stageDeaths;
     this.stats.suggestEasyMode = this.isEasyModeSuggestionActive || this.shouldSuggestEasyMode();
 
+    const activeSmwNodeId =
+      this.gameMode === 'smw_world_map' ? this.getActiveSmwNodeId() : null;
+
     if (this.isFiniteLivesEnforcedMode()) {
       this.infiniteLives = false;
       this.isEditorImmortality = false;
     } else if (this.infiniteLives) {
       this.stats.lives = 99;
+      if (this.gameMode === 'smw_world_map') {
+        this.returnToSmwOverworldState({ preserveStageDeathTracker: true });
+        this.sound.stopMusic();
+        this.onSmwReturnToWorldOnDeath?.({
+          livesRemaining: 99,
+          isGameOver: false,
+          nodeId: activeSmwNodeId,
+        });
+        return;
+      }
       // Respawn at checkpoint with classic NES intermission
       this.loadLevel(this.level, true, true);
       return;
@@ -5853,7 +5872,25 @@ export class GameEngine {
         this.persistRunScoreToRanking();
         this.isGameOver = true;
         this.sound.playGameOver();
+        if (this.gameMode === 'smw_world_map') {
+          this.activeCheckpoint = null;
+          this.activatedCheckpointIndices.clear();
+          this.onSmwReturnToWorldOnDeath?.({
+            livesRemaining: 0,
+            isGameOver: true,
+            nodeId: activeSmwNodeId,
+          });
+        }
       }
+    } else if (this.gameMode === 'smw_world_map') {
+      // No Modo World, morrer em uma fase com vidas restantes volta para o Mapa do World
+      this.returnToSmwOverworldState({ preserveStageDeathTracker: true });
+      this.sound.stopMusic();
+      this.onSmwReturnToWorldOnDeath?.({
+        livesRemaining: this.stats.lives,
+        isGameOver: false,
+        nodeId: activeSmwNodeId,
+      });
     } else {
       // Respawn at checkpoint or stage start with classic NES lives screen
       this.loadLevel(this.level, true, true);
@@ -10240,6 +10277,7 @@ export class GameEngine {
         this.marioVx = 0;
         this.marioVy = 0;
         this.isGameStarted = false;
+        this.resetStageDeathTracker();
         this.resetControls();
         this.syncHighScore(true);
         this.persistRunScoreToRanking();
@@ -10836,6 +10874,9 @@ export class GameEngine {
   }
 
   public getActiveSmwNodeId(): string | null {
+    if (this.gameMode === 'smw_world_map' && !this.isGameStarted) {
+      return null;
+    }
     return (
       this.level?.smwNodeId ??
       this.bonusReturnLevelMeta?.smwNodeId ??
@@ -10858,16 +10899,38 @@ export class GameEngine {
     this.prevControls = { ...this.controls };
   }
 
-  public returnToSmwOverworldState() {
+  public returnToSmwOverworldState(options?: {
+    preserveStageDeathTracker?: boolean;
+    resetRunTracking?: boolean;
+  }) {
     this.gameMode = 'smw_world_map';
     this.smwStageTemplate = null;
     this.smwActiveNodeId = null;
     this.smwActiveWorldName = null;
+    this.customSubAreaOrigin = null;
+    this.activeCheckpoint = null;
+    this.activatedCheckpointIndices.clear();
+    this.warpTimer = 0;
+    this.warpTarget = null;
+    this.warpScreenFadeTimer = 0;
+    this.pipeClipLipX = null;
+    this.pipeClipLipY = null;
+    this.heldCarryableId = null;
+    this.heldShellEnemyId = null;
     this.isGameStarted = false;
     this.isPaused = false;
     this.isGameOver = false;
     this.isStageClear = false;
-    this.resetStageDeathTracker();
+    if (!options?.preserveStageDeathTracker) {
+      this.resetStageDeathTracker();
+    }
+    if (options?.resetRunTracking) {
+      this.currentRunId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      this.runInitialHighScore = getTopScore();
+      this.isNewHighScore = false;
+      this.hasTriggeredNewRecordBanner = false;
+      this.lastSavedRank = null;
+    }
     this.localStageCleared = false;
     this.waitingForPlayersFinish = false;
     this.waitingPlayersNames = [];
@@ -10893,6 +10956,11 @@ export class GameEngine {
     this.stats.isBonusStage = false;
     this.stats.bonusBlocksRemaining = 0;
     this.stats.bonusLivesWon = 0;
+    this.marioDeathTimer = 0;
+    this.marioInvulnerableTimer = 0;
+    this.marioStarTimer = 0;
+    this.marioGrowthTimer = 0;
+    this.marioShrinkTimer = 0;
     this.marioState = 'idle';
     this.marioVx = 0;
     this.marioVy = 0;
@@ -10901,6 +10969,20 @@ export class GameEngine {
 
   public restartGame() {
     const activeSmwNodeId = this.getActiveSmwNodeId();
+    if (this.gameMode === 'smw_world_map' && (this.isGameOver || this.stats.lives <= 0)) {
+      this.customSubAreaOrigin = null;
+      this.returnToSmwOverworldState({ resetRunTracking: true });
+      if (this.onSmwGameOverRestartToSavedWorld) {
+        this.onSmwGameOverRestartToSavedWorld();
+      } else {
+        const initialLives = this.getInitialDifficultyLives();
+        this.stats.lives = this.infiniteLives ? 99 : initialLives;
+        this.stats.score = 0;
+        this.stats.coins = 0;
+        this.marioPower = this.difficulty === 'easy' ? 'super' : 'small';
+      }
+      return;
+    }
     if (this.gameMode === 'smw_world_map' && activeSmwNodeId) {
       this.customSubAreaOrigin = null;
       if (this.isWorldOnlineMode && this.onRequestWorldOnlineRestart) {
