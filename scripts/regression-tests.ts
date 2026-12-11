@@ -325,6 +325,14 @@ import {
 import { buildStraightPathSvgData } from '../src/components/Smb3WorldBoardSvg.tsx';
 import { GAME_UPDATES } from '../src/components/UpdatesModal.tsx';
 import {
+  SMT_CURRENT_UPDATE_ID,
+  SMT_UPDATE_ID_SPEC,
+  formatSmtUpdateId,
+  formatSmtUpdateIdFromDate,
+  isValidSmtUpdateId,
+  parseSmtUpdateId,
+} from '../src/game/updateIds.ts';
+import {
   getAgeRatingBadgeLabel,
   getAgeRatingSettings,
   getPrincessDisplayTitle,
@@ -11503,6 +11511,56 @@ async function main() {
     // 5. LevelEditorModal usa bypassMusicDisabled na prévia e fecha o compositor ao fechar/trocar de fase
     assert.ok(editorSrc.includes('bypassMusicDisabled: true'), 'Prévia do LevelEditorModal deve contornar música desligada');
     assert.ok(editorSrc.includes('setShowMidiComposerModal(false)'), 'LevelEditorModal deve fechar o compositor ao sair/trocar fase');
+  });
+
+  await test('SMT.B.C.FA.0846: Definição de novos IDs de updates "Super Mario TypeScript"', () => {
+    // 1. Geração conforme especificação: SMT + (Dia em hex) + (Mês em hex) + Frase + Horário (HHMM)
+    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.B.C.FA.0846');
+    assert.equal(
+      formatSmtUpdateId({ day: 11, month: 12, phrase: 'FA', hours: 8, minutes: 46 }),
+      'SMT.B.C.FA.0846'
+    );
+    assert.equal(
+      formatSmtUpdateId({ day: 10, month: 12, phrase: 'midi', hours: 21, minutes: 5 }),
+      'SMT.A.C.MIDI.2105'
+    );
+    assert.equal(
+      formatSmtUpdateIdFromDate(new Date(2026, 11, 11, 8, 46), 'FA'),
+      'SMT.B.C.FA.0846'
+    );
+
+    // 2. Parsing e validação
+    const parsed = parseSmtUpdateId('SMT.B.C.FA.0846');
+    assert.ok(parsed, 'SMT.B.C.FA.0846 deve ser um ID SMT válido');
+    assert.equal(parsed?.version, 'SMT.B.C');
+    assert.equal(parsed?.day, 11);
+    assert.equal(parsed?.dayHex, 'B');
+    assert.equal(parsed?.month, 12);
+    assert.equal(parsed?.monthHex, 'C');
+    assert.equal(parsed?.phrase, 'FA');
+    assert.equal(parsed?.time, '0846');
+    assert.equal(parsed?.formattedTime, '08:46');
+
+    assert.equal(isValidSmtUpdateId('SMT.B.C.FA.0846'), true);
+    assert.equal(isValidSmtUpdateId('SMT.0B.C.FA.0846'), false, 'Dia em hex não deve ter zero à esquerda');
+    assert.equal(isValidSmtUpdateId('SMT.B.D.FA.0846'), false, 'Mês 13 (D) é inválido');
+    assert.equal(isValidSmtUpdateId('SMT.B.C.FA.2561'), false, 'Horário 25:61 é inválido');
+    assert.equal(isValidSmtUpdateId('R1.08.6I.02'), false, 'IDs legados R1 não devem casar como padrão SMT');
+    assert.equal(SMT_UPDATE_ID_SPEC.example, 'SMT.B.C.FA.0846');
+
+    // 3. Registro em GAME_UPDATES com UIDs únicos e exibição na UI
+    const uids = GAME_UPDATES.map(u => u.uid);
+    assert.equal(new Set(uids).size, uids.length, 'Todas as UIDs em GAME_UPDATES devem permanecer únicas');
+    const smtEntry = GAME_UPDATES.find(u => u.uid === 'SMT.B.C.FA.0846');
+    assert.ok(smtEntry, 'GAME_UPDATES deve registrar SMT.B.C.FA.0846');
+    assert.equal(GAME_UPDATES[0]?.uid, 'SMT.B.C.FA.0846', 'SMT.B.C.FA.0846 deve ser a atualização mais recente');
+    assert.equal(smtEntry?.title, 'Definição de novos ID de updates "Super Mario TypeScript"');
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.08.MIDI.ED'), 'Log anterior de 10/12/2026 do Editor MIDI deve constar no histórico');
+
+    const updatesSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/UpdatesModal.tsx'), 'utf8');
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    assert.ok(updatesSrc.includes('parseSmtUpdateId'), 'UpdatesModal deve decodificar e exibir metadados do padrão SMT');
+    assert.ok(canvasSrc.includes('SMT_CURRENT_UPDATE_ID'), 'GameCanvas deve exibir o ID atual SMT na tela inicial');
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

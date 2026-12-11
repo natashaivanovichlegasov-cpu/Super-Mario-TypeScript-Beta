@@ -13,6 +13,7 @@ import { CheatMenuModal } from './CheatMenuModal.tsx';
 import { MultiplayerModal } from './MultiplayerModal.tsx';
 import { LevelEditorModal } from './LevelEditorModal.tsx';
 import { UpdatesModal, UpdatesModalFilter } from './UpdatesModal.tsx';
+import { SMT_CURRENT_UPDATE_ID } from '../game/updateIds.ts';
 import { LegalComplianceModal, LegalModalTab } from './LegalComplianceModal.tsx';
 import { AchievementsModal } from './AchievementsModal.tsx';
 import { SmwOverworldMap } from './SmwOverworldMap.tsx';
@@ -5759,7 +5760,7 @@ export const GameCanvas: React.FC = () => {
                   SUPER MARIO BROS.
                 </span>
                 <p className="mt-1.5 text-[11px] sm:text-xs text-stone-400 font-mono">
-                  60 FPS Canvas · Clássico NES · Modo World · World Online (Testes) · 7 Mundos · Comunidade
+                  60 FPS Canvas · Clássico NES · Modo World · World Online (Testes) · 7 Mundos · Comunidade · {SMT_CURRENT_UPDATE_ID}
                 </p>
 
                 {/* Primary Play Actions */}

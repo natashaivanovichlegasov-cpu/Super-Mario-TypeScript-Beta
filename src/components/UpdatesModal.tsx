@@ -5,6 +5,11 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollText, Wrench, X } from 'lucide-react';
+import {
+  SMT_CURRENT_UPDATE_ID,
+  SMT_UPDATE_ID_SPEC,
+  parseSmtUpdateId,
+} from '../game/updateIds.ts';
 
 export type UpdatesModalFilter = 'fixes' | 'all';
 
@@ -24,6 +29,28 @@ export interface UpdateEntry {
 }
 
 export const GAME_UPDATES: UpdateEntry[] = [
+  {
+    uid: SMT_CURRENT_UPDATE_ID,
+    version: SMT_CURRENT_UPDATE_ID,
+    label: 'Super Mario TypeScript · Novo Padrão de IDs de Updates',
+    title: 'Definição de novos ID de updates "Super Mario TypeScript"',
+    items: [
+      'Definido o novo padrão oficial de identificação de updates "Super Mario TypeScript": SMT + (O dia em hexadecimal) + (O mês em hexadecimal) + (Frase referente ao Update) + (Horário do registro HHMM).',
+      'Versão: SMT.<DIA_HEX>.<MÊS_HEX> (por exemplo, dia 11 em hexadecimal = B e mês 12 em hexadecimal = C formam SMT.B.C); combinando a frase referente ao update ("FA") e o horário do registro ("0846") obtém-se SMT.B.C.FA.0846.',
+      'Integrado gerador, validador e leitor automático do padrão SMT no histórico de atualizações do jogo.',
+    ],
+  },
+  {
+    uid: 'R1.08.MIDI.ED',
+    version: '10/12/2026',
+    label: 'Correção · Editor MIDI & Pauta Estendida (256 Compassos)',
+    title: 'Estabilidade Web Audio e Pauta de Até 4.096 Passos no Editor de MIDI',
+    isFix: true,
+    items: [
+      'O editor de MIDI agora desconecta nós e encerra vozes de áudio antigas ao parar ou fechar, usando um agendador sincronizado pelo relógio de áudio para eliminar trepidações e falhas de reprodução após múltiplos ciclos de edição.',
+      'Capacidade da pauta ampliada para até 256 compassos (4.096 passos) com renderização horizontal virtualizada, suporte a atalhos de mais/menos compassos, acompanhamento automático da agulha e indicador de duração para comportar arquivos MIDI longos importados sem perda de fluidez.',
+    ],
+  },
   {
     uid: 'R1.08.6I.02',
     version: 'R1.08.6I.02',
@@ -1237,43 +1264,70 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
           </button>
         </div>
 
+        {/* Super Mario TypeScript Update ID Spec Strip */}
+        <div className="mt-3 rounded-lg bg-stone-950/75 border border-purple-500/35 px-3 py-2 text-[11px] font-mono text-stone-300 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            <strong className="text-purple-300">Padrão {SMT_UPDATE_ID_SPEC.name}:</strong>{' '}
+            {SMT_UPDATE_ID_SPEC.pattern}
+          </span>
+          <span className="text-amber-300 font-semibold">
+            Atual: {GAME_UPDATES[0]?.uid}
+          </span>
+        </div>
+
         {/* Changelog entries */}
         <div className="space-y-4 pt-4">
-          {visibleEntries.map((entry, idx) => (
-            <section
-              key={entry.uid}
-              className={`rounded-lg border p-4 ${
-                idx === 0
-                  ? 'bg-purple-950/30 border-purple-500/50'
-                  : 'bg-stone-950/60 border-stone-800'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-stone-400">
-                  <span className={idx === 0 ? 'text-purple-300 font-bold' : 'text-amber-300 font-bold'}>
-                    {entry.version}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className={idx === 0 ? 'text-amber-300 font-semibold' : 'text-stone-400'}>
-                    {entry.label}
+          {visibleEntries.map((entry, idx) => {
+            const smtMeta = parseSmtUpdateId(entry.uid);
+            return (
+              <section
+                key={entry.uid}
+                className={`rounded-lg border p-4 ${
+                  idx === 0
+                    ? 'bg-purple-950/30 border-purple-500/50'
+                    : 'bg-stone-950/60 border-stone-800'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-stone-400">
+                    <span className={idx === 0 ? 'text-purple-300 font-bold' : 'text-amber-300 font-bold'}>
+                      {entry.version}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className={idx === 0 ? 'text-amber-300 font-semibold' : 'text-stone-400'}>
+                      {entry.label}
+                    </span>
+                  </div>
+                  <span
+                    title={
+                      smtMeta
+                        ? `Versão ${smtMeta.version} (Dia ${smtMeta.day}/Mês ${smtMeta.month}) · Frase: ${smtMeta.phrase} · Registro: ${smtMeta.formattedTime}`
+                        : undefined
+                    }
+                    className="px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-[10px] font-mono text-emerald-300 select-all"
+                  >
+                    UID: {entry.uid}
                   </span>
                 </div>
-                <span className="px-2 py-0.5 rounded bg-stone-900 border border-stone-700 text-[10px] font-mono text-emerald-300 select-all">
-                  UID: {entry.uid}
-                </span>
-              </div>
 
-              <h3 className="text-sm sm:text-base font-bold text-white mb-2.5 leading-snug">
-                {entry.title}
-              </h3>
+                {smtMeta && (
+                  <p className="text-[10px] sm:text-[11px] font-mono text-purple-200/90 mb-2">
+                    Versão {smtMeta.version} · Dia {smtMeta.day} (0x{smtMeta.dayHex}) / Mês {smtMeta.month} (0x{smtMeta.monthHex}) · Frase: {smtMeta.phrase} · Registro: {smtMeta.formattedTime}
+                  </p>
+                )}
 
-              <ul className="space-y-1.5 text-xs sm:text-sm text-stone-300 leading-relaxed list-disc pl-5">
-                {entry.items.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </section>
-          ))}
+                <h3 className="text-sm sm:text-base font-bold text-white mb-2.5 leading-snug">
+                  {entry.title}
+                </h3>
+
+                <ul className="space-y-1.5 text-xs sm:text-sm text-stone-300 leading-relaxed list-disc pl-5">
+                  {entry.items.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
         </div>
 
         {/* Footer */}
