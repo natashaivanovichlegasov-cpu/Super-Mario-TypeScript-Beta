@@ -44,6 +44,7 @@ import {
   importStandardMidiBytesToComposerProject,
   isSharpMidiNote,
   makeComposerNoteId,
+  mapProgramAndRoleToStamp,
   MARIO_PAINT_STAMP_BY_ID,
   MARIO_PAINT_STAMPS,
   MarioPaintStampId,
@@ -51,6 +52,11 @@ import {
   MidiComposerProject,
 } from '../game/midiComposer.ts';
 import { getRepositoryDefaultMidiBgm, RepoMusicTrack } from '../game/midiRepo.ts';
+import {
+  getSnesInstrumentCatalogEntry,
+  SNES_INSTRUMENT_CATALOG,
+  SnesInstrumentCategory,
+} from '../game/snesDsp.ts';
 import { LevelTheme } from '../game/types.ts';
 
 interface MidiComposerModalProps {
@@ -351,14 +357,22 @@ const ComposerPitchRow = React.memo<ComposerPitchRowProps>(
           {visibleNotes.map(placed => {
             const stamp = MARIO_PAINT_STAMP_BY_ID.get(placed.stampId);
             if (!stamp) return null;
+            const customEntry =
+              typeof placed.customProgram === 'number'
+                ? getSnesInstrumentCatalogEntry(
+                    placed.customProgram,
+                    stamp.role === 1 || stamp.role === 2 ? stamp.role : 0
+                  )
+                : null;
+            const accentColor = customEntry?.color ?? stamp.color;
             return (
               <div
                 key={placed.id}
                 style={{
                   left: placed.step * CELL_W + 1,
                   width: Math.max(CELL_W - 2, placed.durationSteps * CELL_W - 3),
-                  borderColor: stamp.color,
-                  backgroundColor: `${stamp.color}2e`,
+                  borderColor: accentColor,
+                  backgroundColor: `${accentColor}2e`,
                 }}
                 className="absolute top-[1px] bottom-[1px] z-10 rounded border flex items-center pl-0.5 pointer-events-none shadow-sm"
               >
@@ -462,6 +476,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
     initialBgm ? customMidiBgmToComposerProject(initialBgm) : createMarioPaintStarterProject()
   );
   const [selectedStamp, setSelectedStamp] = useState<MarioPaintStampId>('mushroom');
+  const [selectedProgramOverride, setSelectedProgramOverride] = useState<number | null>(null);
   const [eraserActive, setEraserActive] = useState(false);
   const [noteDurationSteps, setNoteDurationSteps] = useState<1 | 2 | 4>(2);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -490,6 +505,8 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   isPlayingRef.current = isPlaying;
   const selectedStampRef = useRef(selectedStamp);
   selectedStampRef.current = selectedStamp;
+  const selectedProgramOverrideRef = useRef(selectedProgramOverride);
+  selectedProgramOverrideRef.current = selectedProgramOverride;
   const eraserActiveRef = useRef(eraserActive);
   eraserActiveRef.current = eraserActive;
   const noteDurationStepsRef = useRef(noteDurationSteps);
@@ -680,15 +697,26 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       const bpm = bpmOverride ?? projectRef.current.bpm;
       const stepSec = 60 / Math.max(30, bpm) / 4;
       const isDrum = note.isDrum || stamp.role === 3;
+      const hasCustomProg = !isDrum && typeof note.customProgram === 'number' && Number.isFinite(note.customProgram);
+      const effectiveProg = isDrum
+        ? undefined
+        : hasCustomProg
+        ? Math.max(0, Math.min(127, Math.round(note.customProgram as number)))
+        : stamp.program;
+      const effectiveRole: 0 | 1 | 2 | 3 = isDrum
+        ? 3
+        : hasCustomProg
+        ? getSnesInstrumentCatalogEntry(effectiveProg, stamp.role === 1 || stamp.role === 2 ? stamp.role : 0).role
+        : stamp.role;
       const previewNote: MidiBgmNote = {
         t: 0,
         d: Math.max(0.08, Math.min(2.4, note.durationSteps * stepSec * 0.94)),
         m: note.midiNote,
         v: note.velocity,
-        r: isDrum ? 3 : stamp.role,
+        r: effectiveRole,
         pan: stamp.pan,
         echo: stamp.echo,
-        p: !isDrum && stamp.program > 0 ? stamp.program : undefined,
+        p: !isDrum && effectiveProg !== undefined && effectiveProg >= 0 ? effectiveProg : undefined,
         mod: !isDrum ? stamp.mod : undefined,
       };
       SoundEngine.get().previewSingleMidiNote(previewNote, targetAudioTime);
@@ -835,6 +863,37 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   }, [setPlayheadVisualStep, stopPlayback, triggerStepNotes]);
 
   const activeStampDef = MARIO_PAINT_STAMP_BY_ID.get(selectedStamp) ?? MARIO_PAINT_STAMPS[0];
+  const activeCustomEntry =
+    selectedProgramOverride !== null && activeStampDef.role !== 3
+      ? getSnesInstrumentCatalogEntry(
+          selectedProgramOverride,
+          activeStampDef.role === 1 || activeStampDef.role === 2 ? activeStampDef.role : 0
+        )
+      : null;
+
+  const instrumentCategoryGroups = useMemo(() => {
+    const labels: Record<SnesInstrumentCategory, string> = {
+      teclas: 'Teclas & Órgãos',
+      guitarras_baixos: 'Guitarras & Baixos',
+      cordas: 'Cordas & Coros',
+      metais_sopros: 'Metais & Sopros',
+      sintetizador: 'Sintetizadores 16-Bit',
+      etnico_perc: 'Étnicos & Percussão',
+    };
+    const order: SnesInstrumentCategory[] = [
+      'teclas',
+      'guitarras_baixos',
+      'cordas',
+      'metais_sopros',
+      'sintetizador',
+      'etnico_perc',
+    ];
+    return order.map(cat => ({
+      category: cat,
+      title: labels[cat],
+      items: SNES_INSTRUMENT_CATALOG.filter(entry => entry.category === cat),
+    }));
+  }, []);
 
   const handleCellAction = useCallback(
     (step: number, midiNote: number, isDrumRow: boolean, forceErase = false) => {
@@ -844,6 +903,10 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       const stampToUse: MarioPaintStampId = isDrumRow ? 'bob_omb' : currentStamp;
       const effectiveDrum = isDrumRow || stampToUse === 'bob_omb';
       const targetMidi = effectiveDrum && !isDrumRow ? 60 : midiNote;
+      const customProg =
+        !effectiveDrum && selectedProgramOverrideRef.current !== null
+          ? selectedProgramOverrideRef.current
+          : undefined;
       const key = makeComposerNoteId(step, targetMidi, effectiveDrum);
 
       if (forceErase || isEraser) {
@@ -855,7 +918,12 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       }
 
       const existing = noteLookupRef.current.get(key);
-      if (existing && existing.stampId === stampToUse && existing.durationSteps === durSteps) {
+      if (
+        existing &&
+        existing.stampId === stampToUse &&
+        existing.durationSteps === durSteps &&
+        (existing.customProgram ?? null) === (customProg ?? null)
+      ) {
         // Toggle off if exact same note clicked
         setProject(prev => ({
           ...prev,
@@ -872,6 +940,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
         stampId: stampToUse,
         velocity: effectiveDrum ? 0.88 : 0.86,
         isDrum: effectiveDrum,
+        ...(customProg !== undefined ? { customProgram: customProg } : {}),
       };
       setProject(prev => ({
         ...prev,
@@ -1170,13 +1239,14 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
         <div className="px-3 py-2 bg-stone-900/95 border-b border-stone-800 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1">
             {MARIO_PAINT_STAMPS.map(stamp => {
-              const selected = !eraserActive && selectedStamp === stamp.id;
+              const selected = !eraserActive && selectedStamp === stamp.id && selectedProgramOverride === null;
               return (
                 <button
                   key={stamp.id}
                   type="button"
                   onClick={() => {
                     setSelectedStamp(stamp.id);
+                    setSelectedProgramOverride(null);
                     setEraserActive(false);
                     auditionComposerNote({
                       id: 'preview',
@@ -1200,6 +1270,52 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
                 </button>
               );
             })}
+
+            <label className="flex items-center gap-1 bg-stone-950 border border-fuchsia-500/50 rounded px-2 py-1 font-mono text-[11px] text-fuchsia-200">
+              <span className="text-[10px] text-fuchsia-300 font-bold whitespace-nowrap">
+                S-DSP (48):
+              </span>
+              <select
+                aria-label="Selecionar instrumental S-DSP (48 timbres)"
+                value={selectedProgramOverride === null ? '' : String(selectedProgramOverride)}
+                onChange={e => {
+                  const val = e.target.value;
+                  if (val === '') {
+                    setSelectedProgramOverride(null);
+                    return;
+                  }
+                  const prog = Number(val);
+                  if (!Number.isFinite(prog)) return;
+                  const entry = getSnesInstrumentCatalogEntry(prog, 0);
+                  const mappedStamp = mapProgramAndRoleToStamp(prog, entry.role);
+                  setSelectedStamp(mappedStamp);
+                  setSelectedProgramOverride(prog);
+                  setEraserActive(false);
+                  auditionComposerNote({
+                    id: 'preview',
+                    step: 0,
+                    midiNote: entry.role === 1 ? 48 : 72,
+                    durationSteps: 2,
+                    stampId: mappedStamp,
+                    velocity: 0.88,
+                    isDrum: false,
+                    customProgram: prog,
+                  });
+                }}
+                className="bg-stone-900 text-amber-200 rounded px-1.5 py-0.5 text-[11px] border border-stone-700 focus:outline-none focus:border-fuchsia-400 max-w-[190px] cursor-pointer"
+              >
+                <option value="">Padrão do Carimbo</option>
+                {instrumentCategoryGroups.map(group => (
+                  <optgroup key={group.category} label={group.title}>
+                    {group.items.map(item => (
+                      <option key={item.preset} value={item.gmProgram}>
+                        #{item.gmProgram} · {item.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
 
             <button
               type="button"
@@ -1335,7 +1451,11 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
           <div>
             Carimbo ativo:{' '}
             <span className="text-amber-300 font-bold">
-              {eraserActive ? 'Borracha' : `${activeStampDef.label} (${activeStampDef.snesInstrument})`}
+              {eraserActive
+                ? 'Borracha'
+                : activeCustomEntry
+                ? `${activeStampDef.label} · ${activeCustomEntry.label} (S-DSP #${activeCustomEntry.gmProgram})`
+                : `${activeStampDef.label} (${activeStampDef.snesInstrument})`}
             </span>
             <span className="mx-2 text-stone-700">|</span>
             <span>{project.notes.length} notas na pauta</span>

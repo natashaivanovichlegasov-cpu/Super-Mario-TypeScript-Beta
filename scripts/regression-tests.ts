@@ -194,6 +194,7 @@ import {
   COMPOSER_DRUM_LANES,
   composerProjectToCustomMidiBgm,
   createEmptyComposerProject,
+  customMidiBgmToComposerProject,
   exportComposerProjectToStandardMidiBytes,
   importStandardMidiBytesToComposerProject,
   makeComposerNoteId,
@@ -206,7 +207,9 @@ import {
 import {
   classifyGmInstrumentPatch,
   classifySnesInstrument,
+  getSnesInstrumentCatalogEntry,
   getSnesInstrumentSpec,
+  SNES_INSTRUMENT_CATALOG,
   SoundEngine,
 } from '../src/game/audio.ts';
 import {
@@ -11740,6 +11743,123 @@ async function main() {
     assert.ok(canvasSrc.includes('onSmwGameOverRestartToSavedWorld'));
     assert.ok(canvasSrc.includes('handleResetSmwToLastSavedPoint'));
     assert.ok(canvasSrc.includes('REINICIAR NO WORLD'));
+  });
+
+  await test('Sintetizador MIDI SNES expandido: 48 instrumentais S-DSP, 24 wavetables 48h, bateria Ch9 ampliada e suporte no Compositor MIDI', () => {
+    // 1. Catálogo com 48 presets distintos e cobertura exata dos 21 novos instrumentais
+    assert.equal(SNES_INSTRUMENT_CATALOG.length, 48, 'SNES_INSTRUMENT_CATALOG deve possuir 48 instrumentais');
+    const uniquePresets = new Set(SNES_INSTRUMENT_CATALOG.map(e => e.preset));
+    assert.equal(uniquePresets.size, 48, 'Todos os 48 presets do catálogo devem ser únicos');
+
+    const newProgramChecks: Array<[number, 0 | 1 | 2, string]> = [
+      [3, 2, 'honky_tonk_piano'],
+      [10, 0, 'music_box'],
+      [12, 0, 'marimba_xylophone'],
+      [14, 0, 'tubular_bells'],
+      [21, 0, 'accordion_bandoneon'],
+      [24, 2, 'nylon_guitar'],
+      [28, 2, 'muted_guitar'],
+      [32, 1, 'acoustic_upright_bass'],
+      [35, 1, 'fretless_bass'],
+      [40, 0, 'violin_solo'],
+      [42, 2, 'cello_contrabass'],
+      [56, 0, 'trumpet_horn'],
+      [58, 1, 'tuba_low_brass'],
+      [62, 0, 'synth_brass'],
+      [68, 0, 'oboe_clarinet'],
+      [75, 0, 'pan_flute_whistle'],
+      [89, 2, 'warm_pad'],
+      [96, 2, 'crystal_celesta'],
+      [104, 0, 'sitar_koto'],
+      [109, 0, 'bagpipe_folk'],
+      [116, 1, 'taiko_melodic_drum'],
+    ];
+    for (const [program, role, expected] of newProgramChecks) {
+      assert.equal(
+        classifySnesInstrument(program, role),
+        expected,
+        `GM ${program} (role ${role}) deve classificar para ${expected}`
+      );
+      const entry = getSnesInstrumentCatalogEntry(program, role);
+      assert.equal(entry.preset, expected);
+    }
+
+    // 2. Articulações expressivas nos novos timbres
+    assert.ok((getSnesInstrumentSpec('marimba_xylophone').attackClickAmp ?? 0) > 0);
+    assert.ok((getSnesInstrumentSpec('honky_tonk_piano').attackClickAmp ?? 0) > 0);
+    assert.ok((getSnesInstrumentSpec('fretless_bass').pitchScoopCents ?? 0) !== 0);
+    assert.ok((getSnesInstrumentSpec('violin_solo').pitchScoopCents ?? 0) !== 0);
+    assert.ok((getSnesInstrumentSpec('accordion_bandoneon').harmonicFifthMix ?? 0) > 0);
+    assert.ok((getSnesInstrumentSpec('warm_pad').harmonicFifthMix ?? 0) > 0);
+
+    // 3. Todas as 24 wavetables BRR geradas com 48 harmônicos (length 49)
+    const createdWaveLengths: number[] = [];
+    const fakeCtx = {
+      createPeriodicWave: (real: Float32Array) => {
+        createdWaveLengths.push(real.length);
+        return { length: real.length };
+      },
+    } as unknown as AudioContext;
+    const bank = new SnesWavetableBank(fakeCtx);
+    const all24Waves: SnesWavetableId[] = [
+      'pulse50', 'pulse25', 'pulse12', 'warmSaw', 'snesPiano', 'snesHarpsi',
+      'snesOrgan', 'snesGuitar', 'snesBass', 'snesStrings', 'snesBrass',
+      'snesReed', 'snesFlute', 'snesChoir', 'snesEthnic', 'metallicHat',
+      'snesMarimba', 'snesAccordion', 'snesSoloViolin', 'snesCello',
+      'snesTrumpet', 'snesClarinet', 'snesWarmPad', 'snesSitar',
+    ];
+    for (const w of all24Waves) {
+      assert.ok(bank.getWave(w), `Wavetable '${w}' deve ser gerada`);
+    }
+    assert.equal(createdWaveLengths.length, 24);
+    assert.ok(createdWaveLengths.every(l => l === 49), 'Todas as 24 wavetables devem possuir 48 harmônicos (+DC = 49)');
+
+    // 4. Compositor MIDI: 10 raias de bateria Ch9 + round-trip preservando customProgram dos 48 timbres
+    assert.equal(MARIO_PAINT_STAMPS.length, 12);
+    assert.equal(COMPOSER_DRUM_LANES.length, 10, 'COMPOSER_DRUM_LANES deve expor 10 raias SPC700');
+    for (const drumNote of [36, 38, 39, 42, 45, 56, 60, 67, 81, 49]) {
+      assert.ok(COMPOSER_DRUM_LANES.some(l => l.midiNote === drumNote), `Raia de bateria Ch9 ${drumNote} ausente`);
+    }
+
+    const proj = createEmptyComposerProject('Teste 48 Timbres', 128, 32);
+    proj.notes.push(
+      { id: makeComposerNoteId(0, 64, false), step: 0, midiNote: 64, durationSteps: 2, stampId: 'yoshi', velocity: 0.9, isDrum: false, customProgram: 12 }, // Marimba
+      { id: makeComposerNoteId(2, 69, false), step: 2, midiNote: 69, durationSteps: 2, stampId: 'flower', velocity: 0.88, isDrum: false, customProgram: 21 }, // Accordion
+      { id: makeComposerNoteId(4, 48, false), step: 4, midiNote: 48, durationSteps: 2, stampId: 'blue_shell', velocity: 0.9, isDrum: false, customProgram: 35 }, // Fretless Bass
+      { id: makeComposerNoteId(6, 67, true), step: 6, midiNote: 67, durationSteps: 1, stampId: 'bob_omb', velocity: 0.85, isDrum: true } // Agogo
+    );
+    const bgm = composerProjectToCustomMidiBgm(proj);
+    assert.equal(bgm.notes.find(n => n.r !== 3 && n.m === 64)?.p, 12);
+    assert.equal(bgm.notes.find(n => n.r !== 3 && n.m === 69)?.p, 21);
+    assert.equal(bgm.notes.find(n => n.r !== 3 && n.m === 48)?.p, 35);
+    assert.equal(bgm.notes.find(n => n.r === 3 && n.m === 67)?.r, 3);
+
+    const reimported = customMidiBgmToComposerProject(bgm);
+    assert.equal(reimported.notes.find(n => !n.isDrum && n.step === 0)?.customProgram, 12);
+    assert.equal(reimported.notes.find(n => !n.isDrum && n.step === 2)?.customProgram, 21);
+    assert.equal(reimported.notes.find(n => !n.isDrum && n.step === 4)?.customProgram, 35);
+    assert.equal(reimported.notes.find(n => n.isDrum && n.step === 6)?.midiNote, 67);
+
+    const smfBytes = exportComposerProjectToStandardMidiBytes(proj);
+    const reparsedFromSmf = importStandardMidiBytesToComposerProject(smfBytes, 'timbres48.mid');
+    assert.ok(reparsedFromSmf.notes.some(n => !n.isDrum && n.customProgram === 12), 'Marimba #12 deve sobreviver export/import .mid');
+    assert.ok(reparsedFromSmf.notes.some(n => !n.isDrum && n.customProgram === 21), 'Acordeão #21 deve sobreviver export/import .mid');
+    assert.ok(reparsedFromSmf.notes.some(n => n.isDrum && n.midiNote === 67), 'Agogô #67 deve sobreviver export/import .mid');
+
+    // 5. SoundEngine preview + UI checks
+    const snd = SoundEngine.get();
+    for (const prog of [3, 12, 21, 35, 40, 56, 68, 89, 104, 116]) {
+      snd.previewSingleMidiNote({ t: 0, d: 0.15, m: 64, v: 0.85, r: 0, p: prog });
+    }
+    for (const drum of [39, 45, 53, 67, 73, 81]) {
+      snd.previewSingleMidiNote({ t: 0, d: 0.12, m: drum, v: 0.85, r: 3 });
+    }
+
+    const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    assert.ok(composerSrc.includes('SNES_INSTRUMENT_CATALOG'), 'MidiComposerModal deve importar SNES_INSTRUMENT_CATALOG');
+    assert.ok(composerSrc.includes('S-DSP (48):'), 'MidiComposerModal deve exibir seletor S-DSP (48)');
+    assert.ok(settingsSrc.includes('48 instrumentais'), 'SettingsModal deve indicar os 48 instrumentais S-DSP');
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

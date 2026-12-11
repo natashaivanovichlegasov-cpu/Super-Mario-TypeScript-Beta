@@ -16,6 +16,7 @@ import {
   parseMidiFileRichBgm,
   sanitizeCustomMidiBgm,
 } from './midiBgm.ts';
+import { getSnesInstrumentCatalogEntry } from './snesDsp.ts';
 
 export type MarioPaintStampId =
   | 'mushroom'
@@ -200,9 +201,13 @@ export interface ComposerDrumLane {
 export const COMPOSER_DRUM_LANES: readonly ComposerDrumLane[] = [
   { id: 'kick', label: 'Bumbo (Kick)', shortLabel: 'BMB', midiNote: 36, color: '#f43f5e' },
   { id: 'snare', label: 'Caixa (Snare)', shortLabel: 'CXA', midiNote: 38, color: '#fb923c' },
+  { id: 'clap', label: 'Palmas (Clap)', shortLabel: 'PLM', midiNote: 39, color: '#f97316' },
   { id: 'hihat', label: 'Chimbal (HH)', shortLabel: 'HH', midiNote: 42, color: '#facc15' },
+  { id: 'tom', label: 'Tom Médio', shortLabel: 'TOM', midiNote: 45, color: '#a3e635' },
   { id: 'bongo', label: 'Bongo Latino', shortLabel: 'BNG', midiNote: 60, color: '#34d399' },
+  { id: 'agogo', label: 'Agogô Duplo', shortLabel: 'AGO', midiNote: 67, color: '#2dd4bf' },
   { id: 'cowbell', label: 'Cowbell', shortLabel: 'CWB', midiNote: 56, color: '#38bdf8' },
+  { id: 'triangle', label: 'Triângulo', shortLabel: 'TRI', midiNote: 81, color: '#818cf8' },
   { id: 'crash', label: 'Prato (Crash)', shortLabel: 'PRT', midiNote: 49, color: '#c084fc' },
 ] as const;
 
@@ -232,6 +237,7 @@ export interface MidiComposerNote {
   stampId: MarioPaintStampId;
   velocity: number;
   isDrum: boolean;
+  customProgram?: number;
 }
 
 export interface MidiComposerProject {
@@ -339,10 +345,14 @@ export function mapProgramAndRoleToStamp(program: number | undefined, role: 0 | 
 
 function snapDrumMidiToLane(midiNote: number): number {
   if (midiNote === 35 || midiNote === 36) return 36;
-  if (midiNote === 37 || midiNote === 38 || midiNote === 39 || midiNote === 40) return 38;
-  if (midiNote === 42 || midiNote === 44 || midiNote === 46 || midiNote === 54 || midiNote === 69 || midiNote === 70) return 42;
-  if (midiNote === 49 || midiNote === 51 || midiNote === 52 || midiNote === 55 || midiNote === 57) return 49;
+  if (midiNote === 39) return 39;
+  if (midiNote === 37 || midiNote === 38 || midiNote === 40) return 38;
+  if (midiNote === 42 || midiNote === 44 || midiNote === 46 || midiNote === 54 || midiNote === 69 || midiNote === 70 || midiNote === 82) return 42;
+  if (midiNote === 41 || midiNote === 43 || midiNote === 45 || midiNote === 47 || midiNote === 48 || midiNote === 50) return 45;
+  if (midiNote === 49 || midiNote === 51 || midiNote === 52 || midiNote === 53 || midiNote === 55 || midiNote === 57 || midiNote === 59) return 49;
   if (midiNote === 56) return 56;
+  if (midiNote === 67 || midiNote === 68) return 67;
+  if (midiNote === 58 || midiNote === 80 || midiNote === 81 || midiNote === 84) return 81;
   return 60;
 }
 
@@ -364,7 +374,15 @@ export function composerProjectToCustomMidiBgm(project: MidiComposerProject): Cu
     const m = isDrum
       ? Math.max(27, Math.min(87, Math.round(note.midiNote)))
       : Math.max(12, Math.min(108, Math.round(note.midiNote)));
-    const role: 0 | 1 | 2 | 3 = isDrum ? 3 : stamp.role;
+    const hasCustomProg = !isDrum && typeof note.customProgram === 'number' && Number.isFinite(note.customProgram);
+    const customProg = hasCustomProg
+      ? Math.max(0, Math.min(127, Math.round(note.customProgram as number)))
+      : stamp.program;
+    const role: 0 | 1 | 2 | 3 = isDrum
+      ? 3
+      : hasCustomProg
+      ? getSnesInstrumentCatalogEntry(customProg, stamp.role === 1 || stamp.role === 2 ? stamp.role : 0).role
+      : stamp.role;
 
     const item: MidiBgmNote = {
       t,
@@ -375,11 +393,14 @@ export function composerProjectToCustomMidiBgm(project: MidiComposerProject): Cu
       pan: stamp.pan,
       echo: stamp.echo,
     };
-    if (!isDrum && stamp.program > 0) {
-      item.p = stamp.program;
-    }
-    if (!isDrum && stamp.mod) {
-      item.mod = stamp.mod;
+    if (!isDrum) {
+      const exportProg = hasCustomProg && customProg === 0 ? 1 : customProg;
+      if (exportProg > 0) {
+        item.p = exportProg;
+      }
+      if (stamp.mod) {
+        item.mod = stamp.mod;
+      }
     }
     bgmNotes.push(item);
   }
@@ -445,7 +466,7 @@ export function customMidiBgmToComposerProject(bgm: CustomMidiBgm): MidiComposer
     const durSteps = Math.max(1, Math.min(8, Math.round(n.d / stepSec)));
     const id = makeComposerNoteId(step, midiNote, isDrum);
     if (!deduped.has(id)) {
-      deduped.set(id, {
+      const noteObj: MidiComposerNote = {
         id,
         step,
         midiNote,
@@ -453,7 +474,11 @@ export function customMidiBgmToComposerProject(bgm: CustomMidiBgm): MidiComposer
         stampId,
         velocity: Math.max(0.25, Math.min(1, n.v || 0.85)),
         isDrum,
-      });
+      };
+      if (!isDrum && typeof n.p === 'number' && Number.isFinite(n.p) && n.p >= 0) {
+        noteObj.customProgram = Math.max(0, Math.min(127, Math.round(n.p)));
+      }
+      deduped.set(id, noteObj);
     }
   }
 

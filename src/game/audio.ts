@@ -10,15 +10,23 @@ import {
   buildSnesDspBus,
   classifySnesInstrument,
   createSnesSoftClipCurve,
+  getSnesInstrumentCatalogEntry,
   getSnesInstrumentSpec,
+  SNES_INSTRUMENT_CATALOG,
   SnesDspBusNodes,
   SnesEchoMode,
+  SnesInstrumentCatalogEntry,
   SnesInstrumentPreset,
   SnesWavetableBank,
 } from './snesDsp.ts';
 
-export { classifySnesInstrument, getSnesInstrumentSpec };
-export type { SnesEchoMode, SnesInstrumentPreset };
+export {
+  classifySnesInstrument,
+  getSnesInstrumentCatalogEntry,
+  getSnesInstrumentSpec,
+  SNES_INSTRUMENT_CATALOG,
+};
+export type { SnesEchoMode, SnesInstrumentCatalogEntry, SnesInstrumentPreset };
 
 export type GmInstrumentPatch =
   | 'piano'
@@ -1835,9 +1843,11 @@ export class SoundEngine {
       return;
     }
 
-    // 5. Crash / Ride / Splash / China Cymbals (49, 51, 52, 53, 55, 57, 59)
+    // 5. Crash / Ride / Ride Bell / Splash / China Cymbals (49, 51, 52, 53, 55, 57, 59)
     if (m >= 49 && m <= 59 && m !== 50 && m !== 54 && m !== 56 && m !== 58) {
-      const dur = m === 51 || m === 53 || m === 59 ? 0.34 : 0.48;
+      const isRideBell = m === 53;
+      const isRide = m === 51 || m === 59 || isRideBell;
+      const dur = isRide ? 0.36 : 0.48;
       const stops: Array<(t: number) => void> = [];
       const disconnects: Array<() => void> = [];
       const hatWave = this.snesWavetableBank?.getWave('metallicHat');
@@ -1847,13 +1857,13 @@ export class SoundEngine {
       } else {
         mOsc.type = 'sawtooth';
       }
-      mOsc.frequency.setValueAtTime(m === 51 ? 415 : 295, playAt);
+      mOsc.frequency.setValueAtTime(isRideBell ? 560 : m === 51 || m === 59 ? 415 : 295, playAt);
       const hpMetal = this.ctx.createBiquadFilter();
       hpMetal.type = 'highpass';
-      hpMetal.frequency.setValueAtTime(4800, playAt);
+      hpMetal.frequency.setValueAtTime(isRide ? 3900 : 4800, playAt);
       const mGain = this.ctx.createGain();
       mGain.gain.setValueAtTime(0.001, playAt);
-      mGain.gain.linearRampToValueAtTime(0.15 * vel, playAt + 0.004);
+      mGain.gain.linearRampToValueAtTime((isRideBell ? 0.17 : 0.15) * vel, playAt + 0.004);
       mGain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
       mOsc.connect(hpMetal);
       hpMetal.connect(mGain);
@@ -1865,15 +1875,33 @@ export class SoundEngine {
         mOsc.stop(t);
       });
 
+      if (isRideBell) {
+        const bellOsc = this.ctx.createOscillator();
+        const bellGain = this.ctx.createGain();
+        bellOsc.type = 'triangle';
+        bellOsc.frequency.setValueAtTime(935, playAt);
+        bellGain.gain.setValueAtTime(0.001, playAt);
+        bellGain.gain.linearRampToValueAtTime(0.14 * vel, playAt + 0.003);
+        bellGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.28);
+        bellOsc.connect(bellGain);
+        disconnects.push(this.connectMusicOut(bellGain, pan, Math.max(0.45, echoAmt)));
+        bellOsc.start(playAt);
+        bellOsc.stop(playAt + 0.29);
+        stops.push(t => {
+          silenceGain(bellGain, t);
+          bellOsc.stop(t);
+        });
+      }
+
       if (noiseBuf) {
         const src = this.ctx.createBufferSource();
         src.buffer = noiseBuf;
         const hp = this.ctx.createBiquadFilter();
         hp.type = 'highpass';
-        hp.frequency.setValueAtTime(5200, playAt);
+        hp.frequency.setValueAtTime(isRide ? 5800 : 5000, playAt);
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0.001, playAt);
-        gain.gain.linearRampToValueAtTime(0.18 * vel, playAt + 0.004);
+        gain.gain.linearRampToValueAtTime((isRide ? 0.13 : 0.18) * vel, playAt + 0.004);
         gain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
         src.connect(hp);
         hp.connect(gain);
@@ -1905,33 +1933,37 @@ export class SoundEngine {
       return;
     }
 
-    // 6. Cowbell (56): Iconic twin metallic square partials
-    if (m === 56) {
+    // 6. Cowbell & Agogo Twin Metallic Bells (56, 67, 68)
+    if (m === 56 || m === 67 || m === 68) {
+      const isAgogo = m === 67 || m === 68;
       const o1 = this.ctx.createOscillator();
       const o2 = this.ctx.createOscillator();
       const bp = this.ctx.createBiquadFilter();
       const g = this.ctx.createGain();
-      o1.type = 'square';
+      o1.type = isAgogo ? 'triangle' : 'square';
       o2.type = 'square';
-      o1.frequency.setValueAtTime(545, playAt);
-      o2.frequency.setValueAtTime(815, playAt);
+      const f1 = m === 67 ? 790 : m === 68 ? 560 : 545;
+      const f2 = m === 67 ? 1185 : m === 68 ? 840 : 815;
+      o1.frequency.setValueAtTime(f1, playAt);
+      o2.frequency.setValueAtTime(f2, playAt);
       bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(920, playAt);
-      bp.Q.setValueAtTime(2.2, playAt);
+      bp.frequency.setValueAtTime(isAgogo ? f1 * 1.45 : 920, playAt);
+      bp.Q.setValueAtTime(isAgogo ? 1.8 : 2.2, playAt);
+      const dur = isAgogo ? 0.19 : 0.14;
       g.gain.setValueAtTime(0.001, playAt);
       g.gain.linearRampToValueAtTime(0.2 * vel, playAt + 0.003);
-      g.gain.exponentialRampToValueAtTime(0.001, playAt + 0.14);
+      g.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
       o1.connect(bp);
       o2.connect(bp);
       bp.connect(g);
       const disconnectOut = this.connectMusicOut(g, pan, echoAmt);
       o1.start(playAt);
       o2.start(playAt);
-      o1.stop(playAt + 0.15);
-      o2.stop(playAt + 0.15);
+      o1.stop(playAt + dur + 0.01);
+      o2.stop(playAt + dur + 0.01);
       bindDrumCleanup(
         o1,
-        playAt + 0.15,
+        playAt + dur + 0.01,
         t => {
           silenceGain(g, t);
           try {
@@ -1950,7 +1982,88 @@ export class SoundEngine {
       return;
     }
 
-    // 7. Tambourine / Cabasa / Maracas / Shaker (54, 69, 70, 82)
+    // 7. Triangle / Chimes / Vibra-slap (58, 80, 81, 84)
+    if (m === 58 || m === 80 || m === 81 || m === 84) {
+      const isMuted = m === 80;
+      const dur = isMuted ? 0.09 : m === 84 ? 0.42 : 0.32;
+      const carrier = this.ctx.createOscillator();
+      const mod = this.ctx.createOscillator();
+      const modGain = this.ctx.createGain();
+      const gain = this.ctx.createGain();
+      const baseF = m === 58 ? 920 : m === 84 ? 1920 : 1580;
+      carrier.type = 'sine';
+      mod.type = 'sine';
+      carrier.frequency.setValueAtTime(baseF, playAt);
+      mod.frequency.setValueAtTime(baseF * 2.41, playAt);
+      modGain.gain.setValueAtTime(m === 58 ? 640 : 420, playAt);
+      modGain.gain.exponentialRampToValueAtTime(2, playAt + Math.min(dur, 0.18));
+      gain.gain.setValueAtTime(0.001, playAt);
+      gain.gain.linearRampToValueAtTime(0.18 * vel, playAt + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
+      mod.connect(modGain);
+      modGain.connect(carrier.frequency);
+      carrier.connect(gain);
+      const disconnectOut = this.connectMusicOut(gain, pan, Math.max(0.45, echoAmt));
+      carrier.start(playAt);
+      mod.start(playAt);
+      carrier.stop(playAt + dur + 0.01);
+      mod.stop(playAt + dur + 0.01);
+      bindDrumCleanup(
+        carrier,
+        playAt + dur + 0.015,
+        t => {
+          silenceGain(gain, t);
+          try {
+            carrier.stop(t);
+          } catch {
+            // Ignore
+          }
+          try {
+            mod.stop(t);
+          } catch {
+            // Ignore
+          }
+        },
+        disconnectOut
+      );
+      return;
+    }
+
+    // 8. Guiro / Cuica (73, 74, 78, 79): pitch-swept Latin percussion
+    if (m === 73 || m === 74 || m === 78 || m === 79) {
+      const isCuica = m === 78 || m === 79;
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = isCuica ? 'triangle' : 'sawtooth';
+      const dur = m === 74 || m === 79 ? 0.19 : 0.11;
+      const startF = isCuica ? (m === 78 ? 520 : 340) : 950;
+      const endF = isCuica ? (m === 78 ? 780 : 270) : 1480;
+      osc.frequency.setValueAtTime(startF, playAt);
+      osc.frequency.exponentialRampToValueAtTime(endF, playAt + dur * 0.85);
+      g.gain.setValueAtTime(0.001, playAt);
+      g.gain.linearRampToValueAtTime(0.18 * vel, playAt + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
+      osc.connect(g);
+      const disconnectOut = this.connectMusicOut(g, pan, echoAmt);
+      osc.start(playAt);
+      osc.stop(playAt + dur + 0.01);
+      bindDrumCleanup(
+        osc,
+        playAt + dur + 0.01,
+        t => {
+          silenceGain(g, t);
+          try {
+            osc.stop(t);
+          } catch {
+            // Ignore
+          }
+        },
+        disconnectOut
+      );
+      return;
+    }
+
+    // 9. Tambourine / Cabasa / Maracas / Shaker (54, 69, 70, 82)
     if ((m === 54 || m === 69 || m === 70 || m === 82) && noiseBuf) {
       const src = this.ctx.createBufferSource();
       src.buffer = noiseBuf;
@@ -1983,13 +2096,13 @@ export class SoundEngine {
       return;
     }
 
-    // 8. Bongos, Congas, Timbales, Woodblocks & Toms (41..50, 60..87)
-    const isLatinHand = m >= 60 && m <= 68;
+    // 10. Bongos, Congas, Timbales, Woodblocks & Toms (41..50, 60..87)
+    const isLatinHand = m >= 60 && m <= 66;
     const isWood = m >= 75 && m <= 77;
     const baseFreq = isWood
       ? Math.max(460, Math.min(1150, 520 + (m - 75) * 210))
       : isLatinHand
-      ? Math.max(165, Math.min(540, 185 + (m - 60) * 38))
+      ? Math.max(165, Math.min(540, 185 + (m - 60) * 42))
       : Math.max(72, Math.min(340, 85 + (m - 41) * 18));
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -1999,11 +2112,11 @@ export class SoundEngine {
     } else {
       osc.type = 'triangle';
     }
-    const dur = isWood ? 0.075 : 0.15;
-    osc.frequency.setValueAtTime(baseFreq * (isWood ? 1.1 : 1.5), playAt);
+    const dur = isWood ? 0.075 : isLatinHand ? 0.14 : 0.18;
+    osc.frequency.setValueAtTime(baseFreq * (isWood ? 1.1 : 1.56), playAt);
     osc.frequency.exponentialRampToValueAtTime(baseFreq, playAt + dur * 0.72);
     gain.gain.setValueAtTime(0.001, playAt);
-    gain.gain.linearRampToValueAtTime(0.24 * vel, playAt + 0.003);
+    gain.gain.linearRampToValueAtTime(0.25 * vel, playAt + 0.003);
     gain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
     osc.connect(gain);
     const disconnectOut = this.connectMusicOut(gain, pan, echoAmt);
@@ -2076,10 +2189,15 @@ export class SoundEngine {
       );
       const decayCutoff = Math.max(spec.filterMinHz, peakCutoff * spec.filterDecayMult);
 
-      if (spec.preset === 'brass_section') {
-        filter.frequency.setValueAtTime(Math.max(240, freq * 1.4), playAt);
-        filter.frequency.linearRampToValueAtTime(peakCutoff, playAt + Math.min(0.065, dur * 0.4));
-        filter.frequency.exponentialRampToValueAtTime(Math.max(320, decayCutoff), playAt + dur);
+      if (
+        spec.preset === 'brass_section' ||
+        spec.preset === 'trumpet_horn' ||
+        spec.preset === 'synth_brass' ||
+        spec.preset === 'tuba_low_brass'
+      ) {
+        filter.frequency.setValueAtTime(Math.max(220, freq * 1.35), playAt);
+        filter.frequency.linearRampToValueAtTime(peakCutoff, playAt + Math.min(0.068, dur * 0.42));
+        filter.frequency.exponentialRampToValueAtTime(Math.max(280, decayCutoff), playAt + dur);
       } else {
         filter.frequency.setValueAtTime(peakCutoff, playAt);
         filter.frequency.exponentialRampToValueAtTime(decayCutoff, playAt + Math.min(0.48, dur));
@@ -2117,7 +2235,8 @@ export class SoundEngine {
       waveId: Parameters<SnesWavetableBank['getWave']>[0],
       freqMult: number,
       detuneCents: number,
-      mixGainVal: number
+      mixGainVal: number,
+      applyScoop = true
     ) => {
       if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
@@ -2134,8 +2253,13 @@ export class SoundEngine {
       } else {
         osc.frequency.setValueAtTime(baseF, playAt);
       }
-      if (detuneCents !== 0 && osc.detune) {
-        osc.detune.setValueAtTime(detuneCents, playAt);
+      if (osc.detune) {
+        if (applyScoop && spec.pitchScoopCents && Math.abs(spec.pitchScoopCents) > 0 && dur >= 0.06) {
+          osc.detune.setValueAtTime(detuneCents + spec.pitchScoopCents, playAt);
+          osc.detune.linearRampToValueAtTime(detuneCents, playAt + Math.min(0.055, dur * 0.45));
+        } else if (detuneCents !== 0) {
+          osc.detune.setValueAtTime(detuneCents, playAt);
+        }
       }
       if (mixGainVal < 0.99) {
         const subGain = this.ctx.createGain();
@@ -2153,16 +2277,21 @@ export class SoundEngine {
 
     // Primary BRR-inspired wavetable oscillator + optional chorus/octave sub oscillator + ultra unison layer
     if (spec.detuneCents > 0 && spec.subWaveId && spec.subMix > 0) {
-      spawnWavetableOsc(spec.waveId, 1, -spec.detuneCents, 0.85);
-      spawnWavetableOsc(spec.subWaveId, spec.subOctaveMult, spec.detuneCents, spec.subMix);
+      spawnWavetableOsc(spec.waveId, 1, -spec.detuneCents, 0.85, true);
+      spawnWavetableOsc(spec.subWaveId, spec.subOctaveMult, spec.detuneCents, spec.subMix, true);
       if (this.ultraSynthEnabled && (spec.stereoWidth ?? 0) >= 0.35 && dur >= 0.14) {
-        spawnWavetableOsc(spec.waveId, 1, spec.detuneCents * 0.55, 0.32);
+        spawnWavetableOsc(spec.waveId, 1, spec.detuneCents * 0.55, 0.32, false);
       }
     } else {
-      spawnWavetableOsc(spec.waveId, 1, 0, 1.0);
+      spawnWavetableOsc(spec.waveId, 1, 0, 1.0, true);
       if (spec.subWaveId && spec.subMix > 0) {
-        spawnWavetableOsc(spec.subWaveId, spec.subOctaveMult, spec.detuneCents, spec.subMix);
+        spawnWavetableOsc(spec.subWaveId, spec.subOctaveMult, spec.detuneCents, spec.subMix, true);
       }
+    }
+
+    // Lush fifth / shimmering harmonic voice for accordion, pads, crystal celesta, and folk reeds
+    if (this.ultraSynthEnabled && spec.harmonicFifthMix && spec.harmonicFifthMix > 0 && dur >= 0.07) {
+      spawnWavetableOsc(spec.waveId, 1.4983, -3, Math.min(0.42, spec.harmonicFifthMix * 0.52), false);
     }
 
     // Sub-harmonic foundational weight for basses, grand pianos, brass, and orchestra hits
@@ -2229,6 +2358,29 @@ export class SoundEngine {
         nSrc.start(playAt);
         nSrc.stop(playAt + 0.085);
         stoppableNodes.push(nSrc);
+      }
+    }
+
+    // Crisp hammer/pick/mallet transient click (Marimba, Honky-Tonk, Plucked Strings, Upright Bass, Taiko)
+    if (spec.attackClickAmp && spec.attackClickAmp > 0) {
+      const noiseBuf = this.getOrCreateNoiseBuffer();
+      if (noiseBuf) {
+        const cSrc = this.ctx.createBufferSource();
+        cSrc.buffer = noiseBuf;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(spec.attackClickHz ?? Math.min(4800, Math.max(1200, freq * 3)), playAt);
+        bp.Q.setValueAtTime(1.4, playAt);
+        const cGain = this.ctx.createGain();
+        cGain.gain.setValueAtTime(0.001, playAt);
+        cGain.gain.linearRampToValueAtTime(spec.attackClickAmp * vel, playAt + 0.002);
+        cGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.022);
+        cSrc.connect(bp);
+        bp.connect(cGain);
+        cGain.connect(voiceGain);
+        cSrc.start(playAt);
+        cSrc.stop(playAt + 0.028);
+        stoppableNodes.push(cSrc);
       }
     }
 

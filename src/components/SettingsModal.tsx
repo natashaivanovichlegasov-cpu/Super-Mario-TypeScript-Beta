@@ -693,7 +693,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       Eco S-DSP (Super Nintendo)
                     </div>
                     <div className="text-[10px] text-stone-400">
-                      Motor SPC700 · Wavetables 48 harmônicos · 128 vozes · Chorus Estéreo
+                      Motor SPC700 · 48 instrumentais · 24 wavetables 48h · 128 vozes · Chorus Estéreo
                     </div>
                   </div>
                   <button
