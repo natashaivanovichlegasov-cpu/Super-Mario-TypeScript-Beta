@@ -356,6 +356,7 @@ import {
 } from '../src/game/ageRating.ts';
 import {
   isSmartTvUserAgent,
+  isLikelySmartTvRemoteKey,
   resolveTvRemoteAction,
   findBestSpatialCandidateIndex,
 } from '../src/game/smartTv.ts';
@@ -1657,6 +1658,107 @@ async function runSmartTvAdaptationTests() {
     assert.equal(findBestSpatialCandidateIndex(boxes[0], boxes, 'down'), 2);
     assert.equal(findBestSpatialCandidateIndex(boxes[3], boxes, 'left'), 2);
     assert.equal(findBestSpatialCandidateIndex(boxes[3], boxes, 'up'), 1);
+  });
+
+  await test('Detecção ampliada de TVs (TitanOS, SAPHI, BrowseHere, TV Bro, VIDAA, SmartCast) e autodetecção por tecla remota', () => {
+    assert.equal(isSmartTvUserAgent('Mozilla/5.0 (Linux; TitanOS 1.0) AppleWebKit/537.36'), true);
+    assert.equal(isSmartTvUserAgent('Mozilla/5.0 (Linux; Philips SAPHI) AppleWebKit/537.36'), true);
+    assert.equal(isSmartTvUserAgent('Mozilla/5.0 (Linux; Android 10) BrowseHere/7.0 Chrome/95.0'), true);
+    assert.equal(isSmartTvUserAgent('Mozilla/5.0 (Linux; Android 11) TV Bro/1.7 Chrome/95.0'), true);
+    assert.equal(isSmartTvUserAgent('Mozilla/5.0 (Linux; U; en; SmartCast(AND)/1.0) AppleWebKit/537.36'), true);
+    assert.equal(isSmartTvUserAgent('Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Mobile Safari/537.36'), false);
+
+    assert.equal(isLikelySmartTvRemoteKey({ code: 'Select', key: 'Select' }), true);
+    assert.equal(isLikelySmartTvRemoteKey({ key: 'OK' }), true);
+    assert.equal(isLikelySmartTvRemoteKey({ code: '', key: 'Unidentified', keyCode: 19 }), true);
+    assert.equal(isLikelySmartTvRemoteKey({ code: 'ColorF0Red', keyCode: 403 }), true);
+    assert.equal(isLikelySmartTvRemoteKey({ code: 'Pause', key: 'Pause', keyCode: 19 }), false);
+    assert.equal(isLikelySmartTvRemoteKey({ code: 'ArrowUp', key: 'ArrowUp', keyCode: 38 }), false);
+    assert.equal(isLikelySmartTvRemoteKey({ code: 'KeyZ', key: 'z', keyCode: 90 }), false);
+  });
+
+  await test('Teclas legadas sem event.code, Qt/Android keyCode 19..22/66 e correção do DPAD_UP (19) sem pausar', () => {
+    // Android WebView DPAD_UP (keyCode 19 sem Pause): move para cima e pula no modo Smart TV sem acionar pausa
+    const dpadUpTv = resolveTvRemoteAction(
+      { code: '', key: 'Unidentified', keyCode: 19 },
+      { smartTvMode: true, jumpWithUp: true }
+    );
+    assert.equal(dpadUpTv.isPause, false);
+    assert.ok(dpadUpTv.actions.includes('up'));
+    assert.ok(dpadUpTv.actions.includes('jump'));
+
+    // Tecla física Pause do PC (code: 'Pause', keyCode: 19) continua pausando normalmente
+    const realPause = resolveTvRemoteAction(
+      { code: 'Pause', key: 'Pause', keyCode: 19 },
+      { smartTvMode: true, jumpWithUp: true }
+    );
+    assert.equal(realPause.isPause, true);
+    assert.equal(realPause.actions.includes('jump'), false);
+
+    // Android DPAD Left/Right/Down & KEYCODE_ENTER (66) & Gamepad Button A (96)
+    assert.ok(resolveTvRemoteAction({ code: '', keyCode: 21 }, { smartTvMode: true }).actions.includes('left'));
+    assert.ok(resolveTvRemoteAction({ code: '', keyCode: 22 }, { smartTvMode: true }).actions.includes('right'));
+    assert.ok(resolveTvRemoteAction({ code: '', keyCode: 20 }, { smartTvMode: true }).actions.includes('down'));
+    assert.ok(resolveTvRemoteAction({ code: '', keyCode: 66 }, { smartTvMode: true }).actions.includes('jump'));
+    assert.ok(resolveTvRemoteAction({ code: '', keyCode: 96 }, { smartTvMode: true }).actions.includes('jump'));
+
+    // Navegadores legados sem e.code (Qt 16777220, Spacebar, PageDown, Ok)
+    assert.ok(resolveTvRemoteAction({ code: '', keyCode: 16777220 }, { smartTvMode: true }).actions.includes('jump'));
+    assert.ok(resolveTvRemoteAction({ code: '', key: 'Spacebar', keyCode: 32 }, { smartTvMode: true }).actions.includes('jump'));
+    assert.ok(resolveTvRemoteAction({ code: '', key: 'Ok', keyCode: 0 }, { smartTvMode: true }).actions.includes('jump'));
+    assert.ok(resolveTvRemoteAction({ code: '', key: 'PageDown', keyCode: 34 }, { smartTvMode: true }).actions.includes('jump'));
+  });
+
+  await test('Buffer de pulo, Coyote Time e sustento de pulso curto Smart TV no GameEngine', () => {
+    const engine = createFreshEngine();
+    engine.enemies = [];
+    // Posiciona Mario pouco acima do chão (caindo) e enfileira um pulso curto de TV (queueBufferedJump)
+    engine.marioX = 48;
+    engine.marioY = 13 * 16 - 16 - 4;
+    engine.marioVy = 2.0;
+    engine.marioGrounded = false;
+    engine.queueBufferedJump('jump', 10);
+
+    // Sem segurar controls.jump (como em controles remotos que enviam keydown+keyup instantâneo), Mario aterrissa e pula!
+    let jumpedY = engine.marioY;
+    let sawStrongUpwardVy = false;
+    for (let f = 0; f < 10; f++) {
+      engine.update(16.67);
+      if (engine.marioVy <= -5.0) {
+        sawStrongUpwardVy = true;
+      }
+      if (engine.marioY < jumpedY) {
+        jumpedY = engine.marioY;
+      }
+    }
+    assert.equal(sawStrongUpwardVy, true, 'Pulso curto de TV enfileirado pré-pouso deve disparar impulso completo ao tocar o chão');
+    assert.ok(engine.marioY < 13 * 16 - 24, 'Mario deve ganhar altura real mesmo após keyup instantâneo de Smart TV');
+
+    // Coyote time: Mario no chão sai da borda e aperta pulo 2 frames depois
+    const coyoteEngine = createFreshEngine();
+    coyoteEngine.enemies = [];
+    coyoteEngine.marioX = 48;
+    coyoteEngine.marioY = 13 * 16 - 16;
+    coyoteEngine.marioGrounded = true;
+    coyoteEngine.update(16.67); // registra grounded -> coyoteFrames = 5
+    // Move para sobre um buraco / ar logo após sair da plataforma
+    coyoteEngine.marioGrounded = false;
+    coyoteEngine.marioVy = 0.2;
+    coyoteEngine.update(16.67);
+    coyoteEngine.queueBufferedJump('jump', 10);
+    coyoteEngine.update(16.67);
+    assert.ok(coyoteEngine.marioVy < -4.0, 'Coyote time deve permitir pular nos primeiros frames após sair da borda');
+  });
+
+  await test('GameCanvas e World Map escutam teclado em fase de captura e suportam pulo por ponteiro/cursor de TV', () => {
+    const gameCanvasSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'GameCanvas.tsx'), 'utf8');
+    const worldMapSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'SmwOverworldMap.tsx'), 'utf8');
+    assert.ok(gameCanvasSrc.includes("window.addEventListener('keydown', handleKeyDown, true)"));
+    assert.ok(gameCanvasSrc.includes("window.addEventListener('keyup', handleKeyUp, true)"));
+    assert.ok(gameCanvasSrc.includes("window.addEventListener('keypress', handleKeyPressFallback, true)"));
+    assert.ok(gameCanvasSrc.includes('queueBufferedJump('));
+    assert.ok(gameCanvasSrc.includes('onPointerDown={handleCanvasPointerDown}'));
+    assert.ok(worldMapSrc.includes("window.addEventListener('keydown', handleKeyDown, true)"));
   });
 }
 

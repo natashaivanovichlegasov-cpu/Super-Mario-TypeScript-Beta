@@ -42,7 +42,7 @@ export interface TvRemoteResolution {
 }
 
 const SMART_TV_UA_REGEX =
-  /SmartTV|SMART-TV|Tizen|Web0S|webOS|GoogleTV|Android TV|BRAVIA|HbbTV|NetCast|Viera|VIDAA|Hisense|Roku|\bAFT[A-Z0-9]*\b|Xbox|PlayStation|CrKey/i;
+  /SmartTV|SMART-TV|Tizen|Web0S|webOS|WebOS|LG Browser|LGE;|GoogleTV|Android TV|BRAVIA|HbbTV|NetCast|Viera|VIDAA|Hisense|Roku|\bAFT[A-Z0-9]*\b|Xbox|PlayStation|CrKey|TitanOS|SAPHI|SmartCast|VIZIO|OMI\/|Opera TV|VEWD|CE-HTML|SmartHub|Foxxum|Seraphic|NetRange|BrowseHere|TV Bro|TVBro|PuffinTV|MIBOX|MiTV|HiSmart|AQUOS|Maple|NetTV|Android.*TV\b|Large Screen|FireTV|AppleTV|Freebox/i;
 
 /**
  * Detects common Smart TV, TV stick, and console browser User-Agent strings.
@@ -59,12 +59,109 @@ export function isSmartTvUserAgent(userAgent?: string): boolean {
 }
 
 /**
+ * Detects whether a keyboard event came from a Smart TV remote button
+ * (Select/OK/DPAD_CENTER, Color keys, Channel +/-, TV Back/Return, Media Play/Pause, etc.),
+ * enabling automatic Smart TV mode even when the TV browser hides its User-Agent.
+ */
+export function isLikelySmartTvRemoteKey(input: TvRemoteKeyInput): boolean {
+  const code = input.code || '';
+  const key = input.key || '';
+  const keyCode = typeof input.keyCode === 'number' ? input.keyCode : 0;
+  const isUnidentifiedCode = !code || code === 'Unidentified';
+
+  if (
+    code === 'Select' ||
+    code === 'DPadCenter' ||
+    code === 'DPadUp' ||
+    code === 'DPadDown' ||
+    code === 'DPadLeft' ||
+    code === 'DPadRight' ||
+    code === 'ColorF0Red' ||
+    code === 'ColorF1Green' ||
+    code === 'ColorF2Yellow' ||
+    code === 'ColorF3Blue' ||
+    code === 'ChannelUp' ||
+    code === 'ChannelDown' ||
+    code === 'BrowserBack' ||
+    code === 'GoBack'
+  ) {
+    return true;
+  }
+
+  if (
+    key === 'Select' ||
+    key === 'OK' ||
+    key === 'Ok' ||
+    key === 'ok' ||
+    key === 'Accept' ||
+    key === 'DPadCenter' ||
+    key === 'DPadUp' ||
+    key === 'DPadDown' ||
+    key === 'DPadLeft' ||
+    key === 'DPadRight' ||
+    key === 'ColorF0Red' ||
+    key === 'ColorF1Green' ||
+    key === 'ColorF2Yellow' ||
+    key === 'ColorF3Blue' ||
+    key === 'Red' ||
+    key === 'Green' ||
+    key === 'Yellow' ||
+    key === 'Blue' ||
+    key === 'XF86Red' ||
+    key === 'XF86Green' ||
+    key === 'XF86Yellow' ||
+    key === 'XF86Blue' ||
+    key === 'ChannelUp' ||
+    key === 'ChannelDown' ||
+    key === 'XF86Back' ||
+    key === 'GoBack' ||
+    key === 'Info'
+  ) {
+    return true;
+  }
+
+  if (
+    keyCode === 23 ||
+    keyCode === 403 ||
+    keyCode === 404 ||
+    keyCode === 405 ||
+    keyCode === 406 ||
+    keyCode === 415 ||
+    keyCode === 417 ||
+    keyCode === 427 ||
+    keyCode === 428 ||
+    keyCode === 457 ||
+    keyCode === 461 ||
+    keyCode === 10009 ||
+    keyCode === 10252 ||
+    keyCode === 65376 ||
+    keyCode === 16777220 ||
+    keyCode === 16777221
+  ) {
+    return true;
+  }
+
+  // Raw Android KeyEvent DPAD codes leaked into WebView / TV browsers
+  if (
+    isUnidentifiedCode &&
+    code !== 'Pause' &&
+    key !== 'Pause' &&
+    (keyCode === 19 || keyCode === 20 || keyCode === 21 || keyCode === 22 || keyCode === 66)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Maps standard keyboard + Smart TV remote control keys (Tizen, WebOS, Android TV,
- * Google TV, Fire TV, HbbTV, CEC / Media keys) into normalized game & UI actions.
+ * Google TV, Fire TV, HbbTV, TitanOS, Saphi, VIDAA, Roku, CEC / Media keys) into
+ * normalized game & UI actions.
  *
  * Preserves 100% of original PC keyboard bindings while extending support to
  * Smart TV remote buttons (D-Pad, OK/Select/DPAD_CENTER, Back/Return, Color keys,
- * Media Play/Pause/FF, Channel Up/Down, and numeric keypad).
+ * Media Play/Pause/FF, Channel Up/Down, Android DPAD WebView codes, and numeric keypad).
  */
 export function resolveTvRemoteAction(
   input: TvRemoteKeyInput,
@@ -73,19 +170,31 @@ export function resolveTvRemoteAction(
   const code = input.code || '';
   const key = input.key || '';
   const keyCode = typeof input.keyCode === 'number' ? input.keyCode : 0;
+  const isUnidentifiedCode = !code || code === 'Unidentified';
+  const isExplicitPauseKey = code === 'Pause' || key === 'Pause';
 
   const actions = new Set<TvRemoteAction>();
   let shouldPreventDefault = false;
 
-  // --- 1. Directional Pad (Standard Arrows, WASD, TV Numpad 2/4/6/8) ---
+  // --- 1. Directional Pad (Standard Arrows, WASD, Android DPAD, X11/Qt, TV Numpad 2/4/6/8) ---
   if (
     code === 'ArrowLeft' ||
     code === 'KeyA' ||
     code === 'Digit4' ||
     code === 'Numpad4' ||
+    code === 'DPadLeft' ||
     key === 'ArrowLeft' ||
     key === 'Left' ||
-    keyCode === 37
+    key === 'DPadLeft' ||
+    key === 'NavigateLeft' ||
+    key === 'a' ||
+    key === 'A' ||
+    key === '4' ||
+    keyCode === 37 ||
+    keyCode === 52 ||
+    keyCode === 100 ||
+    keyCode === 65361 ||
+    (isUnidentifiedCode && (keyCode === 21 || keyCode === 65))
   ) {
     actions.add('left');
     shouldPreventDefault = true;
@@ -96,9 +205,19 @@ export function resolveTvRemoteAction(
     code === 'KeyD' ||
     code === 'Digit6' ||
     code === 'Numpad6' ||
+    code === 'DPadRight' ||
     key === 'ArrowRight' ||
     key === 'Right' ||
-    keyCode === 39
+    key === 'DPadRight' ||
+    key === 'NavigateRight' ||
+    key === 'd' ||
+    key === 'D' ||
+    key === '6' ||
+    keyCode === 39 ||
+    keyCode === 54 ||
+    keyCode === 102 ||
+    keyCode === 65363 ||
+    (isUnidentifiedCode && (keyCode === 22 || keyCode === 68))
   ) {
     actions.add('right');
     shouldPreventDefault = true;
@@ -109,9 +228,20 @@ export function resolveTvRemoteAction(
     code === 'KeyW' ||
     code === 'Digit2' ||
     code === 'Numpad2' ||
+    code === 'DPadUp' ||
     key === 'ArrowUp' ||
     key === 'Up' ||
-    keyCode === 38
+    key === 'DPadUp' ||
+    key === 'NavigateUp' ||
+    key === 'w' ||
+    key === 'W' ||
+    key === '2' ||
+    keyCode === 38 ||
+    keyCode === 50 ||
+    keyCode === 98 ||
+    keyCode === 65362 ||
+    (!isExplicitPauseKey && (isUnidentifiedCode || code.startsWith('DPad')) && keyCode === 19) ||
+    (isUnidentifiedCode && keyCode === 87)
   ) {
     actions.add('up');
     if (options.smartTvMode && options.jumpWithUp) {
@@ -125,9 +255,19 @@ export function resolveTvRemoteAction(
     code === 'KeyS' ||
     code === 'Digit8' ||
     code === 'Numpad8' ||
+    code === 'DPadDown' ||
     key === 'ArrowDown' ||
     key === 'Down' ||
-    keyCode === 40
+    key === 'DPadDown' ||
+    key === 'NavigateDown' ||
+    key === 's' ||
+    key === 'S' ||
+    key === '8' ||
+    keyCode === 40 ||
+    keyCode === 56 ||
+    keyCode === 104 ||
+    keyCode === 65364 ||
+    (isUnidentifiedCode && (keyCode === 20 || keyCode === 83))
   ) {
     actions.add('down');
     shouldPreventDefault = true;
@@ -138,19 +278,37 @@ export function resolveTvRemoteAction(
     code === 'Enter' ||
     code === 'NumpadEnter' ||
     code === 'Select' ||
+    code === 'DPadCenter' ||
+    code === 'NumpadCenter' ||
+    code === 'Execute' ||
+    code === 'Go' ||
+    code === 'GamepadA' ||
     key === 'Enter' ||
+    key === 'Return' ||
     key === 'Select' ||
     key === 'OK' ||
+    key === 'Ok' ||
+    key === 'ok' ||
     key === 'Accept' ||
+    key === 'Execute' ||
+    key === 'Go' ||
+    key === 'Center' ||
+    key === 'DPadCenter' ||
+    key === 'GamepadA' ||
     keyCode === 13 ||
-    keyCode === 23 // Android TV DPAD_CENTER
+    keyCode === 23 || // Android TV DPAD_CENTER
+    keyCode === 65376 || // Samsung Tizen IME Done
+    keyCode === 16777220 || // Qt WebEngine / Saphi Return
+    keyCode === 16777221 || // Qt WebEngine / Saphi Enter
+    (isUnidentifiedCode && keyCode === 66) || // Android KEYCODE_ENTER
+    (code !== 'Numpad0' && code !== 'Digit0' && key !== '0' && keyCode === 96) // Android KEYCODE_BUTTON_A
   ) {
     actions.add('confirm');
     actions.add('jump');
     shouldPreventDefault = true;
   }
 
-  // --- 3. Classic Jump + Smart TV Jump Keys (Red button / Ch- / 5) ---
+  // --- 3. Classic Jump + Smart TV Jump Keys (Red button / Ch- / PageDown / 5 / Space / Z) ---
   if (
     code === 'Space' ||
     code === 'KeyZ' ||
@@ -160,11 +318,26 @@ export function resolveTvRemoteAction(
     code === 'Digit5' ||
     code === 'Numpad5' ||
     key === ' ' ||
+    key === 'Spacebar' ||
+    key === 'Space' ||
+    key === 'z' ||
+    key === 'Z' ||
     key === 'ColorF0Red' ||
     key === 'Red' ||
+    key === 'XF86Red' ||
+    key === 'VK_RED' ||
     key === 'ChannelDown' ||
+    key === 'XF86ChannelDown' ||
+    key === 'PageDown' ||
+    key === '5' ||
+    keyCode === 32 || // Space
+    keyCode === 34 || // PageDown / LG & Sony ChannelDown
+    keyCode === 53 || // Digit5
+    keyCode === 90 || // KeyZ
+    keyCode === 101 || // Numpad5
     keyCode === 403 || // VK_RED (HbbTV / Tizen / WebOS)
-    keyCode === 428 // ChannelDown
+    keyCode === 428 || // ChannelDown
+    keyCode === 65366 // X11 PageDown
   ) {
     actions.add('jump');
     shouldPreventDefault = true;
@@ -177,7 +350,8 @@ export function resolveTvRemoteAction(
     key === 'c' ||
     key === 'C' ||
     key === 'q' ||
-    key === 'Q'
+    key === 'Q' ||
+    (isUnidentifiedCode && (keyCode === 67 || keyCode === 81))
   ) {
     actions.add('spinJump');
     shouldPreventDefault = true;
@@ -201,14 +375,35 @@ export function resolveTvRemoteAction(
     code === 'Numpad1' ||
     code === 'Digit3' ||
     code === 'Numpad3' ||
+    key === 'x' ||
+    key === 'X' ||
+    key === 'k' ||
+    key === 'K' ||
+    key === 'Shift' ||
     key === 'ColorF1Green' ||
     key === 'Green' ||
+    key === 'XF86Green' ||
     key === 'ColorF2Yellow' ||
     key === 'Yellow' ||
+    key === 'XF86Yellow' ||
     key === 'ColorF3Blue' ||
     key === 'Blue' ||
+    key === 'XF86Blue' ||
     key === 'ChannelUp' ||
+    key === 'PageUp' ||
     key === 'MediaFastForward' ||
+    key === '0' ||
+    key === '1' ||
+    key === '3' ||
+    keyCode === 16 || // Shift
+    keyCode === 33 || // PageUp / LG & Sony ChannelUp
+    keyCode === 48 || // 0
+    keyCode === 49 || // 1
+    keyCode === 51 || // 3
+    keyCode === 75 || // K
+    keyCode === 88 || // X
+    keyCode === 97 || // Numpad1
+    keyCode === 99 || // Numpad3
     keyCode === 404 || // VK_GREEN
     keyCode === 405 || // VK_YELLOW
     keyCode === 406 || // VK_BLUE
@@ -241,11 +436,14 @@ export function resolveTvRemoteAction(
     code === 'MediaPause' ||
     code === 'Pause' ||
     key === 'Escape' ||
+    key === 'p' ||
+    key === 'P' ||
     key === 'MediaPlayPause' ||
     key === 'MediaPlay' ||
     key === 'MediaPause' ||
     key === 'Pause' ||
-    keyCode === 19 || // Pause
+    isExplicitPauseKey ||
+    (isUnidentifiedCode && keyCode === 80) ||
     keyCode === 179 || // MediaPlayPause (Windows/Chrome/TV)
     keyCode === 415 || // Play (Tizen/WebOS)
     keyCode === 10252 // MediaPlayPause (Samsung Tizen)

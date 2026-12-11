@@ -645,6 +645,21 @@ export class GameEngine {
   };
 
   private prevControls: GamepadControls = { ...this.controls };
+  private jumpBufferFrames: number = 0;
+  private spinJumpBufferFrames: number = 0;
+  private coyoteFrames: number = 0;
+  private smartTvHoldBoostFrames: number = 0;
+
+  public queueBufferedJump(type: 'jump' | 'spin' = 'jump', minHoldFrames: number = 0): void {
+    if (type === 'spin') {
+      this.spinJumpBufferFrames = Math.max(this.spinJumpBufferFrames, 7);
+    } else {
+      this.jumpBufferFrames = Math.max(this.jumpBufferFrames, 7);
+    }
+    if (minHoldFrames > 0) {
+      this.smartTvHoldBoostFrames = Math.max(this.smartTvHoldBoostFrames, minHoldFrames);
+    }
+  }
 
   constructor() {
     this.sound = SoundEngine.get();
@@ -1045,6 +1060,10 @@ export class GameEngine {
     this.marioVx = 0;
     this.marioVy = 0;
     this.marioGrounded = false;
+    this.jumpBufferFrames = 0;
+    this.spinJumpBufferFrames = 0;
+    this.coyoteFrames = 0;
+    this.smartTvHoldBoostFrames = 0;
     this.lastSafeGroundPos = { x: this.marioX, y: Math.min(this.marioY, GameEngine.NES_HEIGHT - 48) };
     this.stompComboCount = 0;
     this.marioGrowthTimer = 0;
@@ -1719,13 +1738,20 @@ export class GameEngine {
       if (this.messageBoxDismissCooldown > 0) {
         this.messageBoxDismissCooldown--;
       } else {
-        const jumpPressed = Boolean(this.controls.jump) && !Boolean(this.prevControls.jump);
+        const jumpPressed =
+          (Boolean(this.controls.jump) && !Boolean(this.prevControls.jump)) ||
+          this.jumpBufferFrames > 0;
         const runPressed = Boolean(this.controls.run) && !Boolean(this.prevControls.run);
-        const spinPressed = Boolean(this.controls.spinJump) && !Boolean(this.prevControls.spinJump);
+        const spinPressed =
+          (Boolean(this.controls.spinJump) && !Boolean(this.prevControls.spinJump)) ||
+          this.spinJumpBufferFrames > 0;
         const selectPressed = Boolean(this.controls.select) && !Boolean(this.prevControls.select);
         if (jumpPressed || runPressed || spinPressed || selectPressed) {
           this.dismissMessageBox();
         }
+        if (this.jumpBufferFrames > 0) this.jumpBufferFrames--;
+        if (this.spinJumpBufferFrames > 0) this.spinJumpBufferFrames--;
+        if (this.smartTvHoldBoostFrames > 0) this.smartTvHoldBoostFrames--;
       }
       this.updateBlocks();
       this.particleSystem.update();
@@ -2624,16 +2650,36 @@ export class GameEngine {
       if (Math.abs(this.marioVx) < 0.2) this.marioVx = 0;
     }
 
-    // Jumping / Spin Jumping / Swimming
-    const jumpPressed = this.controls.jump && !this.prevControls.jump;
+    // Jumping / Spin Jumping / Swimming (with jump buffer + coyote time + Smart TV short-pulse hold boost)
+    const rawJumpPressed = Boolean(this.controls.jump) && !Boolean(this.prevControls.jump);
     const isSpinHeld = Boolean(this.controls.spinJump);
-    const spinPressed = isSpinHeld && !Boolean(this.prevControls.spinJump);
+    const rawSpinPressed = isSpinHeld && !Boolean(this.prevControls.spinJump);
+
+    if (rawJumpPressed) {
+      this.jumpBufferFrames = Math.max(this.jumpBufferFrames, 7);
+    }
+    if (rawSpinPressed) {
+      this.spinJumpBufferFrames = Math.max(this.spinJumpBufferFrames, 7);
+    }
+    if (this.marioGrounded) {
+      this.coyoteFrames = 4;
+    } else if (this.marioVy < 0 || this.marioVy >= 1.8) {
+      this.coyoteFrames = 0;
+    } else if (this.coyoteFrames > 0) {
+      this.coyoteFrames--;
+    }
+
+    const canGroundJump = this.marioGrounded || (this.coyoteFrames > 0 && this.marioVy >= 0 && this.marioVy < 1.8);
+    const jumpPressed = rawJumpPressed || this.jumpBufferFrames > 0;
+    const spinPressed = rawSpinPressed || this.spinJumpBufferFrames > 0;
+    const effectiveJumpHeld = Boolean(this.controls.jump) || this.smartTvHoldBoostFrames > 0;
+    const effectiveSpinHeld = isSpinHeld || (this.isSpinJumping && this.smartTvHoldBoostFrames > 0);
     const jumpMult = this.marioPower === 'femboy' ? Math.SQRT2 : 1;
 
     if (
       this.marioOnYoshi &&
       !this.isStatue &&
-      (spinPressed || (this.controls.down && jumpPressed && this.marioGrounded))
+      (spinPressed || (this.controls.down && jumpPressed && canGroundJump))
     ) {
       // Spin Jump key dismounts Yoshi anytime (even mid-air) with an authentic SMW Spin Jump; Crouch+Jump also dismounts
       if (isCrouching && this.marioPower !== 'small' && !hasLowCeilingAbove) {
@@ -2642,6 +2688,12 @@ export class GameEngine {
       this.dismountYoshi(false);
       this.marioVy = (spinPressed ? -7.2 : -6.8) * jumpMult;
       this.marioGrounded = false;
+      this.coyoteFrames = 0;
+      if (spinPressed) {
+        this.spinJumpBufferFrames = 0;
+      } else {
+        this.jumpBufferFrames = 0;
+      }
       this.marioState = 'jumping';
       if (spinPressed) {
         this.isSpinJumping = true;
@@ -2665,6 +2717,9 @@ export class GameEngine {
           if (!(isCrouching && hasLowCeilingAbove)) {
             this.marioVy = (isRunning ? -2.9 : -2.55) * jumpMult;
             this.marioGrounded = false;
+            this.coyoteFrames = 0;
+            this.jumpBufferFrames = 0;
+            this.spinJumpBufferFrames = 0;
             this.marioState = 'jumping';
             this.sound.playSwim();
             this.particleSystem.emitBubble(
@@ -2689,10 +2744,10 @@ export class GameEngine {
         // Buoyant underwater gravity
         this.isFluttering = false;
         this.marioVy += 0.085;
-        const maxUnderwaterFall = this.controls.jump || isSpinHeld ? 1.1 : 1.65;
+        const maxUnderwaterFall = effectiveJumpHeld || isSpinHeld ? 1.1 : 1.65;
         if (this.marioVy > maxUnderwaterFall) this.marioVy = maxUnderwaterFall;
       } else {
-        if (spinPressed && this.marioGrounded && !this.isStatue && !(isCrouching && hasLowCeilingAbove)) {
+        if (spinPressed && canGroundJump && !this.isStatue && !(isCrouching && hasLowCeilingAbove)) {
           if (isCrouching && this.marioPower !== 'small') {
             this.marioY -= 12;
           }
@@ -2705,11 +2760,13 @@ export class GameEngine {
           }
           this.marioVy = spinImpulse;
           this.marioGrounded = false;
+          this.coyoteFrames = 0;
+          this.spinJumpBufferFrames = 0;
           this.marioState = 'jumping';
           this.isSpinJumping = true;
           this.spinJumpTimer = 0;
           this.sound.playSpinJump();
-        } else if (jumpPressed && this.marioGrounded && !this.isStatue && !(isCrouching && hasLowCeilingAbove)) {
+        } else if (jumpPressed && canGroundJump && !this.isStatue && !(isCrouching && hasLowCeilingAbove)) {
           if (isCrouching && this.marioPower !== 'small') {
             this.marioY -= 12;
           }
@@ -2722,6 +2779,8 @@ export class GameEngine {
           }
           this.marioVy = jumpImpulse;
           this.marioGrounded = false;
+          this.coyoteFrames = 0;
+          this.jumpBufferFrames = 0;
           this.marioState = 'jumping';
           this.isSpinJumping = false;
           this.spinJumpTimer = 0;
@@ -2750,8 +2809,8 @@ export class GameEngine {
           this.marioVy = Math.min(7.0, this.marioVy + 0.22);
         }
 
-        // Variable jump height: cut ascent when releasing jump / spin button
-        if (!this.controls.jump && !isSpinHeld && this.marioVy < -2.5) {
+        // Variable jump height: cut ascent when releasing jump / spin button (guarded by Smart TV short-pulse hold boost)
+        if (!effectiveJumpHeld && !effectiveSpinHeld && this.marioVy < -2.5) {
           this.marioVy = -2.5;
         }
 
@@ -2764,6 +2823,10 @@ export class GameEngine {
         if (this.marioVy > maxFall) this.marioVy = maxFall; // Terminal velocity
       }
     }
+
+    if (this.jumpBufferFrames > 0) this.jumpBufferFrames--;
+    if (this.spinJumpBufferFrames > 0) this.spinJumpBufferFrames--;
+    if (this.smartTvHoldBoostFrames > 0) this.smartTvHoldBoostFrames--;
 
     // Check Pipe / Ghost House Door Warp: Down on vertical pipe, Right/Left on horizontal pipe, or Up on Ghost House door
     if (
@@ -10897,6 +10960,10 @@ export class GameEngine {
       pause: false,
     };
     this.prevControls = { ...this.controls };
+    this.jumpBufferFrames = 0;
+    this.spinJumpBufferFrames = 0;
+    this.coyoteFrames = 0;
+    this.smartTvHoldBoostFrames = 0;
   }
 
   public returnToSmwOverworldState(options?: {
@@ -14449,6 +14516,9 @@ export class GameEngine {
     this.activeMessageBoxText = null;
     this.activeMessageBoxTimer = 0;
     this.messageBoxDismissCooldown = 0;
+    this.jumpBufferFrames = 0;
+    this.spinJumpBufferFrames = 0;
+    this.smartTvHoldBoostFrames = 0;
     this.sound.playCoin();
     return true;
   }

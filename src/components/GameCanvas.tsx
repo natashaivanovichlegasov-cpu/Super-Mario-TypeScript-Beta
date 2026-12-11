@@ -97,7 +97,12 @@ import {
   createWorldGhostHouse,
   createWorld1_4,
 } from '../game/levels.ts';
-import { isSmartTvUserAgent, moveFocusWithDpad, resolveTvRemoteAction } from '../game/smartTv.ts';
+import {
+  isLikelySmartTvRemoteKey,
+  isSmartTvUserAgent,
+  moveFocusWithDpad,
+  resolveTvRemoteAction,
+} from '../game/smartTv.ts';
 import {
   isModeAndEditorLocked as isModeAndEditorLockedPolicy,
   canOpenLevelEditor,
@@ -2714,6 +2719,20 @@ export const GameCanvas: React.FC = () => {
     }
   });
   const manualRunHeldRef = useRef(false);
+  const smartTvExplicitOffRef = useRef<boolean>((() => {
+    try {
+      return localStorage.getItem('smb_smart_tv_mode') === 'false';
+    } catch {
+      return false;
+    }
+  })());
+  const jumpKeyDownAtRef = useRef<number>(0);
+  const jumpReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const spinKeyDownAtRef = useRef<number>(0);
+  const spinReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pointerJumpReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tvRemoteJumpUsedRef = useRef<boolean>(false);
+  const lastKeyDownSignatureRef = useRef<{ sig: string; at: number } | null>(null);
   const splashOverlayRef = useRef<HTMLDivElement | null>(null);
   const pauseOverlayRef = useRef<HTMLDivElement | null>(null);
   const gameOverOverlayRef = useRef<HTMLDivElement | null>(null);
@@ -2951,6 +2970,7 @@ export const GameCanvas: React.FC = () => {
   const toggleSmartTvMode = useCallback(() => {
     setSmartTvMode(prev => {
       const next = !prev;
+      smartTvExplicitOffRef.current = !next;
       try {
         if (canPersistOptionalLocalData()) {
           localStorage.setItem('smb_smart_tv_mode', String(next));
@@ -3551,6 +3571,54 @@ export const GameCanvas: React.FC = () => {
     setDebugCoords({ x: engine.marioX, y: engine.marioY });
   }, []);
 
+  const handleCanvasPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLCanvasElement>) => {
+      const engine = engineRef.current;
+      if (!engine) return;
+      SoundEngine.get().resume();
+      if (engine.activeMessageBoxText !== null) {
+        engine.dismissMessageBox();
+        return;
+      }
+      if (
+        !smartTvMode ||
+        !hasStarted ||
+        isPaused ||
+        isGameOver ||
+        isCampaignVictory ||
+        isMultiplayerMatchOver ||
+        isSmwMapOpen ||
+        (engine.isDebugMode && engine.isDebugPlacementActive)
+      ) {
+        return;
+      }
+      if (e.button === 0 || e.button === -1 || e.pointerType !== 'touch') {
+        engine.queueBufferedJump('jump', 10);
+        engine.controls.jump = true;
+        setControls(c => ({ ...c, jump: true }));
+        if (pointerJumpReleaseTimerRef.current) {
+          clearTimeout(pointerJumpReleaseTimerRef.current);
+        }
+        pointerJumpReleaseTimerRef.current = setTimeout(() => {
+          if (engineRef.current) {
+            engineRef.current.controls.jump = false;
+          }
+          setControls(c => ({ ...c, jump: false }));
+          pointerJumpReleaseTimerRef.current = null;
+        }, 170);
+      }
+    },
+    [
+      smartTvMode,
+      hasStarted,
+      isPaused,
+      isGameOver,
+      isCampaignVictory,
+      isMultiplayerMatchOver,
+      isSmwMapOpen,
+    ]
+  );
+
   const handleReturnToSmwOverworld = useCallback(() => {
     SoundEngine.get().stopMusic();
     setIsPaused(false);
@@ -3684,6 +3752,9 @@ export const GameCanvas: React.FC = () => {
       } else if (isCampaignVictory) {
         const firstBtn = victoryOverlayRef.current?.querySelector<HTMLElement>('button:not(:disabled)');
         firstBtn?.focus();
+      } else if (!isSmwMapOpen) {
+        // Keep focus on game canvas during active gameplay so TV remote OK/Enter/Up won't trigger HUD buttons
+        canvasRef.current?.focus({ preventScroll: true });
       }
     }, 30);
     return () => clearTimeout(timer);
@@ -3695,6 +3766,7 @@ export const GameCanvas: React.FC = () => {
     isGameOver,
     isCampaignVictory,
     isMultiplayerMatchOver,
+    isSmwMapOpen,
     isSettingsOpen,
     isLeaderboardOpen,
     isCheatMenuOpen,
@@ -3710,6 +3782,18 @@ export const GameCanvas: React.FC = () => {
   useEffect(() => {
     const clearAllInputs = () => {
       manualRunHeldRef.current = false;
+      if (jumpReleaseTimerRef.current) {
+        clearTimeout(jumpReleaseTimerRef.current);
+        jumpReleaseTimerRef.current = null;
+      }
+      if (spinReleaseTimerRef.current) {
+        clearTimeout(spinReleaseTimerRef.current);
+        spinReleaseTimerRef.current = null;
+      }
+      if (pointerJumpReleaseTimerRef.current) {
+        clearTimeout(pointerJumpReleaseTimerRef.current);
+        pointerJumpReleaseTimerRef.current = null;
+      }
       const engine = engineRef.current;
       if (engine) {
         engine.controls.left = false;
@@ -3750,10 +3834,30 @@ export const GameCanvas: React.FC = () => {
       );
       const isRangeInput = Boolean(target && target.tagName === 'INPUT' && inputType === 'range');
 
-      const tv = resolveTvRemoteAction(
-        { code: e.code, key: e.key, keyCode: e.keyCode },
-        { smartTvMode, jumpWithUp: smartTvJumpWithUp, autoRun: smartTvAutoRun }
-      );
+      const rawKeyInput = { code: e.code, key: e.key, keyCode: e.keyCode };
+      const isTvHardwareKey = isLikelySmartTvRemoteKey(rawKeyInput);
+      const effectiveSmartTvMode = smartTvMode || (isTvHardwareKey && !smartTvExplicitOffRef.current);
+      if (!smartTvMode && isTvHardwareKey && !smartTvExplicitOffRef.current) {
+        setSmartTvMode(true);
+        try {
+          if (canPersistOptionalLocalData()) {
+            localStorage.setItem('smb_smart_tv_mode', 'true');
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      lastKeyDownSignatureRef.current = {
+        sig: `${e.code || e.key || e.keyCode}`,
+        at: typeof performance !== 'undefined' ? performance.now() : Date.now(),
+      };
+
+      const tv = resolveTvRemoteAction(rawKeyInput, {
+        smartTvMode: effectiveSmartTvMode,
+        jumpWithUp: smartTvJumpWithUp,
+        autoRun: smartTvAutoRun,
+      });
 
       // Inside text fields: only intercept dedicated non-Backspace Back keys (Esc / TV Return 461 / 10009)
       if (isTextEntry) {
@@ -3981,9 +4085,17 @@ export const GameCanvas: React.FC = () => {
         return;
       }
 
-      // Prevent Enter/Space from accidentally clicking a focused HUD/toolbar button mid-jump
-      if (target && target.tagName === 'BUTTON') {
+      // Prevent Enter/Space/OK from accidentally clicking or scrolling via a focused HUD/toolbar element mid-jump
+      if (
+        target &&
+        target !== canvasRef.current &&
+        (target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.getAttribute('role') === 'button' ||
+          (target.tagName === 'INPUT' && ['button', 'checkbox', 'radio', 'range'].includes(inputType)))
+      ) {
         target.blur();
+        canvasRef.current?.focus({ preventScroll: true });
       }
 
       if (tv.shouldPreventDefault) {
@@ -3995,17 +4107,19 @@ export const GameCanvas: React.FC = () => {
       const engine = engineRef.current;
       if (!engine || engine.isPaused) return;
 
+      const isTvJumpInput = effectiveSmartTvMode || isTvHardwareKey;
+
       for (const action of tv.actions) {
         switch (action) {
           case 'left':
             engine.controls.left = true;
-            if (smartTvMode && smartTvAutoRun) engine.controls.run = true;
-            setControls(c => ({ ...c, left: true, ...(smartTvMode && smartTvAutoRun ? { run: true } : {}) }));
+            if (effectiveSmartTvMode && smartTvAutoRun) engine.controls.run = true;
+            setControls(c => ({ ...c, left: true, ...(effectiveSmartTvMode && smartTvAutoRun ? { run: true } : {}) }));
             break;
           case 'right':
             engine.controls.right = true;
-            if (smartTvMode && smartTvAutoRun) engine.controls.run = true;
-            setControls(c => ({ ...c, right: true, ...(smartTvMode && smartTvAutoRun ? { run: true } : {}) }));
+            if (effectiveSmartTvMode && smartTvAutoRun) engine.controls.run = true;
+            setControls(c => ({ ...c, right: true, ...(effectiveSmartTvMode && smartTvAutoRun ? { run: true } : {}) }));
             break;
           case 'up':
             engine.controls.up = true;
@@ -4016,16 +4130,35 @@ export const GameCanvas: React.FC = () => {
             setControls(c => ({ ...c, down: true }));
             break;
           case 'jump':
+            if (!e.repeat) {
+              if (jumpReleaseTimerRef.current) {
+                clearTimeout(jumpReleaseTimerRef.current);
+                jumpReleaseTimerRef.current = null;
+              }
+              jumpKeyDownAtRef.current =
+                typeof performance !== 'undefined' ? performance.now() : Date.now();
+              tvRemoteJumpUsedRef.current = isTvJumpInput;
+              engine.queueBufferedJump('jump', isTvJumpInput ? 10 : 0);
+            }
             engine.controls.jump = true;
             setControls(c => ({ ...c, jump: true }));
             break;
           case 'spinJump':
+            if (!e.repeat) {
+              if (spinReleaseTimerRef.current) {
+                clearTimeout(spinReleaseTimerRef.current);
+                spinReleaseTimerRef.current = null;
+              }
+              spinKeyDownAtRef.current =
+                typeof performance !== 'undefined' ? performance.now() : Date.now();
+              engine.queueBufferedJump('spin', isTvJumpInput ? 10 : 0);
+            }
             engine.controls.spinJump = true;
             setControls(c => ({ ...c, spinJump: true }));
             break;
           case 'run':
             manualRunHeldRef.current = true;
-            if (smartTvMode && smartTvAutoRun && engine.controls.run && !e.repeat) {
+            if (effectiveSmartTvMode && smartTvAutoRun && engine.controls.run && !e.repeat) {
               // Pulse rising edge so Fireball / Tail Whip triggers even while TV Auto-Run is active
               engine.controls.run = false;
               requestAnimationFrame(() => {
@@ -4079,20 +4212,96 @@ export const GameCanvas: React.FC = () => {
       }
     };
 
+    // Fallback for older Smart TV browsers that fire `keypress` without `keydown` on OK/Enter/Space
+    const handleKeyPressFallback = (e: KeyboardEvent) => {
+      if (isCommercialOpen || isEndingCreditsActive || isSmwMapOpen) return;
+      const anyModalOpen =
+        isMultiplayerOpen ||
+        isSettingsOpen ||
+        isLeaderboardOpen ||
+        isLevelEditorOpen ||
+        isCommunityOpen ||
+        isUpdatesOpen ||
+        isLegalModalOpen ||
+        isAchievementsOpen ||
+        isCheatMenuOpen ||
+        isEasyModeSuggestionOpen;
+      if (anyModalOpen) return;
+      if (!hasStarted || isPaused || isGameOver || isCampaignVictory || isMultiplayerMatchOver) {
+        return;
+      }
+      const engine = engineRef.current;
+      if (!engine || engine.isPaused) return;
+
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (lastKeyDownSignatureRef.current && now - lastKeyDownSignatureRef.current.at < 45) {
+        return;
+      }
+
+      const rawKeyInput = { code: e.code, key: e.key, keyCode: e.keyCode || e.which };
+      const tv = resolveTvRemoteAction(rawKeyInput, {
+        smartTvMode: smartTvMode || !smartTvExplicitOffRef.current,
+        jumpWithUp: smartTvJumpWithUp,
+        autoRun: smartTvAutoRun,
+      });
+      if (!tv.actions.includes('jump') && !tv.isConfirm) return;
+
+      e.preventDefault();
+      SoundEngine.get().resume();
+      if (engine.activeMessageBoxText !== null) {
+        engine.dismissMessageBox();
+        return;
+      }
+      if (jumpReleaseTimerRef.current) {
+        clearTimeout(jumpReleaseTimerRef.current);
+      }
+      jumpKeyDownAtRef.current = now;
+      tvRemoteJumpUsedRef.current = true;
+      engine.queueBufferedJump('jump', 10);
+      engine.controls.jump = true;
+      setControls(c => ({ ...c, jump: true }));
+      jumpReleaseTimerRef.current = setTimeout(() => {
+        if (engineRef.current) {
+          engineRef.current.controls.jump = false;
+        }
+        setControls(c => ({ ...c, jump: false }));
+        jumpReleaseTimerRef.current = null;
+      }, 170);
+    };
+
     const handleKeyUp = (e: KeyboardEvent) => {
       const engine = engineRef.current;
       if (!engine) return;
 
-      const tv = resolveTvRemoteAction(
-        { code: e.code, key: e.key, keyCode: e.keyCode },
-        { smartTvMode, jumpWithUp: smartTvJumpWithUp, autoRun: smartTvAutoRun }
-      );
+      const rawKeyInput = { code: e.code, key: e.key, keyCode: e.keyCode };
+      const isTvHardwareKey = isLikelySmartTvRemoteKey(rawKeyInput);
+      const effectiveSmartTvMode = smartTvMode || (isTvHardwareKey && !smartTvExplicitOffRef.current);
+      const tv = resolveTvRemoteAction(rawKeyInput, {
+        smartTvMode: effectiveSmartTvMode,
+        jumpWithUp: smartTvJumpWithUp,
+        autoRun: smartTvAutoRun,
+      });
+
+      const inGameplay =
+        hasStarted &&
+        !isPaused &&
+        !isGameOver &&
+        !isCampaignVictory &&
+        !isMultiplayerMatchOver &&
+        !isSmwMapOpen &&
+        !isCommercialOpen &&
+        !isEndingCreditsActive;
+      if (inGameplay && tv.shouldPreventDefault) {
+        e.preventDefault();
+      }
+
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
       for (const action of tv.actions) {
         switch (action) {
           case 'left':
             engine.controls.left = false;
-            if (smartTvMode && smartTvAutoRun && !engine.controls.right && !manualRunHeldRef.current) {
+            if (effectiveSmartTvMode && smartTvAutoRun && !engine.controls.right && !manualRunHeldRef.current) {
               engine.controls.run = false;
               setControls(c => ({ ...c, left: false, run: false }));
             } else {
@@ -4101,7 +4310,7 @@ export const GameCanvas: React.FC = () => {
             break;
           case 'right':
             engine.controls.right = false;
-            if (smartTvMode && smartTvAutoRun && !engine.controls.left && !manualRunHeldRef.current) {
+            if (effectiveSmartTvMode && smartTvAutoRun && !engine.controls.left && !manualRunHeldRef.current) {
               engine.controls.run = false;
               setControls(c => ({ ...c, right: false, run: false }));
             } else {
@@ -4116,17 +4325,66 @@ export const GameCanvas: React.FC = () => {
             engine.controls.down = false;
             setControls(c => ({ ...c, down: false }));
             break;
-          case 'jump':
-            engine.controls.jump = false;
-            setControls(c => ({ ...c, jump: false }));
+          case 'jump': {
+            const heldMs = Math.max(0, now - jumpKeyDownAtRef.current);
+            const isTvTap = effectiveSmartTvMode || tvRemoteJumpUsedRef.current;
+            const releaseDelayMs = isTvTap && heldMs < 110
+              ? Math.max(40, Math.round(175 - heldMs))
+              : heldMs < 20
+              ? 22
+              : 0;
+            if (releaseDelayMs > 0 && inGameplay && !engine.isPaused) {
+              if (jumpReleaseTimerRef.current) {
+                clearTimeout(jumpReleaseTimerRef.current);
+              }
+              jumpReleaseTimerRef.current = setTimeout(() => {
+                if (engineRef.current) {
+                  engineRef.current.controls.jump = false;
+                }
+                setControls(c => ({ ...c, jump: false }));
+                jumpReleaseTimerRef.current = null;
+              }, releaseDelayMs);
+            } else {
+              if (jumpReleaseTimerRef.current) {
+                clearTimeout(jumpReleaseTimerRef.current);
+                jumpReleaseTimerRef.current = null;
+              }
+              engine.controls.jump = false;
+              setControls(c => ({ ...c, jump: false }));
+            }
             break;
-          case 'spinJump':
-            engine.controls.spinJump = false;
-            setControls(c => ({ ...c, spinJump: false }));
+          }
+          case 'spinJump': {
+            const heldMs = Math.max(0, now - spinKeyDownAtRef.current);
+            const releaseDelayMs = (effectiveSmartTvMode || isTvHardwareKey) && heldMs < 110
+              ? Math.max(40, Math.round(175 - heldMs))
+              : heldMs < 20
+              ? 22
+              : 0;
+            if (releaseDelayMs > 0 && inGameplay && !engine.isPaused) {
+              if (spinReleaseTimerRef.current) {
+                clearTimeout(spinReleaseTimerRef.current);
+              }
+              spinReleaseTimerRef.current = setTimeout(() => {
+                if (engineRef.current) {
+                  engineRef.current.controls.spinJump = false;
+                }
+                setControls(c => ({ ...c, spinJump: false }));
+                spinReleaseTimerRef.current = null;
+              }, releaseDelayMs);
+            } else {
+              if (spinReleaseTimerRef.current) {
+                clearTimeout(spinReleaseTimerRef.current);
+                spinReleaseTimerRef.current = null;
+              }
+              engine.controls.spinJump = false;
+              setControls(c => ({ ...c, spinJump: false }));
+            }
             break;
+          }
           case 'run':
             manualRunHeldRef.current = false;
-            if (!(smartTvMode && smartTvAutoRun && (engine.controls.left || engine.controls.right))) {
+            if (!(effectiveSmartTvMode && smartTvAutoRun && (engine.controls.left || engine.controls.right))) {
               engine.controls.run = false;
               setControls(c => ({ ...c, run: false }));
             }
@@ -4143,14 +4401,28 @@ export const GameCanvas: React.FC = () => {
       if (document.hidden) clearAllInputs();
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('keydown', handleKeyDown, true);
+    window.addEventListener('keypress', handleKeyPressFallback, true);
+    window.addEventListener('keyup', handleKeyUp, true);
     window.addEventListener('blur', clearAllInputs);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
+      if (jumpReleaseTimerRef.current) {
+        clearTimeout(jumpReleaseTimerRef.current);
+        jumpReleaseTimerRef.current = null;
+      }
+      if (spinReleaseTimerRef.current) {
+        clearTimeout(spinReleaseTimerRef.current);
+        spinReleaseTimerRef.current = null;
+      }
+      if (pointerJumpReleaseTimerRef.current) {
+        clearTimeout(pointerJumpReleaseTimerRef.current);
+        pointerJumpReleaseTimerRef.current = null;
+      }
+      window.removeEventListener('keydown', handleKeyDown, true);
+      window.removeEventListener('keypress', handleKeyPressFallback, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
       window.removeEventListener('blur', clearAllInputs);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
@@ -5847,10 +6119,12 @@ export const GameCanvas: React.FC = () => {
           {/* HTML5 Canvas (Internal resolution 256x240, stretched with pixelated CSS) */}
           <canvas
             ref={canvasRef}
+            tabIndex={0}
             width={GameEngine.NES_WIDTH}
             height={GameEngine.NES_HEIGHT}
+            onPointerDown={handleCanvasPointerDown}
             onClick={handleCanvasDebugClick}
-            className={`w-full h-full object-contain image-rendering-pixelated ${
+            className={`w-full h-full object-contain image-rendering-pixelated focus:outline-none ${
               isDebugMode && isDebugPlacementActive ? 'cursor-crosshair' : ''
             }`}
             style={{
