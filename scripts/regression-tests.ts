@@ -292,6 +292,19 @@ import {
   type SmwBetaProgress,
 } from '../src/game/smwWorldMap.ts';
 import {
+  CORE_GAME_CANVAS_STRINGS,
+  DEFAULT_SOURCE_LANGUAGE,
+  SUPPORTED_LANGUAGES,
+  drainPendingCanvasTexts,
+  getActiveUiLanguage,
+  getLanguageCache,
+  getLanguageMeta,
+  isRtlLanguage,
+  setActiveUiLanguage,
+  shouldSkipTranslatableText,
+  tGame,
+} from '../src/game/translator.ts';
+import {
   CREDITS_BANNER_TEXT,
   CREDITS_CASTLE_NAME,
   CREDITS_CELEBRATION_PLAYERS,
@@ -11962,6 +11975,107 @@ async function main() {
     assert.ok(composerSrc.includes('SNES_INSTRUMENT_CATALOG'), 'MidiComposerModal deve importar SNES_INSTRUMENT_CATALOG');
     assert.ok(composerSrc.includes('S-DSP (48):'), 'MidiComposerModal deve exibir seletor S-DSP (48)');
     assert.ok(settingsSrc.includes('48 instrumentais'), 'SettingsModal deve indicar os 48 instrumentais S-DSP');
+  });
+
+  await test('Tradutor Universal de Interface (gemini-4-hydrogen), Canvas 60fps e Tradutor de Voz ao Vivo (gemini-4-live-translate)', () => {
+    // 1. Catálogo global ampliado (85+ idiomas), suporte RTL e idioma padrão pt-BR
+    assert.equal(DEFAULT_SOURCE_LANGUAGE, 'pt-BR');
+    assert.ok(SUPPORTED_LANGUAGES.length >= 80, `Esperado >= 80 idiomas globais, obtidos ${SUPPORTED_LANGUAGES.length}`);
+    assert.equal(getLanguageMeta('pt-BR').nativeName, 'Português (BR)');
+    assert.equal(getLanguageMeta('en').nativeName, 'English');
+    assert.equal(getLanguageMeta('ja').nativeName, '日本語');
+    assert.equal(getLanguageMeta('sw').nativeName, 'Kiswahili');
+    assert.equal(isRtlLanguage('ar'), true);
+    assert.equal(isRtlLanguage('he'), true);
+    assert.equal(isRtlLanguage('fa'), true);
+    assert.equal(isRtlLanguage('en'), false);
+    assert.ok(getLanguageMeta('eo').code === 'eo');
+    assert.ok(CORE_GAME_CANVAS_STRINGS.includes('BONUS STAGE · VIDAS & POWER-UPS'));
+
+    // 2. Filtro de strings não traduzíveis (números, timers, SMT IDs, URLs) vs textos reais
+    assert.equal(shouldSkipTranslatableText(''), true);
+    assert.equal(shouldSkipTranslatableText('000400'), true);
+    assert.equal(shouldSkipTranslatableText('x03'), true);
+    assert.equal(shouldSkipTranslatableText('1-1'), true);
+    assert.equal(shouldSkipTranslatableText('0x1A4F'), true);
+    assert.equal(shouldSkipTranslatableText('SMT.B.C.FA.0846'), true);
+    assert.equal(shouldSkipTranslatableText('https://example.com/map'), true);
+    assert.equal(shouldSkipTranslatableText('JOGAR CLÁSSICO'), false);
+    assert.equal(shouldSkipTranslatableText('Tradutor de Voz'), false);
+    assert.equal(shouldSkipTranslatableText('スーパーマリオ'), false);
+
+    // 3. Ponte síncrona de tradução no Canvas (tGame) com fila automática e retorno ao pt-BR
+    const prevLang = getActiveUiLanguage();
+    try {
+      setActiveUiLanguage('pt-BR');
+      assert.equal(tGame('CAIXA MENSAGEM'), 'CAIXA MENSAGEM');
+
+      setActiveUiLanguage('en');
+      const cache = getLanguageCache('en');
+      cache.set('CAIXA MENSAGEM', 'MESSAGE BOX');
+      assert.equal(tGame('  CAIXA MENSAGEM  '), '  MESSAGE BOX  ');
+
+      const missingCanvasLabel = 'TEXTO_CANVAS_TESTE_UNICO';
+      assert.equal(tGame(missingCanvasLabel), missingCanvasLabel);
+      const drained = drainPendingCanvasTexts('en');
+      assert.ok(drained.includes(missingCanvasLabel), 'Texto ausente no canvas deve entrar na fila de tradução');
+    } finally {
+      setActiveUiLanguage(prevLang);
+    }
+
+    // 4. Configuração server-side e permissões em metadata.json / package.json / server
+    const metadata = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'metadata.json'), 'utf8'));
+    assert.ok(Array.isArray(metadata.requestFramePermissions) && metadata.requestFramePermissions.includes('microphone'));
+    assert.ok(
+      Array.isArray(metadata.majorCapabilities) &&
+        metadata.majorCapabilities.includes('MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API')
+    );
+
+    const pkg = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'package.json'), 'utf8'));
+    assert.ok(pkg.dependencies['@google/genai'], '@google/genai deve estar listado em package.json');
+
+    const geminiServerSrc = fs.readFileSync(path.resolve(process.cwd(), 'server/geminiTranslate.ts'), 'utf8');
+    const serverSrc = fs.readFileSync(path.resolve(process.cwd(), 'server.ts'), 'utf8');
+    assert.ok(geminiServerSrc.includes("'gemini-4-hydrogen'"));
+    assert.ok(geminiServerSrc.includes("'gemini-4-live-translate'"));
+    assert.ok(geminiServerSrc.includes("apiVersion: 'v1beta'"));
+    assert.ok(geminiServerSrc.includes("'audio/pcm;rate=16000'"));
+    assert.ok(serverSrc.includes('/api/translate-batch'));
+    assert.ok(serverSrc.includes('/api/live-translate/voices'));
+    assert.ok(serverSrc.includes('/ws/live-translate'));
+
+    // 5. Integração cliente DOM, <option>, Canvas (engine/créditos/editor), busca e idioma customizado
+    const universalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/UniversalTranslator.tsx'), 'utf8');
+    const liveModalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LiveTranslatorModal.tsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    const hudSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/RetroHUD.tsx'), 'utf8');
+    const engineSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/game/engine.ts'), 'utf8');
+    const creditsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/EndingCreditsOverlay.tsx'), 'utf8');
+    const editorSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/LevelEditorModal.tsx'), 'utf8');
+
+    assert.equal(universalSrc.includes('@google/genai'), false, 'Cliente não deve importar @google/genai diretamente');
+    assert.equal(liveModalSrc.includes('@google/genai'), false, 'LiveTranslatorModal não deve importar @google/genai diretamente');
+    assert.ok(universalSrc.includes('MutationObserver'));
+    assert.ok(universalSrc.includes('CORE_GAME_CANVAS_STRINGS'));
+    assert.ok(universalSrc.includes('drainPendingCanvasTexts'));
+    assert.ok(liveModalSrc.includes('resampleFloat32To16kHz'));
+    assert.ok(liveModalSrc.includes('sampleRate: 24000'));
+    assert.ok(liveModalSrc.includes('/ws/live-translate'));
+    assert.ok(liveModalSrc.includes('/api/live-translate/voices'));
+    assert.ok(appSrc.includes('UniversalTranslatorProvider'));
+    assert.ok(canvasSrc.includes('LiveTranslatorModal'));
+    assert.ok(canvasSrc.includes('useUiTranslation'));
+    assert.ok(settingsSrc.includes('onOpenLiveTranslator'));
+    assert.ok(settingsSrc.includes('detectAndSetBrowserLanguage'));
+    assert.ok(settingsSrc.includes('customLanguageInput'));
+    assert.ok(settingsSrc.includes('data-no-translate="true"'));
+    assert.ok(hudSrc.includes('data-no-translate="true"'));
+    assert.ok(engineSrc.includes("tGame('WORLD')"));
+    assert.ok(engineSrc.includes("tGame('CAIXA MENSAGEM')"));
+    assert.ok(creditsSrc.includes("tGame('ELENCO DE MONSTROS')"));
+    assert.ok(editorSrc.includes("tGame('MODO ESCURO (LANTERNA)')"));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

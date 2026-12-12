@@ -83,6 +83,7 @@ import {
   signOutGoogle,
   subscribeAuth,
 } from '../firebase.ts';
+import { tGame } from '../game/translator.ts';
 import {
   COMMUNITY_DESC_MAX_LEN,
   COMMUNITY_TITLE_MAX_LEN,
@@ -4292,7 +4293,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
       ctx.font = 'bold 9px monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText('MODO ESCURO (LANTERNA)', drawW - 137, 12);
+      ctx.fillText(tGame('MODO ESCURO (LANTERNA)'), drawW - 137, 12);
       ctx.restore();
     }
 
@@ -4312,7 +4313,7 @@ export const LevelEditorModal: React.FC<LevelEditorModalProps> = ({
         ctx.fillRect(splitX + 3, 18, 64, 13);
         ctx.fillStyle = '#6ee7b7';
         ctx.font = 'bold 9px monospace';
-        ctx.fillText('SAÍDA TELA', splitX + 6, 27);
+        ctx.fillText(tGame('SAÍDA TELA'), splitX + 6, 27);
         ctx.restore();
       }
     }

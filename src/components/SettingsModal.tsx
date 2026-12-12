@@ -4,12 +4,13 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight, Languages } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale } from '../game/types.ts';
 import type { AgeRatingChoice } from '../game/ageRating.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
 import { SoundEngine, type SnesEchoMode } from '../game/audio.ts';
 import { formatSoundTestDuration, getSoundTestCatalog, stepSoundTestIndex } from '../game/soundTest.ts';
+import { useUiTranslation } from './UniversalTranslator.tsx';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -62,6 +63,7 @@ interface SettingsModalProps {
   replaceFemboyWithPeach?: boolean;
   onSelectAgeChoice?: (choice: 'under18' | 'adult18plus') => void;
   onToggleReplaceFemboyWithPeach?: (enabled: boolean) => void;
+  onOpenLiveTranslator?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -115,7 +117,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   replaceFemboyWithPeach = false,
   onSelectAgeChoice,
   onToggleReplaceFemboyWithPeach,
+  onOpenLiveTranslator,
 }) => {
+  const {
+    languageCode,
+    languageMeta,
+    supportedLanguages,
+    setLanguageCode,
+    detectAndSetBrowserLanguage,
+    isTranslating,
+    translationError,
+  } = useUiTranslation();
+  const [languageFilter, setLanguageFilter] = useState('');
+  const [customLanguageInput, setCustomLanguageInput] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authErr, setAuthErr] = useState('');
   const [endlessSeedInput, setEndlessSeedInput] = useState<string>(() =>
@@ -1303,6 +1317,118 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               )}
             </div>
           )}
+
+          {/* Universal Idioma & Tradutor de Voz ao Vivo */}
+          <div className="bg-sky-950/35 border border-sky-500/45 rounded-lg p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Languages className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="font-bold text-sky-300 text-xs">
+                    Idioma Universal &amp; Tradutor de Voz
+                  </div>
+                  <div className="text-[10px] text-stone-300 mt-0.5">
+                    Traduza automaticamente menus e textos do jogo ou converse com tradução de fala ao vivo.
+                  </div>
+                </div>
+              </div>
+              {onOpenLiveTranslator && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenLiveTranslator();
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold shrink-0 cursor-pointer whitespace-nowrap"
+                >
+                  Tradutor de Voz
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={languageFilter}
+                onChange={(e) => setLanguageFilter(e.target.value)}
+                placeholder="Buscar idioma (ex: Japanese, Arabic, Zulu)..."
+                aria-label="Filtrar idiomas disponíveis"
+                className="flex-1 min-w-[160px] px-2.5 py-1 rounded-lg bg-stone-950 border border-stone-700/80 text-stone-100 text-[11px] placeholder:text-stone-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400"
+              />
+              <button
+                type="button"
+                onClick={() => detectAndSetBrowserLanguage()}
+                className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 text-[10px] font-bold cursor-pointer whitespace-nowrap"
+              >
+                Auto (Navegador)
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={languageCode}
+                onChange={(e) => setLanguageCode(e.target.value)}
+                aria-label="Selecionar idioma do jogo"
+                data-no-translate="true"
+                className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg bg-stone-950 border border-stone-700 text-stone-100 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+              >
+                {!supportedLanguages.some((l) => l.code === languageCode) && (
+                  <option value={languageCode}>
+                    {languageMeta.label}
+                  </option>
+                )}
+                {supportedLanguages
+                  .filter((lang) => {
+                    const q = languageFilter.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      lang.label.toLowerCase().includes(q) ||
+                      lang.nativeName.toLowerCase().includes(q) ||
+                      lang.code.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.label}
+                    </option>
+                  ))}
+              </select>
+              {isTranslating && (
+                <span className="text-[10px] font-mono text-sky-300">
+                  Traduzindo jogo...
+                </span>
+              )}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const val = customLanguageInput.trim();
+                if (!val) return;
+                setLanguageCode(val);
+                setCustomLanguageInput('');
+              }}
+              className="flex items-center gap-2 pt-0.5"
+            >
+              <input
+                type="text"
+                value={customLanguageInput}
+                onChange={(e) => setCustomLanguageInput(e.target.value)}
+                placeholder="Outro idioma / código (ex: eo, qu, catalão)..."
+                aria-label="Aplicar qualquer outro idioma personalizado"
+                className="flex-1 min-w-[160px] px-2.5 py-1 rounded-lg bg-stone-950/80 border border-stone-700/70 text-stone-100 text-[10px] placeholder:text-stone-500 focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400"
+              />
+              <button
+                type="submit"
+                disabled={!customLanguageInput.trim()}
+                className="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-600 disabled:opacity-40 text-white text-[10px] font-bold cursor-pointer whitespace-nowrap"
+              >
+                Aplicar Idioma
+              </button>
+            </form>
+            {translationError && (
+              <div className="text-[10px] text-amber-300 bg-amber-950/50 border border-amber-600/40 rounded px-2 py-1">
+                {translationError}
+              </div>
+            )}
+          </div>
 
           {/* LGPD & Marco Civil Privacy Controls */}
           {onOpenLegalModal && (

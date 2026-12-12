@@ -120,10 +120,10 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
                   <Bug className="w-3 h-3 text-cyan-400" />
                   <span>COORD DEBUG</span>
                 </span>
-                <span className="tabular-nums font-mono text-xs sm:text-sm md:text-base tracking-widest text-emerald-300 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)]">
+                <span data-no-translate="true" className="tabular-nums font-mono text-xs sm:text-sm md:text-base tracking-widest text-emerald-300 drop-shadow-[0_0_6px_rgba(52,211,153,0.6)]">
                   {hexX} {hexY}
                 </span>
-                <span className="text-[8px] sm:text-[9px] text-amber-300 font-mono font-bold tracking-wider mt-0.5">
+                <span data-no-translate="true" className="text-[8px] sm:text-[9px] text-amber-300 font-mono font-bold tracking-wider mt-0.5">
                   X:{Math.round(debugCoords.x)} Y:{Math.round(debugCoords.y)}
                 </span>
               </>
@@ -140,6 +140,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
                   </span>
                 )}
                 <span
+                  data-no-translate="true"
                   className={`tabular-nums font-mono text-xs sm:text-sm md:text-base tracking-widest ${
                     effectiveFemboy
                       ? 'text-pink-100 drop-shadow-[0_0_6px_rgba(244,114,182,0.6)]'
@@ -177,7 +178,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
                 <span className="text-[8px] text-emerald-400 animate-pulse">NOVO!</span>
               )}
             </div>
-            <span className="tabular-nums font-mono text-xs sm:text-sm text-amber-200 tracking-widest">
+            <span data-no-translate="true" className="tabular-nums font-mono text-xs sm:text-sm text-amber-200 tracking-widest">
               {formattedHighScore}
             </span>
           </div>
@@ -189,8 +190,8 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
             </span>
             <div className="flex items-center gap-1.5">
               <span className="inline-block w-2.5 h-3 bg-amber-400 border border-amber-600 rounded-xs animate-pulse"></span>
-              <span className="text-stone-300 text-[10px] sm:text-xs">x</span>
-              <span className="tabular-nums font-mono text-xs sm:text-sm md:text-base text-amber-300">
+              <span data-no-translate="true" className="text-stone-300 text-[10px] sm:text-xs">x</span>
+              <span data-no-translate="true" className="tabular-nums font-mono text-xs sm:text-sm md:text-base text-amber-300">
                 {formattedCoins}
               </span>
             </div>
@@ -201,7 +202,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
             <span className="text-[9px] sm:text-[11px] text-amber-400 font-bold tracking-wider mb-0.5">
               MUNDO
             </span>
-            <span className="tabular-nums font-mono text-xs sm:text-sm text-white">
+            <span data-no-translate="true" className="tabular-nums font-mono text-xs sm:text-sm text-white">
               {stats.world}
             </span>
           </div>
@@ -212,6 +213,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
               TEMPO
             </span>
             <span
+              data-no-translate="true"
               className={`tabular-nums font-mono text-xs sm:text-sm md:text-base ${
                 stats.time < 100
                   ? 'text-red-500 animate-pulse font-extrabold drop-shadow-[0_0_8px_rgba(239,68,68,0.9)]'
@@ -228,7 +230,7 @@ export const RetroHUD: React.FC<RetroHUDProps> = ({
           <div className="flex items-center gap-1.5 text-amber-300">
             <Trophy className="w-3 h-3 text-amber-400 shrink-0" />
             <span>REC:</span>
-            <span className="font-mono text-amber-200 tracking-wider">{formattedHighScore}</span>
+            <span data-no-translate="true" className="font-mono text-amber-200 tracking-wider">{formattedHighScore}</span>
             {stats.isNewHighScore && !isCheatActive && !isCustomLevel && (
               <span className="text-[8px] text-emerald-400 animate-pulse">NOVO!</span>
             )}

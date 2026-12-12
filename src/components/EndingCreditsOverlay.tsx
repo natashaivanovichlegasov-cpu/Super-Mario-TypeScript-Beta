@@ -22,6 +22,7 @@ import { SoundEngine, type CreditsPlaybackState } from '../game/audio.ts';
 import { getPrincessDisplayTitle, isFamilySafeModeEnabled } from '../game/ageRating.ts';
 import { SpriteAtlas } from '../game/sprites.ts';
 import type { EnemyType, LevelTheme } from '../game/types.ts';
+import { tGame } from '../game/translator.ts';
 import { FastForward, SkipForward, Sparkles } from 'lucide-react';
 
 interface EndingCreditsOverlayProps {
@@ -486,15 +487,16 @@ function drawCelebrationCrowdAndBanner(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = 'bold 20px "Press Start 2P", monospace';
+  const bannerLabel = tGame(CREDITS_BANNER_TEXT);
   ctx.fillStyle = '#450a0a';
-  ctx.fillText(CREDITS_BANNER_TEXT, CANVAS_W / 2 + 2, bannerY + 23);
+  ctx.fillText(bannerLabel, CANVAS_W / 2 + 2, bannerY + 23);
   ctx.fillStyle = '#fef08a';
-  ctx.fillText(CREDITS_BANNER_TEXT, CANVAS_W / 2, bannerY + 21);
+  ctx.fillText(bannerLabel, CANVAS_W / 2, bannerY + 21);
 
   ctx.font = 'bold 7px monospace';
   ctx.fillStyle = '#fde68a';
   ctx.fillText(
-    `Todos os jogadores do Castelo ${CREDITS_CASTLE_NAME} agradecem você!`,
+    `${tGame('Todos os jogadores do Castelo')} ${CREDITS_CASTLE_NAME} ${tGame('agradecem você!')}`,
     CANVAS_W / 2,
     bannerY + 42
   );
@@ -541,19 +543,20 @@ function drawScrollingCreditsPanel(
     if (row.kind === 'header') {
       ctx.font = 'bold 10px "Press Start 2P", monospace';
       ctx.fillStyle = '#fde047';
-      ctx.fillText(row.text, textCenterX, ry);
+      ctx.fillText(tGame(row.text), textCenterX, ry);
     } else if (row.kind === 'title') {
       ctx.font = 'bold 9px monospace';
       ctx.fillStyle = '#fbbf24';
-      ctx.fillText(row.text.toUpperCase(), textCenterX, ry + 1);
+      ctx.fillText(tGame(row.text).toUpperCase(), textCenterX, ry + 1);
     } else if (row.kind === 'entry') {
+      const translatedRow = tGame(row.text);
       ctx.font = '10px monospace';
       ctx.fillStyle = '#f8fafc';
       // Truncate safely only if extremely long for canvas width, else wrap-fit via smaller font
-      if (ctx.measureText(row.text).width > panelW - 22) {
+      if (ctx.measureText(translatedRow).width > panelW - 22) {
         ctx.font = '8.5px monospace';
       }
-      ctx.fillText(row.text, textCenterX, ry + 1);
+      ctx.fillText(translatedRow, textCenterX, ry + 1);
     }
   }
 
@@ -721,7 +724,7 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
             ctx.textBaseline = 'middle';
             ctx.font = 'bold 11px "Press Start 2P", monospace';
             ctx.fillStyle = '#fbbf24';
-            ctx.fillText('ELENCO DE MONSTROS', CANVAS_W / 2, 34);
+            ctx.fillText(tGame('ELENCO DE MONSTROS'), CANVAS_W / 2, 34);
 
             // Stone pedestal
             ctx.fillStyle = '#334155';
@@ -742,11 +745,11 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
             // Nameplate
             ctx.font = 'bold 14px "Press Start 2P", monospace';
             ctx.fillStyle = '#f8fafc';
-            ctx.fillText(monster.name, CANVAS_W / 2, 74);
+            ctx.fillText(tGame(monster.name), CANVAS_W / 2, 74);
 
             ctx.font = '11px monospace';
             ctx.fillStyle = '#cbd5e1';
-            ctx.fillText(monster.subtitle, CANVAS_W / 2, 96);
+            ctx.fillText(tGame(monster.subtitle), CANVAS_W / 2, 96);
 
             ctx.font = 'bold 9px monospace';
             ctx.fillStyle = '#fde68a';
@@ -772,15 +775,16 @@ export const EndingCreditsOverlay: React.FC<EndingCreditsOverlayProps> = ({
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.font = 'bold 30px "Press Start 2P", monospace';
+            const finalWord = tGame(CREDITS_FINAL_WORD);
             ctx.fillStyle = '#0f172a';
-            ctx.fillText(CREDITS_FINAL_WORD, CANVAS_W / 2 + 3, 56);
+            ctx.fillText(finalWord, CANVAS_W / 2 + 3, 56);
             ctx.fillStyle = '#fde047';
-            ctx.fillText(CREDITS_FINAL_WORD, CANVAS_W / 2, 53);
+            ctx.fillText(finalWord, CANVAS_W / 2, 53);
 
             ctx.font = '9px monospace';
             ctx.fillStyle = '#fbcfe8';
             ctx.fillText(
-              `Obrigado por resgatar a ${getPrincessDisplayTitle(safeModeRef.current)}!`,
+              `${tGame('Obrigado por resgatar a')} ${tGame(getPrincessDisplayTitle(safeModeRef.current))}!`,
               CANVAS_W / 2,
               82
             );

@@ -4,6 +4,11 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
+import {
+  createLiveTranslateWebSocketServer,
+  handleLiveTranslateVoicesRoute,
+  handleTranslateBatchRoute,
+} from './server/geminiTranslate.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,7 +23,7 @@ app.use(express.json({ limit: '16kb' }));
 app.use((_req, res, next) => {
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
   next();
 });
 
@@ -53,8 +58,9 @@ interface ClientInfo {
 const rooms = new Map<string, Map<string, ClientInfo>>();
 const roomLastActivity = new Map<string, number>();
 
-// --- WEBSOCKET SERVER ON /ws (noServer so Vite dev WebSocket upgrades on / are not aborted) ---
+// --- WEBSOCKET SERVERS (/ws multiplayer & /ws/live-translate speech translator) ---
 const wss = new WebSocketServer({ noServer: true });
+const liveTranslateWss = createLiveTranslateWebSocketServer();
 
 function touchWsRoomActivity(roomId: string) {
   roomLastActivity.set(roomId, Date.now());
@@ -395,6 +401,9 @@ app.get('/api/legal-notice', (_req, res) => {
   });
 });
 
+app.post('/api/translate-batch', express.json({ limit: '128kb' }), handleTranslateBatchRoute);
+app.get('/api/live-translate/voices', handleLiveTranslateVoicesRoute);
+
 // --- VITE MIDDLEWARE IN DEV / STATIC SERVE IN PROD ---
 async function startServer() {
   const isProd = process.env.NODE_ENV === 'production';
@@ -427,6 +436,10 @@ async function startServer() {
     if (pathname === '/ws') {
       wss.handleUpgrade(request, socket, head, (ws) => {
         wss.emit('connection', ws, request);
+      });
+    } else if (pathname === '/ws/live-translate') {
+      liveTranslateWss.handleUpgrade(request, socket, head, (ws) => {
+        liveTranslateWss.emit('connection', ws, request);
       });
     } else if (!viteDevActive) {
       socket.destroy();

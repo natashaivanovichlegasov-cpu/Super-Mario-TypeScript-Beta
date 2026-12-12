@@ -16,6 +16,8 @@ import { UpdatesModal, UpdatesModalFilter } from './UpdatesModal.tsx';
 import { SMT_CURRENT_UPDATE_ID } from '../game/updateIds.ts';
 import { LegalComplianceModal, LegalModalTab } from './LegalComplianceModal.tsx';
 import { AchievementsModal } from './AchievementsModal.tsx';
+import { LiveTranslatorModal } from './LiveTranslatorModal.tsx';
+import { useUiTranslation } from './UniversalTranslator.tsx';
 import { SmwOverworldMap } from './SmwOverworldMap.tsx';
 import { WazzimaCommercialOverlay } from './WazzimaCommercialOverlay.tsx';
 import { EndingCreditsOverlay } from './EndingCreditsOverlay.tsx';
@@ -147,6 +149,7 @@ import {
   Upload,
   AlertTriangle,
   Scale,
+  Languages,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
@@ -2760,6 +2763,8 @@ export const GameCanvas: React.FC = () => {
     () => getLegalPrivacyPreferences().consentStatus
   );
   const [isAchievementsOpen, setIsAchievementsOpen] = useState(false);
+  const [isLiveTranslatorOpen, setIsLiveTranslatorOpen] = useState(false);
+  const { languageCode, languageMeta, supportedLanguages, setLanguageCode, isTranslating } = useUiTranslation();
   const [achievements, setAchievements] = useState<AchievementProgressView[]>(() =>
     new AchievementManager().getViews()
   );
@@ -3352,7 +3357,8 @@ export const GameCanvas: React.FC = () => {
         !isCommunityOpen &&
         !isUpdatesOpen &&
         !isLegalModalOpen &&
-        !isAchievementsOpen;
+        !isAchievementsOpen &&
+        !isLiveTranslatorOpen;
       if (!canControlGameplay) {
         engine.controls.left = false;
         engine.controls.right = false;
@@ -3394,6 +3400,7 @@ export const GameCanvas: React.FC = () => {
       isUpdatesOpen,
       isLegalModalOpen,
       isAchievementsOpen,
+      isLiveTranslatorOpen,
     ]
   );
 
@@ -3731,7 +3738,7 @@ export const GameCanvas: React.FC = () => {
   useEffect(() => {
     if (!smartTvMode || isCommercialOpen) return;
     const timer = window.setTimeout(() => {
-      if (isSettingsOpen || isLeaderboardOpen || isCheatMenuOpen || isMultiplayerOpen || isUpdatesOpen || isLegalModalOpen || isAchievementsOpen || isLevelEditorOpen || isCommunityOpen) {
+      if (isSettingsOpen || isLeaderboardOpen || isCheatMenuOpen || isMultiplayerOpen || isUpdatesOpen || isLegalModalOpen || isAchievementsOpen || isLiveTranslatorOpen || isLevelEditorOpen || isCommunityOpen) {
         const dialog = document.querySelector<HTMLElement>('.fixed.inset-0.z-50');
         const firstBtn = dialog?.querySelector<HTMLElement>('button:not(:disabled)');
         firstBtn?.focus();
@@ -3774,6 +3781,7 @@ export const GameCanvas: React.FC = () => {
     isUpdatesOpen,
     isLegalModalOpen,
     isAchievementsOpen,
+    isLiveTranslatorOpen,
     isLevelEditorOpen,
     isCommunityOpen,
   ]);
@@ -3867,6 +3875,7 @@ export const GameCanvas: React.FC = () => {
           if (isCheatMenuOpen) setIsCheatMenuOpen(false);
           else if (isLegalModalOpen) setIsLegalModalOpen(false);
           else if (isAchievementsOpen) setIsAchievementsOpen(false);
+          else if (isLiveTranslatorOpen) setIsLiveTranslatorOpen(false);
           else if (isUpdatesOpen) setIsUpdatesOpen(false);
           else if (isLeaderboardOpen) setIsLeaderboardOpen(false);
           else if (isSettingsOpen) setIsSettingsOpen(false);
@@ -3886,6 +3895,7 @@ export const GameCanvas: React.FC = () => {
         isUpdatesOpen ||
         isLegalModalOpen ||
         isAchievementsOpen ||
+        isLiveTranslatorOpen ||
         isCheatMenuOpen ||
         isEasyModeSuggestionOpen;
 
@@ -3905,6 +3915,7 @@ export const GameCanvas: React.FC = () => {
           else if (isCheatMenuOpen) setIsCheatMenuOpen(false);
           else if (isLegalModalOpen) setIsLegalModalOpen(false);
           else if (isAchievementsOpen) setIsAchievementsOpen(false);
+          else if (isLiveTranslatorOpen) setIsLiveTranslatorOpen(false);
           else if (isUpdatesOpen) setIsUpdatesOpen(false);
           else if (isLeaderboardOpen) setIsLeaderboardOpen(false);
           else if (isSettingsOpen) setIsSettingsOpen(false);
@@ -4224,6 +4235,7 @@ export const GameCanvas: React.FC = () => {
         isUpdatesOpen ||
         isLegalModalOpen ||
         isAchievementsOpen ||
+        isLiveTranslatorOpen ||
         isCheatMenuOpen ||
         isEasyModeSuggestionOpen;
       if (anyModalOpen) return;
@@ -4443,6 +4455,7 @@ export const GameCanvas: React.FC = () => {
     isUpdatesOpen,
     isLegalModalOpen,
     isAchievementsOpen,
+    isLiveTranslatorOpen,
     isEasyModeSuggestionOpen,
     isSmwMapOpen,
     smartTvMode,
@@ -4474,6 +4487,7 @@ export const GameCanvas: React.FC = () => {
       isUpdatesOpen ||
       isLegalModalOpen ||
       isAchievementsOpen ||
+      isLiveTranslatorOpen ||
       isEasyModeSuggestionOpen;
 
     if (
@@ -4564,6 +4578,7 @@ export const GameCanvas: React.FC = () => {
     isUpdatesOpen,
     isLegalModalOpen,
     isAchievementsOpen,
+    isLiveTranslatorOpen,
     isEasyModeSuggestionOpen,
     handleSelectAction,
   ]);
@@ -6204,6 +6219,31 @@ export const GameCanvas: React.FC = () => {
                   <OfflineIndicator />
                   <PWAInstallButton compact />
 
+                  <label
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-700 bg-stone-900/90 text-[10px] sm:text-xs font-mono text-stone-200"
+                    title="Idioma do jogo"
+                  >
+                    <Globe className={`w-3.5 h-3.5 text-sky-400 shrink-0 ${isTranslating ? 'animate-spin' : ''}`} />
+                    <select
+                      value={languageCode}
+                      onChange={(e) => setLanguageCode(e.target.value)}
+                      aria-label="Selecionar idioma do jogo"
+                      data-no-translate="true"
+                      className="bg-transparent text-stone-100 focus:outline-none cursor-pointer max-w-[104px]"
+                    >
+                      {!supportedLanguages.some((l) => l.code === languageCode) && (
+                        <option value={languageCode} className="bg-stone-900 text-stone-100">
+                          {languageMeta.nativeName}
+                        </option>
+                      )}
+                      {supportedLanguages.map((lang) => (
+                        <option key={lang.code} value={lang.code} className="bg-stone-900 text-stone-100">
+                          {lang.code === 'pt-BR' ? 'PT-BR' : lang.nativeName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
                   <button
                     type="button"
                     onClick={toggleSmartTvMode}
@@ -7300,6 +7340,43 @@ export const GameCanvas: React.FC = () => {
             <span className="hidden sm:inline text-[11px]">Menu</span>
           </button>
 
+          {/* Idioma Universal */}
+          <label
+            className="p-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+            title="Idioma universal da interface"
+          >
+            <Globe className={`w-4 h-4 text-sky-400 shrink-0 ${isTranslating ? 'animate-spin' : ''}`} />
+            <select
+              value={languageCode}
+              onChange={(e) => setLanguageCode(e.target.value)}
+              aria-label="Idioma da interface"
+              data-no-translate="true"
+              className="bg-transparent text-[11px] text-stone-200 focus:outline-none cursor-pointer max-w-[96px]"
+            >
+              {!supportedLanguages.some((l) => l.code === languageCode) && (
+                <option value={languageCode} className="bg-stone-900 text-stone-100">
+                  {languageMeta.nativeName}
+                </option>
+              )}
+              {supportedLanguages.map((lang) => (
+                <option key={lang.code} value={lang.code} className="bg-stone-900 text-stone-100">
+                  {lang.code === 'pt-BR' ? 'PT-BR' : lang.nativeName}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Tradutor de Voz ao Vivo */}
+          <button
+            type="button"
+            onClick={() => setIsLiveTranslatorOpen(true)}
+            title="Tradutor de voz ao vivo"
+            className="p-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-sky-600/45 text-sky-300 hover:text-white transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Languages className="w-4 h-4 text-sky-400" />
+            <span className="hidden md:inline text-[11px]">Voz</span>
+          </button>
+
           {/* Smart TV Mode Quick Button */}
           <button
             type="button"
@@ -7352,6 +7429,14 @@ export const GameCanvas: React.FC = () => {
             </button>
           </div>
           <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsLiveTranslatorOpen(true)}
+              title="Tradutor de voz ao vivo"
+              className="p-1.5 rounded-lg bg-stone-900 border border-sky-600/45 text-sky-300"
+            >
+              <Languages className="w-3.5 h-3.5" />
+            </button>
             <button
               type="button"
               onClick={() => openUpdatesModal('fixes')}
@@ -7504,6 +7589,7 @@ export const GameCanvas: React.FC = () => {
         replaceFemboyWithPeach={ageSettings.replaceFemboyWithPeach}
         onSelectAgeChoice={handleSelectAgeChoice}
         onToggleReplaceFemboyWithPeach={handleToggleReplaceFemboyWithPeach}
+        onOpenLiveTranslator={() => setIsLiveTranslatorOpen(true)}
       />
 
       {/* Leaderboard / Placar Modal */}
@@ -7733,6 +7819,12 @@ export const GameCanvas: React.FC = () => {
             setAchievementsSummary(engineRef.current.getAchievementSummary());
           }
         }}
+      />
+
+      {/* Live Speech-to-Speech Voice Translator Modal */}
+      <LiveTranslatorModal
+        isOpen={isLiveTranslatorOpen}
+        onClose={() => setIsLiveTranslatorOpen(false)}
       />
 
       {/* Achievement Unlock Toast Notification */}

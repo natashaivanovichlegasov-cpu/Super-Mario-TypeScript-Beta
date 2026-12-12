@@ -43,6 +43,7 @@ import { SoundEngine, type CreditsPlaybackState } from './audio.ts';
 import { CustomMidiBgm } from './midiBgm.ts';
 import { ParticleSystem, type EnemyDefeatKind } from './particles.ts';
 import { EnemySpawnManager } from './enemySpawnManager.ts';
+import { tGame } from './translator.ts';
 import { CameraSystem } from './camera.ts';
 import {
   createWorld1_1,
@@ -11368,11 +11369,11 @@ export class GameEngine {
       ctx.textAlign = 'center';
 
       // WORLD 1-1
-      ctx.fillText(`WORLD ${this.stats.world}`, GameEngine.NES_WIDTH / 2, 90);
+      ctx.fillText(`${tGame('WORLD')} ${this.stats.world}`, GameEngine.NES_WIDTH / 2, 90);
       if (this.level.biomeLabel) {
         ctx.fillStyle = '#fce078';
         ctx.font = '6px "Press Start 2P", monospace';
-        ctx.fillText(this.level.biomeLabel, GameEngine.NES_WIDTH / 2, 106);
+        ctx.fillText(tGame(this.level.biomeLabel), GameEngine.NES_WIDTH / 2, 106);
         ctx.font = '8px "Press Start 2P", monospace';
         ctx.fillStyle = '#ffffff';
       }
@@ -11398,7 +11399,7 @@ export class GameEngine {
         ctx.fillStyle = '#f8a838';
         ctx.font = '5px "Press Start 2P", monospace';
         ctx.fillText(
-          `CONDICAO: ${this.activeEntryConditionNotices.slice(0, 2).join(' + ')}`,
+          `${tGame('CONDICAO')}: ${this.activeEntryConditionNotices.slice(0, 2).map(n => tGame(n)).join(' + ')}`,
           GameEngine.NES_WIDTH / 2,
           174
         );
@@ -11665,7 +11666,7 @@ export class GameEngine {
       const hexX = Math.max(0, Math.round(this.marioX)).toString(16).toUpperCase().padStart(4, '0');
       const hexY = Math.max(0, Math.round(this.marioY)).toString(16).toUpperCase().padStart(4, '0');
       ctx.font = '5px "Press Start 2P", monospace';
-      drawShadowText('COORD DEBUG', 16, 12, '#58f8f8');
+      drawShadowText(tGame('COORD DEBUG'), 16, 12, '#58f8f8');
       ctx.font = '7px "Press Start 2P", monospace';
       drawShadowText(`${hexX}${hexY}`, 16, 21, '#58f898');
       ctx.font = '5px "Press Start 2P", monospace';
@@ -11685,7 +11686,7 @@ export class GameEngine {
 
       if (isFemboy) {
         ctx.font = '5px "Press Start 2P", monospace';
-        drawShadowText('LOVE POINTS', 16, 29, '#ff4d94');
+        drawShadowText(tGame('LOVE POINTS'), 16, 29, '#ff4d94');
         ctx.font = '8px "Press Start 2P", monospace';
       }
     }
@@ -11699,10 +11700,11 @@ export class GameEngine {
     if (this.isCheatActive) {
       const cheatY = this.isDebugMode || isFemboy ? 37 : 29;
       ctx.font = '6px "Press Start 2P", monospace';
+      const badgeLabel = tGame(this.isDebugMode ? 'DEBUG USE' : 'CHEAT USE');
       ctx.fillStyle = '#000000';
-      ctx.fillText(this.isDebugMode ? 'DEBUG USE' : 'CHEAT USE', 17, cheatY + 1);
+      ctx.fillText(badgeLabel, 17, cheatY + 1);
       ctx.fillStyle = this.isDebugMode ? '#58f8f8' : '#ff3333';
-      ctx.fillText(this.isDebugMode ? 'DEBUG USE' : 'CHEAT USE', 16, cheatY);
+      ctx.fillText(badgeLabel, 16, cheatY);
       ctx.font = '8px "Press Start 2P", monospace';
     }
 
@@ -11729,13 +11731,13 @@ export class GameEngine {
     drawShadowText(livesLabel, 144, 19, livesColor);
 
     // 4. WORLD COLUMN (X: 176)
-    drawShadowText('WORLD', 176, 12, '#ffffff');
+    drawShadowText(tGame('WORLD'), 176, 12, '#ffffff');
     drawShadowText(this.stats.world, 180, 21, '#ffffff');
 
     // 5. TIME REMAINING (X: 218)
     const isLowTime = !this.level.noTimeLimit && this.stats.time < 100;
     const timeColor = isLowTime && Math.floor(Date.now() / 250) % 2 === 0 ? '#ff3333' : '#ffffff';
-    drawShadowText('TIME', 218, 12, '#ffffff');
+    drawShadowText(tGame('TIME'), 218, 12, '#ffffff');
     drawShadowText(
       this.level.noTimeLimit ? '---' : String(this.stats.time).padStart(3, '0'),
       222,
@@ -13360,21 +13362,22 @@ export class GameEngine {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.font = '7px "Press Start 2P", monospace';
+    const bonusBanner = tGame('BONUS STAGE · VIDAS & POWER-UPS');
     ctx.fillStyle = '#000000';
-    ctx.fillText('BONUS STAGE · VIDAS & POWER-UPS', GameEngine.NES_WIDTH / 2 + 1, 45);
+    ctx.fillText(bonusBanner, GameEngine.NES_WIDTH / 2 + 1, 45);
     ctx.fillStyle = '#fce078';
-    ctx.fillText('BONUS STAGE · VIDAS & POWER-UPS', GameEngine.NES_WIDTH / 2, 44);
+    ctx.fillText(bonusBanner, GameEngine.NES_WIDTH / 2, 44);
     const rem = this.bonusStageBlocks.filter(b => !b.resolved).length;
     ctx.font = '5px "Press Start 2P", monospace';
     ctx.fillStyle = '#58f898';
     if (this.bonusStageFinishDelay > 0) {
       const doneMsg =
         this.bonusStageLivesWon > 0
-          ? `BONUS CONCLUIDO! +${this.bonusStageLivesWon} VIDAS`
-          : 'BONUS CONCLUIDO!';
+          ? `${tGame('BONUS CONCLUIDO!')} +${this.bonusStageLivesWon} ${tGame('VIDAS')}`
+          : tGame('BONUS CONCLUIDO!');
       ctx.fillText(doneMsg, GameEngine.NES_WIDTH / 2, 55);
     } else {
-      ctx.fillText(`RESTAM: ${rem}/9   VIDAS GANHAS: +${this.bonusStageLivesWon}`, GameEngine.NES_WIDTH / 2, 55);
+      ctx.fillText(`${tGame('RESTAM')}: ${rem}/9   ${tGame('VIDAS GANHAS')}: +${this.bonusStageLivesWon}`, GameEngine.NES_WIDTH / 2, 55);
     }
     ctx.restore();
 
@@ -14370,9 +14373,9 @@ export class GameEngine {
     const heroName = this.playerCharacter === 'wazzima' ? 'WAZZIMAGIYGG' : 'MARIO';
     const isWikiCastle = this.level.smwNodeId === 'wiki-5-castelo';
     const bossUpper = this.getBossDisplayName().toUpperCase();
-    const line1 = `OBRIGADO, ${heroName}!`;
-    const line2 = isWikiCastle ? 'CASTELO DE JOHANNNNES89' : 'MAS A NOSSA PRINCESA';
-    const line3 = isWikiCastle ? `LIVRE DE ${bossUpper}!` : 'ESTÁ EM OUTRO CASTELO!';
+    const line1 = `${tGame('OBRIGADO')}, ${heroName}!`;
+    const line2 = isWikiCastle ? tGame('CASTELO DE JOHANNNNES89') : tGame('MAS A NOSSA PRINCESA');
+    const line3 = isWikiCastle ? `${tGame('LIVRE DE')} ${bossUpper}!` : tGame('ESTÁ EM OUTRO CASTELO!');
     const fullChars = line1.length + line2.length + line3.length;
     const revealedChars = Math.min(fullChars, Math.floor(this.castleToodleDialogueTimer * 1.6));
 
@@ -14458,7 +14461,7 @@ export class GameEngine {
     ctx.stroke();
 
     // Speaker badge: PRINCESA FEMBOY / PRINCESA PEACH
-    const speakerLabel = getPrincessSpeakerLabel(this.isFamilySafeMode);
+    const speakerLabel = tGame(getPrincessSpeakerLabel(this.isFamilySafeMode));
     ctx.fillStyle = '#d82878';
     ctx.fillRect(boxX + 10, boxY - 6, speakerLabel.length * 7 + 12, 11);
     ctx.strokeStyle = '#ffffff';
@@ -14470,9 +14473,9 @@ export class GameEngine {
     ctx.fillText(speakerLabel, boxX + 15, boxY + 2);
 
     const heroName = this.playerCharacter === 'wazzima' ? 'WAZZIMAGIYGG' : 'MARIO';
-    const line1 = `OBRIGADO, ${heroName}!`;
-    const line2 = 'VOCÊ VENCEU OS 7 MUNDOS!';
-    const line3 = 'BEM-VINDO AO CASTELO FINAL!';
+    const line1 = `${tGame('OBRIGADO')}, ${heroName}!`;
+    const line2 = tGame('VOCÊ VENCEU OS 7 MUNDOS!');
+    const line3 = tGame('BEM-VINDO AO CASTELO FINAL!');
     const fullChars = line1.length + line2.length + line3.length;
     const revealedChars = Math.min(fullChars, Math.floor(this.castlePrincessDialogueTimer * 1.5));
 
@@ -14600,9 +14603,9 @@ export class GameEngine {
     ctx.font = '6px "Press Start 2P", monospace';
     ctx.fillStyle = '#fff8c8';
     ctx.textAlign = 'left';
-    ctx.fillText('CAIXA MENSAGEM', boxX + 15, boxY + 2);
+    ctx.fillText(tGame('CAIXA MENSAGEM'), boxX + 15, boxY + 2);
 
-    const lines = this.wrapMessageBoxLines(this.activeMessageBoxText, 33, 6);
+    const lines = this.wrapMessageBoxLines(tGame(this.activeMessageBoxText), 33, 6);
     const totalChars = lines.reduce((acc, l) => acc + l.length, 0);
     const revealedChars = Math.min(totalChars, Math.max(12, Math.floor(this.activeMessageBoxTimer * 2.5)));
 
@@ -14627,7 +14630,7 @@ export class GameEngine {
       ctx.font = '5px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fce078';
-      ctx.fillText('[PULO / ENTER] CONTINUAR', GameEngine.NES_WIDTH / 2, boxY + boxH - 8);
+      ctx.fillText(tGame('[PULO / ENTER] CONTINUAR'), GameEngine.NES_WIDTH / 2, boxY + boxH - 8);
     }
 
     ctx.restore();
@@ -15035,15 +15038,16 @@ export class GameEngine {
     ctx.strokeRect(cx - 1.5, cy - 1.5, 19, 19);
 
     // Compact floating label above cursor
+    const debugLabel = tGame(spec.label);
     ctx.font = '5px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
-    const labelW = ctx.measureText(spec.label).width + 6;
+    const labelW = ctx.measureText(debugLabel).width + 6;
     const labelX = Math.max(4, Math.min(GameEngine.NES_WIDTH - labelW - 4, cx + 8 - labelW / 2));
     const labelY = Math.max(42, drawY - 11);
     ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
     ctx.fillRect(labelX, labelY, labelW, 8);
     ctx.fillStyle = '#58f8f8';
-    ctx.fillText(spec.label, labelX + labelW / 2, labelY + 6);
+    ctx.fillText(debugLabel, labelX + labelW / 2, labelY + 6);
     ctx.restore();
   }
 
@@ -15118,7 +15122,7 @@ export class GameEngine {
 
     if (Math.floor(t / 14) % 2 === 0) {
       ctx.fillStyle = '#58f898';
-      ctx.fillText('PRESSIONE BOTÃO DO DESENVOLVEDOR', GameEngine.NES_WIDTH / 2, boxY + 76);
+      ctx.fillText(tGame('PRESSIONE BOTÃO DO DESENVOLVEDOR'), GameEngine.NES_WIDTH / 2, boxY + 76);
     }
     ctx.restore();
   }
