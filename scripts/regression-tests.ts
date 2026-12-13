@@ -286,6 +286,8 @@ import {
   getWorldCastleNode,
   SMW_WORLD_ENTRY_DURATION_MS,
   computeSmwWorldEntryFrame,
+  SMW_CASTLE_DESTROY_DURATION_MS,
+  computeSmwCastleDestructionFrame,
   createFreshSmwProgress,
   getLatestSmwSaveSlot,
   resolveSmwGameOverResetProgress,
@@ -11638,7 +11640,7 @@ async function main() {
 
   await test('SMT.B.C.FA.0846: Definição de novos IDs de updates "Super Mario TypeScript"', () => {
     // 1. Geração conforme especificação: SMT + (Dia em hex) + (Mês em hex) + Frase + Horário (HHMM)
-    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.B.C.FA.0846');
+    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.C.C.2204.7EA');
     assert.equal(
       formatSmtUpdateId({ day: 11, month: 12, phrase: 'FA', hours: 8, minutes: 46 }),
       'SMT.B.C.FA.0846'
@@ -11676,7 +11678,7 @@ async function main() {
     assert.equal(new Set(uids).size, uids.length, 'Todas as UIDs em GAME_UPDATES devem permanecer únicas');
     const smtEntry = GAME_UPDATES.find(u => u.uid === 'SMT.B.C.FA.0846');
     assert.ok(smtEntry, 'GAME_UPDATES deve registrar SMT.B.C.FA.0846');
-    assert.equal(GAME_UPDATES[0]?.uid, 'SMT.B.C.FA.0846', 'SMT.B.C.FA.0846 deve ser a atualização mais recente');
+    assert.equal(GAME_UPDATES[0]?.uid, 'SMT.C.C.2204.7EA', 'SMT.C.C.2204.7EA deve ser a atualização mais recente');
     assert.equal(smtEntry?.title, 'Definição de novos ID de updates "Super Mario TypeScript"');
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.08.MIDI.ED'), 'Log anterior de 10/12/2026 do Editor MIDI deve constar no histórico');
 
@@ -12076,6 +12078,190 @@ async function main() {
     assert.ok(engineSrc.includes("tGame('CAIXA MENSAGEM')"));
     assert.ok(creditsSrc.includes("tGame('ELENCO DE MONSTROS')"));
     assert.ok(editorSrc.includes("tGame('MODO ESCURO (LANTERNA)')"));
+  });
+
+  await test('Central de Updates (12/12/2026): Castelo destruído/bloqueado, Gráficos HD/ULTRAHD, Tela Cheia do Cenário e Editor MIDI Pro (SMT.C.C.*)', () => {
+    // 1. Registro e parsing dos 6 IDs da Central de Updates (HHMM e HHMMSS)
+    const reportIds: Array<[string, string, string]> = [
+      ['SMT.C.C.2204.7EA', 'Deixar editor MIDI mais poderoso', '12/12/2026, 22:09'],
+      ['SMT.C.C.2120.7EA', 'Implementação de tela cheia, para apenas o cenário do jogo', '12/12/2026, 21:25'],
+      ['SMT.C.C.2117.7EA', 'Implementação de aprimoramento dos gráficos para HD e ULTRAHD', '12/12/2026, 21:22'],
+      ['SMT.C.C.210852.7EA', 'Impedir que o personagem entre no castelo depois de ter passado', '12/12/2026, 21:14'],
+      ['SMT.C.C.2108.7EA', 'Implementação de animação do personagem destruindo o castelo depois de passar por ele', '12/12/2026, 21:13'],
+      ['SMT.C.C.2107.7EA', 'Implementação de animação de entrada no jogo no modo World', '12/12/2026, 21:12'],
+    ];
+
+    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.C.C.2204.7EA');
+    assert.equal(
+      formatSmtUpdateId({ day: 12, month: 12, hours: 22, minutes: 4, phrase: '7EA', style: 'central' }),
+      'SMT.C.C.2204.7EA'
+    );
+    assert.equal(
+      formatSmtUpdateId({ day: 12, month: 12, hours: 21, minutes: 8, seconds: 52, phrase: '7EA', style: 'central' }),
+      'SMT.C.C.210852.7EA'
+    );
+
+    const parsedSec = parseSmtUpdateId('SMT.C.C.210852.7EA');
+    assert.ok(parsedSec);
+    assert.equal(parsedSec?.format, 'central');
+    assert.equal(parsedSec?.day, 12);
+    assert.equal(parsedSec?.month, 12);
+    assert.equal(parsedSec?.formattedTime, '21:08:52');
+    assert.equal(parsedSec?.phrase, '7EA');
+
+    for (const [uid, title, registeredAt] of reportIds) {
+      assert.equal(isValidSmtUpdateId(uid), true, `${uid} deve ser válido`);
+      const entry = GAME_UPDATES.find(u => u.uid === uid);
+      assert.ok(entry, `GAME_UPDATES deve conter ${uid}`);
+      assert.equal(entry?.title, title);
+      assert.equal(entry?.category, 'Sistema');
+      assert.equal(entry?.statusLabel, 'Publicado');
+      assert.equal(entry?.registeredAt, registeredAt);
+    }
+
+    // 2. SMT.C.C.210852.7EA: Impedir que o personagem entre no castelo depois de passar
+    const beatenCastleProgress: SmwBetaProgress = {
+      ...createFreshSmwProgress(),
+      clearedNodeIds: ['wiki-1-overworld', 'wiki-2-caverna', 'wiki-3-agua', 'wiki-4-mansao', 'wiki-5-castelo'],
+      selectedNodeId: 'wiki-5-castelo',
+      storySeen: true,
+    };
+    assert.equal(
+      isSmwNodeCompletedAndLocked('wiki-5-castelo', beatenCastleProgress, SMW_WIKIWORLD_NODES),
+      true,
+      'Castelo concluído deve ficar bloqueado contra reentrada'
+    );
+    assert.equal(
+      canEnterSmwNode('wiki-5-castelo', beatenCastleProgress, SMW_WIKIWORLD_NODES),
+      false,
+      'canEnterSmwNode deve impedir entrada no castelo após ser derrotado'
+    );
+    assert.equal(
+      canEnterSmwNode('wiki-1-overworld', beatenCastleProgress, SMW_WIKIWORLD_NODES),
+      true,
+      'Fases comuns já concluídas continuam rejogáveis'
+    );
+    assert.equal(
+      isSmwNodeUnlocked('island2-1-entrada', beatenCastleProgress, [...SMW_WIKIWORLD_NODES, ...SMW_ISLAND2_NODES]),
+      true,
+      'Passar do castelo continua desbloqueando as fases posteriores'
+    );
+
+    // 3. SMT.C.C.2108.7EA: Animação do personagem destruindo o castelo no Modo World
+    assert.equal(SMW_CASTLE_DESTROY_DURATION_MS, 2400);
+    const dApproach = computeSmwCastleDestructionFrame(150);
+    assert.equal(dApproach.phase, 'approach');
+    assert.equal(dApproach.castleCollapseProgress, 0);
+    assert.equal(dApproach.castleScaleY, 1);
+
+    const dDetonate = computeSmwCastleDestructionFrame(Math.round(SMW_CASTLE_DESTROY_DURATION_MS * 0.3));
+    assert.equal(dDetonate.phase, 'detonate');
+    assert.ok(dDetonate.flashOpacity > 0.2);
+    assert.ok(Math.abs(dDetonate.shakeX) + Math.abs(dDetonate.shakeY) > 0);
+    assert.ok(dDetonate.debrisChunks.length >= 6);
+
+    const dCrumble = computeSmwCastleDestructionFrame(Math.round(SMW_CASTLE_DESTROY_DURATION_MS * 0.58));
+    assert.equal(dCrumble.phase, 'crumble');
+    assert.ok(dCrumble.castleScaleY < 1);
+    assert.ok(dCrumble.smokePuffs.length >= 3);
+
+    const dDone = computeSmwCastleDestructionFrame(SMW_CASTLE_DESTROY_DURATION_MS);
+    assert.equal(dDone.isComplete, true);
+    assert.equal(dDone.phase, 'complete');
+    assert.equal(dDone.castleCollapseProgress, 1);
+
+    const dReduced = computeSmwCastleDestructionFrame(0, { reducedMotion: true });
+    assert.equal(dReduced.isComplete, true);
+    assert.equal(dReduced.castleCollapseProgress, 1);
+
+    assert.equal(typeof SoundEngine.get().playSmwCastleDestroy, 'function');
+    SoundEngine.get().playSmwCastleDestroy();
+
+    const mapSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SmwOverworldMap.tsx'), 'utf8');
+    assert.ok(mapSrc.includes('computeSmwCastleDestructionFrame'));
+    assert.ok(mapSrc.includes('playSmwCastleDestroy'));
+    assert.ok(mapSrc.includes('CASTELO DESTRUÍDO'));
+
+    // 4. SMT.C.C.2117.7EA: Gráficos HD e ULTRA HD
+    assert.equal(GameEngine.getGraphicsQualityScale('classic'), 1);
+    assert.equal(GameEngine.getGraphicsQualityScale('hd'), 4);
+    assert.equal(GameEngine.getGraphicsQualityScale('ultrahd'), 8);
+
+    const hdEngine = createFreshEngine();
+    for (const q of ['classic', 'hd', 'ultrahd'] as const) {
+      hdEngine.setGraphicsQuality(q);
+      assert.equal(hdEngine.graphicsQuality, q);
+      const scale = GameEngine.getGraphicsQualityScale(q);
+      const mockCanvas = {
+        width: GameEngine.NES_WIDTH * scale,
+        height: GameEngine.NES_HEIGHT * scale,
+      };
+      const mockCtx = {
+        canvas: mockCanvas,
+        imageSmoothingEnabled: true,
+        fillStyle: '#000',
+        strokeStyle: '#000',
+        font: '8px monospace',
+        textAlign: 'left',
+        lineWidth: 1,
+        globalAlpha: 1,
+        globalCompositeOperation: 'source-over',
+        save() {},
+        restore() {},
+        setTransform() {},
+        translate() {},
+        scale() {},
+        rotate() {},
+        fillRect() {},
+        clearRect() {},
+        strokeRect() {},
+        fillText() {},
+        measureText: (txt: string) => ({ width: txt.length * 6 }),
+        drawImage() {},
+        beginPath() {},
+        rect() {},
+        arc() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fill() {},
+        stroke() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+        createRadialGradient: () => ({ addColorStop() {} }),
+      } as unknown as CanvasRenderingContext2D;
+      hdEngine.render(mockCtx);
+    }
+
+    const canvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    assert.ok(canvasSrc.includes('graphicsBackingScale'));
+    assert.ok(canvasSrc.includes('handleSelectGraphicsQuality'));
+    assert.ok(settingsSrc.includes('ULTRA HD (2048×1920'));
+
+    // 5. SMT.C.C.2120.7EA: Tela cheia exclusiva do cenário do jogo
+    assert.ok(canvasSrc.includes('stageContainerRef'));
+    assert.ok(canvasSrc.includes('{!isFullscreen && (\n        <RetroHUD'));
+    assert.ok(canvasSrc.includes('Sair Tela Cheia'));
+    assert.ok(settingsSrc.includes('Tela Cheia (Apenas Cenário do Jogo)'));
+
+    // 6. SMT.C.C.2204.7EA: Editor MIDI mais poderoso
+    const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
+    for (const token of [
+      'handleUndo',
+      'handleRedo',
+      'CHORD_INTERVALS',
+      'SCALE_PITCH_CLASSES',
+      'getNoteMixerChannel',
+      'handleDuplicateActiveMeasure',
+      'handleCopyActiveMeasure',
+      'handlePasteActiveMeasure',
+      'handleStampDrumGroove',
+      'handleHumanizeVelocities',
+      'metronomeEnabled',
+      'setCellW',
+    ]) {
+      assert.ok(composerSrc.includes(token), `MidiComposerModal deve implementar ${token}`);
+    }
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

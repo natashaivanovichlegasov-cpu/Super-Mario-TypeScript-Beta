@@ -1100,6 +1100,73 @@ export class SoundEngine {
     bass.stop(now + 0.42);
   }
 
+  public playSmwCastleDestroy() {
+    this.resume();
+    if (!this.ctx || !this.sfxGain) return;
+    const now = this.ctx.currentTime;
+
+    // 1. Hero stomp thud onto the castle roof (0s)
+    const stomp = this.ctx.createOscillator();
+    const stompGain = this.ctx.createGain();
+    stomp.type = 'triangle';
+    stomp.frequency.setValueAtTime(220, now);
+    stomp.frequency.exponentialRampToValueAtTime(55, now + 0.16);
+    stompGain.gain.setValueAtTime(0.28, now);
+    stompGain.gain.exponentialRampToValueAtTime(0.008, now + 0.17);
+    stomp.connect(stompGain);
+    stompGain.connect(this.sfxGain);
+    stomp.start(now);
+    stomp.stop(now + 0.17);
+
+    // 2. Demolition explosion & crumbling brick rumble (0.38s - 1.55s)
+    const burstStart = now + 0.36;
+    const durSec = 1.2;
+    const sampleCount = Math.floor(this.ctx.sampleRate * durSec);
+    const noiseBuf = this.ctx.createBuffer(1, sampleCount, this.ctx.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      const env = Math.pow(1 - i / sampleCount, 0.75);
+      const pulse = 0.65 + 0.35 * Math.sin(i / 280);
+      ch[i] = (Math.random() * 2 - 1) * env * pulse;
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = noiseBuf;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1150, burstStart);
+    lp.frequency.exponentialRampToValueAtTime(140, burstStart + durSec);
+    const noiseGain = this.ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.32, burstStart);
+    noiseGain.gain.exponentialRampToValueAtTime(0.01, burstStart + durSec);
+    noise.connect(lp);
+    lp.connect(noiseGain);
+    noiseGain.connect(this.sfxGain);
+    noise.start(burstStart);
+    noise.stop(burstStart + durSec);
+
+    // 3. Celebratory victory arpeggio once the castle crumbles (1.65s)
+    const chimeNotes: Note[] = [
+      [N.G4, 0.08],
+      [N.B4, 0.08],
+      [N.D5, 0.08],
+      [N.G5, 0.26],
+    ];
+    let ct = now + 1.62;
+    chimeNotes.forEach(([freq, d], idx) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = idx === chimeNotes.length - 1 ? 'triangle' : 'square';
+      osc.frequency.setValueAtTime(freq, ct);
+      gain.gain.setValueAtTime(idx === chimeNotes.length - 1 ? 0.24 : 0.16, ct);
+      gain.gain.exponentialRampToValueAtTime(0.008, ct + d);
+      osc.connect(gain);
+      gain.connect(this.sfxGain!);
+      osc.start(ct);
+      osc.stop(ct + d);
+      ct += 0.075;
+    });
+  }
+
   public playCountTick() {
     this.resume();
     if (!this.ctx || !this.sfxGain) return;

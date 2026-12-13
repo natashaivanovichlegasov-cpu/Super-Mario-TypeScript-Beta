@@ -40,10 +40,12 @@ import {
 import {
   JOHANNNNES_CASTLE_1_BOSS_NAME,
   SMW_BETA_VERSION,
+  SMW_CASTLE_DESTROY_DURATION_MS,
   SMW_INTRO_STORY,
   SMW_ISLAND2_UNAVAILABLE_MSG,
   SMW_WORLD_ENTRY_DURATION_MS,
   SmwBetaProgress,
+  SmwCastleDestructionFrame,
   SmwIslandId,
   SmwMapNode,
   SmwSaveSlotData,
@@ -52,6 +54,7 @@ import {
   SmwWorldIslandConfig,
   SmwWorldMapJson,
   SMW_SWITCH_COLOR_LABELS,
+  computeSmwCastleDestructionFrame,
   computeSmwWorldEntryFrame,
   evaluateSmwPathSegment,
   findSmwMapPath,
@@ -280,7 +283,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       setShowSlotsModal(false);
       return;
     }
-    if (castleSavePromptNodeTitle) {
+    if (castleSavePromptNodeTitle && !castleDestroyActiveRef.current && !pendingCastleDestroyNodeIdRef.current) {
       setSlotsModalMode('save');
       setShowSlotsModal(true);
     }
@@ -437,7 +440,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   const selectedCleared =
     !activePlayable ? false : progress.clearedNodeIds.includes(selectedNode.id);
   const selectedLockedCompleted =
-    !activePlayable ? false : isSmwNodeCompletedAndLocked(selectedNode.id, progress);
+    !activePlayable ? false : isSmwNodeCompletedAndLocked(selectedNode.id, progress, activeNodes);
   const finalNode = activeNodes.find(n => n.isCastle) || activeNodes[activeNodes.length - 1];
   const islandCompleted = Boolean(finalNode && progress.clearedNodeIds.includes(finalNode.id));
   const nextUnlockedWorld = useMemo(
@@ -472,10 +475,52 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
     computeSmwWorldEntryFrame(SMW_WORLD_ENTRY_DURATION_MS, { reducedMotion: true })
   );
 
+  // Castle demolition animation (SMT.C.C.2108.7EA)
+  const pendingCastleDestroyNodeIdRef = useRef<string | null>(null);
+  const castleDestroyNodeIdRef = useRef<string | null>(null);
+  const castleDestroyStartRef = useRef<number>(0);
+  const castleDestroyActiveRef = useRef<boolean>(false);
+  const pendingSaveSlotsAfterDestroyRef = useRef<boolean>(false);
+  const [castleDestroyNodeId, setCastleDestroyNodeId] = useState<string | null>(null);
+  const [castleDestroyFrame, setCastleDestroyFrame] = useState<SmwCastleDestructionFrame>(() =>
+    computeSmwCastleDestructionFrame(SMW_CASTLE_DESTROY_DURATION_MS, { reducedMotion: true })
+  );
+
+  const finishCastleDestructionAnimation = () => {
+    castleDestroyActiveRef.current = false;
+    pendingCastleDestroyNodeIdRef.current = null;
+    castleDestroyNodeIdRef.current = null;
+    setCastleDestroyNodeId(null);
+    setCastleDestroyFrame(
+      computeSmwCastleDestructionFrame(SMW_CASTLE_DESTROY_DURATION_MS, { reducedMotion: true })
+    );
+    if (pendingSaveSlotsAfterDestroyRef.current) {
+      pendingSaveSlotsAfterDestroyRef.current = false;
+      setSlotsModalMode('save');
+      setShowSlotsModal(true);
+    }
+  };
+
+  const startCastleDestructionAnimation = (nodeId: string) => {
+    pendingCastleDestroyNodeIdRef.current = null;
+    castleDestroyNodeIdRef.current = nodeId;
+    castleDestroyStartRef.current = performance.now();
+    castleDestroyActiveRef.current = true;
+    setCastleDestroyNodeId(nodeId);
+    setCastleDestroyFrame(
+      computeSmwCastleDestructionFrame(0, { durationMs: SMW_CASTLE_DESTROY_DURATION_MS })
+    );
+    SoundEngine.get().playSmwCastleDestroy();
+  };
+
   const finishEntryAnimation = () => {
     entryAnimActiveRef.current = false;
     entryWalkUnlockedRef.current = true;
     setEntryFrame(computeSmwWorldEntryFrame(SMW_WORLD_ENTRY_DURATION_MS, { reducedMotion: true }));
+    if (pendingCastleDestroyNodeIdRef.current) {
+      startCastleDestructionAnimation(pendingCastleDestroyNodeIdRef.current);
+      return;
+    }
     if (pendingStoryAfterEntryRef.current) {
       pendingStoryAfterEntryRef.current = false;
       setShowStory(true);
@@ -505,6 +550,11 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       entryAnimActiveRef.current = false;
       entryWalkUnlockedRef.current = true;
       pendingStoryAfterEntryRef.current = false;
+      pendingCastleDestroyNodeIdRef.current = null;
+      castleDestroyActiveRef.current = false;
+      castleDestroyNodeIdRef.current = null;
+      pendingSaveSlotsAfterDestroyRef.current = false;
+      setCastleDestroyNodeId(null);
       return;
     }
 
@@ -516,16 +566,19 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const clearedNode =
+      justOpened && justClearedNodeId
+        ? activeNodes.find(n => n.id === justClearedNodeId)
+        : undefined;
+    const justClearedCastle = Boolean(clearedNode && (clearedNode.isCastle || clearedNode.nodeKind === 'castle'));
+    const openingLoadDirectly =
+      openLoadSignal > 0 && openLoadSignal !== lastLoadSignalRef.current;
     const openingSlotsDirectly =
-      Boolean(castleSavePromptNodeTitle) ||
-      (openLoadSignal > 0 && openLoadSignal !== lastLoadSignalRef.current) ||
+      (Boolean(castleSavePromptNodeTitle) && !justClearedCastle) ||
+      openingLoadDirectly ||
       showSlotsModal;
 
     if (justOpened || islandChanged) {
-      const clearedNode =
-        justOpened && justClearedNodeId
-          ? activeNodes.find(n => n.id === justClearedNodeId)
-          : undefined;
       const startId = activePlayable ? (clearedNode ? clearedNode.id : selectedNode.id) : activeNodes[0]?.id || selectedNode.id;
 
       if (!activePlayable) {
@@ -548,6 +601,25 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         companionY: startPos.y + 0.5,
         companionFacing: 'right',
       }));
+
+      if (justOpened && justClearedCastle && clearedNode && !prefersReducedMotion && !openingLoadDirectly) {
+        pendingCastleDestroyNodeIdRef.current = clearedNode.id;
+        pendingSaveSlotsAfterDestroyRef.current = Boolean(castleSavePromptNodeTitle);
+        setShowSlotsModal(false);
+        entryAnimStartRef.current = performance.now();
+        entryAnimActiveRef.current = true;
+        entryStageReturnRef.current = true;
+        entryWalkUnlockedRef.current = false;
+        pendingStoryAfterEntryRef.current = false;
+        setShowStory(false);
+        setEntryFrame(
+          computeSmwWorldEntryFrame(0, {
+            durationMs: 750,
+            isStageReturn: true,
+          })
+        );
+        return;
+      }
 
       const shouldPlayEntryAnim = !prefersReducedMotion && !(justOpened && openingSlotsDirectly);
       if (shouldPlayEntryAnim) {
@@ -650,21 +722,46 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
 
       let entryAnimating = entryAnimActiveRef.current;
       if (entryAnimating) {
+        const activeEntryDuration = pendingCastleDestroyNodeIdRef.current
+          ? 750
+          : SMW_WORLD_ENTRY_DURATION_MS;
         const nextEntry = computeSmwWorldEntryFrame(now - entryAnimStartRef.current, {
-          durationMs: SMW_WORLD_ENTRY_DURATION_MS,
+          durationMs: activeEntryDuration,
           isStageReturn: entryStageReturnRef.current,
           reducedMotion: prefersReducedMotion,
         });
-        entryWalkUnlockedRef.current = nextEntry.walkUnlocked;
+        entryWalkUnlockedRef.current =
+          nextEntry.walkUnlocked && !pendingCastleDestroyNodeIdRef.current;
         setEntryFrame(nextEntry);
         if (nextEntry.isComplete) {
           entryAnimActiveRef.current = false;
-          entryWalkUnlockedRef.current = true;
           entryAnimating = false;
-          if (pendingStoryAfterEntryRef.current) {
-            pendingStoryAfterEntryRef.current = false;
-            setShowStory(true);
+          if (pendingCastleDestroyNodeIdRef.current) {
+            startCastleDestructionAnimation(pendingCastleDestroyNodeIdRef.current);
+          } else {
+            entryWalkUnlockedRef.current = true;
+            if (pendingStoryAfterEntryRef.current) {
+              pendingStoryAfterEntryRef.current = false;
+              setShowStory(true);
+            }
           }
+        }
+      }
+
+      let castleDestroying = castleDestroyActiveRef.current;
+      if (castleDestroying) {
+        const nextDestroy = computeSmwCastleDestructionFrame(
+          now - castleDestroyStartRef.current,
+          {
+            durationMs: SMW_CASTLE_DESTROY_DURATION_MS,
+            reducedMotion: prefersReducedMotion,
+          }
+        );
+        setCastleDestroyFrame(nextDestroy);
+        if (nextDestroy.isComplete) {
+          castleDestroying = false;
+          entryWalkUnlockedRef.current = true;
+          finishCastleDestructionAnimation();
         }
       }
 
@@ -676,8 +773,8 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       if (prefersReducedMotion || totalSteps === 0) {
         current = totalSteps;
         walkProgressRef.current = current;
-      } else if (!entryWalkUnlockedRef.current) {
-        // Hold hero on the starting / cleared node until the SMW iris reveal opens
+      } else if (!entryWalkUnlockedRef.current || castleDestroying) {
+        // Hold hero on the starting / cleared castle node until iris & castle demolition finish
         isWalking = false;
       } else if (current < totalSteps - 0.004) {
         isWalking = true;
@@ -693,7 +790,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         walkProgressRef.current = current;
       }
 
-      const minIntervalMs = isWalking || entryAnimating ? 16 : 90;
+      const minIntervalMs = isWalking || entryAnimating || castleDestroying ? 16 : 90;
       if (now - lastRenderSync >= minIntervalMs) {
         lastRenderSync = now;
         const leadSample = sampleWalkSteps(
@@ -802,6 +899,15 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         return;
       }
 
+      if (castleDestroyActiveRef.current) {
+        if (tv.isConfirm || tv.isBack || tv.actions.includes('jump')) {
+          e.preventDefault();
+          entryWalkUnlockedRef.current = true;
+          finishCastleDestructionAnimation();
+        }
+        return;
+      }
+
       if (showStory) {
         if (tv.isConfirm || tv.isBack || tv.actions.includes('jump')) {
           e.preventDefault();
@@ -904,10 +1010,16 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           return;
         }
         if (selectedLockedCompleted) {
-          const swColorName = selectedNode.switchColor
-            ? SMW_SWITCH_COLOR_LABELS[selectedNode.switchColor]
-            : 'Amarelo';
-          setSwitchLockedNotice(`Palácio do Interruptor ${swColorName} já concluído!`);
+          if (selectedNode.isCastle || selectedNode.nodeKind === 'castle') {
+            setSwitchLockedNotice(
+              `Castelo "${selectedNode.title}" já destruído e concluído! Não é possível entrar novamente.`
+            );
+          } else {
+            const swColorName = selectedNode.switchColor
+              ? SMW_SWITCH_COLOR_LABELS[selectedNode.switchColor]
+              : 'Amarelo';
+            setSwitchLockedNotice(`Palácio do Interruptor ${swColorName} já concluído!`);
+          }
           return;
         }
         if (selectedUnlocked) {
@@ -1345,7 +1457,16 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
       </div>
 
       {/* Super Mario Bros. 3 Board-Style Overworld Viewport with Straight-Line Roads */}
-      <div className="relative flex-1 min-h-0 w-full overflow-hidden bg-[#1c4098]">
+      <div
+        style={
+          castleDestroyNodeId && !castleDestroyFrame.isComplete
+            ? {
+                transform: `translate(${castleDestroyFrame.shakeX}px, ${castleDestroyFrame.shakeY}px)`,
+              }
+            : undefined
+        }
+        className="relative flex-1 min-h-0 w-full overflow-hidden bg-[#1c4098]"
+      >
         <Smb3WorldBoardSvg
           boardPalette={activeIslandConfig.boardPalette}
           nodes={activeNodes}
@@ -1484,7 +1605,12 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
             !isLockedIsland && Boolean(progress.secretClearedNodeIds?.includes(node.id));
           const lockedCompleted = isLockedIsland
             ? false
-            : isSmwNodeCompletedAndLocked(node.id, progress);
+            : isSmwNodeCompletedAndLocked(node.id, progress, activeNodes);
+          const isBeingDestroyedNow =
+            castleDestroyNodeId === node.id && !castleDestroyFrame.isComplete;
+          const isCastleRuins = Boolean(
+            (node.isCastle || node.nodeKind === 'castle') && cleared && !isBeingDestroyedNow
+          );
           const isSelected = isLockedIsland
             ? node.order === 0
             : selectedNode.id === node.id;
@@ -1492,6 +1618,10 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
           const switchColorLabel = node.switchColor
             ? SMW_SWITCH_COLOR_LABELS[node.switchColor]
             : 'Amarelo';
+          const lockedReasonMsg =
+            node.isCastle || node.nodeKind === 'castle'
+              ? `Castelo "${node.title}" já destruído e concluído! Não é possível entrar novamente.`
+              : `Palácio do Interruptor ${switchColorLabel} já concluído!`;
           const switchStyleSelected =
             node.switchColor === 'green'
               ? 'bg-emerald-400 border-black text-stone-950 scale-110 ring-4 ring-emerald-200/80 cursor-pointer'
@@ -1529,6 +1659,38 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
               style={{ left: `${node.mapX}%`, top: `${node.mapY}%` }}
               className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center z-10"
             >
+              {/* Active SMW Castle Demolition Smoke & Brick Debris FX (SMT.C.C.2108.7EA) */}
+              {isBeingDestroyedNow && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-30">
+                  {castleDestroyFrame.flashOpacity > 0.02 && (
+                    <div
+                      style={{ opacity: castleDestroyFrame.flashOpacity }}
+                      className="absolute w-16 h-16 rounded-full bg-amber-100 blur-[1px] ring-4 ring-orange-400"
+                    />
+                  )}
+                  {castleDestroyFrame.smokePuffs.map((puff, pIdx) => (
+                    <span
+                      key={`smk-${pIdx}`}
+                      style={{
+                        transform: `translate(${puff.x}px, ${puff.y}px) scale(${puff.scale})`,
+                        opacity: puff.opacity,
+                      }}
+                      className="absolute w-5 h-5 rounded-full bg-stone-200 border border-stone-600 shadow"
+                    />
+                  ))}
+                  {castleDestroyFrame.debrisChunks.map((deb, dIdx) => (
+                    <span
+                      key={`deb-${dIdx}`}
+                      style={{
+                        transform: `translate(${deb.x}px, ${deb.y}px) rotate(${deb.rot}deg)`,
+                        opacity: deb.opacity,
+                      }}
+                      className="absolute w-2.5 h-2.5 bg-stone-500 border border-stone-950"
+                    />
+                  ))}
+                </div>
+              )}
+
               <button
                 type="button"
                 data-smw-node-btn="true"
@@ -1541,7 +1703,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                   if (!unlocked) return;
                   if (isSelected) {
                     if (lockedCompleted) {
-                      setSwitchLockedNotice(`Palácio do Interruptor ${switchColorLabel} já concluído!`);
+                      setSwitchLockedNotice(lockedReasonMsg);
                       return;
                     }
                     enterOrWarpNode(node);
@@ -1552,7 +1714,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                 onDoubleClick={() => {
                   if (isLockedIsland || !unlocked) return;
                   if (lockedCompleted) {
-                    setSwitchLockedNotice(`Palácio do Interruptor ${switchColorLabel} já concluído!`);
+                    setSwitchLockedNotice(lockedReasonMsg);
                     return;
                   }
                   enterOrWarpNode(node);
@@ -1576,6 +1738,12 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                       : 'bg-stone-900 border-stone-600 text-stone-500 cursor-not-allowed opacity-75'
                     : !unlocked
                     ? 'bg-stone-900 border-black text-stone-400 cursor-not-allowed opacity-85'
+                    : isBeingDestroyedNow
+                    ? 'bg-orange-900 border-amber-200 text-white scale-110 ring-4 ring-amber-400/80'
+                    : isCastleRuins
+                    ? isSelected
+                      ? 'bg-stone-800 border-stone-300 text-stone-300 scale-110 ring-4 ring-amber-300/60 cursor-not-allowed'
+                      : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-400 cursor-not-allowed opacity-90'
                     : isSelected
                     ? isSmwPortalNode(node)
                       ? 'bg-purple-600 border-cyan-300 text-white scale-110 ring-4 ring-cyan-300/75 cursor-pointer'
@@ -1604,7 +1772,32 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                 <span aria-hidden="true" className="absolute bottom-0.5 right-0.5 w-1 h-1 bg-black/45" />
 
                 {unlocked ? (
-                  node.isCastle || node.isSwitchPalace || isSmwPortalNode(node) ? (
+                  isBeingDestroyedNow ? (
+                    <span
+                      style={{
+                        transform: `translateY(${castleDestroyFrame.castleOffsetY}px) scaleY(${castleDestroyFrame.castleScaleY})`,
+                      }}
+                      className="inline-flex origin-bottom transition-none"
+                    >
+                      <Castle className="w-4 h-4 text-amber-200" />
+                    </span>
+                  ) : isCastleRuins ? (
+                    <span title="Castelo destruído" className="inline-flex items-center gap-0.5">
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 16 16"
+                        aria-hidden="true"
+                        style={{ imageRendering: 'pixelated' }}
+                      >
+                        <rect x="2" y="10" width="12" height="4" fill="#78716c" />
+                        <rect x="3" y="8" width="4" height="3" fill="#a8a29e" />
+                        <rect x="9" y="9" width="4" height="2" fill="#57534e" />
+                        <rect x="6" y="11" width="3" height="3" fill="#292524" />
+                        <rect x="11" y="6" width="2" height="2" fill="#d6d3d1" />
+                      </svg>
+                    </span>
+                  ) : node.isCastle || node.isSwitchPalace || isSmwPortalNode(node) ? (
                     getNodeIcon(node)
                   ) : (
                     <span className="font-['Press_Start_2P',monospace] text-[10px] leading-none tracking-tighter">
@@ -1615,8 +1808,16 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
                   <Lock className="w-4 h-4" />
                 )}
                 {cleared && (
-                  <span className="w-4 h-4 rounded-sm bg-emerald-600 border border-black text-white flex items-center justify-center shrink-0">
-                    <Check className="w-3 h-3 stroke-[3]" />
+                  <span
+                    className={`w-4 h-4 rounded-sm border border-black text-white flex items-center justify-center shrink-0 ${
+                      isCastleRuins ? 'bg-stone-700' : 'bg-emerald-600'
+                    }`}
+                  >
+                    {isCastleRuins ? (
+                      <Lock className="w-2.5 h-2.5 text-amber-300 stroke-[2.75]" />
+                    ) : (
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    )}
                   </span>
                 )}
                 {secretCleared && (
@@ -1721,7 +1922,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
             style={{
               left: `${walkState.leadX}%`,
               top: `${walkState.leadY}%`,
-              transform: `translate(-50%, calc(-100% - 18px - ${walkState.bobOffsetPx}px + ${entryFrame.heroDropOffsetPx}px)) scale(${entryFrame.heroScaleX}, ${entryFrame.heroScaleY})`,
+              transform: `translate(calc(-50% + ${castleDestroyNodeId && !castleDestroyFrame.isComplete ? castleDestroyFrame.heroOffsetX : 0}px), calc(-100% - 18px - ${walkState.bobOffsetPx}px + ${entryFrame.heroDropOffsetPx}px + ${castleDestroyNodeId && !castleDestroyFrame.isComplete ? castleDestroyFrame.heroOffsetY : 0}px)) scale(${entryFrame.heroScaleX}, ${entryFrame.heroScaleY})`,
             }}
             className="absolute flex flex-col items-center origin-bottom"
           >
@@ -1737,6 +1938,29 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
             />
           </div>
         </div>
+
+        {/* Active Castle Destruction Banner & Skip Action */}
+        {castleDestroyNodeId && !castleDestroyFrame.isComplete && (
+          <div className="pointer-events-auto absolute top-11 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 px-4 py-2 rounded-sm bg-stone-950/95 border-[3px] border-orange-400 shadow-[4px_4px_0px_#000]">
+            <span className="font-['Press_Start_2P',monospace] text-[9px] sm:text-[10px] text-amber-300">
+              {castleDestroyFrame.phase === 'approach'
+                ? 'DEMOLINDO CASTELO...'
+                : castleDestroyFrame.phase === 'detonate'
+                ? 'BOOOOM!!'
+                : 'CASTELO DESTRUÍDO!'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                entryWalkUnlockedRef.current = true;
+                finishCastleDestructionAnimation();
+              }}
+              className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-[9px] font-mono text-stone-200 cursor-pointer"
+            >
+              Pular
+            </button>
+          </div>
+        )}
 
         {/* Classic Super Mario World Entry Plaque Banner */}
         {!entryFrame.isComplete && entryFrame.bannerOpacity > 0.02 && (
@@ -1904,11 +2128,13 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
             {!activePlayable
               ? SMW_ISLAND2_UNAVAILABLE_MSG
               : selectedLockedCompleted
-              ? `Interruptor ${
-                  selectedNode.switchColor
-                    ? SMW_SWITCH_COLOR_LABELS[selectedNode.switchColor]
-                    : 'Amarelo'
-                } já ativado! Não é possível jogar novamente este palácio.`
+              ? selectedNode.isCastle || selectedNode.nodeKind === 'castle'
+                ? `Castelo "${selectedNode.title}" destruído e concluído! Entrada encerrada.`
+                : `Interruptor ${
+                    selectedNode.switchColor
+                      ? SMW_SWITCH_COLOR_LABELS[selectedNode.switchColor]
+                      : 'Amarelo'
+                  } já ativado! Não é possível jogar novamente este palácio.`
               : selectedNode.id === 'wiki-1-overworld' &&
                 !progress.yellowSwitchUnlocked &&
                 !progress.secretClearedNodeIds?.includes('wiki-1-overworld')
@@ -1957,7 +2183,11 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
               className="flex-1 sm:flex-initial min-h-[40px] px-4 sm:px-5 py-2 rounded-lg bg-stone-800 border border-yellow-500/40 text-yellow-300/80 font-['Press_Start_2P',monospace] text-[10px] sm:text-xs font-bold flex items-center justify-center gap-2 cursor-not-allowed whitespace-nowrap shrink-0"
             >
               <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span>PALÁCIO CONCLUÍDO</span>
+              <span>
+                {selectedNode.isCastle || selectedNode.nodeKind === 'castle'
+                  ? 'CASTELO DESTRUÍDO'
+                  : 'PALÁCIO CONCLUÍDO'}
+              </span>
             </button>
           ) : (
             <button

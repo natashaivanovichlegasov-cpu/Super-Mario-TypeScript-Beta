@@ -5,7 +5,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight, Languages } from 'lucide-react';
-import { LevelData, GameDifficulty, ResolutionScale } from '../game/types.ts';
+import { LevelData, GameDifficulty, ResolutionScale, GraphicsQuality } from '../game/types.ts';
 import type { AgeRatingChoice } from '../game/ageRating.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
 import { SoundEngine, type SnesEchoMode } from '../game/audio.ts';
@@ -29,6 +29,8 @@ interface SettingsModalProps {
   onSelectDifficulty: (diff: GameDifficulty) => void;
   resolutionScale: ResolutionScale;
   onSelectResolution: (scale: ResolutionScale) => void;
+  graphicsQuality?: GraphicsQuality;
+  onSelectGraphicsQuality?: (quality: GraphicsQuality) => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   touchOverlayOnCanvas?: boolean;
@@ -83,6 +85,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectDifficulty,
   resolutionScale,
   onSelectResolution,
+  graphicsQuality = 'hd',
+  onSelectGraphicsQuality,
   isFullscreen = false,
   onToggleFullscreen,
   touchOverlayOnCanvas = true,
@@ -1032,6 +1036,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>
 
+              {/* Graphics Quality Selector (Clássico / HD / ULTRA HD) */}
+              {onSelectGraphicsQuality && (
+                <div className="pt-2 border-t border-stone-700/60">
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <span className="text-stone-200 font-medium">Qualidade Gráfica</span>
+                    <span className="text-cyan-300 font-mono font-bold">
+                      {graphicsQuality === 'ultrahd'
+                        ? 'ULTRA HD (2048×1920 · 8X)'
+                        : graphicsQuality === 'hd'
+                        ? 'HD (1024×960 · 4X)'
+                        : 'CLÁSSICO (256×240 · 1X)'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
+                    {(
+                      [
+                        { id: 'classic', label: 'CLÁSSICO', sub: '256×240' },
+                        { id: 'hd', label: 'HD', sub: '1024×960' },
+                        { id: 'ultrahd', label: 'ULTRA HD', sub: '2048×1920' },
+                      ] as const
+                    ).map(opt => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onSelectGraphicsQuality(opt.id)}
+                        className={`py-1.5 px-2 rounded text-center transition font-bold cursor-pointer border ${
+                          graphicsQuality === opt.id
+                            ? opt.id === 'ultrahd'
+                              ? 'bg-cyan-600 border-cyan-300 text-white shadow-md'
+                              : opt.id === 'hd'
+                              ? 'bg-emerald-600 border-emerald-300 text-white shadow-md'
+                              : 'bg-amber-600 border-amber-300 text-white shadow-md'
+                            : 'bg-stone-900 hover:bg-stone-700 text-stone-300 border-stone-700'
+                        }`}
+                      >
+                        <div>{opt.label}</div>
+                        <div className="text-[9px] opacity-80 font-normal">{opt.sub}</div>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-1">
+                    HD e ULTRA HD renderizam textos, luzes e contornos em alta definição com pixels nítidos.
+                  </p>
+                </div>
+              )}
+
               {/* CRT Scanlines toggle */}
               <div className="flex items-center justify-between pt-2 border-t border-stone-700/60">
                 <div>
@@ -1049,12 +1099,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
 
-              {/* Fullscreen Mode Toggle (Mobile & Desktop) */}
+              {/* Fullscreen Mode Toggle (Stage-only) */}
               {onToggleFullscreen && (
                 <div className="flex items-center justify-between pt-2 border-t border-stone-700/60">
                   <div>
-                    <div className="font-medium text-stone-200">Modo Tela Cheia (Mobile / PC)</div>
-                    <div className="text-[10px] text-stone-400">Expande o jogo e controles para ocupar toda a tela</div>
+                    <div className="font-medium text-stone-200">Tela Cheia (Apenas Cenário do Jogo)</div>
+                    <div className="text-[10px] text-stone-400">Expande somente o cenário do jogo para ocupar toda a tela, ocultando barras externas</div>
                   </div>
                   <button
                     type="button"

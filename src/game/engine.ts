@@ -20,6 +20,7 @@ import {
   TileType,
   GameMode,
   GameDifficulty,
+  GraphicsQuality,
   SmwSwitchColor,
   PlayerCharacter,
   RemotePlayerState,
@@ -103,6 +104,18 @@ export class GameEngine {
   public static readonly NES_WIDTH = 256;
   public static readonly NES_HEIGHT = 240;
   public static readonly TILE_SIZE = 16;
+
+  public graphicsQuality: GraphicsQuality = 'hd';
+
+  public static getGraphicsQualityScale(quality: GraphicsQuality): number {
+    if (quality === 'ultrahd') return 8;
+    if (quality === 'hd') return 4;
+    return 1;
+  }
+
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    this.graphicsQuality = quality;
+  }
 
   // Level State
   public level!: LevelData;
@@ -11354,6 +11367,19 @@ export class GameEngine {
 
   // --- RENDERING PIPELINE ---
   public render(ctx: CanvasRenderingContext2D) {
+    const renderScale = GameEngine.getGraphicsQualityScale(this.graphicsQuality);
+    ctx.save();
+    if (typeof ctx.setTransform === 'function') {
+      ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+    }
+    try {
+      this.renderScene(ctx, renderScale);
+    } finally {
+      ctx.restore();
+    }
+  }
+
+  private renderScene(ctx: CanvasRenderingContext2D, renderScale: number = 1) {
     ctx.imageSmoothingEnabled = false;
 
     // 0. Intermission Screen (Classic NES World & Lives Card)
@@ -11550,13 +11576,22 @@ export class GameEngine {
 
     // 11b. Lunar Magic Darkness Mode Layer 3 Spotlight Shroud (rendered under HUD)
     if (this.level.darknessMode && !this.isStageClear && typeof document !== 'undefined') {
+      const darkScale = Math.min(4, renderScale);
+      const darkW = GameEngine.NES_WIDTH * darkScale;
+      const darkH = GameEngine.NES_HEIGHT * darkScale;
       if (!this.darknessCanvas) {
         this.darknessCanvas = document.createElement('canvas');
-        this.darknessCanvas.width = GameEngine.NES_WIDTH;
-        this.darknessCanvas.height = GameEngine.NES_HEIGHT;
+      }
+      if (this.darknessCanvas.width !== darkW || this.darknessCanvas.height !== darkH) {
+        this.darknessCanvas.width = darkW;
+        this.darknessCanvas.height = darkH;
       }
       const dctx = this.darknessCanvas.getContext('2d');
       if (dctx) {
+        dctx.save();
+        if (typeof dctx.setTransform === 'function') {
+          dctx.setTransform(darkScale, 0, 0, darkScale, 0, 0);
+        }
         dctx.globalCompositeOperation = 'source-over';
         dctx.clearRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
         dctx.fillStyle = 'rgba(4, 6, 18, 0.90)';
@@ -11588,9 +11623,14 @@ export class GameEngine {
             punchLight(flagScreenX, 140, 10, 48);
           }
         }
-        dctx.globalCompositeOperation = 'source-over';
-        ctx.drawImage(this.darknessCanvas, 0, 0);
+        dctx.restore();
+        ctx.drawImage(this.darknessCanvas, 0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
       }
+    }
+
+    // 11c. HD / ULTRA HD High-Resolution Lighting, Bloom & Depth Pass (SMT.C.C.2117.7EA)
+    if (renderScale > 1) {
+      this.renderHdAtmospherePass(ctx, camX);
     }
 
     // 12. Castle Dialogue Overlays, Message Box & In-Canvas Pixel HUD
@@ -11643,8 +11683,77 @@ export class GameEngine {
 
     // 14. Easter Egg: "ILLEGAL INSTRUCTION" Glitched Screen Effect
     if (this.isIllegalInstructionBug) {
-      this.renderIllegalInstructionGlitch(ctx);
+      this.renderIllegalInstructionGlitch(ctx, renderScale);
     }
+  }
+
+  private renderHdAtmospherePass(ctx: CanvasRenderingContext2D, camX: number) {
+    if (typeof ctx.createLinearGradient !== 'function' || typeof ctx.createRadialGradient !== 'function') {
+      return;
+    }
+    const isUltraHd = this.graphicsQuality === 'ultrahd';
+    ctx.save();
+
+    // Subtle atmospheric horizon sheen
+    const skyGlow = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT * 0.55);
+    skyGlow.addColorStop(0, isUltraHd ? 'rgba(255, 252, 232, 0.08)' : 'rgba(255, 250, 224, 0.05)');
+    skyGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = skyGlow;
+    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT * 0.55);
+
+    // Crisp additive light blooms for fireballs, Starman aura & active glow items
+    ctx.globalCompositeOperation = 'lighter';
+    const drawBloom = (cx: number, cy: number, radius: number, rgbaInner: string) => {
+      if (cx < -radius || cx > GameEngine.NES_WIDTH + radius) return;
+      const g = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, radius);
+      g.addColorStop(0, rgbaInner);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    for (const fb of this.fireballs) {
+      if (!fb.alive) continue;
+      drawBloom(fb.x - camX, fb.y, isUltraHd ? 14 : 10, isUltraHd ? 'rgba(255, 165, 55, 0.34)' : 'rgba(255, 150, 45, 0.24)');
+    }
+
+    if (this.marioStarTimer > 0) {
+      const mCx = this.marioX + 8 - camX;
+      const mCy = this.marioY + this.getMarioHeight() / 2;
+      drawBloom(mCx, mCy, isUltraHd ? 28 : 22, isUltraHd ? 'rgba(255, 235, 120, 0.34)' : 'rgba(255, 225, 100, 0.24)');
+    } else if (this.marioPower === 'fire') {
+      const mCx = this.marioX + 8 - camX;
+      const mCy = this.marioY + this.getMarioHeight() / 2;
+      drawBloom(mCx, mCy, isUltraHd ? 18 : 14, isUltraHd ? 'rgba(255, 140, 60, 0.16)' : 'rgba(255, 140, 60, 0.10)');
+    }
+
+    if (isUltraHd) {
+      for (const item of this.items) {
+        if (item.collected) continue;
+        if (item.type === 'star' || item.type === 'fireflower' || item.type === 'w_coin' || item.type === 'coin') {
+          drawBloom(item.x + 8 - camX, item.y + 8, 12, 'rgba(255, 230, 120, 0.16)');
+        }
+      }
+    }
+
+    // Gentle UltraHD edge framing vignette for contrast depth
+    ctx.globalCompositeOperation = 'source-over';
+    const vignette = ctx.createRadialGradient(
+      GameEngine.NES_WIDTH * 0.5,
+      GameEngine.NES_HEIGHT * 0.48,
+      GameEngine.NES_WIDTH * 0.36,
+      GameEngine.NES_WIDTH * 0.5,
+      GameEngine.NES_HEIGHT * 0.5,
+      GameEngine.NES_WIDTH * 0.72
+    );
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(1, isUltraHd ? 'rgba(4, 6, 14, 0.14)' : 'rgba(4, 6, 14, 0.08)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
+
+    ctx.restore();
   }
 
   private renderInCanvasHUD(ctx: CanvasRenderingContext2D) {
@@ -15051,7 +15160,7 @@ export class GameEngine {
     ctx.restore();
   }
 
-  private renderIllegalInstructionGlitch(ctx: CanvasRenderingContext2D) {
+  private renderIllegalInstructionGlitch(ctx: CanvasRenderingContext2D, renderScale: number = 1) {
     const t = this.illegalInstructionTimer;
     const canvas = ctx.canvas;
 
@@ -15063,7 +15172,17 @@ export class GameEngine {
       const sy = Math.floor(frac * (GameEngine.NES_HEIGHT - 16));
       const sh = 3 + (i % 4) * 3;
       const shiftX = Math.round(Math.sin(sliceSeed * 3.7 + i * 1.9) * 14);
-      ctx.drawImage(canvas, 0, sy, GameEngine.NES_WIDTH, sh, shiftX, sy, GameEngine.NES_WIDTH, sh);
+      ctx.drawImage(
+        canvas,
+        0,
+        sy * renderScale,
+        GameEngine.NES_WIDTH * renderScale,
+        sh * renderScale,
+        shiftX,
+        sy,
+        GameEngine.NES_WIDTH,
+        sh
+      );
     }
 
     // 2. Garbled 8-bit color blocks & corrupted sprite static

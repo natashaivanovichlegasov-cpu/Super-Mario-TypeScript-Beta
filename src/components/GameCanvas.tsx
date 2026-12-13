@@ -38,7 +38,7 @@ import {
 import { multiplayerClient } from '../game/multiplayer.ts';
 import { SpriteAtlas } from '../game/sprites.ts';
 import { SoundEngine } from '../game/audio.ts';
-import { BlockTile, DebugPlaceableId, Enemy, GamepadControls, GameStats, ItemContent, LevelData, MarioPower, MarioState, Rect, TileType, GameDifficulty, ResolutionScale, MultiplayerMatchResult, MultiplayerLogoffEvent, SmwSwitchColor, StageEntryContext } from '../game/types.ts';
+import { BlockTile, DebugPlaceableId, Enemy, GamepadControls, GameStats, ItemContent, LevelData, MarioPower, MarioState, Rect, TileType, GameDifficulty, ResolutionScale, GraphicsQuality, MultiplayerMatchResult, MultiplayerLogoffEvent, SmwSwitchColor, StageEntryContext } from '../game/types.ts';
 import {
   AgeRatingSettings,
   getAgeRatingBadgeLabel,
@@ -2599,6 +2599,7 @@ export class PiranhaPlant {
 export const GameCanvas: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<GameEngine | null>(null);
   const playerRef = useRef<Player>(new Player());
   const tileMapRef = useRef<TileMap>(new TileMap());
@@ -2751,6 +2752,18 @@ export const GameCanvas: React.FC = () => {
   });
   const [difficulty, setDifficulty] = useState<GameDifficulty>('normal');
   const [resolutionScale, setResolutionScale] = useState<ResolutionScale>('fit');
+  const [graphicsQuality, setGraphicsQuality] = useState<GraphicsQuality>(() => {
+    try {
+      const saved = localStorage.getItem('smb_graphics_quality');
+      if (saved === 'classic' || saved === 'hd' || saved === 'ultrahd') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'hd';
+  });
+  const graphicsBackingScale = GameEngine.getGraphicsQualityScale(graphicsQuality);
   const [isMultiplayerOpen, setIsMultiplayerOpen] = useState(false);
   const [isLevelEditorOpen, setIsLevelEditorOpen] = useState(false);
   const [isCommunityOpen, setIsCommunityOpen] = useState(false);
@@ -3019,9 +3032,51 @@ export const GameCanvas: React.FC = () => {
     });
   }, []);
 
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    engine.setGraphicsQuality(graphicsQuality);
+    if (canvasRef.current) {
+      const ctx = canvasRef.current.getContext('2d');
+      if (ctx) {
+        engine.render(ctx);
+      }
+    }
+  }, [graphicsQuality]);
+
+  const handleSelectGraphicsQuality = useCallback((quality: GraphicsQuality) => {
+    setGraphicsQuality(quality);
+    try {
+      if (canPersistOptionalLocalData()) {
+        localStorage.setItem('smb_graphics_quality', quality);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (engineRef.current) {
+      engineRef.current.setGraphicsQuality(quality);
+    }
+  }, []);
+
+  const cycleGraphicsQuality = useCallback(() => {
+    const order: GraphicsQuality[] = ['classic', 'hd', 'ultrahd'];
+    const idx = order.indexOf(graphicsQuality);
+    const next = order[(idx + 1) % order.length];
+    handleSelectGraphicsQuality(next);
+    setCheatToast(
+      next === 'ultrahd'
+        ? 'Qualidade Gráfica: ULTRA HD (2048×1920)'
+        : next === 'hd'
+        ? 'Qualidade Gráfica: HD (1024×960)'
+        : 'Qualidade Gráfica: Clássico (256×240)'
+    );
+    setTimeout(() => setCheatToast(''), 2200);
+  }, [graphicsQuality, handleSelectGraphicsQuality]);
+
   // Initialize engine once
   useEffect(() => {
     const engine = new GameEngine();
+    engine.setGraphicsQuality(graphicsQuality);
     engine.setFamilySafeMode(isFamilySafeModeEnabled(getAgeRatingSettings()));
     engine.stats.highScore = getTopScore();
     setAchievements(engine.getAchievements());
@@ -5347,7 +5402,7 @@ export const GameCanvas: React.FC = () => {
       webkitFullscreenElement?: Element | null;
       webkitExitFullscreen?: () => Promise<void> | void;
     };
-    const el = containerRef.current as (HTMLDivElement & {
+    const el = (stageContainerRef.current || containerRef.current) as (HTMLDivElement & {
       webkitRequestFullscreen?: () => Promise<void> | void;
     }) | null;
 
@@ -5741,8 +5796,12 @@ export const GameCanvas: React.FC = () => {
       }
       if (!isSmwNodeUnlocked(node.id, smwProgress, activeNodes, isDeveloperModeActive)) return;
       if (!canEnterSmwNode(node.id, smwProgress, activeNodes, isDeveloperModeActive)) {
-        if (isSmwNodeCompletedAndLocked(node.id, smwProgress)) {
-          setCheatToast('Palácio Interruptor já concluído!');
+        if (isSmwNodeCompletedAndLocked(node.id, smwProgress, activeNodes)) {
+          setCheatToast(
+            node.isCastle || node.nodeKind === 'castle'
+              ? 'Castelo já destruído e concluído! Entrada bloqueada.'
+              : 'Palácio Interruptor já concluído!'
+          );
           setTimeout(() => setCheatToast(''), 3000);
         }
         return;
@@ -5938,46 +5997,32 @@ export const GameCanvas: React.FC = () => {
   return (
     <div
       ref={containerRef}
-      style={
-        isFullscreen
-          ? {
-              paddingTop: 'env(safe-area-inset-top)',
-              paddingBottom: 'env(safe-area-inset-bottom)',
-              paddingLeft: 'env(safe-area-inset-left)',
-              paddingRight: 'env(safe-area-inset-right)',
-            }
-          : undefined
-      }
-      className={
-        isFullscreen
-          ? `fixed inset-0 z-40 flex flex-col items-center justify-between w-screen h-[100dvh] bg-black select-none overflow-hidden ${
-              smartTvMode ? 'p-3 sm:p-4' : ''
-            }`
-          : `relative flex flex-col items-center justify-start w-full min-h-[100dvh] bg-stone-950 select-none overflow-x-hidden ${
-              smartTvMode ? 'px-4 py-2 sm:px-6 sm:py-3' : ''
-            }`
-      }
+      className={`relative flex flex-col items-center justify-start w-full min-h-[100dvh] bg-stone-950 select-none overflow-x-hidden ${
+        smartTvMode ? 'px-4 py-2 sm:px-6 sm:py-3' : ''
+      }`}
     >
-      {/* Top HUD (Placar & Vidas) */}
-      <RetroHUD
-        stats={stats}
-        onOpenLeaderboard={() => setIsLeaderboardOpen(true)}
-        isCheatActive={isCheatActive}
-        isCustomLevel={isCustomLevelActive}
-        isFemboy={marioPower === 'femboy'}
-        isFamilySafeMode={isFamilySafeMode}
-        onOpenCheatMenu={handleDeveloperButtonClick}
-        isFullscreen={isFullscreen}
-        onToggleFullscreen={toggleFullscreen}
-        isDebugMode={isDebugMode}
-        isDebugPlacementActive={isDebugPlacementActive}
-        debugCoords={debugCoords}
-        isIllegalInstructionBug={isIllegalInstructionBug}
-        onToggleDebugPlacement={handleToggleDebugPlacement}
-      />
+      {/* Top HUD (Placar & Vidas) — oculto em Tela Cheia para exibir apenas o cenário do jogo */}
+      {!isFullscreen && (
+        <RetroHUD
+          stats={stats}
+          onOpenLeaderboard={() => setIsLeaderboardOpen(true)}
+          isCheatActive={isCheatActive}
+          isCustomLevel={isCustomLevelActive}
+          isFemboy={marioPower === 'femboy'}
+          isFamilySafeMode={isFamilySafeMode}
+          onOpenCheatMenu={handleDeveloperButtonClick}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={toggleFullscreen}
+          isDebugMode={isDebugMode}
+          isDebugPlacementActive={isDebugPlacementActive}
+          debugCoords={debugCoords}
+          isIllegalInstructionBug={isIllegalInstructionBug}
+          onToggleDebugPlacement={handleToggleDebugPlacement}
+        />
+      )}
 
       {/* Compact Sonic Debug Placement Bar when Debug Mode is active */}
-      {hasStarted && isDebugMode && !isIllegalInstructionBug && !isSmwMapOpen && (
+      {!isFullscreen && hasStarted && isDebugMode && !isIllegalInstructionBug && !isSmwMapOpen && (
         <div className="w-full max-w-4xl px-2 sm:px-4 pt-1 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono">
           <div className="flex flex-wrap items-center gap-1.5">
             <button
@@ -6080,28 +6125,47 @@ export const GameCanvas: React.FC = () => {
         </div>
       )}
 
+      {/* Stage-only Fullscreen Viewport Container (SMT.C.C.2120.7EA) */}
+      <div
+        ref={stageContainerRef}
+        style={
+          isFullscreen
+            ? {
+                paddingTop: 'env(safe-area-inset-top)',
+                paddingBottom: 'env(safe-area-inset-bottom)',
+                paddingLeft: 'env(safe-area-inset-left)',
+                paddingRight: 'env(safe-area-inset-right)',
+              }
+            : undefined
+        }
+        className={
+          isFullscreen
+            ? `fixed inset-0 z-40 w-screen h-[100dvh] bg-black flex flex-col items-center justify-center overflow-hidden ${
+                smartTvMode ? 'p-3 sm:p-4' : 'p-0 m-0'
+              }`
+            : 'w-full flex-1 min-h-0 flex flex-col items-center justify-start'
+        }
+      >
       {/* Main Arcade Frame / TV Screen Bezel */}
       <div
         className={`relative flex-1 min-h-0 w-full flex items-center justify-center ${
-          isFullscreen ? 'p-0 overflow-hidden' : 'p-2 sm:p-4 overflow-auto'
+          isFullscreen ? 'h-full p-0 m-0 overflow-hidden' : 'p-2 sm:p-4 overflow-auto'
         }`}
       >
         <div
           className={`relative bg-black overflow-hidden flex items-center justify-center transition-all duration-200 ${
             isFullscreen
-              ? 'border-0 rounded-none shadow-none'
+              ? 'w-full h-full max-w-none max-h-full border-0 rounded-none shadow-none'
               : 'rounded-lg sm:rounded-2xl border-2 sm:border-8 border-stone-800 shadow-2xl'
           } ${
-            resolutionScale === 'fit'
-              ? isFullscreen
-                ? 'w-full h-full max-w-none max-h-full'
-                : isMobileDevice && touchOverlayOnCanvas
+            !isFullscreen && resolutionScale === 'fit'
+              ? isMobileDevice && touchOverlayOnCanvas
                 ? 'w-full max-w-4xl aspect-[4/3] max-h-[76vh] sm:max-h-[75vh]'
                 : 'w-full max-w-4xl aspect-[4/3] max-h-[46vh] sm:max-h-[68vh] md:max-h-[75vh]'
               : ''
           }`}
           style={
-            resolutionScale !== 'fit'
+            !isFullscreen && resolutionScale !== 'fit'
               ? {
                   width:
                     resolutionScale === '0.5x'
@@ -6131,21 +6195,37 @@ export const GameCanvas: React.FC = () => {
               : undefined
           }
         >
-          {/* HTML5 Canvas (Internal resolution 256x240, stretched with pixelated CSS) */}
+          {/* HTML5 Canvas (Classic 256x240, HD 1024x960, or ULTRA HD 2048x1920) */}
           <canvas
             ref={canvasRef}
             tabIndex={0}
-            width={GameEngine.NES_WIDTH}
-            height={GameEngine.NES_HEIGHT}
+            width={GameEngine.NES_WIDTH * graphicsBackingScale}
+            height={GameEngine.NES_HEIGHT * graphicsBackingScale}
             onPointerDown={handleCanvasPointerDown}
             onClick={handleCanvasDebugClick}
-            className={`w-full h-full object-contain image-rendering-pixelated focus:outline-none ${
+            className={`w-full h-full object-contain focus:outline-none ${
+              graphicsQuality === 'classic' ? 'image-rendering-pixelated' : ''
+            } ${
               isDebugMode && isDebugPlacementActive ? 'cursor-crosshair' : ''
             }`}
             style={{
-              imageRendering: 'pixelated',
+              imageRendering: graphicsQuality === 'classic' ? 'pixelated' : 'auto',
             }}
           />
+
+          {/* Discreet corner button to exit stage-only fullscreen */}
+          {isFullscreen && hasStarted && (
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              title="Sair da Tela Cheia (ESC)"
+              aria-label="Sair da Tela Cheia"
+              className="absolute top-3 right-3 z-40 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-black/55 hover:bg-black/85 border border-white/25 text-white/80 hover:text-white text-[10px] font-mono opacity-65 hover:opacity-100 transition cursor-pointer backdrop-blur-sm"
+            >
+              <Minimize2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Sair Tela Cheia</span>
+            </button>
+          )}
 
           {/* CRT Scanline & Phosphor Overlay */}
           {crtFilter && (
@@ -6243,6 +6323,27 @@ export const GameCanvas: React.FC = () => {
                       ))}
                     </select>
                   </label>
+
+                  <button
+                    type="button"
+                    onClick={cycleGraphicsQuality}
+                    title="Alternar qualidade gráfica (Clássico / HD / ULTRA HD)"
+                    className={`px-2.5 py-1.5 rounded-lg border text-[10px] sm:text-xs font-mono font-bold flex items-center gap-1 cursor-pointer transition ${
+                      graphicsQuality === 'ultrahd'
+                        ? 'bg-cyan-900/90 border-cyan-400 text-cyan-100'
+                        : graphicsQuality === 'hd'
+                        ? 'bg-emerald-900/90 border-emerald-400 text-emerald-100'
+                        : 'bg-stone-900/90 hover:bg-stone-800 border-stone-700 text-stone-300'
+                    }`}
+                  >
+                    <span>
+                      {graphicsQuality === 'ultrahd'
+                        ? 'ULTRA HD'
+                        : graphicsQuality === 'hd'
+                        ? 'HD'
+                        : '256p'}
+                    </span>
+                  </button>
 
                   <button
                     type="button"
@@ -7214,6 +7315,26 @@ export const GameCanvas: React.FC = () => {
           >
             CRT: {crtFilter ? 'ON' : 'OFF'}
           </button>
+
+          {/* Toggle Graphics Quality (Clássico / HD / ULTRA HD) */}
+          <button
+            type="button"
+            onClick={cycleGraphicsQuality}
+            title="Alternar qualidade gráfica (Clássico / HD / ULTRA HD)"
+            className={`hidden sm:inline-block px-3 py-1.5 rounded-lg border font-mono text-[11px] font-bold transition cursor-pointer ${
+              graphicsQuality === 'ultrahd'
+                ? 'bg-cyan-950/80 border-cyan-500/70 text-cyan-300'
+                : graphicsQuality === 'hd'
+                ? 'bg-emerald-950/80 border-emerald-500/70 text-emerald-300'
+                : 'bg-stone-900 border-stone-700 text-stone-300'
+            }`}
+          >
+            {graphicsQuality === 'ultrahd'
+              ? 'ULTRA HD'
+              : graphicsQuality === 'hd'
+              ? 'HD'
+              : '256p'}
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
@@ -7484,8 +7605,9 @@ export const GameCanvas: React.FC = () => {
         </div>
       )}
 
-      {/* Docked Touch Controls (Shown ONLY during active gameplay; blocked in menus — R1.16.UF.4) */}
-      {!smartTvMode &&
+      {/* Docked Touch Controls (Shown ONLY during active non-fullscreen gameplay; blocked in menus — R1.16.UF.4) */}
+      {!isFullscreen &&
+        !smartTvMode &&
         (!isMobileDevice || !touchOverlayOnCanvas) &&
         hasStarted &&
         !isSmwMapOpen &&
@@ -7539,6 +7661,8 @@ export const GameCanvas: React.FC = () => {
         onSelectResolution={(scale: ResolutionScale) => {
           setResolutionScale(scale);
         }}
+        graphicsQuality={graphicsQuality}
+        onSelectGraphicsQuality={handleSelectGraphicsQuality}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         touchOverlayOnCanvas={touchOverlayOnCanvas}
@@ -8242,6 +8366,7 @@ export const GameCanvas: React.FC = () => {
           setIsCommercialOpen(false);
         }}
       />
+      </div>
     </div>
   );
 };

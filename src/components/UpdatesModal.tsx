@@ -24,14 +24,96 @@ export interface UpdateEntry {
   version: string;
   label: string;
   title: string;
+  category?: string;
+  statusLabel?: string;
+  registeredAt?: string;
   isFix?: boolean;
   items: string[];
 }
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
-    uid: SMT_CURRENT_UPDATE_ID,
-    version: SMT_CURRENT_UPDATE_ID,
+    uid: 'SMT.C.C.2204.7EA',
+    version: '12/12/2026 · 22:09',
+    label: 'Sistema · Editor MIDI SNES Avançado',
+    title: 'Deixar editor MIDI mais poderoso',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '12/12/2026, 22:09',
+    items: [
+      'Adicionado histórico completo Desfazer/Refazer (Ctrl+Z / Ctrl+Y) com até 40 etapas e atalho Barra de Espaço para tocar/pausar a composição.',
+      'Novas ferramentas de composição na pauta: seletor de Acordes (Nota Única, Tríade Maior, Tríade Menor, Power Chord 5ª e Oitava), guia visual de Escala Harmônica (Dó Maior / Pentatônica / Menor) e duração estendida até 1/2 nota.',
+      'Mixer de reprodução em tempo real com Mudo (M) e Solo (S) separados para Melodia, Baixo/Acompanhamento e Bateria SPC700, além de controle de Intensidade (Velocidade) e humanização.',
+      'Operações por compasso (Duplicar, Copiar/Colar, Limpar Compasso e preenchimento rápido de Grooves de Bateria e Linha de Baixo), transposição de oitava (±12), zoom horizontal da grade e salto rápido de compasso.',
+    ],
+  },
+  {
+    uid: 'SMT.C.C.2120.7EA',
+    version: '12/12/2026 · 21:25',
+    label: 'Sistema · Tela Cheia Exclusiva do Cenário',
+    title: 'Implementação de tela cheia, para apenas o cenário do jogo',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '12/12/2026, 21:25',
+    items: [
+      'A tela cheia agora foca exclusivamente no cenário do jogo em 100% da janela, ocultando barras externas, molduras e HUD superior fora do canvas.',
+      'O HUD retrô interno dentro do próprio canvas permanece visível durante as fases, junto de um botão discreto para sair da tela cheia (ou via ESC).',
+    ],
+  },
+  {
+    uid: 'SMT.C.C.2117.7EA',
+    version: '12/12/2026 · 21:22',
+    label: 'Sistema · Qualidade Gráfica HD e ULTRA HD',
+    title: 'Implementação de aprimoramento dos gráficos para HD e ULTRAHD',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '12/12/2026, 21:22',
+    items: [
+      'Novo seletor de Qualidade Gráfica nas Configurações e menu rápido com três modos: Clássico (256x240), HD (1024x960 · 4x) e ULTRA HD (2048x1920 · 8x).',
+      'Nos modos HD e ULTRA HD, textos, gradientes, partículas, efeitos de luz/brilho e o mapa de renderização são desenhados com alta definição mantendo a nitidez fiel dos sprites e a física exata.',
+    ],
+  },
+  {
+    uid: 'SMT.C.C.210852.7EA',
+    version: '12/12/2026 · 21:14',
+    label: 'Sistema · Modo World (Castelos Concluídos)',
+    title: 'Impedir que o personagem entre no castelo depois de ter passado',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '12/12/2026, 21:14',
+    items: [
+      'Após derrotar o chefe e concluir um castelo no Modo World, o nó do castelo passa a ficar marcado como concluído e com entrada bloqueada.',
+      'O personagem continua podendo caminhar pelas estradas que passam pelo castelo para avançar aos próximos mundos, recebendo aviso claro caso tente reentrar.',
+    ],
+  },
+  {
+    uid: 'SMT.C.C.2108.7EA',
+    version: '12/12/2026 · 21:13',
+    label: 'Sistema · Modo World (Demolição do Castelo)',
+    title: 'Implementação de animação do personagem destruindo o castelo depois de passar por ele',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '12/12/2026, 21:13',
+    items: [
+      'Ao retornar ao mapa do Modo World depois de passar por um castelo, o personagem executa uma animação de salto e explosão demolindo a fortaleza com tremor de tela, nuvens de poeira, estilhaços e efeito sonoro dedicado.',
+      'Após a demolição, o castelo permanece visualmente em ruínas no mapa e o painel de salvar nos slots aparece automaticamente ao fim da sequência.',
+    ],
+  },
+  {
+    uid: 'SMT.C.C.2107.7EA',
+    version: '12/12/2026 · 21:12',
+    label: 'Sistema · Modo World (Abertura Clássica SMW)',
+    title: 'Implementação de animação de entrada no jogo no modo World',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '12/12/2026, 21:12',
+    items: [
+      'Adicionada a abertura clássica estilo Super Mario World ao entrar no Modo World: cortina íris circular, aterrissagem animada do herói com faíscas douradas, faixa do mundo e fanfarra retrô.',
+    ],
+  },
+  {
+    uid: 'SMT.B.C.FA.0846',
+    version: 'SMT.B.C.FA.0846',
     label: 'Super Mario TypeScript · Novo Padrão de IDs de Updates',
     title: 'Definição de novos ID de updates "Super Mario TypeScript"',
     items: [
@@ -1312,7 +1394,8 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
 
                 {smtMeta && (
                   <p className="text-[10px] sm:text-[11px] font-mono text-purple-200/90 mb-2">
-                    Versão {smtMeta.version} · Dia {smtMeta.day} (0x{smtMeta.dayHex}) / Mês {smtMeta.month} (0x{smtMeta.monthHex}) · Frase: {smtMeta.phrase} · Registro: {smtMeta.formattedTime}
+                    Versão {smtMeta.version} · Dia {smtMeta.day} (0x{smtMeta.dayHex}) / Mês {smtMeta.month} (0x{smtMeta.monthHex}) · Código: {smtMeta.phrase} · Registro: {entry.registeredAt ?? smtMeta.formattedTime}
+                    {entry.statusLabel ? ` · ${entry.statusLabel}` : ''}
                   </p>
                 )}
 

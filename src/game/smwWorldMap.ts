@@ -2354,13 +2354,30 @@ export function applySmwStageCompletion(
   };
 }
 
+function findSmwNodeInDefaultWorlds(
+  nodeId: string,
+  nodes?: SmwMapNode[]
+): SmwMapNode | undefined {
+  if (nodes) {
+    const found = nodes.find(n => n.id === nodeId);
+    if (found) return found;
+  }
+  for (const isl of DEFAULT_PARSED_WORLD_MAP.islands) {
+    const found = isl.nodes.find(n => n.id === nodeId);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 /**
- * R1.16.O0.4: Impede que o jogador jogue novamente o Palácio Interruptor
+ * R1.16.O0.4 / SMT.C.C.210852.7EA:
+ * Impede que o jogador jogue novamente um Palácio Interruptor ou Castelo
  * após ele já ter sido concluído.
  */
 export function isSmwNodeCompletedAndLocked(
   nodeId: string,
-  progress: SmwBetaProgress
+  progress: SmwBetaProgress,
+  nodes?: SmwMapNode[]
 ): boolean {
   if (nodeId === 'wiki-switch-yellow') {
     return Boolean(
@@ -2387,6 +2404,18 @@ export function isSmwNodeCompletedAndLocked(
       progress.blueSwitchUnlocked || progress.clearedNodeIds.includes('wiki-switch-blue')
     );
   }
+
+  const node = findSmwNodeInDefaultWorlds(nodeId, nodes);
+  const isBeaten = Boolean(
+    progress.clearedNodeIds.includes(nodeId) ||
+      progress.secretClearedNodeIds?.includes(nodeId)
+  );
+  if (isBeaten && (node?.isCastle || node?.nodeKind === 'castle')) {
+    return true;
+  }
+  if (node?.isSwitchPalace && node.switchColor) {
+    return Boolean(isSmwSwitchColorUnlocked(node.switchColor, progress) || isBeaten);
+  }
   return false;
 }
 
@@ -2398,7 +2427,7 @@ export function canEnterSmwNode(
 ): boolean {
   return (
     isSmwNodeUnlocked(nodeId, progress, nodes, isDeveloperMode) &&
-    !isSmwNodeCompletedAndLocked(nodeId, progress)
+    !isSmwNodeCompletedAndLocked(nodeId, progress, nodes)
   );
 }
 
@@ -2417,12 +2446,13 @@ export function isSmwNodeCleared(
     | 'redSwitchUnlocked'
     | 'pinkSwitchUnlocked'
     | 'blueSwitchUnlocked'
-  >
+  >,
+  nodes?: SmwMapNode[]
 ): boolean {
   if (!nodeId) return false;
   if (progress.clearedNodeIds.includes(nodeId)) return true;
   if (progress.secretClearedNodeIds?.includes(nodeId)) return true;
-  return isSmwNodeCompletedAndLocked(nodeId, progress as SmwBetaProgress);
+  return isSmwNodeCompletedAndLocked(nodeId, progress as SmwBetaProgress, nodes);
 }
 
 /**
@@ -2559,6 +2589,144 @@ export function computeSmwWorldEntryFrame(
     bannerOpacity,
     bannerOffsetY,
     walkUnlocked: t >= 0.44,
+    isComplete: false,
+  };
+}
+
+export const SMW_CASTLE_DESTROY_DURATION_MS = 2400;
+
+export interface SmwCastleDestructionFrame {
+  progress: number;
+  phase: 'approach' | 'detonate' | 'crumble' | 'rubble' | 'complete';
+  heroOffsetX: number;
+  heroOffsetY: number;
+  castleCollapseProgress: number;
+  castleScaleY: number;
+  castleOffsetY: number;
+  shakeX: number;
+  shakeY: number;
+  flashOpacity: number;
+  smokePuffs: Array<{ x: number; y: number; scale: number; opacity: number }>;
+  debrisChunks: Array<{ x: number; y: number; rot: number; opacity: number }>;
+  isComplete: boolean;
+}
+
+export function computeSmwCastleDestructionFrame(
+  elapsedMs: number,
+  options?: { durationMs?: number; reducedMotion?: boolean }
+): SmwCastleDestructionFrame {
+  const durationMs = Math.max(200, options?.durationMs ?? SMW_CASTLE_DESTROY_DURATION_MS);
+  if (options?.reducedMotion || elapsedMs >= durationMs) {
+    return {
+      progress: 1,
+      phase: 'complete',
+      heroOffsetX: 0,
+      heroOffsetY: 0,
+      castleCollapseProgress: 1,
+      castleScaleY: 0.35,
+      castleOffsetY: 10,
+      shakeX: 0,
+      shakeY: 0,
+      flashOpacity: 0,
+      smokePuffs: [],
+      debrisChunks: [],
+      isComplete: true,
+    };
+  }
+
+  const t = Math.max(0, Math.min(1, elapsedMs / durationMs));
+  let phase: SmwCastleDestructionFrame['phase'] = 'approach';
+  if (t >= 0.82) phase = 'rubble';
+  else if (t >= 0.36) phase = 'crumble';
+  else if (t >= 0.2) phase = 'detonate';
+
+  let heroOffsetX = 0;
+  let heroOffsetY = 0;
+  if (t < 0.2) {
+    const u = t / 0.2;
+    heroOffsetX = Math.sin(u * Math.PI) * 4;
+    heroOffsetY = -Math.sin(u * Math.PI) * 28;
+  } else if (t < 0.42) {
+    const u = (t - 0.2) / 0.22;
+    heroOffsetX = -32 * u;
+    heroOffsetY = -Math.sin(u * Math.PI) * 24;
+  } else if (t < 0.84) {
+    const u = (t - 0.42) / 0.42;
+    heroOffsetX = -32 * (1 - u * 0.25);
+    heroOffsetY = -Math.abs(Math.sin(u * Math.PI * 2)) * 8;
+  } else {
+    const u = (t - 0.84) / 0.16;
+    heroOffsetX = -24 * (1 - u);
+    heroOffsetY = -Math.sin(u * Math.PI) * 10;
+  }
+
+  const crumbleRaw = Math.max(0, Math.min(1, (t - 0.32) / 0.48));
+  const castleCollapseProgress = Math.round(crumbleRaw * 1000) / 1000;
+  const castleScaleY = Math.max(0.35, 1 - crumbleRaw * 0.65);
+  const castleOffsetY = crumbleRaw * 10;
+
+  let flashOpacity = 0;
+  if (t >= 0.2 && t <= 0.38) {
+    const u = (t - 0.2) / 0.18;
+    flashOpacity = Math.sin(u * Math.PI) * 0.95;
+  }
+
+  let shakeX = 0;
+  let shakeY = 0;
+  if (t >= 0.22 && t <= 0.8) {
+    const decay = t > 0.65 ? Math.max(0, 1 - (t - 0.65) / 0.15) : 1;
+    shakeX = Math.round(Math.sin(t * 95) * 4.5 * decay * 10) / 10;
+    shakeY = Math.round(Math.cos(t * 112) * 3.5 * decay * 10) / 10;
+  }
+
+  const smokePuffs: Array<{ x: number; y: number; scale: number; opacity: number }> = [];
+  if (t >= 0.22 && t <= 0.92) {
+    const s = (t - 0.22) / 0.7;
+    const angles = [-2.5, -1.8, -1.1, -0.5, 0.2];
+    for (let i = 0; i < angles.length; i++) {
+      const localS = Math.max(0, Math.min(1, s * 1.25 - i * 0.06));
+      if (localS > 0 && localS < 1) {
+        const angle = angles[i];
+        smokePuffs.push({
+          x: Math.round((Math.cos(angle) * (8 + localS * 26)) * 10) / 10,
+          y: Math.round((-localS * 28 + Math.sin(angle) * 6) * 10) / 10,
+          scale: 0.65 + localS * 1.15,
+          opacity: Math.max(0, 1 - localS * 1.05),
+        });
+      }
+    }
+  }
+
+  const debrisChunks: Array<{ x: number; y: number; rot: number; opacity: number }> = [];
+  if (t >= 0.24 && t <= 0.85) {
+    const d = (t - 0.24) / 0.61;
+    const vx = [-32, -18, -6, 8, 20, 34];
+    const vy = [-36, -48, -42, -46, -38, -32];
+    for (let i = 0; i < vx.length; i++) {
+      const dx = vx[i] * d;
+      const dy = vy[i] * d + 54 * d * d;
+      debrisChunks.push({
+        x: Math.round(dx * 10) / 10,
+        y: Math.round(dy * 10) / 10,
+        rot: Math.round((d * (i % 2 === 0 ? 320 : -300)) * 10) / 10,
+        opacity: Math.max(0, 1 - Math.max(0, d - 0.55) * 2.2),
+      });
+    }
+  }
+
+  return {
+    progress: t,
+    phase,
+    heroOffsetX: Math.round(heroOffsetX * 10) / 10,
+    heroOffsetY: Math.round(heroOffsetY * 10) / 10,
+    castleCollapseProgress,
+    castleScaleY,
+    castleOffsetY,
+    shakeX,
+    shakeY,
+    flashOpacity,
+    smokePuffs,
+    debrisChunks,
     isComplete: false,
   };
 }
