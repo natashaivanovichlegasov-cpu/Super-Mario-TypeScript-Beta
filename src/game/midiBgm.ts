@@ -29,6 +29,16 @@ export interface MidiBgmNote {
   chorus?: number;
   /** Optional MIDI CC 74 filter brightness offset (-1.0..+1.0) */
   bright?: number;
+  /** Optional end-of-note pitch bend in semitones when bend sweeps mid-note */
+  bendEnd?: number;
+  /** Optional end-of-note modulation depth (0..1) */
+  modEnd?: number;
+  /** Optional end-of-note filter brightness offset (-1.0..+1.0) */
+  brightEnd?: number;
+  /** Optional portamento start offset in semitones relative to target note */
+  glideFrom?: number;
+  /** Optional portamento glide duration in seconds */
+  glideSec?: number;
 }
 
 export interface CustomMidiBgm {
@@ -59,10 +69,16 @@ interface RawMidiNoteEvent {
   program: number;
   pan: number;
   bend: number;
+  startBend: number;
+  bendEnd: number;
   mod: number;
+  modEnd: number;
   echo: number;
   chorus: number;
   bright: number;
+  brightEnd: number;
+  glideFrom: number;
+  glideSec: number;
 }
 
 function readUint16BE(bytes: Uint8Array, offset: number): number {
@@ -204,6 +220,10 @@ export function parseMidiFileWithOptions(
     const chBendRange = new Float32Array(16).fill(2);
     const chRpnMsb = new Uint8Array(16).fill(127);
     const chRpnLsb = new Uint8Array(16).fill(127);
+    const chPortamentoOn = new Uint8Array(16).fill(0);
+    const chPortamentoTime = new Uint8Array(16).fill(32);
+    const chCelesteDetune = new Uint8Array(16).fill(0);
+    const chPrevNote = new Int16Array(16).fill(-1);
 
     interface ActiveRawNote {
       startTick: number;
@@ -213,10 +233,15 @@ export function parseMidiFileWithOptions(
       program: number;
       pan: number;
       bend: number;
+      startBend: number;
       mod: number;
+      startMod: number;
       echo: number;
       chorus: number;
       bright: number;
+      startBright: number;
+      glideFrom: number;
+      glideSec: number;
       sustained: boolean;
     }
 
@@ -224,6 +249,11 @@ export function parseMidiFileWithOptions(
 
     const finishNote = (prev: ActiveRawNote, endTick: number) => {
       const durTicks = Math.max(1, endTick - prev.startTick);
+      const endBend = chBend[prev.channel] ?? prev.bend;
+      const endMod = Number(((chMod[prev.channel] ?? 0) / 127).toFixed(2));
+      const endBright = Number(
+        Math.max(-1, Math.min(1, ((chBright[prev.channel] ?? 64) - 64) / 63)).toFixed(2)
+      );
       allRawNotes.push({
         tick: prev.startTick,
         durTicks,
@@ -233,10 +263,16 @@ export function parseMidiFileWithOptions(
         program: prev.program,
         pan: prev.pan,
         bend: prev.bend,
+        startBend: prev.startBend,
+        bendEnd: endBend,
         mod: prev.mod,
+        modEnd: Math.max(prev.startMod, endMod),
         echo: prev.echo,
         chorus: prev.chorus,
         bright: prev.bright,
+        brightEnd: endBright,
+        glideFrom: prev.glideFrom,
+        glideSec: prev.glideSec,
       });
     };
 
@@ -335,6 +371,8 @@ export function parseMidiFileWithOptions(
           const val = d2 & 0x7f;
           if (cc === 1) {
             chMod[channel] = val;
+          } else if (cc === 5) {
+            chPortamentoTime[channel] = val;
           } else if (cc === 6) {
             // RPN 00/00 Data Entry MSB: Pitch Bend Sensitivity (semitones)
             if (chRpnMsb[channel] === 0 && chRpnLsb[channel] === 0) {
@@ -346,12 +384,16 @@ export function parseMidiFileWithOptions(
             chPan[channel] = val;
           } else if (cc === 11) {
             chExpression[channel] = val;
+          } else if (cc === 65) {
+            chPortamentoOn[channel] = val;
           } else if (cc === 74) {
             chBright[channel] = val;
           } else if (cc === 91) {
             chEcho[channel] = val;
           } else if (cc === 93) {
             chChorus[channel] = val;
+          } else if (cc === 94) {
+            chCelesteDetune[channel] = val;
           } else if (cc === 100) {
             chRpnLsb[channel] = val;
           } else if (cc === 101) {
@@ -377,6 +419,9 @@ export function parseMidiFileWithOptions(
             chBend[channel] = 0;
             chMod[channel] = 0;
             chChorus[channel] = 0;
+            chCelesteDetune[channel] = 0;
+            chPortamentoOn[channel] = 0;
+            chPortamentoTime[channel] = 32;
             chBright[channel] = 64;
             chBendRange[channel] = 2;
             flushSustainForChannel(channel, absTick);
@@ -403,8 +448,15 @@ export function parseMidiFileWithOptions(
           const normPan = Number(Math.max(-1, Math.min(1, (chPan[channel] - 64) / 63)).toFixed(2));
           const normMod = Number((chMod[channel] / 127).toFixed(2));
           const normEcho = Number((chEcho[channel] / 127).toFixed(2));
-          const normChorus = Number((chChorus[channel] / 127).toFixed(2));
+          const combinedChorus = Math.min(127, chChorus[channel] + Math.round(chCelesteDetune[channel] * 0.75));
+          const normChorus = Number((combinedChorus / 127).toFixed(2));
           const normBright = Number(Math.max(-1, Math.min(1, (chBright[channel] - 64) / 63)).toFixed(2));
+          const usePorta = channel !== 9 && chPortamentoOn[channel] >= 64 && chPrevNote[channel] >= 0 && chPrevNote[channel] !== d1;
+          const glideFrom = usePorta ? Math.max(-24, Math.min(24, chPrevNote[channel] - d1)) : 0;
+          const glideSec = usePorta ? Number((0.02 + (chPortamentoTime[channel] / 127) * 0.48).toFixed(3)) : 0;
+          if (channel !== 9) {
+            chPrevNote[channel] = d1;
+          }
           activeNotes.set(key, {
             startTick: absTick,
             velocity: scaledVel,
@@ -413,10 +465,15 @@ export function parseMidiFileWithOptions(
             program: chProgram[channel],
             pan: normPan,
             bend: chBend[channel],
+            startBend: chBend[channel],
             mod: normMod,
+            startMod: normMod,
             echo: normEcho,
             chorus: normChorus,
             bright: normBright,
+            startBright: normBright,
+            glideFrom,
+            glideSec,
             sustained: false,
           });
         } else if (eventType === 0x80 || (eventType === 0x90 && d2 === 0)) {
@@ -548,6 +605,19 @@ export function parseMidiFileWithOptions(
     if (!isDrum && Math.abs(raw.bright) >= 0.08) {
       noteObj.bright = Number(Math.max(-1, Math.min(1, raw.bright)).toFixed(2));
     }
+    if (!isDrum && (Math.abs(raw.bendEnd - raw.startBend) >= 0.08 || Math.abs(raw.bendEnd - raw.bend) >= 0.08)) {
+      noteObj.bendEnd = Number(Math.max(-24, Math.min(24, raw.bendEnd)).toFixed(2));
+    }
+    if (!isDrum && Math.abs(raw.modEnd - raw.mod) >= 0.08) {
+      noteObj.modEnd = Number(Math.max(0, Math.min(1, raw.modEnd)).toFixed(2));
+    }
+    if (!isDrum && Math.abs(raw.brightEnd - raw.bright) >= 0.08) {
+      noteObj.brightEnd = Number(Math.max(-1, Math.min(1, raw.brightEnd)).toFixed(2));
+    }
+    if (!isDrum && Math.abs(raw.glideFrom) >= 0.5 && raw.glideSec >= 0.015) {
+      noteObj.glideFrom = Number(Math.max(-24, Math.min(24, raw.glideFrom)).toFixed(2));
+      noteObj.glideSec = Number(Math.max(0.015, Math.min(1.5, raw.glideSec)).toFixed(3));
+    }
 
     notes.push(noteObj);
     if (t0 + dur > maxEndSec) {
@@ -637,6 +707,32 @@ export function sanitizeCustomMidiBgm(
     }
     if (r !== 3 && typeof n.bright === 'number' && Number.isFinite(n.bright) && Math.abs(n.bright) >= 0.08 && n.bright >= -1 && n.bright <= 1) {
       noteObj.bright = Number(n.bright.toFixed(2));
+    }
+    if (
+      r !== 3 &&
+      typeof n.bendEnd === 'number' &&
+      Number.isFinite(n.bendEnd) &&
+      (Math.abs(n.bendEnd) >= 0.05 || Math.abs(n.bendEnd - (noteObj.bend ?? 0)) >= 0.08)
+    ) {
+      noteObj.bendEnd = Number(Math.max(-24, Math.min(24, n.bendEnd)).toFixed(2));
+    }
+    if (r !== 3 && typeof n.modEnd === 'number' && Number.isFinite(n.modEnd) && Math.abs(n.modEnd - (noteObj.mod ?? 0)) >= 0.08) {
+      noteObj.modEnd = Number(Math.max(0, Math.min(1, n.modEnd)).toFixed(2));
+    }
+    if (r !== 3 && typeof n.brightEnd === 'number' && Number.isFinite(n.brightEnd) && Math.abs(n.brightEnd - (noteObj.bright ?? 0)) >= 0.08) {
+      noteObj.brightEnd = Number(Math.max(-1, Math.min(1, n.brightEnd)).toFixed(2));
+    }
+    if (
+      r !== 3 &&
+      typeof n.glideFrom === 'number' &&
+      Number.isFinite(n.glideFrom) &&
+      Math.abs(n.glideFrom) >= 0.5 &&
+      typeof n.glideSec === 'number' &&
+      Number.isFinite(n.glideSec) &&
+      n.glideSec >= 0.015
+    ) {
+      noteObj.glideFrom = Number(Math.max(-24, Math.min(24, n.glideFrom)).toFixed(2));
+      noteObj.glideSec = Number(Math.max(0.015, Math.min(1.5, n.glideSec)).toFixed(3));
     }
 
     cleanNotes.push(noteObj);
@@ -830,6 +926,10 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
     return role === 1 ? 1 : role === 2 ? 2 : 0;
   };
 
+  const currentChannelBend = new Map<number, number>();
+  const currentChannelBendRangeReady = new Set<number>();
+  const currentChannelPortamento = new Map<number, boolean>();
+
   interface MidiTickEvent {
     tick: number;
     order: number; // 0 = Program/CC, 1 = NoteOff, 2 = NoteOn
@@ -847,6 +947,10 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
     const targetProg = isDrum ? 0 : n.p ?? roleDefaultPrograms[melodicRole];
     const ch = isDrum ? 9 : allocateMelodicChannel(melodicRole, targetProg);
     const startTick = secToTicks(n.t);
+    const midiNote = Math.max(12, Math.min(108, Math.round(n.m)));
+    const vel = Math.max(1, Math.min(127, Math.round((n.v ?? 0.75) * 127)));
+    const durTicks = Math.max(12, secToTicks(n.d));
+    const endTick = startTick + durTicks;
 
     if (!isDrum && currentChannelProgram.get(ch) !== targetProg) {
       currentChannelProgram.set(ch, targetProg);
@@ -887,20 +991,80 @@ export function compileCustomMidiBgmToStandardMidiBytes(rawBgm: CustomMidiBgm): 
         events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 74, d2: brightByte });
       }
     }
+    if (!isDrum) {
+      if ((typeof n.bend === 'number' || typeof n.bendEnd === 'number') && !currentChannelBendRangeReady.has(ch)) {
+        currentChannelBendRangeReady.add(ch);
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 101, d2: 0 });
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 100, d2: 0 });
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 6, d2: 12 });
+      }
+      const bendSemi =
+        typeof n.bendEnd === 'number' && typeof n.bend === 'number' && Math.abs(n.bendEnd - n.bend) < 0.05
+          ? 0
+          : typeof n.bend === 'number'
+          ? Math.max(-12, Math.min(12, n.bend))
+          : 0;
+      const bend14 = Math.max(0, Math.min(16383, Math.round(8192 + (bendSemi / 12) * 8191)));
+      if ((currentChannelBend.get(ch) ?? 8192) !== bend14) {
+        currentChannelBend.set(ch, bend14);
+        events.push({
+          tick: startTick,
+          order: 0,
+          status: 0xe0 | ch,
+          d1: bend14 & 0x7f,
+          d2: (bend14 >> 7) & 0x7f,
+        });
+      }
+      const wantsPorta = typeof n.glideFrom === 'number' && typeof n.glideSec === 'number' && n.glideSec > 0.005;
+      if (wantsPorta) {
+        const pByte = Math.max(1, Math.min(127, Math.round(n.glideSec! * 350)));
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 5, d2: pByte });
+        if (!currentChannelPortamento.get(ch)) {
+          currentChannelPortamento.set(ch, true);
+          events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 65, d2: 127 });
+        }
+      } else if (currentChannelPortamento.get(ch)) {
+        currentChannelPortamento.set(ch, false);
+        events.push({ tick: startTick, order: 0, status: 0xb0 | ch, d1: 65, d2: 0 });
+      }
+    }
 
-    const midiNote = Math.max(12, Math.min(108, Math.round(n.m)));
-    const vel = Math.max(1, Math.min(127, Math.round((n.v ?? 0.75) * 127)));
-    const durTicks = Math.max(12, secToTicks(n.d));
-    const endTick = startTick + durTicks;
     if (endTick > maxEndTick) {
       maxEndTick = endTick;
     }
 
     events.push({ tick: startTick, order: 2, status: 0x90 | ch, d1: midiNote, d2: vel });
+
+    if (!isDrum && durTicks >= 16) {
+      const midTick = Math.max(startTick + 1, endTick - 2);
+      if (typeof n.bendEnd === 'number') {
+        const bendEndSemi = Math.max(-12, Math.min(12, n.bendEnd));
+        const bendEnd14 = Math.max(0, Math.min(16383, Math.round(8192 + (bendEndSemi / 12) * 8191)));
+        currentChannelBend.set(ch, bendEnd14);
+        events.push({
+          tick: midTick,
+          order: 0,
+          status: 0xe0 | ch,
+          d1: bendEnd14 & 0x7f,
+          d2: (bendEnd14 >> 7) & 0x7f,
+        });
+      }
+      if (typeof n.brightEnd === 'number') {
+        const brightEndByte = Math.max(0, Math.min(127, Math.round(n.brightEnd * 63 + 64)));
+        currentChannelBright.set(ch, brightEndByte);
+        events.push({ tick: midTick, order: 0, status: 0xb0 | ch, d1: 74, d2: brightEndByte });
+      }
+      if (typeof n.modEnd === 'number') {
+        const modEndByte = Math.max(0, Math.min(127, Math.round(n.modEnd * 127)));
+        currentChannelMod.set(ch, modEndByte);
+        events.push({ tick: midTick, order: 0, status: 0xb0 | ch, d1: 1, d2: modEndByte });
+      }
+    }
+
     events.push({ tick: endTick, order: 1, status: 0x80 | ch, d1: midiNote, d2: 0 });
   }
 
-  events.sort((a, b) => a.tick - b.tick || a.order - b.order || a.d1 - b.d1);
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
 
   let prevTick = 0;
   for (const ev of events) {

@@ -38,7 +38,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { SoundEngine } from '../game/audio.ts';
+import { SoundEngine, type SnesSynthProfile } from '../game/audio.ts';
 import { triggerDownloadCompiledMidiFile } from '../game/cloudMidi.ts';
 import { CustomMidiBgm, MIDI_MAX_FILE_BYTES, MidiBgmNote } from '../game/midiBgm.ts';
 import {
@@ -567,6 +567,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
   const [isPlaying, setIsPlaying] = useState(false);
   const [loopEnabled, setLoopEnabled] = useState(true);
   const [followPlayhead, setFollowPlayhead] = useState(true);
+  const [snesSynthProfile, setSnesSynthProfile] = useState<SnesSynthProfile>(() => SoundEngine.get().getSnesSynthProfile());
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [visibleWindow, setVisibleWindow] = useState<{ startStep: number; endStep: number }>({
     startStep: 0,
@@ -822,6 +823,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
       return;
     }
     stopPlayback(true);
+    setSnesSynthProfile(SoundEngine.get().getSnesSynthProfile());
     undoStackRef.current = [];
     redoStackRef.current = [];
     syncHistoryBadge();
@@ -1792,10 +1794,10 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
 
             <label className="flex items-center gap-1 bg-stone-950 border border-fuchsia-500/50 rounded px-2 py-1 font-mono text-[11px] text-fuchsia-200">
               <span className="text-[10px] text-fuchsia-300 font-bold whitespace-nowrap">
-                S-DSP (48):
+                S-DSP (64):
               </span>
               <select
-                aria-label="Selecionar instrumental S-DSP (48 timbres)"
+                aria-label="Selecionar instrumental S-DSP (64 timbres)"
                 value={selectedProgramOverride === null ? '' : String(selectedProgramOverride)}
                 onChange={e => {
                   const val = e.target.value;
@@ -1838,6 +1840,27 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
                     ))}
                   </optgroup>
                 ))}
+              </select>
+            </label>
+
+            <label className="flex items-center gap-1 bg-stone-950 border border-cyan-500/40 rounded px-2 py-1 font-mono text-[11px] text-cyan-200">
+              <span className="text-[10px] text-cyan-300 font-bold whitespace-nowrap">
+                DSP:
+              </span>
+              <select
+                aria-label="Perfil de Masterização S-DSP no Compositor"
+                value={snesSynthProfile}
+                onChange={e => {
+                  const nextProfile = e.target.value as SnesSynthProfile;
+                  SoundEngine.get().setSnesSynthProfile(nextProfile);
+                  setSnesSynthProfile(nextProfile);
+                }}
+                className="bg-stone-900 text-cyan-200 rounded px-1.5 py-0.5 text-[11px] border border-stone-700 focus:outline-none focus:border-cyan-400 cursor-pointer"
+              >
+                <option value="studio_hd">Studio HD</option>
+                <option value="snes_classic">SNES SPC700</option>
+                <option value="arcade_fm">Arcade FM</option>
+                <option value="symphonic_ultra">Sinfônico Ultra</option>
               </select>
             </label>
 

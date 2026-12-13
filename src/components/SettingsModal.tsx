@@ -8,7 +8,7 @@ import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, Shi
 import { LevelData, GameDifficulty, ResolutionScale, GraphicsQuality } from '../game/types.ts';
 import type { AgeRatingChoice } from '../game/ageRating.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
-import { SoundEngine, type SnesEchoMode } from '../game/audio.ts';
+import { SoundEngine, type SnesEchoMode, type SnesSynthProfile } from '../game/audio.ts';
 import { formatSoundTestDuration, getSoundTestCatalog, stepSoundTestIndex } from '../game/soundTest.ts';
 import { useUiTranslation } from './UniversalTranslator.tsx';
 
@@ -143,6 +143,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [soundTestPlayingId, setSoundTestPlayingId] = useState<string | null>(null);
   const [soundTestListOpen, setSoundTestListOpen] = useState<boolean>(false);
   const [snesEchoMode, setSnesEchoMode] = useState<SnesEchoMode>(() => SoundEngine.get().getSnesEchoMode());
+  const [snesSynthProfile, setSnesSynthProfile] = useState<SnesSynthProfile>(() => SoundEngine.get().getSnesSynthProfile());
   const [ultraSynthEnabled, setUltraSynthEnabled] = useState<boolean>(() => SoundEngine.get().isUltraSynthEnabled());
 
   const soundTestCatalog = useMemo(() => getSoundTestCatalog(), []);
@@ -174,6 +175,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setSnesEchoMode(mode);
   };
 
+  const handleSelectSnesSynthProfile = (profile: SnesSynthProfile) => {
+    SoundEngine.get().setSnesSynthProfile(profile);
+    setSnesSynthProfile(profile);
+  };
+
   const handleToggleUltraSynth = () => {
     const next = !ultraSynthEnabled;
     SoundEngine.get().setUltraSynthEnabled(next);
@@ -183,6 +189,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setSnesEchoMode(SoundEngine.get().getSnesEchoMode());
+      setSnesSynthProfile(SoundEngine.get().getSnesSynthProfile());
       setUltraSynthEnabled(SoundEngine.get().isUltraSynthEnabled());
       if (currentEndlessSeedCode) {
         setEndlessSeedInput(currentEndlessSeedCode);
@@ -704,14 +711,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               {/* SNES S-DSP Stereo Echo & Ultra Synth Control */}
-              <div className="pt-3 mt-1 border-t border-stone-700/70 space-y-2">
+              <div className="pt-3 mt-1 border-t border-stone-700/70 space-y-2.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
                     <div className="text-stone-200 font-medium text-xs">
                       Eco S-DSP (Super Nintendo)
                     </div>
                     <div className="text-[10px] text-stone-400">
-                      Motor SPC700 · 48 instrumentais · 24 wavetables 48h · 128 vozes · Chorus Estéreo
+                      Motor SPC700+ · 64 instrumentais · 32 wavetables 48h · 192 vozes · 4 Perfis DSP
                     </div>
                   </div>
                   <button
@@ -753,6 +760,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     );
                   })}
+                </div>
+                <div className="space-y-1">
+                  <div className="text-[10px] text-stone-400 font-medium">
+                    Perfil de Masterização S-DSP
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label="Perfil de Masterização S-DSP">
+                    {(
+                      [
+                        { id: 'studio_hd', label: 'STUDIO HD' },
+                        { id: 'snes_classic', label: 'SNES SPC700' },
+                        { id: 'arcade_fm', label: 'ARCADE FM' },
+                        { id: 'symphonic_ultra', label: 'SINFÔNICO' },
+                      ] as const
+                    ).map(opt => {
+                      const active = snesSynthProfile === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleSelectSnesSynthProfile(opt.id)}
+                          className={`px-2 py-1.5 rounded text-[10px] font-bold transition cursor-pointer border ${
+                            active
+                              ? 'bg-fuchsia-700 border-fuchsia-400 text-white shadow-sm shadow-fuchsia-950'
+                              : 'bg-stone-900/80 hover:bg-stone-800 border-stone-700 text-stone-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 

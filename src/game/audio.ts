@@ -17,6 +17,7 @@ import {
   SnesEchoMode,
   SnesInstrumentCatalogEntry,
   SnesInstrumentPreset,
+  SnesSynthProfile,
   SnesWavetableBank,
 } from './snesDsp.ts';
 
@@ -26,7 +27,7 @@ export {
   getSnesInstrumentSpec,
   SNES_INSTRUMENT_CATALOG,
 };
-export type { SnesEchoMode, SnesInstrumentCatalogEntry, SnesInstrumentPreset };
+export type { SnesEchoMode, SnesInstrumentCatalogEntry, SnesInstrumentPreset, SnesSynthProfile };
 
 export type GmInstrumentPatch =
   | 'piano'
@@ -102,6 +103,7 @@ export class SoundEngine {
   private snesWavetableBank: SnesWavetableBank | null = null;
   private snesOverdriveCurve: Float32Array<ArrayBuffer> | null = null;
   private snesEchoMode: SnesEchoMode = 'classic';
+  private snesSynthProfile: SnesSynthProfile = 'studio_hd';
   private ultraSynthEnabled: boolean = true;
   private noiseBuffer: AudioBuffer | null = null;
 
@@ -126,11 +128,25 @@ export class SoundEngine {
   private customMidiLoopNum: number = 0;
   private customMidiNextIdx: number = 0;
   private activeMusicVoices: Set<{ stop: (atTime: number) => void; expiresAt: number; role: 0 | 1 | 2 | 3 }> = new Set();
-  private static readonly MAX_ACTIVE_MUSIC_VOICES = 128;
+  private static readonly MAX_ACTIVE_MUSIC_VOICES = 192;
   private soundTestBypassMusicDisable: boolean = false;
 
   private constructor() {
-    // Lazy init on first user touch/click
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const savedProfile = localStorage.getItem('smb_snes_synth_profile');
+        if (
+          savedProfile === 'studio_hd' ||
+          savedProfile === 'snes_classic' ||
+          savedProfile === 'arcade_fm' ||
+          savedProfile === 'symphonic_ultra'
+        ) {
+          this.snesSynthProfile = savedProfile;
+        }
+      }
+    } catch {
+      // Ignore storage access errors in headless tests
+    }
   }
 
   public static get(): SoundEngine {
@@ -192,7 +208,12 @@ export class SoundEngine {
       try {
         this.snesWavetableBank = new SnesWavetableBank(this.ctx);
         this.snesOverdriveCurve = createSnesSoftClipCurve(256, 3.6);
-        this.snesDspBus = buildSnesDspBus(this.ctx, this.musicGain, this.snesEchoMode);
+        this.snesDspBus = buildSnesDspBus(
+          this.ctx,
+          this.musicGain,
+          this.snesEchoMode,
+          this.snesSynthProfile
+        );
         if (this.snesDspBus) {
           this.snesDspBus.setUltraChorusEnabled(this.ultraSynthEnabled);
           this.musicBusGain = this.snesDspBus.dryInput;
@@ -383,6 +404,24 @@ export class SoundEngine {
     return this.snesEchoMode;
   }
 
+  public setSnesSynthProfile(profile: SnesSynthProfile) {
+    this.snesSynthProfile = profile;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('smb_snes_synth_profile', profile);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    if (this.snesDspBus) {
+      this.snesDspBus.setSynthProfile(profile);
+    }
+  }
+
+  public getSnesSynthProfile(): SnesSynthProfile {
+    return this.snesSynthProfile;
+  }
+
   public setUltraSynthEnabled(enabled: boolean) {
     this.ultraSynthEnabled = Boolean(enabled);
     if (this.snesDspBus) {
@@ -404,6 +443,8 @@ export class SoundEngine {
       activeMidiSource: this.activeMidiSource,
       activeMidiName: this.activeCustomMidi?.name ?? null,
       snesEchoMode: this.snesEchoMode,
+      snesSynthProfile: this.snesSynthProfile,
+      snesInstrumentCount: SNES_INSTRUMENT_CATALOG.length,
       snesMaxPolyphony: SoundEngine.MAX_ACTIVE_MUSIC_VOICES,
       ultraSynthEnabled: this.ultraSynthEnabled,
     };
@@ -1651,39 +1692,59 @@ export class SoundEngine {
       }
     };
 
-    // 1. Acoustic / Electric Kick (35, 36): punchy sub drop + transient beater click
+    // 1. Acoustic / Electric Kick (35, 36): punchy sub drop + studio sub-harmonic punch + transient beater click
     if (m === 35 || m === 36) {
+      const profilePunch = this.snesSynthProfile === 'arcade_fm' ? 1.12 : this.snesSynthProfile === 'symphonic_ultra' ? 1.04 : 1.0;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(m === 36 ? 175 : 150, playAt);
-      osc.frequency.exponentialRampToValueAtTime(42, playAt + 0.11);
+      osc.frequency.setValueAtTime(m === 36 ? 182 : 154, playAt);
+      osc.frequency.exponentialRampToValueAtTime(41, playAt + 0.115);
       gain.gain.setValueAtTime(0.001, playAt);
-      gain.gain.linearRampToValueAtTime(0.42 * vel, playAt + 0.003);
-      gain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.16);
+      gain.gain.linearRampToValueAtTime(0.44 * vel * profilePunch, playAt + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.17);
       osc.connect(gain);
       const disconnectMain = this.connectMusicOut(gain, pan, 0.04);
       osc.start(playAt);
-      osc.stop(playAt + 0.17);
+      osc.stop(playAt + 0.18);
 
       const clickOsc = this.ctx.createOscillator();
       const clickGain = this.ctx.createGain();
       clickOsc.type = 'triangle';
-      clickOsc.frequency.setValueAtTime(1150, playAt);
-      clickOsc.frequency.exponentialRampToValueAtTime(180, playAt + 0.025);
-      clickGain.gain.setValueAtTime(0.22 * vel, playAt);
-      clickGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.028);
+      clickOsc.frequency.setValueAtTime(m === 36 ? 1240 : 1080, playAt);
+      clickOsc.frequency.exponentialRampToValueAtTime(175, playAt + 0.026);
+      clickGain.gain.setValueAtTime(0.24 * vel, playAt);
+      clickGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.03);
       clickOsc.connect(clickGain);
       const disconnectClick = this.connectMusicOut(clickGain, pan, 0.04);
       clickOsc.start(playAt);
-      clickOsc.stop(playAt + 0.032);
+      clickOsc.stop(playAt + 0.034);
+
+      let subBodyOsc: OscillatorNode | null = null;
+      let subBodyGain: GainNode | null = null;
+      let disconnectSubBody: (() => void) | null = null;
+      if (this.ultraSynthEnabled) {
+        subBodyOsc = this.ctx.createOscillator();
+        subBodyGain = this.ctx.createGain();
+        subBodyOsc.type = 'triangle';
+        subBodyOsc.frequency.setValueAtTime(92, playAt);
+        subBodyOsc.frequency.exponentialRampToValueAtTime(46, playAt + 0.14);
+        subBodyGain.gain.setValueAtTime(0.001, playAt);
+        subBodyGain.gain.linearRampToValueAtTime(0.14 * vel, playAt + 0.005);
+        subBodyGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.16);
+        subBodyOsc.connect(subBodyGain);
+        disconnectSubBody = this.connectMusicOut(subBodyGain, pan, 0.02);
+        subBodyOsc.start(playAt);
+        subBodyOsc.stop(playAt + 0.17);
+      }
 
       bindDrumCleanup(
         osc,
-        playAt + 0.17,
+        playAt + 0.18,
         t => {
           silenceGain(gain, t);
           silenceGain(clickGain, t);
+          if (subBodyGain) silenceGain(subBodyGain, t);
           try {
             osc.stop(t);
           } catch {
@@ -1694,19 +1755,27 @@ export class SoundEngine {
           } catch {
             // Ignore
           }
+          if (subBodyOsc) {
+            try {
+              subBodyOsc.stop(t);
+            } catch {
+              // Ignore
+            }
+          }
         },
         () => {
           disconnectMain();
           disconnectClick();
+          disconnectSubBody?.();
         }
       );
       return;
     }
 
-    // 2. Closed / Pedal Hi-Hat (42, 44) & Open Hi-Hat (46): SPC700 metallic wave + crisp HP noise
+    // 2. Closed / Pedal Hi-Hat (42, 44) & Open Hi-Hat (46): Dual metallic partials + crisp HP noise
     if (m === 42 || m === 44 || m === 46) {
       const isOpen = m === 46;
-      const dur = isOpen ? 0.25 : 0.052;
+      const dur = isOpen ? 0.27 : 0.056;
       const stops: Array<(t: number) => void> = [];
       const disconnects: Array<() => void> = [];
 
@@ -1734,6 +1803,32 @@ export class SoundEngine {
         silenceGain(mGain, t);
         mOsc.stop(t);
       });
+
+      if (this.ultraSynthEnabled) {
+        const mOsc2 = this.ctx.createOscillator();
+        if (hatWave && typeof mOsc2.setPeriodicWave === 'function') {
+          mOsc2.setPeriodicWave(hatWave);
+        } else {
+          mOsc2.type = 'square';
+        }
+        mOsc2.frequency.setValueAtTime(542, playAt);
+        const hpMetal2 = this.ctx.createBiquadFilter();
+        hpMetal2.type = 'highpass';
+        hpMetal2.frequency.setValueAtTime(7600, playAt);
+        const mGain2 = this.ctx.createGain();
+        mGain2.gain.setValueAtTime(0.001, playAt);
+        mGain2.gain.linearRampToValueAtTime((isOpen ? 0.095 : 0.08) * vel, playAt + 0.002);
+        mGain2.gain.exponentialRampToValueAtTime(0.001, playAt + dur * 0.92);
+        mOsc2.connect(hpMetal2);
+        hpMetal2.connect(mGain2);
+        disconnects.push(this.connectMusicOut(mGain2, Math.max(-1, Math.min(1, pan + 0.08)), echoAmt));
+        mOsc2.start(playAt);
+        mOsc2.stop(playAt + dur + 0.01);
+        stops.push(t => {
+          silenceGain(mGain2, t);
+          mOsc2.stop(t);
+        });
+      }
 
       if (noiseBuf) {
         const src = this.ctx.createBufferSource();
@@ -1775,7 +1870,7 @@ export class SoundEngine {
       return;
     }
 
-    // 3. Hand Clap (39): Triple-burst SMW/SNES studio clap
+    // 3. Hand Clap (39): Quad-burst SMW/SNES studio clap
     if (m === 39 && noiseBuf) {
       const burstOffsets = [0, 0.011, 0.022, 0.034];
       const stops: Array<(t: number) => void> = [];
@@ -1783,16 +1878,16 @@ export class SoundEngine {
       let lastSrc: AudioBufferSourceNode | null = null;
       burstOffsets.forEach((off, idx) => {
         const start = playAt + off;
-        const tail = idx === burstOffsets.length - 1 ? 0.15 : 0.016;
+        const tail = idx === burstOffsets.length - 1 ? 0.16 : 0.016;
         const src = this.ctx!.createBufferSource();
         src.buffer = noiseBuf;
         const bp = this.ctx!.createBiquadFilter();
         bp.type = 'bandpass';
-        bp.frequency.setValueAtTime(1420, start);
+        bp.frequency.setValueAtTime(idx === burstOffsets.length - 1 ? 1480 : 1380, start);
         bp.Q.setValueAtTime(1.4, start);
         const g = this.ctx!.createGain();
         g.gain.setValueAtTime(0.001, start);
-        g.gain.linearRampToValueAtTime((idx === burstOffsets.length - 1 ? 0.22 : 0.16) * vel, start + 0.002);
+        g.gain.linearRampToValueAtTime((idx === burstOffsets.length - 1 ? 0.23 : 0.16) * vel, start + 0.002);
         g.gain.exponentialRampToValueAtTime(0.001, start + tail);
         src.connect(bp);
         bp.connect(g);
@@ -1808,7 +1903,7 @@ export class SoundEngine {
       if (lastSrc) {
         bindDrumCleanup(
           lastSrc,
-          playAt + 0.2,
+          playAt + 0.21,
           t => {
             for (const fn of stops) {
               try {
@@ -1841,12 +1936,12 @@ export class SoundEngine {
         const nGain = this.ctx.createGain();
         nGain.gain.setValueAtTime(0.001, playAt);
         nGain.gain.linearRampToValueAtTime(0.28 * vel, playAt + 0.002);
-        nGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.17);
+        nGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.18);
         src.connect(bp);
         bp.connect(nGain);
         disconnects.push(this.connectMusicOut(nGain, pan, echoAmt));
         src.start(playAt);
-        src.stop(playAt + 0.18);
+        src.stop(playAt + 0.19);
         stops.push(t => {
           silenceGain(nGain, t);
           src.stop(t);
@@ -1860,13 +1955,13 @@ export class SoundEngine {
           snapHp.frequency.setValueAtTime(4800, playAt);
           const snapGain = this.ctx.createGain();
           snapGain.gain.setValueAtTime(0.001, playAt);
-          snapGain.gain.linearRampToValueAtTime(0.14 * vel, playAt + 0.002);
-          snapGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.075);
+          snapGain.gain.linearRampToValueAtTime(0.15 * vel, playAt + 0.002);
+          snapGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.082);
           snapSrc.connect(snapHp);
           snapHp.connect(snapGain);
           disconnects.push(this.connectMusicOut(snapGain, pan, echoAmt));
           snapSrc.start(playAt);
-          snapSrc.stop(playAt + 0.085);
+          snapSrc.stop(playAt + 0.09);
           stops.push(t => {
             silenceGain(snapGain, t);
             snapSrc.stop(t);
@@ -1878,22 +1973,41 @@ export class SoundEngine {
       const oGain = this.ctx.createGain();
       osc.type = isRim ? 'square' : 'triangle';
       osc.frequency.setValueAtTime(isRim ? 820 : m === 40 ? 225 : 205, playAt);
-      osc.frequency.exponentialRampToValueAtTime(isRim ? 410 : 115, playAt + (isRim ? 0.032 : 0.085));
+      osc.frequency.exponentialRampToValueAtTime(isRim ? 410 : 115, playAt + (isRim ? 0.032 : 0.088));
       oGain.gain.setValueAtTime(0.001, playAt);
-      oGain.gain.linearRampToValueAtTime((isRim ? 0.2 : 0.22) * vel, playAt + 0.002);
-      oGain.gain.exponentialRampToValueAtTime(0.001, playAt + (isRim ? 0.04 : 0.1));
+      oGain.gain.linearRampToValueAtTime((isRim ? 0.2 : 0.23) * vel, playAt + 0.002);
+      oGain.gain.exponentialRampToValueAtTime(0.001, playAt + (isRim ? 0.04 : 0.105));
       osc.connect(oGain);
       disconnects.push(this.connectMusicOut(oGain, pan, echoAmt));
       osc.start(playAt);
-      osc.stop(playAt + 0.11);
+      osc.stop(playAt + 0.115);
       stops.push(t => {
         silenceGain(oGain, t);
         osc.stop(t);
       });
 
+      if (this.ultraSynthEnabled && !isRim) {
+        const shellOsc = this.ctx.createOscillator();
+        const shellGain = this.ctx.createGain();
+        shellOsc.type = 'sine';
+        shellOsc.frequency.setValueAtTime(m === 40 ? 348 : 318, playAt);
+        shellOsc.frequency.exponentialRampToValueAtTime(176, playAt + 0.055);
+        shellGain.gain.setValueAtTime(0.001, playAt);
+        shellGain.gain.linearRampToValueAtTime(0.11 * vel, playAt + 0.002);
+        shellGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.065);
+        shellOsc.connect(shellGain);
+        disconnects.push(this.connectMusicOut(shellGain, pan, echoAmt));
+        shellOsc.start(playAt);
+        shellOsc.stop(playAt + 0.072);
+        stops.push(t => {
+          silenceGain(shellGain, t);
+          shellOsc.stop(t);
+        });
+      }
+
       bindDrumCleanup(
         osc,
-        playAt + 0.18,
+        playAt + 0.19,
         t => {
           for (const fn of stops) {
             try {
@@ -1914,7 +2028,7 @@ export class SoundEngine {
     if (m >= 49 && m <= 59 && m !== 50 && m !== 54 && m !== 56 && m !== 58) {
       const isRideBell = m === 53;
       const isRide = m === 51 || m === 59 || isRideBell;
-      const dur = isRide ? 0.36 : 0.48;
+      const dur = isRide ? 0.38 : 0.52;
       const stops: Array<(t: number) => void> = [];
       const disconnects: Array<() => void> = [];
       const hatWave = this.snesWavetableBank?.getWave('metallicHat');
@@ -1924,7 +2038,8 @@ export class SoundEngine {
       } else {
         mOsc.type = 'sawtooth';
       }
-      mOsc.frequency.setValueAtTime(isRideBell ? 560 : m === 51 || m === 59 ? 415 : 295, playAt);
+      const metalBaseFreq = isRideBell ? 560 : m === 51 || m === 59 ? 415 : 295;
+      mOsc.frequency.setValueAtTime(metalBaseFreq, playAt);
       const hpMetal = this.ctx.createBiquadFilter();
       hpMetal.type = 'highpass';
       hpMetal.frequency.setValueAtTime(isRide ? 3900 : 4800, playAt);
@@ -1941,6 +2056,34 @@ export class SoundEngine {
         silenceGain(mGain, t);
         mOsc.stop(t);
       });
+
+      if (this.ultraSynthEnabled) {
+        const mOsc2 = this.ctx.createOscillator();
+        if (hatWave && typeof mOsc2.setPeriodicWave === 'function') {
+          mOsc2.setPeriodicWave(hatWave);
+        } else {
+          mOsc2.type = 'square';
+        }
+        mOsc2.frequency.setValueAtTime(metalBaseFreq * 1.483, playAt);
+        const hpMetal2 = this.ctx.createBiquadFilter();
+        hpMetal2.type = 'highpass';
+        hpMetal2.frequency.setValueAtTime(isRide ? 4700 : 5400, playAt);
+        const mGain2 = this.ctx.createGain();
+        mGain2.gain.setValueAtTime(0.001, playAt);
+        mGain2.gain.linearRampToValueAtTime((isRideBell ? 0.11 : 0.1) * vel, playAt + 0.004);
+        mGain2.gain.exponentialRampToValueAtTime(0.001, playAt + dur * 0.94);
+        mOsc2.connect(hpMetal2);
+        hpMetal2.connect(mGain2);
+        disconnects.push(
+          this.connectMusicOut(mGain2, Math.max(-1, Math.min(1, pan * -0.7)), Math.max(0.45, echoAmt))
+        );
+        mOsc2.start(playAt);
+        mOsc2.stop(playAt + dur + 0.01);
+        stops.push(t => {
+          silenceGain(mGain2, t);
+          mOsc2.stop(t);
+        });
+      }
 
       if (isRideBell) {
         const bellOsc = this.ctx.createOscillator();
@@ -2016,7 +2159,7 @@ export class SoundEngine {
       bp.type = 'bandpass';
       bp.frequency.setValueAtTime(isAgogo ? f1 * 1.45 : 920, playAt);
       bp.Q.setValueAtTime(isAgogo ? 1.8 : 2.2, playAt);
-      const dur = isAgogo ? 0.19 : 0.14;
+      const dur = isAgogo ? 0.2 : 0.15;
       g.gain.setValueAtTime(0.001, playAt);
       g.gain.linearRampToValueAtTime(0.2 * vel, playAt + 0.003);
       g.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
@@ -2052,7 +2195,7 @@ export class SoundEngine {
     // 7. Triangle / Chimes / Vibra-slap (58, 80, 81, 84)
     if (m === 58 || m === 80 || m === 81 || m === 84) {
       const isMuted = m === 80;
-      const dur = isMuted ? 0.09 : m === 84 ? 0.42 : 0.32;
+      const dur = isMuted ? 0.09 : m === 84 ? 0.44 : 0.34;
       const carrier = this.ctx.createOscillator();
       const mod = this.ctx.createOscillator();
       const modGain = this.ctx.createGain();
@@ -2138,9 +2281,9 @@ export class SoundEngine {
       hp.type = 'highpass';
       hp.frequency.setValueAtTime(7600, playAt);
       const g = this.ctx.createGain();
-      const dur = m === 54 ? 0.11 : 0.065;
+      const dur = m === 54 ? 0.115 : 0.068;
       g.gain.setValueAtTime(0.001, playAt);
-      g.gain.linearRampToValueAtTime(0.14 * vel, playAt + 0.004);
+      g.gain.linearRampToValueAtTime(0.145 * vel, playAt + 0.004);
       g.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
       src.connect(hp);
       hp.connect(g);
@@ -2163,11 +2306,11 @@ export class SoundEngine {
       return;
     }
 
-    // 10. Bongos, Congas, Timbales, Woodblocks & Toms (41..50, 60..87)
+    // 10. Bongos, Congas, Timbales, Castanets, Woodblocks & Toms (41..50, 60..87)
     const isLatinHand = m >= 60 && m <= 66;
-    const isWood = m >= 75 && m <= 77;
+    const isWood = (m >= 75 && m <= 77) || m === 85;
     const baseFreq = isWood
-      ? Math.max(460, Math.min(1150, 520 + (m - 75) * 210))
+      ? Math.max(460, Math.min(1250, 520 + (m - 75) * 210))
       : isLatinHand
       ? Math.max(165, Math.min(540, 185 + (m - 60) * 42))
       : Math.max(72, Math.min(340, 85 + (m - 41) * 18));
@@ -2179,8 +2322,8 @@ export class SoundEngine {
     } else {
       osc.type = 'triangle';
     }
-    const dur = isWood ? 0.075 : isLatinHand ? 0.14 : 0.18;
-    osc.frequency.setValueAtTime(baseFreq * (isWood ? 1.1 : 1.56), playAt);
+    const dur = isWood ? 0.078 : isLatinHand ? 0.145 : 0.19;
+    osc.frequency.setValueAtTime(baseFreq * (isWood ? 1.12 : 1.58), playAt);
     osc.frequency.exponentialRampToValueAtTime(baseFreq, playAt + dur * 0.72);
     gain.gain.setValueAtTime(0.001, playAt);
     gain.gain.linearRampToValueAtTime(0.25 * vel, playAt + 0.003);
@@ -2189,18 +2332,51 @@ export class SoundEngine {
     const disconnectOut = this.connectMusicOut(gain, pan, echoAmt);
     osc.start(playAt);
     osc.stop(playAt + dur + 0.01);
+
+    let slapSrc: AudioBufferSourceNode | null = null;
+    let slapGain: GainNode | null = null;
+    let disconnectSlap: (() => void) | null = null;
+    if (this.ultraSynthEnabled && noiseBuf && (isWood || isLatinHand)) {
+      slapSrc = this.ctx.createBufferSource();
+      slapSrc.buffer = noiseBuf;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(isWood ? 2400 : 1250, playAt);
+      bp.Q.setValueAtTime(isWood ? 2.4 : 1.6, playAt);
+      slapGain = this.ctx.createGain();
+      slapGain.gain.setValueAtTime(0.001, playAt);
+      slapGain.gain.linearRampToValueAtTime(0.11 * vel, playAt + 0.002);
+      slapGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.022);
+      slapSrc.connect(bp);
+      bp.connect(slapGain);
+      disconnectSlap = this.connectMusicOut(slapGain, pan, echoAmt);
+      slapSrc.start(playAt);
+      slapSrc.stop(playAt + 0.026);
+    }
+
     bindDrumCleanup(
       osc,
       playAt + dur + 0.01,
       t => {
         silenceGain(gain, t);
+        if (slapGain) silenceGain(slapGain, t);
         try {
           osc.stop(t);
         } catch {
           // Ignore
         }
+        if (slapSrc) {
+          try {
+            slapSrc.stop(t);
+          } catch {
+            // Ignore
+          }
+        }
       },
-      disconnectOut
+      () => {
+        disconnectOut();
+        disconnectSlap?.();
+      }
     );
   }
 
@@ -2208,19 +2384,74 @@ export class SoundEngine {
     if (!this.ctx || !this.getMusicTargetNode()) return;
     const preset = classifySnesInstrument(note.p, note.r);
     const spec = getSnesInstrumentSpec(preset);
-    const freq = midiNoteToFreq(note.m + (note.bend ?? 0));
+    const endBend = note.bendEnd ?? note.bend ?? 0;
+    const baseBend =
+      note.bendEnd !== undefined && note.bend !== undefined && Math.abs(note.bendEnd - note.bend) < 0.05
+        ? 0
+        : note.bend ?? 0;
+    const startPitchMidi = note.m + baseBend + (note.glideFrom ?? 0);
+    const targetPitchMidi = note.m + baseBend;
+    const endPitchMidi = note.m + endBend;
+    const freq = midiNoteToFreq(targetPitchMidi);
+    const startFreq = midiNoteToFreq(startPitchMidi);
+    const endFreq = midiNoteToFreq(endPitchMidi);
     const dur = Math.max(0.045, Math.min(4.8, note.d));
     const vel = Math.max(0.15, Math.min(1, note.v));
     const defaultPan = note.r === 1 ? 0 : note.r === 0 ? 0.06 : note.m % 2 === 0 ? -0.34 : 0.34;
     const pan = note.pan ?? defaultPan;
-    const echoAmt = note.echo ?? spec.echoSend;
-    const chorusAmt = this.ultraSynthEnabled ? (note.chorus ?? spec.chorusSend ?? 0) : 0;
+
+    const isArcadeFm = this.snesSynthProfile === 'arcade_fm';
+    const isSymphonic = this.snesSynthProfile === 'symphonic_ultra';
+    const isSnesClassic = this.snesSynthProfile === 'snes_classic';
+
+    const rawEcho = note.echo ?? spec.echoSend;
+    const echoAmt = Math.max(
+      0,
+      Math.min(1, isArcadeFm ? rawEcho * 0.78 : isSymphonic ? rawEcho + 0.14 : rawEcho)
+    );
+    const rawChorus = note.chorus ?? spec.chorusSend ?? 0;
+    const chorusAmt = this.ultraSynthEnabled
+      ? Math.max(0, Math.min(1, isSymphonic ? Math.max(rawChorus, 0.38) + 0.14 : isArcadeFm ? rawChorus * 0.65 : rawChorus))
+      : 0;
 
     const voiceGain = this.ctx.createGain();
     let voiceDest: AudioNode = voiceGain;
 
-    // Optional rock overdrive stage before resonant LP filter (SNES electric lead guitar)
-    if (spec.overdrive && this.snesOverdriveCurve && typeof this.ctx.createWaveShaper === 'function') {
+    // Optional tremolo / Leslie rotary amplitude modulation stage
+    if (
+      this.ultraSynthEnabled &&
+      spec.tremoloRateHz &&
+      spec.tremoloDepth &&
+      dur >= 0.15 &&
+      typeof this.ctx.createOscillator === 'function'
+    ) {
+      try {
+        const tremGain = this.ctx.createGain();
+        tremGain.gain.setValueAtTime(1 - spec.tremoloDepth * 0.45, playAt);
+        tremGain.connect(voiceDest);
+        voiceDest = tremGain;
+
+        const tremLfo = this.ctx.createOscillator();
+        const tremLfoGain = this.ctx.createGain();
+        tremLfo.type = 'sine';
+        tremLfo.frequency.setValueAtTime(spec.tremoloRateHz, playAt);
+        tremLfoGain.gain.setValueAtTime(spec.tremoloDepth * 0.45, playAt);
+        tremLfo.connect(tremLfoGain);
+        tremLfoGain.connect(tremGain.gain);
+        const stopAtTrem = playAt + dur + spec.releaseSec + 0.01;
+        tremLfo.start(playAt);
+        tremLfo.stop(stopAtTrem);
+      } catch {
+        // Ignore tremolo fallback in minimal mocks
+      }
+    }
+
+    // Optional rock overdrive stage before resonant LP filter (SNES electric lead / dist guitar / acid bass)
+    if (
+      (spec.overdrive || (isArcadeFm && note.r === 0 && vel > 0.85)) &&
+      this.snesOverdriveCurve &&
+      typeof this.ctx.createWaveShaper === 'function'
+    ) {
       try {
         const shaper = this.ctx.createWaveShaper();
         shaper.curve = this.snesOverdriveCurve;
@@ -2238,7 +2469,7 @@ export class SoundEngine {
         formant.type = 'peaking';
         formant.frequency.setValueAtTime(spec.formantHz, playAt);
         formant.Q.setValueAtTime(1.8, playAt);
-        formant.gain.setValueAtTime(4.2, playAt);
+        formant.gain.setValueAtTime(isSymphonic ? 4.8 : 4.2, playAt);
         formant.connect(voiceDest);
         voiceDest = formant;
       } catch {
@@ -2249,16 +2480,24 @@ export class SoundEngine {
     if (typeof this.ctx.createBiquadFilter === 'function') {
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      const brightFactor = note.bright ? Math.pow(2, note.bright * 0.85) : 1;
+      const profileBright = isSnesClassic ? 0.88 : isArcadeFm ? 1.15 : isSymphonic ? 1.12 : 1.08;
+      const brightFactor = (note.bright ? Math.pow(2, note.bright * 0.85) : 1) * profileBright;
+      const endBrightFactor =
+        note.brightEnd !== undefined ? Math.pow(2, note.brightEnd * 0.85) * profileBright : brightFactor;
       const peakCutoff = Math.max(
         spec.filterMinHz,
-        Math.min(14000, spec.filterMaxHz * brightFactor, freq * spec.filterMult * (0.65 + 0.55 * vel) * brightFactor)
+        Math.min(16500, spec.filterMaxHz * brightFactor, freq * spec.filterMult * (0.58 + 0.62 * vel) * brightFactor)
       );
-      const decayCutoff = Math.max(spec.filterMinHz, peakCutoff * spec.filterDecayMult);
+      const decayCutoff = Math.max(
+        spec.filterMinHz,
+        Math.min(16500, peakCutoff * spec.filterDecayMult * (endBrightFactor / Math.max(0.2, brightFactor)))
+      );
 
       if (
         spec.preset === 'brass_section' ||
         spec.preset === 'trumpet_horn' ||
+        spec.preset === 'trombone_slide' ||
+        spec.preset === 'french_horn' ||
         spec.preset === 'synth_brass' ||
         spec.preset === 'tuba_low_brass'
       ) {
@@ -2267,14 +2506,18 @@ export class SoundEngine {
         filter.frequency.exponentialRampToValueAtTime(Math.max(280, decayCutoff), playAt + dur);
       } else {
         filter.frequency.setValueAtTime(peakCutoff, playAt);
-        filter.frequency.exponentialRampToValueAtTime(decayCutoff, playAt + Math.min(0.48, dur));
+        filter.frequency.exponentialRampToValueAtTime(
+          Math.max(80, decayCutoff),
+          playAt + (note.brightEnd !== undefined ? dur : Math.min(0.48, dur))
+        );
       }
       filter.Q.setValueAtTime(spec.filterQ, playAt);
       filter.connect(voiceDest);
       voiceDest = filter;
     }
 
-    const attackSec = Math.min(spec.attackSec, dur * 0.42);
+    const attackScale = isArcadeFm ? 0.72 : isSymphonic && spec.attackSec >= 0.025 ? 1.18 : 1;
+    const attackSec = Math.max(0.002, Math.min(spec.attackSec * attackScale, dur * 0.42));
     const peakGain = Math.max(0.018, spec.baseAmp * vel);
     const sustainGain = Math.max(0.008, peakGain * spec.sustainLevel);
     const decayEnd = Math.min(playAt + dur, playAt + attackSec + spec.decaySec);
@@ -2293,6 +2536,7 @@ export class SoundEngine {
     }
     voiceGain.gain.exponentialRampToValueAtTime(0.001, stopAt);
 
+    const extraDisconnects: Array<() => void> = [];
     const disconnectOut = this.connectMusicOut(voiceGain, pan, echoAmt, chorusAmt);
 
     const stoppableNodes: Array<{ stop: (when?: number) => void }> = [];
@@ -2303,7 +2547,8 @@ export class SoundEngine {
       freqMult: number,
       detuneCents: number,
       mixGainVal: number,
-      applyScoop = true
+      applyScoop = true,
+      wingPan?: number
     ) => {
       if (!this.ctx) return;
       const osc = this.ctx.createOscillator();
@@ -2313,13 +2558,30 @@ export class SoundEngine {
       } else {
         osc.type = 'triangle';
       }
-      const baseF = freq * freqMult;
-      if (spec.pitchDropRatio && spec.pitchDropSec) {
-        osc.frequency.setValueAtTime(baseF * spec.pitchDropRatio, playAt);
-        osc.frequency.exponentialRampToValueAtTime(baseF, playAt + Math.min(dur, spec.pitchDropSec));
+      const targetF = freq * freqMult;
+      const initialF = startFreq * freqMult;
+      const finalF = endFreq * freqMult;
+      if (note.glideFrom && note.glideSec) {
+        osc.frequency.setValueAtTime(initialF, playAt);
+        osc.frequency.exponentialRampToValueAtTime(
+          Math.max(20, targetF),
+          playAt + Math.min(dur, note.glideSec)
+        );
+      } else if (spec.pitchDropRatio && spec.pitchDropSec) {
+        osc.frequency.setValueAtTime(targetF * spec.pitchDropRatio, playAt);
+        osc.frequency.exponentialRampToValueAtTime(
+          Math.max(20, targetF),
+          playAt + Math.min(dur, spec.pitchDropSec)
+        );
       } else {
-        osc.frequency.setValueAtTime(baseF, playAt);
+        osc.frequency.setValueAtTime(targetF, playAt);
       }
+      if (note.bendEnd !== undefined && Math.abs(endBend - baseBend) >= 0.08 && dur >= 0.06) {
+        const bendStartAt = playAt + Math.min(dur * 0.4, note.glideSec ?? 0);
+        osc.frequency.setValueAtTime(Math.max(20, targetF), bendStartAt);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, finalF), playAt + dur);
+      }
+
       if (osc.detune) {
         if (applyScoop && spec.pitchScoopCents && Math.abs(spec.pitchScoopCents) > 0 && dur >= 0.06) {
           osc.detune.setValueAtTime(detuneCents + spec.pitchScoopCents, playAt);
@@ -2328,7 +2590,27 @@ export class SoundEngine {
           osc.detune.setValueAtTime(detuneCents, playAt);
         }
       }
-      if (mixGainVal < 0.99) {
+
+      if (
+        wingPan !== undefined &&
+        Math.abs(wingPan - pan) >= 0.08 &&
+        typeof this.ctx.createStereoPanner === 'function'
+      ) {
+        try {
+          const wingEnv = this.ctx.createGain();
+          const wPeak = Math.max(0.008, peakGain * mixGainVal);
+          wingEnv.gain.setValueAtTime(0.001, playAt);
+          wingEnv.gain.linearRampToValueAtTime(wPeak, playAt + attackSec);
+          wingEnv.gain.exponentialRampToValueAtTime(0.001, stopAt);
+          osc.connect(wingEnv);
+          extraDisconnects.push(this.connectMusicOut(wingEnv, wingPan, echoAmt * 0.9, chorusAmt));
+        } catch {
+          const subGain = this.ctx.createGain();
+          subGain.gain.setValueAtTime(mixGainVal, playAt);
+          osc.connect(subGain);
+          subGain.connect(voiceDest);
+        }
+      } else if (mixGainVal < 0.99) {
         const subGain = this.ctx.createGain();
         subGain.gain.setValueAtTime(mixGainVal, playAt);
         osc.connect(subGain);
@@ -2342,12 +2624,16 @@ export class SoundEngine {
       mainOscs.push(osc);
     };
 
-    // Primary BRR-inspired wavetable oscillator + optional chorus/octave sub oscillator + ultra unison layer
+    // Primary BRR-inspired wavetable oscillator + optional chorus/octave sub oscillator + true stereo unison wings
+    const widthSpread = (spec.stereoWidth ?? 0) * (isSymphonic ? 0.58 : 0.42);
     if (spec.detuneCents > 0 && spec.subWaveId && spec.subMix > 0) {
       spawnWavetableOsc(spec.waveId, 1, -spec.detuneCents, 0.85, true);
       spawnWavetableOsc(spec.subWaveId, spec.subOctaveMult, spec.detuneCents, spec.subMix, true);
-      if (this.ultraSynthEnabled && (spec.stereoWidth ?? 0) >= 0.35 && dur >= 0.14) {
-        spawnWavetableOsc(spec.waveId, 1, spec.detuneCents * 0.55, 0.32, false);
+      if (this.ultraSynthEnabled && (spec.stereoWidth ?? 0) >= 0.35 && dur >= 0.12) {
+        const leftPan = Math.max(-0.92, pan - widthSpread);
+        const rightPan = Math.min(0.92, pan + widthSpread);
+        spawnWavetableOsc(spec.waveId, 1, -spec.detuneCents * 0.65, 0.24, false, leftPan);
+        spawnWavetableOsc(spec.waveId, 1, spec.detuneCents * 0.65, 0.24, false, rightPan);
       }
     } else {
       spawnWavetableOsc(spec.waveId, 1, 0, 1.0, true);
@@ -2356,7 +2642,7 @@ export class SoundEngine {
       }
     }
 
-    // Lush fifth / shimmering harmonic voice for accordion, pads, crystal celesta, and folk reeds
+    // Lush fifth / shimmering harmonic voice for accordion, pads, crystal celesta, supersaws, and folk reeds
     if (this.ultraSynthEnabled && spec.harmonicFifthMix && spec.harmonicFifthMix > 0 && dur >= 0.07) {
       spawnWavetableOsc(spec.waveId, 1.4983, -3, Math.min(0.42, spec.harmonicFifthMix * 0.52), false);
     }
@@ -2375,13 +2661,14 @@ export class SoundEngine {
       stoppableNodes.push(subOsc);
     }
 
-    // Optional 2-operator + 3-operator FM shimmer synthesis (Electric Piano, Bells, Fantasia, Steel Drums)
+    // Optional 2-operator + 3-operator FM shimmer synthesis (Electric Piano, Bells, Fantasia, Steel Drums, Arcade FM)
     if (spec.fmRatio && spec.fmIndexHz && mainOscs[0]) {
+      const fmScale = isArcadeFm ? 1.38 : 1.0;
       const modOsc = this.ctx.createOscillator();
       const modGain = this.ctx.createGain();
       modOsc.type = 'sine';
       modOsc.frequency.setValueAtTime(freq * spec.fmRatio, playAt);
-      const fmPeak = Math.min(2800, spec.fmIndexHz * vel);
+      const fmPeak = Math.min(3400, spec.fmIndexHz * vel * fmScale);
       modGain.gain.setValueAtTime(fmPeak, playAt);
       modGain.gain.exponentialRampToValueAtTime(0.5, playAt + Math.min(dur, spec.fmDecaySec || 0.14));
       modOsc.connect(modGain);
@@ -2395,7 +2682,7 @@ export class SoundEngine {
         const shimGain = this.ctx.createGain();
         shimOsc.type = 'sine';
         shimOsc.frequency.setValueAtTime(freq * spec.fmShimmerRatio, playAt);
-        shimGain.gain.setValueAtTime(Math.min(1800, spec.fmShimmerIndexHz * vel), playAt);
+        shimGain.gain.setValueAtTime(Math.min(2200, spec.fmShimmerIndexHz * vel * fmScale), playAt);
         shimGain.gain.exponentialRampToValueAtTime(0.5, playAt + Math.min(dur, (spec.fmDecaySec || 0.14) * 0.65));
         shimOsc.connect(shimGain);
         shimGain.connect(modOsc.frequency);
@@ -2451,17 +2738,22 @@ export class SoundEngine {
       }
     }
 
-    // Delayed LFO Vibrato (organic SNES expression + MIDI CC 1 Modulation Wheel)
-    const modDepth = spec.vibratoDepthCents + (note.mod ?? 0) * 28;
+    // Delayed LFO Vibrato (organic SNES expression + MIDI CC 1 Modulation Wheel + CC1 swells)
+    const startModDepth = spec.vibratoDepthCents + (note.mod ?? 0) * 28;
+    const endModDepth =
+      note.modEnd !== undefined ? spec.vibratoDepthCents + note.modEnd * 28 : startModDepth;
     const vibStart = playAt + (note.mod && note.mod >= 0.15 ? 0.015 : spec.vibratoDelaySec);
-    if (modDepth > 1 && dur > 0.14 && vibStart < playAt + dur) {
+    if ((startModDepth > 1 || endModDepth > 1) && dur > 0.14 && vibStart < playAt + dur) {
       const lfo = this.ctx.createOscillator();
       const lfoGain = this.ctx.createGain();
       lfo.type = 'sine';
       lfo.frequency.setValueAtTime(spec.vibratoRateHz, playAt);
       lfoGain.gain.setValueAtTime(0.01, playAt);
       lfoGain.gain.setValueAtTime(0.01, vibStart);
-      lfoGain.gain.linearRampToValueAtTime(modDepth, Math.min(playAt + dur, vibStart + 0.08));
+      lfoGain.gain.linearRampToValueAtTime(startModDepth, Math.min(playAt + dur, vibStart + 0.08));
+      if (Math.abs(endModDepth - startModDepth) >= 2) {
+        lfoGain.gain.linearRampToValueAtTime(endModDepth, playAt + dur);
+      }
       lfo.connect(lfoGain);
       for (const osc of mainOscs) {
         if (osc.detune) {
@@ -2472,6 +2764,11 @@ export class SoundEngine {
       lfo.stop(stopAt + 0.008);
       stoppableNodes.push(lfo);
     }
+
+    const cleanupAllOuts = () => {
+      disconnectOut();
+      for (const d of extraDisconnects) d();
+    };
 
     const entry = this.registerActiveMusicVoice(
       stopAt + 0.008,
@@ -2491,9 +2788,9 @@ export class SoundEngine {
           }
         }
         if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
-          window.setTimeout(disconnectOut, 35);
+          window.setTimeout(cleanupAllOuts, 35);
         } else {
-          disconnectOut();
+          cleanupAllOuts();
         }
       },
       note.r
@@ -2501,7 +2798,7 @@ export class SoundEngine {
     if (mainOscs[0] && 'onended' in mainOscs[0]) {
       mainOscs[0].onended = () => {
         if (entry) this.activeMusicVoices.delete(entry);
-        disconnectOut();
+        cleanupAllOuts();
       };
     }
   }
