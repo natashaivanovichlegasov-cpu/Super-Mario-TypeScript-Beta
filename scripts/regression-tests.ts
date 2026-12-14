@@ -12869,6 +12869,37 @@ async function main() {
     }
   });
 
+  await test('Controles mobile ergonômicos: tamanhos normal/large/xl, bridge B+A, anti-agachamento acidental e alvos confortáveis', () => {
+    const touchSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/TouchControls.tsx'), 'utf8');
+    const gameCanvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+
+    // Escala de 3 tamanhos persistida e rótulos amigáveis
+    assert.ok(touchSrc.includes("useState<'normal' | 'large' | 'xl'>"));
+    assert.ok(touchSrc.includes("localStorage.setItem('smb_mobile_size'"));
+    assert.ok(touchSrc.includes("isXl ? 'EXTRA' : isLarge ? 'GRANDE' : 'NORMAL'"));
+
+    // D-pad com proteção contra agachamento acidental durante corrida lateral
+    assert.ok(touchSrc.includes('strongHorizontalRun'));
+    assert.ok(touchSrc.includes('effectiveVertThreshold'));
+    assert.ok(touchSrc.includes('vertThreshold = Math.max(12, radius * 0.31)'));
+
+    // Bridge suave B+A (deslizar polegar entre Correr e Pular) e expansão de hitboxes
+    assert.ok(touchSrc.includes('hitA.dist <= hitA.radius + 14 &&'));
+    assert.ok(touchSrc.includes('hitB.dist <= hitB.radius + 14'));
+    assert.ok(touchSrc.includes('checkCircle(btnARef.current, 10)'));
+    assert.ok(touchSrc.includes('checkCircle(btnBRef.current, 10)'));
+
+    // Botões secundários (>= 44px via w-11 h-11 ou maior) e botões docked top (>= 44px via min-h-[44px])
+    assert.ok(touchSrc.includes("'w-11 h-11 text-[8px]'"));
+    assert.ok(touchSrc.includes('min-h-[44px]'));
+    assert.ok(touchSrc.includes('aria-label="Botão A Pular"'));
+    assert.ok(touchSrc.includes('aria-label="Botão B Correr"'));
+
+    // Barra utilitária mobile do GameCanvas com alvos confortáveis (>= 40px)
+    assert.ok(gameCanvasSrc.includes('min-h-[40px] min-w-[40px]'));
+    assert.ok(gameCanvasSrc.includes('min-h-[40px] px-3 py-1.5'));
+  });
+
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
 }
 
