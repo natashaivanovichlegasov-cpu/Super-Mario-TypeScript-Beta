@@ -16,25 +16,32 @@
 
 export type SnesEchoMode = 'off' | 'classic' | 'cavern' | 'orchestral';
 
-export type SnesSynthProfile = 'studio_hd' | 'snes_classic' | 'arcade_fm' | 'symphonic_ultra';
+export type SnesSynthProfile = 'workstation_32bit' | 'studio_hd' | 'snes_classic' | 'arcade_fm' | 'symphonic_ultra';
 
 export type SnesInstrumentPreset =
   | 'grand_piano'
   | 'bright_acoustic_piano'
   | 'honky_tonk_piano'
   | 'electric_piano'
+  | 'rhodes_tine_ep'
   | 'harpsichord_clav'
+  | 'clavinet_funk'
   | 'celesta_glockenspiel'
   | 'music_box'
   | 'chromatic_bell'
   | 'marimba_xylophone'
+  | 'xylophone_bright'
   | 'tubular_bells'
+  | 'dulcimer_santoor'
+  | 'percussive_organ'
   | 'rock_organ'
   | 'drawbar_organ'
+  | 'cathedral_pipe_organ'
   | 'accordion_bandoneon'
   | 'harmonica_blues'
   | 'nylon_guitar'
   | 'acoustic_guitar'
+  | 'jazz_guitar_hollow'
   | 'clean_guitar'
   | 'muted_guitar'
   | 'distortion_guitar'
@@ -48,12 +55,15 @@ export type SnesInstrumentPreset =
   | 'synth_bass_acid'
   | 'violin_solo'
   | 'cello_contrabass'
+  | 'contrabass_arco'
   | 'tremolo_strings'
   | 'strings_ensemble'
+  | 'synth_strings_warm'
   | 'pizzicato'
   | 'orchestral_harp'
   | 'timpani'
   | 'choir_pad'
+  | 'voice_ooh_pad'
   | 'synth_choir_vox'
   | 'orchestra_hit'
   | 'trumpet_horn'
@@ -62,19 +72,24 @@ export type SnesInstrumentPreset =
   | 'french_horn'
   | 'brass_section'
   | 'synth_brass'
+  | 'alto_sax_smooth'
   | 'sax_reed'
   | 'oboe_clarinet'
+  | 'english_horn_cor'
   | 'bassoon_double_reed'
   | 'piccolo_high'
   | 'flute_ocarina'
   | 'pan_flute_whistle'
+  | 'ocarina_celestial'
   | 'pulse_lead_25'
   | 'pulse_lead_12'
   | 'saw_lead'
+  | 'chiffer_lead_32bit'
   | 'supersaw_fifth_lead'
   | 'fantasia_pad'
   | 'warm_pad'
   | 'polysynth_sweep'
+  | 'bowed_glass_pad'
   | 'crystal_celesta'
   | 'sitar_koto'
   | 'ethnic_pluck'
@@ -82,6 +97,7 @@ export type SnesInstrumentPreset =
   | 'bagpipe_folk'
   | 'steel_perc'
   | 'taiko_melodic_drum'
+  | 'melodic_tom_concert'
   | 'fx_synth';
 
 export type SnesWavetableId =
@@ -116,7 +132,15 @@ export type SnesWavetableId =
   | 'snesFrenchHorn'
   | 'snesAcidBass'
   | 'snesSupersaw'
-  | 'snesKalimba';
+  | 'snesKalimba'
+  | 'snesClavinet'
+  | 'snesPercOrgan'
+  | 'snesJazzGuitar'
+  | 'snesContrabass'
+  | 'snesSynthStrings'
+  | 'snesAltoSax'
+  | 'snesBowedGlass'
+  | 'snesLeadWire';
 
 export interface SnesInstrumentSpec {
   preset: SnesInstrumentPreset;
@@ -182,19 +206,26 @@ export const SNES_INSTRUMENT_CATALOG: readonly SnesInstrumentCatalogEntry[] = [
   { preset: 'bright_acoustic_piano', label: 'Piano Brilhante Concerto', category: 'teclas', gmProgram: 1, role: 2, color: '#fbbf24' },
   { preset: 'honky_tonk_piano', label: 'Piano Honky-Tonk', category: 'teclas', gmProgram: 3, role: 2, color: '#fbbf24' },
   { preset: 'electric_piano', label: 'Piano Elétrico FM', category: 'teclas', gmProgram: 4, role: 2, color: '#fde047' },
+  { preset: 'rhodes_tine_ep', label: 'Rhodes Tine Chorus 32-Bit', category: 'teclas', gmProgram: 5, role: 2, color: '#fef08a' },
   { preset: 'harpsichord_clav', label: 'Cravo / Clavinova', category: 'teclas', gmProgram: 6, role: 2, color: '#d97706' },
+  { preset: 'clavinet_funk', label: 'Clavinet Funk D6', category: 'teclas', gmProgram: 7, role: 2, color: '#b45309' },
   { preset: 'celesta_glockenspiel', label: 'Celesta / Glockenspiel', category: 'teclas', gmProgram: 9, role: 0, color: '#fef9c3' },
   { preset: 'music_box', label: 'Caixa de Música / Celesta', category: 'teclas', gmProgram: 10, role: 0, color: '#fef08a' },
   { preset: 'chromatic_bell', label: 'Vibrafone / Sinos', category: 'teclas', gmProgram: 11, role: 0, color: '#facc15' },
   { preset: 'marimba_xylophone', label: 'Marimba / Xilofone', category: 'etnico_perc', gmProgram: 12, role: 0, color: '#fb923c' },
+  { preset: 'xylophone_bright', label: 'Xilofone Brilhante Concerto', category: 'etnico_perc', gmProgram: 13, role: 0, color: '#fdba74' },
   { preset: 'tubular_bells', label: 'Sinos Tubulares', category: 'etnico_perc', gmProgram: 14, role: 0, color: '#fcd34d' },
+  { preset: 'dulcimer_santoor', label: 'Dulcimer / Santoor', category: 'etnico_perc', gmProgram: 15, role: 0, color: '#fbbf24' },
+  { preset: 'percussive_organ', label: 'Órgão Jazz Percussivo', category: 'teclas', gmProgram: 17, role: 2, color: '#f59e0b' },
   { preset: 'rock_organ', label: 'Órgão Rock / Leslie', category: 'teclas', gmProgram: 18, role: 2, color: '#ca8a04' },
-  { preset: 'drawbar_organ', label: 'Órgão Hammond / Litúrgico', category: 'teclas', gmProgram: 19, role: 2, color: '#eab308' },
-  { preset: 'accordion_bandoneon', label: 'Acordeão / Gaita', category: 'teclas', gmProgram: 21, role: 0, color: '#fdba74' },
+  { preset: 'drawbar_organ', label: 'Órgão Hammond / Drawbar', category: 'teclas', gmProgram: 19, role: 2, color: '#eab308' },
+  { preset: 'cathedral_pipe_organ', label: 'Órgão de Tubos Catedral', category: 'teclas', gmProgram: 20, role: 2, color: '#a16207' },
+  { preset: 'accordion_bandoneon', label: 'Acordeão / Bandoneon', category: 'teclas', gmProgram: 21, role: 0, color: '#fdba74' },
   { preset: 'harmonica_blues', label: 'Gaita Blues / Harmônica', category: 'teclas', gmProgram: 22, role: 0, color: '#f97316' },
   { preset: 'nylon_guitar', label: 'Violão Clássico (Nylon)', category: 'guitarras_baixos', gmProgram: 24, role: 2, color: '#a3e635' },
   { preset: 'acoustic_guitar', label: 'Violão de Aço', category: 'guitarras_baixos', gmProgram: 25, role: 2, color: '#84cc16' },
-  { preset: 'clean_guitar', label: 'Guitarra Limpa / Jazz', category: 'guitarras_baixos', gmProgram: 27, role: 2, color: '#4ade80' },
+  { preset: 'jazz_guitar_hollow', label: 'Guitarra Jazz Acústica', category: 'guitarras_baixos', gmProgram: 26, role: 2, color: '#65a30d' },
+  { preset: 'clean_guitar', label: 'Guitarra Limpa / Chorus', category: 'guitarras_baixos', gmProgram: 27, role: 2, color: '#4ade80' },
   { preset: 'muted_guitar', label: 'Guitarra Funk Abafada', category: 'guitarras_baixos', gmProgram: 28, role: 2, color: '#22c55e' },
   { preset: 'distortion_guitar', label: 'Guitarra Distorção Heavy', category: 'guitarras_baixos', gmProgram: 29, role: 0, color: '#15803d' },
   { preset: 'overdrive_guitar', label: 'Guitarra Overdrive / Rock', category: 'guitarras_baixos', gmProgram: 30, role: 0, color: '#16a34a' },
@@ -207,12 +238,15 @@ export const SNES_INSTRUMENT_CATALOG: readonly SnesInstrumentCatalogEntry[] = [
   { preset: 'synth_bass_acid', label: 'Baixo Synth Reso / Acid', category: 'guitarras_baixos', gmProgram: 39, role: 1, color: '#4f46e5' },
   { preset: 'violin_solo', label: 'Violino / Viola Solo', category: 'cordas', gmProgram: 40, role: 0, color: '#22d3ee' },
   { preset: 'cello_contrabass', label: 'Violoncelo Profundo', category: 'cordas', gmProgram: 42, role: 2, color: '#06b6d4' },
+  { preset: 'contrabass_arco', label: 'Contrabaixo Arco Sinfônico', category: 'cordas', gmProgram: 43, role: 1, color: '#0e7490' },
   { preset: 'tremolo_strings', label: 'Cordas Tremolo Cinema', category: 'cordas', gmProgram: 44, role: 2, color: '#0891b2' },
   { preset: 'pizzicato', label: 'Cordas Pizzicato', category: 'cordas', gmProgram: 45, role: 2, color: '#67e8f9' },
   { preset: 'orchestral_harp', label: 'Harpa Orquestral', category: 'cordas', gmProgram: 46, role: 2, color: '#a5f3fc' },
   { preset: 'timpani', label: 'Tímpanos Sinfônicos', category: 'etnico_perc', gmProgram: 47, role: 1, color: '#f43f5e' },
   { preset: 'strings_ensemble', label: 'Ensemble de Cordas', category: 'cordas', gmProgram: 48, role: 2, color: '#0ea5e9' },
+  { preset: 'synth_strings_warm', label: 'Synth Strings Estéreo', category: 'cordas', gmProgram: 50, role: 2, color: '#38bdf8' },
   { preset: 'choir_pad', label: 'Coro Vocal / Aah', category: 'cordas', gmProgram: 52, role: 2, color: '#c084fc' },
+  { preset: 'voice_ooh_pad', label: 'Coro Suave / Ooh', category: 'cordas', gmProgram: 53, role: 2, color: '#e9d5ff' },
   { preset: 'synth_choir_vox', label: 'Voz Synth / Ethereal Vox', category: 'cordas', gmProgram: 54, role: 2, color: '#d8b4fe' },
   { preset: 'orchestra_hit', label: 'Orchestra Hit Clássico', category: 'cordas', gmProgram: 55, role: 0, color: '#a855f7' },
   { preset: 'trumpet_horn', label: 'Trompete / Trompa Solo', category: 'metais_sopros', gmProgram: 56, role: 0, color: '#ef4444' },
@@ -221,19 +255,24 @@ export const SNES_INSTRUMENT_CATALOG: readonly SnesInstrumentCatalogEntry[] = [
   { preset: 'french_horn', label: 'Trompa Francesa Nobre', category: 'metais_sopros', gmProgram: 60, role: 0, color: '#f87171' },
   { preset: 'brass_section', label: 'Seção de Metais (Brass)', category: 'metais_sopros', gmProgram: 61, role: 0, color: '#f87171' },
   { preset: 'synth_brass', label: 'Synth Brass Retrô', category: 'metais_sopros', gmProgram: 62, role: 0, color: '#fb7185' },
-  { preset: 'sax_reed', label: 'Saxofone Expressivo', category: 'metais_sopros', gmProgram: 66, role: 0, color: '#f97316' },
+  { preset: 'alto_sax_smooth', label: 'Sax Alto Smooth Jazz', category: 'metais_sopros', gmProgram: 65, role: 0, color: '#fb923c' },
+  { preset: 'sax_reed', label: 'Saxofone Tenor Expressivo', category: 'metais_sopros', gmProgram: 66, role: 0, color: '#f97316' },
   { preset: 'oboe_clarinet', label: 'Oboé / Clarinete', category: 'metais_sopros', gmProgram: 68, role: 0, color: '#ea580c' },
+  { preset: 'english_horn_cor', label: 'Corne Inglês Orquestral', category: 'metais_sopros', gmProgram: 69, role: 0, color: '#9a3412' },
   { preset: 'bassoon_double_reed', label: 'Fagote / Palheta Dupla', category: 'metais_sopros', gmProgram: 70, role: 1, color: '#c2410c' },
   { preset: 'piccolo_high', label: 'Flautim / Piccolo Agudo', category: 'metais_sopros', gmProgram: 72, role: 0, color: '#ffedd5' },
-  { preset: 'flute_ocarina', label: 'Flauta / Ocarina', category: 'metais_sopros', gmProgram: 73, role: 0, color: '#fdba74' },
+  { preset: 'flute_ocarina', label: 'Flauta Transversa', category: 'metais_sopros', gmProgram: 73, role: 0, color: '#fdba74' },
   { preset: 'pan_flute_whistle', label: 'Flauta Pã / Assobio', category: 'metais_sopros', gmProgram: 75, role: 0, color: '#fed7aa' },
+  { preset: 'ocarina_celestial', label: 'Ocarina Celestial', category: 'metais_sopros', gmProgram: 79, role: 0, color: '#fef3c7' },
   { preset: 'pulse_lead_25', label: 'Lead Pulse 25%', category: 'sintetizador', gmProgram: 80, role: 0, color: '#38bdf8' },
   { preset: 'saw_lead', label: 'Lead Sawtooth', category: 'sintetizador', gmProgram: 81, role: 0, color: '#0284c7' },
   { preset: 'pulse_lead_12', label: 'Lead Calliope / Pulse 12%', category: 'sintetizador', gmProgram: 82, role: 0, color: '#7dd3fc' },
+  { preset: 'chiffer_lead_32bit', label: 'Lead Wire / Chiffer 32-Bit', category: 'sintetizador', gmProgram: 84, role: 0, color: '#60a5fa' },
   { preset: 'supersaw_fifth_lead', label: 'Lead Supersaw Quinta', category: 'sintetizador', gmProgram: 86, role: 0, color: '#0ea5e9' },
   { preset: 'fantasia_pad', label: 'Pad Fantasia FM', category: 'sintetizador', gmProgram: 88, role: 2, color: '#e879f9' },
   { preset: 'warm_pad', label: 'Warm Analog Pad', category: 'sintetizador', gmProgram: 89, role: 2, color: '#d946ef' },
   { preset: 'polysynth_sweep', label: 'Polysynth / Pad Sweep', category: 'sintetizador', gmProgram: 90, role: 2, color: '#c026d3' },
+  { preset: 'bowed_glass_pad', label: 'Cristal Arco / Glass 32-Bit', category: 'sintetizador', gmProgram: 92, role: 2, color: '#a855f7' },
   { preset: 'crystal_celesta', label: 'Cristal / Chuva Atmosfera', category: 'sintetizador', gmProgram: 96, role: 2, color: '#c4b5fd' },
   { preset: 'fx_synth', label: 'Sintetizador FX / Sci-Fi', category: 'sintetizador', gmProgram: 98, role: 2, color: '#a78bfa' },
   { preset: 'sitar_koto', label: 'Sitar / Koto Oriental', category: 'etnico_perc', gmProgram: 104, role: 0, color: '#34d399' },
@@ -241,7 +280,8 @@ export const SNES_INSTRUMENT_CATALOG: readonly SnesInstrumentCatalogEntry[] = [
   { preset: 'kalimba_thumb_piano', label: 'Kalimba / Mbira', category: 'etnico_perc', gmProgram: 108, role: 0, color: '#6ee7b7' },
   { preset: 'bagpipe_folk', label: 'Gaita de Fole / Rabeca', category: 'etnico_perc', gmProgram: 109, role: 0, color: '#059669' },
   { preset: 'steel_perc', label: 'Steel Drum Tropical', category: 'etnico_perc', gmProgram: 114, role: 0, color: '#2dd4bf' },
-  { preset: 'taiko_melodic_drum', label: 'Taiko / Tom Melódico', category: 'etnico_perc', gmProgram: 116, role: 1, color: '#f43f5e' },
+  { preset: 'taiko_melodic_drum', label: 'Taiko / Tom Étnico', category: 'etnico_perc', gmProgram: 116, role: 1, color: '#f43f5e' },
+  { preset: 'melodic_tom_concert', label: 'Tom Melódico Sinfônico', category: 'etnico_perc', gmProgram: 117, role: 1, color: '#e11d48' },
 ] as const;
 
 export function getSnesInstrumentCatalogEntry(
@@ -264,21 +304,27 @@ export function classifySnesInstrument(
     if (p === 1) return 'bright_acoustic_piano';
     if (p <= 2) return 'grand_piano';
     if (p === 3) return 'honky_tonk_piano';
-    if (p <= 5) return 'electric_piano';
-    if (p <= 7) return 'harpsichord_clav';
+    if (p === 4) return 'electric_piano';
+    if (p === 5) return 'rhodes_tine_ep';
+    if (p === 6) return 'harpsichord_clav';
+    if (p === 7) return 'clavinet_funk';
     if (p === 8 || p === 9) return 'celesta_glockenspiel';
     if (p === 10) return 'music_box';
     if (p === 11) return 'chromatic_bell';
-    if (p <= 13) return 'marimba_xylophone';
+    if (p === 12) return 'marimba_xylophone';
+    if (p === 13) return 'xylophone_bright';
     if (p === 14) return 'tubular_bells';
-    if (p === 15) return 'chromatic_bell';
-    if (p <= 18) return 'rock_organ';
-    if (p <= 20) return 'drawbar_organ';
+    if (p === 15) return 'dulcimer_santoor';
+    if (p === 16 || p === 17) return 'percussive_organ';
+    if (p === 18) return 'rock_organ';
+    if (p === 19) return 'drawbar_organ';
+    if (p === 20) return 'cathedral_pipe_organ';
     if (p === 22) return 'harmonica_blues';
     if (p <= 23) return 'accordion_bandoneon';
     if (p === 24) return 'nylon_guitar';
     if (p === 25) return 'acoustic_guitar';
-    if (p <= 27) return 'clean_guitar';
+    if (p === 26) return 'jazz_guitar_hollow';
+    if (p === 27) return 'clean_guitar';
     if (p === 28) return 'muted_guitar';
     if (p === 29) return 'distortion_guitar';
     if (p <= 31) return 'overdrive_guitar';
@@ -290,13 +336,16 @@ export function classifySnesInstrument(
     if (p === 38) return 'synth_bass';
     if (p === 39) return 'synth_bass_acid';
     if (p <= 41) return 'violin_solo';
-    if (p <= 43) return 'cello_contrabass';
+    if (p === 42) return 'cello_contrabass';
+    if (p === 43) return 'contrabass_arco';
     if (p === 44) return 'tremolo_strings';
     if (p === 45) return 'pizzicato';
     if (p === 46) return 'orchestral_harp';
     if (p === 47) return 'timpani';
-    if (p <= 51) return 'strings_ensemble';
-    if (p <= 53) return 'choir_pad';
+    if (p <= 49) return 'strings_ensemble';
+    if (p <= 51) return 'synth_strings_warm';
+    if (p === 52) return 'choir_pad';
+    if (p === 53) return 'voice_ooh_pad';
     if (p === 54) return 'synth_choir_vox';
     if (p === 55) return 'orchestra_hit';
     if (p === 56) return 'trumpet_horn';
@@ -305,19 +354,24 @@ export function classifySnesInstrument(
     if (p === 60) return 'french_horn';
     if (p === 61) return 'brass_section';
     if (p <= 63) return 'synth_brass';
+    if (p === 64 || p === 65) return 'alto_sax_smooth';
     if (p <= 67) return 'sax_reed';
-    if (p === 69 || p === 70) return 'bassoon_double_reed';
-    if (p <= 71) return 'oboe_clarinet';
+    if (p === 68 || p === 71) return 'oboe_clarinet';
+    if (p === 69) return 'english_horn_cor';
+    if (p === 70) return 'bassoon_double_reed';
     if (p === 72) return 'piccolo_high';
     if (p <= 74) return 'flute_ocarina';
-    if (p <= 79) return 'pan_flute_whistle';
+    if (p <= 78) return 'pan_flute_whistle';
+    if (p === 79) return 'ocarina_celestial';
     if (p === 80) return 'pulse_lead_25';
     if (p === 81) return 'saw_lead';
     if (p === 82 || p === 83) return 'pulse_lead_12';
+    if (p === 84 || p === 85) return 'chiffer_lead_32bit';
     if (p <= 87) return 'supersaw_fifth_lead';
     if (p === 88) return 'fantasia_pad';
     if (p === 89) return 'warm_pad';
-    if (p <= 95) return 'polysynth_sweep';
+    if (p === 90 || p === 91) return 'polysynth_sweep';
+    if (p <= 95) return 'bowed_glass_pad';
     if (p === 96 || p === 97 || p === 99 || p === 100) return 'crystal_celesta';
     if (p <= 103) return 'fx_synth';
     if (p === 104 || p === 107) return 'sitar_koto';
@@ -325,7 +379,8 @@ export function classifySnesInstrument(
     if (p === 108) return 'kalimba_thumb_piano';
     if (p <= 111) return 'bagpipe_folk';
     if (p <= 114) return 'steel_perc';
-    if (p <= 119) return 'taiko_melodic_drum';
+    if (p === 115 || p === 116) return 'taiko_melodic_drum';
+    if (p <= 119) return 'melodic_tom_concert';
     return 'fx_synth';
   }
   if (role === 1) return 'synth_bass';
@@ -1976,6 +2031,447 @@ export function getSnesInstrumentSpec(preset: SnesInstrumentPreset): SnesInstrum
         vibratoDelaySec: 0.2,
         vibratoRateHz: 5,
       };
+    case 'rhodes_tine_ep':
+      return {
+        preset,
+        waveId: 'snesFlute',
+        subWaveId: 'snesBrightPiano',
+        baseAmp: 0.2,
+        attackSec: 0.004,
+        decaySec: 0.56,
+        sustainLevel: 0.34,
+        releaseSec: 0.14,
+        filterMult: 5.4,
+        filterMinHz: 460,
+        filterMaxHz: 7800,
+        filterQ: 0.85,
+        filterDecayMult: 0.44,
+        detuneCents: 6,
+        subMix: 0.32,
+        subOctaveMult: 1,
+        echoSend: 0.56,
+        chorusSend: 0.82,
+        stereoWidth: 0.62,
+        tremoloRateHz: 4.4,
+        tremoloDepth: 0.24,
+        fmRatio: 11.0,
+        fmIndexHz: 520,
+        fmDecaySec: 0.085,
+        fmShimmerRatio: 2.0,
+        fmShimmerIndexHz: 110,
+        vibratoDepthCents: 2,
+        vibratoDelaySec: 0.24,
+        vibratoRateHz: 4.5,
+      };
+    case 'clavinet_funk':
+      return {
+        preset,
+        waveId: 'snesClavinet',
+        subWaveId: 'pulse12',
+        baseAmp: 0.2,
+        attackSec: 0.002,
+        decaySec: 0.24,
+        sustainLevel: 0.26,
+        releaseSec: 0.05,
+        filterMult: 7.4,
+        filterMinHz: 580,
+        filterMaxHz: 10200,
+        filterQ: 2.4,
+        filterDecayMult: 0.34,
+        detuneCents: 4,
+        subMix: 0.34,
+        subOctaveMult: 1,
+        echoSend: 0.34,
+        chorusSend: 0.28,
+        attackClickAmp: 0.095,
+        attackClickHz: 3900,
+        vibratoDepthCents: 0,
+        vibratoDelaySec: 0.2,
+        vibratoRateHz: 5,
+      };
+    case 'xylophone_bright':
+      return {
+        preset,
+        waveId: 'snesMarimba',
+        subWaveId: 'snesKalimba',
+        baseAmp: 0.21,
+        attackSec: 0.002,
+        decaySec: 0.22,
+        sustainLevel: 0.09,
+        releaseSec: 0.055,
+        filterMult: 7.2,
+        filterMinHz: 760,
+        filterMaxHz: 10800,
+        filterQ: 1.5,
+        filterDecayMult: 0.28,
+        detuneCents: 3,
+        subMix: 0.28,
+        subOctaveMult: 2,
+        echoSend: 0.56,
+        attackClickAmp: 0.11,
+        attackClickHz: 4400,
+        fmRatio: 3.0,
+        fmIndexHz: 240,
+        fmDecaySec: 0.04,
+        vibratoDepthCents: 0,
+        vibratoDelaySec: 0.2,
+        vibratoRateHz: 5,
+      };
+    case 'dulcimer_santoor':
+      return {
+        preset,
+        waveId: 'snesSitar',
+        subWaveId: 'snesHarpsi',
+        baseAmp: 0.19,
+        attackSec: 0.002,
+        decaySec: 0.44,
+        sustainLevel: 0.18,
+        releaseSec: 0.1,
+        filterMult: 6.4,
+        filterMinHz: 520,
+        filterMaxHz: 9400,
+        filterQ: 1.7,
+        filterDecayMult: 0.36,
+        detuneCents: 9,
+        subMix: 0.42,
+        subOctaveMult: 2,
+        echoSend: 0.64,
+        chorusSend: 0.45,
+        stereoWidth: 0.52,
+        attackClickAmp: 0.08,
+        attackClickHz: 3600,
+        vibratoDepthCents: 3,
+        vibratoDelaySec: 0.18,
+        vibratoRateHz: 5.5,
+      };
+    case 'percussive_organ':
+      return {
+        preset,
+        waveId: 'snesPercOrgan',
+        subWaveId: 'snesOrgan',
+        baseAmp: 0.19,
+        attackSec: 0.003,
+        decaySec: 0.16,
+        sustainLevel: 0.84,
+        releaseSec: 0.06,
+        filterMult: 4.8,
+        filterMinHz: 480,
+        filterMaxHz: 7400,
+        filterQ: 1.2,
+        filterDecayMult: 0.58,
+        detuneCents: 7,
+        subMix: 0.4,
+        subOctaveMult: 2,
+        echoSend: 0.52,
+        chorusSend: 0.54,
+        stereoWidth: 0.44,
+        fmRatio: 3.0,
+        fmIndexHz: 340,
+        fmDecaySec: 0.045,
+        vibratoDepthCents: 5,
+        vibratoDelaySec: 0.14,
+        vibratoRateHz: 6.1,
+      };
+    case 'cathedral_pipe_organ':
+      return {
+        preset,
+        waveId: 'snesPipeOrgan',
+        subWaveId: 'snesOrgan',
+        baseAmp: 0.18,
+        attackSec: 0.022,
+        decaySec: 0.24,
+        sustainLevel: 0.94,
+        releaseSec: 0.2,
+        filterMult: 5.2,
+        filterMinHz: 420,
+        filterMaxHz: 9200,
+        filterQ: 0.85,
+        filterDecayMult: 0.88,
+        detuneCents: 9,
+        subMix: 0.55,
+        subOctaveMult: 0.5,
+        echoSend: 0.86,
+        chorusSend: 0.72,
+        stereoWidth: 0.74,
+        subWeight: 0.28,
+        harmonicFifthMix: 0.22,
+        vibratoDepthCents: 4,
+        vibratoDelaySec: 0.22,
+        vibratoRateHz: 5.0,
+      };
+    case 'jazz_guitar_hollow':
+      return {
+        preset,
+        waveId: 'snesJazzGuitar',
+        subWaveId: 'snesFlute',
+        baseAmp: 0.21,
+        attackSec: 0.005,
+        decaySec: 0.36,
+        sustainLevel: 0.32,
+        releaseSec: 0.09,
+        filterMult: 3.8,
+        filterMinHz: 340,
+        filterMaxHz: 4200,
+        filterQ: 0.8,
+        filterDecayMult: 0.44,
+        detuneCents: 4,
+        subMix: 0.26,
+        subOctaveMult: 1,
+        echoSend: 0.48,
+        chorusSend: 0.36,
+        stereoWidth: 0.3,
+        attackClickAmp: 0.045,
+        attackClickHz: 1850,
+        vibratoDepthCents: 5,
+        vibratoDelaySec: 0.16,
+        vibratoRateHz: 5.2,
+      };
+    case 'contrabass_arco':
+      return {
+        preset,
+        waveId: 'snesContrabass',
+        subWaveId: 'snesCello',
+        baseAmp: 0.24,
+        attackSec: 0.045,
+        decaySec: 0.24,
+        sustainLevel: 0.88,
+        releaseSec: 0.14,
+        filterMult: 3.6,
+        filterMinHz: 150,
+        filterMaxHz: 2400,
+        filterQ: 0.85,
+        filterDecayMult: 0.72,
+        detuneCents: 6,
+        subMix: 0.44,
+        subOctaveMult: 1,
+        echoSend: 0.52,
+        chorusSend: 0.42,
+        stereoWidth: 0.36,
+        subWeight: 0.32,
+        pitchScoopCents: -16,
+        vibratoDepthCents: 6,
+        vibratoDelaySec: 0.14,
+        vibratoRateHz: 4.8,
+      };
+    case 'synth_strings_warm':
+      return {
+        preset,
+        waveId: 'snesSynthStrings',
+        subWaveId: 'snesWarmPad',
+        baseAmp: 0.16,
+        attackSec: 0.06,
+        decaySec: 0.3,
+        sustainLevel: 0.88,
+        releaseSec: 0.22,
+        filterMult: 4.8,
+        filterMinHz: 420,
+        filterMaxHz: 6800,
+        filterQ: 0.9,
+        filterDecayMult: 0.78,
+        detuneCents: 13,
+        subMix: 0.54,
+        subOctaveMult: 1,
+        echoSend: 0.76,
+        chorusSend: 0.88,
+        stereoWidth: 0.84,
+        vibratoDepthCents: 9,
+        vibratoDelaySec: 0.12,
+        vibratoRateHz: 5.4,
+      };
+    case 'voice_ooh_pad':
+      return {
+        preset,
+        waveId: 'snesChoir',
+        subWaveId: 'snesFlute',
+        baseAmp: 0.18,
+        attackSec: 0.048,
+        decaySec: 0.24,
+        sustainLevel: 0.88,
+        releaseSec: 0.2,
+        filterMult: 3.6,
+        filterMinHz: 320,
+        filterMaxHz: 3600,
+        filterQ: 1.65,
+        filterDecayMult: 0.8,
+        detuneCents: 10,
+        subMix: 0.46,
+        subOctaveMult: 1,
+        echoSend: 0.8,
+        chorusSend: 0.78,
+        stereoWidth: 0.72,
+        formantHz: 560,
+        breathNoiseAmp: 0.032,
+        vibratoDepthCents: 10,
+        vibratoDelaySec: 0.13,
+        vibratoRateHz: 5.1,
+      };
+    case 'alto_sax_smooth':
+      return {
+        preset,
+        waveId: 'snesAltoSax',
+        subWaveId: 'snesReed',
+        baseAmp: 0.21,
+        attackSec: 0.016,
+        decaySec: 0.16,
+        sustainLevel: 0.84,
+        releaseSec: 0.085,
+        filterMult: 4.8,
+        filterMinHz: 420,
+        filterMaxHz: 5800,
+        filterQ: 1.75,
+        filterDecayMult: 0.65,
+        detuneCents: 4,
+        subMix: 0.34,
+        subOctaveMult: 1,
+        echoSend: 0.54,
+        chorusSend: 0.34,
+        formantHz: 1180,
+        breathNoiseAmp: 0.048,
+        pitchScoopCents: -34,
+        vibratoDepthCents: 14,
+        vibratoDelaySec: 0.095,
+        vibratoRateHz: 5.4,
+      };
+    case 'english_horn_cor':
+      return {
+        preset,
+        waveId: 'snesReed',
+        subWaveId: 'snesClarinet',
+        baseAmp: 0.2,
+        attackSec: 0.022,
+        decaySec: 0.16,
+        sustainLevel: 0.86,
+        releaseSec: 0.085,
+        filterMult: 4.1,
+        filterMinHz: 360,
+        filterMaxHz: 4600,
+        filterQ: 1.85,
+        filterDecayMult: 0.72,
+        detuneCents: 4,
+        subMix: 0.32,
+        subOctaveMult: 1,
+        echoSend: 0.6,
+        chorusSend: 0.32,
+        formantHz: 1120,
+        breathNoiseAmp: 0.038,
+        pitchScoopCents: -18,
+        vibratoDepthCents: 11,
+        vibratoDelaySec: 0.1,
+        vibratoRateHz: 5.6,
+      };
+    case 'ocarina_celestial':
+      return {
+        preset,
+        waveId: 'snesFlute',
+        subWaveId: 'snesWarmPad',
+        baseAmp: 0.2,
+        attackSec: 0.018,
+        decaySec: 0.14,
+        sustainLevel: 0.88,
+        releaseSec: 0.12,
+        filterMult: 3.4,
+        filterMinHz: 420,
+        filterMaxHz: 4200,
+        filterQ: 0.85,
+        filterDecayMult: 0.84,
+        detuneCents: 3,
+        subMix: 0.28,
+        subOctaveMult: 1,
+        echoSend: 0.74,
+        chorusSend: 0.56,
+        stereoWidth: 0.42,
+        breathNoiseAmp: 0.055,
+        pitchScoopCents: -22,
+        vibratoDepthCents: 13,
+        vibratoDelaySec: 0.085,
+        vibratoRateHz: 5.5,
+      };
+    case 'chiffer_lead_32bit':
+      return {
+        preset,
+        waveId: 'snesLeadWire',
+        subWaveId: 'pulse25',
+        baseAmp: 0.19,
+        attackSec: 0.004,
+        decaySec: 0.18,
+        sustainLevel: 0.82,
+        releaseSec: 0.08,
+        filterMult: 6.4,
+        filterMinHz: 560,
+        filterMaxHz: 10200,
+        filterQ: 1.5,
+        filterDecayMult: 0.62,
+        detuneCents: 10,
+        subMix: 0.44,
+        subOctaveMult: 1,
+        echoSend: 0.62,
+        chorusSend: 0.66,
+        stereoWidth: 0.64,
+        fmRatio: 3.0,
+        fmIndexHz: 290,
+        fmDecaySec: 0.075,
+        breathNoiseAmp: 0.036,
+        vibratoDepthCents: 11,
+        vibratoDelaySec: 0.09,
+        vibratoRateHz: 5.7,
+      };
+    case 'bowed_glass_pad':
+      return {
+        preset,
+        waveId: 'snesBowedGlass',
+        subWaveId: 'snesWarmPad',
+        baseAmp: 0.15,
+        attackSec: 0.075,
+        decaySec: 0.36,
+        sustainLevel: 0.86,
+        releaseSec: 0.26,
+        filterMult: 5.4,
+        filterMinHz: 480,
+        filterMaxHz: 9400,
+        filterQ: 1.4,
+        filterDecayMult: 0.68,
+        detuneCents: 12,
+        subMix: 0.48,
+        subOctaveMult: 2,
+        echoSend: 0.86,
+        chorusSend: 0.92,
+        stereoWidth: 0.88,
+        harmonicFifthMix: 0.24,
+        fmRatio: 4.0,
+        fmIndexHz: 260,
+        fmDecaySec: 0.22,
+        vibratoDepthCents: 9,
+        vibratoDelaySec: 0.14,
+        vibratoRateHz: 5.0,
+      };
+    case 'melodic_tom_concert':
+      return {
+        preset,
+        waveId: 'snesBass',
+        subWaveId: 'snesMarimba',
+        baseAmp: 0.26,
+        attackSec: 0.002,
+        decaySec: 0.24,
+        sustainLevel: 0.14,
+        releaseSec: 0.065,
+        filterMult: 3.8,
+        filterMinHz: 180,
+        filterMaxHz: 2200,
+        filterQ: 1.25,
+        filterDecayMult: 0.34,
+        detuneCents: 0,
+        subMix: 0.24,
+        subOctaveMult: 1,
+        echoSend: 0.46,
+        subWeight: 0.28,
+        pitchDropRatio: 1.62,
+        pitchDropSec: 0.062,
+        attackClickAmp: 0.075,
+        attackClickHz: 1150,
+        vibratoDepthCents: 0,
+        vibratoDelaySec: 0.2,
+        vibratoRateHz: 5,
+      };
     case 'taiko_melodic_drum':
       return {
         preset,
@@ -2034,9 +2530,15 @@ export function getSnesInstrumentSpec(preset: SnesInstrumentPreset): SnesInstrum
 export class SnesWavetableBank {
   private waves: Map<SnesWavetableId, PeriodicWave> = new Map();
   private ctx: AudioContext;
+  private harmonicCount: 48 | 128;
 
-  constructor(ctx: AudioContext) {
+  constructor(ctx: AudioContext, harmonicCount: 48 | 128 = 48) {
     this.ctx = ctx;
+    this.harmonicCount = harmonicCount;
+  }
+
+  public getHarmonicCount(): number {
+    return this.harmonicCount;
   }
 
   public getWave(id: SnesWavetableId): PeriodicWave | null {
@@ -2044,12 +2546,17 @@ export class SnesWavetableBank {
     if (existing) return existing;
     if (typeof this.ctx.createPeriodicWave !== 'function') return null;
 
-    const harmonicCount = 48;
+    const harmonicCount = this.harmonicCount;
     const real = new Float32Array(harmonicCount + 1);
     const imag = new Float32Array(harmonicCount + 1);
 
-    // Gaussian S-DSP high-partial smoothing prevents digital harshness while preserving crisp 16-bit air
-    const gauss = (k: number, strength = 0.0017) => Math.exp(-strength * k * k);
+    // Gaussian S-DSP / 32-bit float high-partial smoothing prevents Nyquist aliasing across 48 or 128 partials
+    const gauss = (k: number, strength = 0.0017) => {
+      const scaled = harmonicCount > 48 ? strength * 0.42 : strength;
+      return Math.exp(-scaled * k * k);
+    };
+    const partialLimit = (legacyMax: number) =>
+      harmonicCount > 48 ? Math.min(harmonicCount, Math.round(legacyMax * 2.2)) : legacyMax;
 
     switch (id) {
       case 'pulse50':
@@ -2270,6 +2777,59 @@ export class SnesWavetableBank {
         imag[6] = 0.16;
         imag[9] = 0.14;
         break;
+      case 'snesClavinet':
+        for (let k = 1; k <= partialLimit(46); k++) {
+          const bite = k >= 3 && k <= 14 ? 1.48 : 0.92;
+          imag[k] = (bite / Math.pow(k, 0.76)) * gauss(k, 0.0011);
+        }
+        break;
+      case 'snesPercOrgan': {
+        const pipes: Record<number, number> = {
+          1: 1.0, 2: 0.86, 3: 0.74, 4: 0.64, 6: 0.42, 8: 0.38, 12: 0.22,
+        };
+        for (const [kStr, amp] of Object.entries(pipes)) {
+          imag[Number(kStr)] = amp;
+        }
+        break;
+      }
+      case 'snesJazzGuitar':
+        for (let k = 1; k <= partialLimit(28); k++) {
+          const mellow = k <= 4 ? 1.32 : 0.78;
+          imag[k] = (mellow / Math.pow(k, 1.24)) * gauss(k, 0.0032);
+        }
+        break;
+      case 'snesContrabass':
+        for (let k = 1; k <= partialLimit(26); k++) {
+          const deep = k <= 3 ? 1.44 : 0.68;
+          imag[k] = (deep / Math.pow(k, 1.2)) * gauss(k, 0.004);
+        }
+        break;
+      case 'snesSynthStrings':
+        for (let k = 1; k <= partialLimit(44); k++) {
+          const air = 1 + 0.14 * Math.cos(k * 0.55);
+          imag[k] = (air / Math.pow(k, 0.96)) * gauss(k, 0.0018);
+        }
+        break;
+      case 'snesAltoSax':
+        for (let k = 1; k <= partialLimit(38); k++) {
+          const formant = k >= 2 && k <= 8 ? 1.42 : 0.84;
+          imag[k] = (formant / Math.pow(k, 0.9)) * gauss(k, 0.002);
+        }
+        break;
+      case 'snesBowedGlass':
+        imag[1] = 1.0;
+        imag[2] = 0.45;
+        imag[3] = 0.28;
+        imag[5] = 0.22;
+        imag[7] = 0.16;
+        imag[11] = 0.11;
+        break;
+      case 'snesLeadWire':
+        for (let k = 1; k <= partialLimit(48); k++) {
+          const edge = k % 2 === 1 ? 1.26 : 0.88;
+          imag[k] = (edge / Math.pow(k, 0.82)) * gauss(k, 0.0012);
+        }
+        break;
     }
 
     try {
@@ -2282,12 +2842,13 @@ export class SnesWavetableBank {
   }
 }
 
-export function createSnesSoftClipCurve(samples = 256, drive = 1.55): Float32Array<ArrayBuffer> {
+export function createSnesSoftClipCurve(samples = 2048, drive = 1.55): Float32Array<ArrayBuffer> {
   const buffer = new ArrayBuffer(samples * Float32Array.BYTES_PER_ELEMENT);
   const curve = new Float32Array(buffer);
+  const norm = Math.tanh(drive);
   for (let i = 0; i < samples; i++) {
     const x = (i * 2) / (samples - 1) - 1;
-    curve[i] = Math.tanh(x * drive) / Math.tanh(drive);
+    curve[i] = Math.tanh(x * drive) / norm;
   }
   return curve;
 }
@@ -2306,7 +2867,7 @@ export function buildSnesDspBus(
   ctx: AudioContext,
   musicGain: GainNode,
   initialEchoMode: SnesEchoMode = 'classic',
-  initialSynthProfile: SnesSynthProfile = 'studio_hd'
+  initialSynthProfile: SnesSynthProfile = 'workstation_32bit'
 ): SnesDspBusNodes | null {
   try {
     const now = ctx.currentTime;
@@ -2319,9 +2880,10 @@ export function buildSnesDspBus(
     const chorusSendInput = ctx.createGain();
     chorusSendInput.gain.setValueAtTime(1.0, now);
 
-    // 1. Multi-Stage Workstation Mastering Chain:
-    // Sub-rumble HPF -> Low Warmth Shelf -> Concert Presence EQ -> High Air Shelf -> Gaussian/HD LPF -> Soft-Clip -> Limiter
+    // 1. 32-Bit Floating-Point Workstation Mastering Console Chain:
+    // 24 Hz Sub-clean HPF -> 75 Hz Sub-Weight Punch -> 135 Hz Low Warmth -> 3.15 kHz Presence -> 10.5 kHz 32-Bit Air -> 20 kHz Anti-Alias LPF -> 4x Oversampled Saturator -> Bus Comp -> Brickwall Limiter
     let dryTail: AudioNode = dryInput;
+    let subWeightShelf: BiquadFilterNode | null = null;
     let warmShelf: BiquadFilterNode | null = null;
     let presencePeak: BiquadFilterNode | null = null;
     let airShelf: BiquadFilterNode | null = null;
@@ -2331,36 +2893,43 @@ export function buildSnesDspBus(
     if (typeof ctx.createBiquadFilter === 'function') {
       const subCleanHp = ctx.createBiquadFilter();
       subCleanHp.type = 'highpass';
-      subCleanHp.frequency.setValueAtTime(28, now);
+      subCleanHp.frequency.setValueAtTime(24, now);
       subCleanHp.Q.setValueAtTime(0.7, now);
       dryTail.connect(subCleanHp);
       dryTail = subCleanHp;
 
+      subWeightShelf = ctx.createBiquadFilter();
+      subWeightShelf.type = 'lowshelf';
+      subWeightShelf.frequency.setValueAtTime(75, now);
+      subWeightShelf.gain.setValueAtTime(2.8, now);
+      dryTail.connect(subWeightShelf);
+      dryTail = subWeightShelf;
+
       warmShelf = ctx.createBiquadFilter();
       warmShelf.type = 'lowshelf';
-      warmShelf.frequency.setValueAtTime(115, now);
-      warmShelf.gain.setValueAtTime(3.2, now);
+      warmShelf.frequency.setValueAtTime(135, now);
+      warmShelf.gain.setValueAtTime(2.6, now);
       dryTail.connect(warmShelf);
       dryTail = warmShelf;
 
       presencePeak = ctx.createBiquadFilter();
       presencePeak.type = 'peaking';
-      presencePeak.frequency.setValueAtTime(3100, now);
-      presencePeak.Q.setValueAtTime(0.9, now);
-      presencePeak.gain.setValueAtTime(2.1, now);
+      presencePeak.frequency.setValueAtTime(3150, now);
+      presencePeak.Q.setValueAtTime(0.85, now);
+      presencePeak.gain.setValueAtTime(2.4, now);
       dryTail.connect(presencePeak);
       dryTail = presencePeak;
 
       airShelf = ctx.createBiquadFilter();
       airShelf.type = 'highshelf';
-      airShelf.frequency.setValueAtTime(8400, now);
-      airShelf.gain.setValueAtTime(2.0, now);
+      airShelf.frequency.setValueAtTime(10500, now);
+      airShelf.gain.setValueAtTime(3.2, now);
       dryTail.connect(airShelf);
       dryTail = airShelf;
 
       gaussianLp = ctx.createBiquadFilter();
       gaussianLp.type = 'lowpass';
-      gaussianLp.frequency.setValueAtTime(17500, now);
+      gaussianLp.frequency.setValueAtTime(20000, now);
       gaussianLp.Q.setValueAtTime(0.55, now);
       dryTail.connect(gaussianLp);
       dryTail = gaussianLp;
@@ -2368,8 +2937,8 @@ export function buildSnesDspBus(
 
     if (typeof ctx.createWaveShaper === 'function') {
       saturatorNode = ctx.createWaveShaper();
-      saturatorNode.curve = createSnesSoftClipCurve(256, 1.48);
-      saturatorNode.oversample = 'none';
+      saturatorNode.curve = createSnesSoftClipCurve(2048, 1.38);
+      saturatorNode.oversample = '4x';
       dryTail.connect(saturatorNode);
       dryTail = saturatorNode;
     }
@@ -2377,47 +2946,60 @@ export function buildSnesDspBus(
     if (typeof ctx.createDynamicsCompressor === 'function') {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.setValueAtTime(-13, now);
-      comp.knee.setValueAtTime(11, now);
-      comp.ratio.setValueAtTime(4.5, now);
+      comp.knee.setValueAtTime(12, now);
+      comp.ratio.setValueAtTime(4.2, now);
       comp.attack.setValueAtTime(0.003, now);
       comp.release.setValueAtTime(0.11, now);
       dryTail.connect(comp);
       dryTail = comp;
+
+      const brickwallLimiter = ctx.createDynamicsCompressor();
+      brickwallLimiter.threshold.setValueAtTime(-4.2, now);
+      brickwallLimiter.knee.setValueAtTime(3, now);
+      brickwallLimiter.ratio.setValueAtTime(14, now);
+      brickwallLimiter.attack.setValueAtTime(0.001, now);
+      brickwallLimiter.release.setValueAtTime(0.06, now);
+      dryTail.connect(brickwallLimiter);
+      dryTail = brickwallLimiter;
     }
 
     dryTail.connect(musicGain);
 
-    // 1b. 3-Tap Stereo Early Reflections Room Matrix (adds studio/hall spaciousness without muddying dry punch)
+    // 1b. 4-Tap Golden-Ratio Stereo Early Reflections Matrix (32-bit studio hall depth without muddying transients)
     let earlyRefReturnGain: GainNode | null = null;
     if (
       typeof ctx.createDelay === 'function' &&
       typeof ctx.createChannelMerger === 'function'
     ) {
       try {
-        const erTap1L = ctx.createDelay(0.06);
-        const erTap2R = ctx.createDelay(0.06);
-        const erTap3L = ctx.createDelay(0.06);
+        const erTap1L = ctx.createDelay(0.08);
+        const erTap2R = ctx.createDelay(0.08);
+        const erTap3L = ctx.createDelay(0.08);
+        const erTap4R = ctx.createDelay(0.08);
         erTap1L.delayTime.setValueAtTime(0.011, now);
         erTap2R.delayTime.setValueAtTime(0.019, now);
         erTap3L.delayTime.setValueAtTime(0.029, now);
+        erTap4R.delayTime.setValueAtTime(0.043, now);
 
         const erMerger = ctx.createChannelMerger(2);
         earlyRefReturnGain = ctx.createGain();
-        earlyRefReturnGain.gain.setValueAtTime(0.16, now);
+        earlyRefReturnGain.gain.setValueAtTime(0.18, now);
 
         dryInput.connect(erTap1L);
         dryInput.connect(erTap2R);
         dryInput.connect(erTap3L);
+        dryInput.connect(erTap4R);
         erTap1L.connect(erMerger, 0, 0);
         erTap2R.connect(erMerger, 0, 1);
         erTap3L.connect(erMerger, 0, 0);
+        erTap4R.connect(erMerger, 0, 1);
         erTap2R.connect(erMerger, 0, 0);
         erTap3L.connect(erMerger, 0, 1);
 
         if (typeof ctx.createBiquadFilter === 'function') {
           const erDamp = ctx.createBiquadFilter();
           erDamp.type = 'lowpass';
-          erDamp.frequency.setValueAtTime(5400, now);
+          erDamp.frequency.setValueAtTime(6800, now);
           erMerger.connect(erDamp);
           erDamp.connect(earlyRefReturnGain);
         } else {
@@ -2532,8 +3114,8 @@ export function buildSnesDspBus(
       const t = ctx.currentTime;
       if (!ultraChorusActive || mode === 'off') {
         chorusReturnGain.gain.setValueAtTime(0, t);
-      } else if (profile === 'symphonic_ultra' || mode === 'orchestral') {
-        chorusReturnGain.gain.setValueAtTime(0.48, t);
+      } else if (profile === 'workstation_32bit' || profile === 'symphonic_ultra' || mode === 'orchestral') {
+        chorusReturnGain.gain.setValueAtTime(0.5, t);
       } else if (profile === 'arcade_fm') {
         chorusReturnGain.gain.setValueAtTime(0.24, t);
       } else {
@@ -2547,22 +3129,32 @@ export function buildSnesDspBus(
       syncChorusGain(currentMode, profile);
       if (warmShelf && presencePeak && airShelf && gaussianLp) {
         if (profile === 'snes_classic') {
+          if (subWeightShelf) subWeightShelf.gain.setValueAtTime(1.4, t);
           warmShelf.gain.setValueAtTime(3.6, t);
           presencePeak.gain.setValueAtTime(1.4, t);
           airShelf.gain.setValueAtTime(-1.5, t);
           gaussianLp.frequency.setValueAtTime(11800, t);
         } else if (profile === 'arcade_fm') {
+          if (subWeightShelf) subWeightShelf.gain.setValueAtTime(2.0, t);
           warmShelf.gain.setValueAtTime(2.4, t);
           presencePeak.gain.setValueAtTime(3.4, t);
           airShelf.gain.setValueAtTime(2.6, t);
           gaussianLp.frequency.setValueAtTime(16200, t);
         } else if (profile === 'symphonic_ultra') {
+          if (subWeightShelf) subWeightShelf.gain.setValueAtTime(3.0, t);
           warmShelf.gain.setValueAtTime(3.8, t);
           presencePeak.gain.setValueAtTime(1.8, t);
           airShelf.gain.setValueAtTime(3.2, t);
-          gaussianLp.frequency.setValueAtTime(18400, t);
+          gaussianLp.frequency.setValueAtTime(18800, t);
+        } else if (profile === 'workstation_32bit') {
+          if (subWeightShelf) subWeightShelf.gain.setValueAtTime(3.2, t);
+          warmShelf.gain.setValueAtTime(2.8, t);
+          presencePeak.gain.setValueAtTime(2.5, t);
+          airShelf.gain.setValueAtTime(3.6, t);
+          gaussianLp.frequency.setValueAtTime(20000, t);
         } else {
           // studio_hd
+          if (subWeightShelf) subWeightShelf.gain.setValueAtTime(2.4, t);
           warmShelf.gain.setValueAtTime(3.2, t);
           presencePeak.gain.setValueAtTime(2.2, t);
           airShelf.gain.setValueAtTime(2.4, t);
@@ -2573,6 +3165,8 @@ export function buildSnesDspBus(
         const erLevel =
           currentMode === 'off'
             ? 0
+            : profile === 'workstation_32bit'
+            ? 0.21
             : profile === 'symphonic_ultra'
             ? 0.25
             : profile === 'arcade_fm'
@@ -2583,8 +3177,15 @@ export function buildSnesDspBus(
         earlyRefReturnGain.gain.setValueAtTime(erLevel, t);
       }
       if (saturatorNode) {
-        const drive = profile === 'arcade_fm' ? 1.85 : profile === 'snes_classic' ? 1.52 : 1.42;
-        saturatorNode.curve = createSnesSoftClipCurve(256, drive);
+        const drive =
+          profile === 'arcade_fm'
+            ? 1.85
+            : profile === 'snes_classic'
+            ? 1.52
+            : profile === 'workstation_32bit'
+            ? 1.32
+            : 1.42;
+        saturatorNode.curve = createSnesSoftClipCurve(2048, drive);
       }
     };
 

@@ -103,7 +103,7 @@ export class SoundEngine {
   private snesWavetableBank: SnesWavetableBank | null = null;
   private snesOverdriveCurve: Float32Array<ArrayBuffer> | null = null;
   private snesEchoMode: SnesEchoMode = 'classic';
-  private snesSynthProfile: SnesSynthProfile = 'studio_hd';
+  private snesSynthProfile: SnesSynthProfile = 'workstation_32bit';
   private ultraSynthEnabled: boolean = true;
   private noiseBuffer: AudioBuffer | null = null;
 
@@ -128,7 +128,7 @@ export class SoundEngine {
   private customMidiLoopNum: number = 0;
   private customMidiNextIdx: number = 0;
   private activeMusicVoices: Set<{ stop: (atTime: number) => void; expiresAt: number; role: 0 | 1 | 2 | 3 }> = new Set();
-  private static readonly MAX_ACTIVE_MUSIC_VOICES = 192;
+  private static readonly MAX_ACTIVE_MUSIC_VOICES = 256;
   private soundTestBypassMusicDisable: boolean = false;
 
   private constructor() {
@@ -136,6 +136,7 @@ export class SoundEngine {
       if (typeof localStorage !== 'undefined') {
         const savedProfile = localStorage.getItem('smb_snes_synth_profile');
         if (
+          savedProfile === 'workstation_32bit' ||
           savedProfile === 'studio_hd' ||
           savedProfile === 'snes_classic' ||
           savedProfile === 'arcade_fm' ||
@@ -157,14 +158,26 @@ export class SoundEngine {
   }
 
   private createRoomImpulseBuffer(ctx: AudioContext): AudioBuffer {
-    const durationSec = 0.68;
+    const durationSec = 1.45;
     const length = Math.max(1, Math.floor(ctx.sampleRate * durationSec));
+    const preDelay = Math.min(length - 1, Math.floor(ctx.sampleRate * 0.014));
     const impulse = ctx.createBuffer(2, length, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const data = impulse.getChannelData(ch);
-      for (let i = 0; i < length; i++) {
-        const decay = Math.pow(1 - i / length, 2.8);
-        data[i] = (Math.random() * 2 - 1) * decay * 0.45;
+      let lpState = 0;
+      const tapOffsets = ch === 0 ? [0.017, 0.029, 0.043, 0.061] : [0.021, 0.035, 0.051, 0.071];
+      for (const tapSec of tapOffsets) {
+        const idx = Math.min(length - 1, Math.floor(ctx.sampleRate * tapSec));
+        data[idx] += (ch === 0 ? 1 : -1) * 0.24;
+      }
+      for (let i = preDelay; i < length; i++) {
+        const progress = (i - preDelay) / Math.max(1, length - preDelay);
+        const fast = Math.pow(1 - progress, 4.4);
+        const slow = Math.pow(1 - progress, 2.2);
+        const env = 0.58 * fast + 0.42 * slow;
+        const white = (Math.random() * 2 - 1) * env * 0.42;
+        lpState = lpState * 0.42 + white * 0.58;
+        data[i] += lpState;
       }
     }
     return impulse;
@@ -204,10 +217,10 @@ export class SoundEngine {
       this.musicGain.gain.setValueAtTime(0.5, this.ctx.currentTime);
       this.musicGain.connect(this.masterGain);
 
-      // SNES S-DSP mastering chain: Gaussian LP + analog DAC warmth + stereo cross-feedback FIR echo + parallel hall reverb
+      // 32-Bit Float + SNES S-DSP mastering chain: 128-harmonic wavetables + analog saturation + FIR echo + stereo convolution hall
       try {
-        this.snesWavetableBank = new SnesWavetableBank(this.ctx);
-        this.snesOverdriveCurve = createSnesSoftClipCurve(256, 3.6);
+        this.snesWavetableBank = new SnesWavetableBank(this.ctx, 128);
+        this.snesOverdriveCurve = createSnesSoftClipCurve(2048, 3.4);
         this.snesDspBus = buildSnesDspBus(
           this.ctx,
           this.musicGain,
@@ -254,11 +267,11 @@ export class SoundEngine {
 
         if (typeof this.ctx.createConvolver === 'function') {
           this.reverbSendGain = this.ctx.createGain();
-          this.reverbSendGain.gain.setValueAtTime(0.14, this.ctx.currentTime);
+          this.reverbSendGain.gain.setValueAtTime(0.16, this.ctx.currentTime);
           this.reverbConvolver = this.ctx.createConvolver();
           this.reverbConvolver.buffer = this.createRoomImpulseBuffer(this.ctx);
           this.reverbReturnGain = this.ctx.createGain();
-          this.reverbReturnGain.gain.setValueAtTime(0.26, this.ctx.currentTime);
+          this.reverbReturnGain.gain.setValueAtTime(0.24, this.ctx.currentTime);
           this.musicBusGain.connect(this.reverbSendGain);
           this.reverbSendGain.connect(this.reverbConvolver);
           this.reverbConvolver.connect(this.reverbReturnGain);
@@ -446,6 +459,8 @@ export class SoundEngine {
       snesSynthProfile: this.snesSynthProfile,
       snesInstrumentCount: SNES_INSTRUMENT_CATALOG.length,
       snesMaxPolyphony: SoundEngine.MAX_ACTIVE_MUSIC_VOICES,
+      snesBitDepth: 32 as const,
+      snesHarmonicResolution: this.snesWavetableBank?.getHarmonicCount() ?? 128,
       ultraSynthEnabled: this.ultraSynthEnabled,
     };
   }
@@ -1692,9 +1707,16 @@ export class SoundEngine {
       }
     };
 
-    // 1. Acoustic / Electric Kick (35, 36): punchy sub drop + studio sub-harmonic punch + transient beater click
+    // 1. Acoustic / Electric Kick (35, 36): punchy sub drop + 32-bit studio sub-harmonic punch + transient beater click
     if (m === 35 || m === 36) {
-      const profilePunch = this.snesSynthProfile === 'arcade_fm' ? 1.12 : this.snesSynthProfile === 'symphonic_ultra' ? 1.04 : 1.0;
+      const profilePunch =
+        this.snesSynthProfile === 'arcade_fm'
+          ? 1.12
+          : this.snesSynthProfile === 'workstation_32bit'
+          ? 1.08
+          : this.snesSynthProfile === 'symphonic_ultra'
+          ? 1.04
+          : 1.0;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
@@ -1955,7 +1977,8 @@ export class SoundEngine {
           snapHp.frequency.setValueAtTime(4800, playAt);
           const snapGain = this.ctx.createGain();
           snapGain.gain.setValueAtTime(0.001, playAt);
-          snapGain.gain.linearRampToValueAtTime(0.15 * vel, playAt + 0.002);
+          const snapAmp = this.snesSynthProfile === 'workstation_32bit' ? 0.165 : 0.15;
+          snapGain.gain.linearRampToValueAtTime(snapAmp * vel, playAt + 0.002);
           snapGain.gain.exponentialRampToValueAtTime(0.001, playAt + 0.082);
           snapSrc.connect(snapHp);
           snapHp.connect(snapGain);
@@ -2111,7 +2134,8 @@ export class SoundEngine {
         hp.frequency.setValueAtTime(isRide ? 5800 : 5000, playAt);
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0.001, playAt);
-        gain.gain.linearRampToValueAtTime((isRide ? 0.13 : 0.18) * vel, playAt + 0.004);
+        const airBoost = this.snesSynthProfile === 'workstation_32bit' ? 1.08 : 1.0;
+        gain.gain.linearRampToValueAtTime((isRide ? 0.13 : 0.18) * airBoost * vel, playAt + 0.004);
         gain.gain.exponentialRampToValueAtTime(0.001, playAt + dur);
         src.connect(hp);
         hp.connect(gain);
@@ -2400,6 +2424,7 @@ export class SoundEngine {
     const defaultPan = note.r === 1 ? 0 : note.r === 0 ? 0.06 : note.m % 2 === 0 ? -0.34 : 0.34;
     const pan = note.pan ?? defaultPan;
 
+    const isWorkstation32Bit = this.snesSynthProfile === 'workstation_32bit';
     const isArcadeFm = this.snesSynthProfile === 'arcade_fm';
     const isSymphonic = this.snesSynthProfile === 'symphonic_ultra';
     const isSnesClassic = this.snesSynthProfile === 'snes_classic';
@@ -2407,11 +2432,32 @@ export class SoundEngine {
     const rawEcho = note.echo ?? spec.echoSend;
     const echoAmt = Math.max(
       0,
-      Math.min(1, isArcadeFm ? rawEcho * 0.78 : isSymphonic ? rawEcho + 0.14 : rawEcho)
+      Math.min(
+        1,
+        isArcadeFm
+          ? rawEcho * 0.78
+          : isSymphonic
+          ? rawEcho + 0.14
+          : isWorkstation32Bit
+          ? rawEcho * 1.06
+          : rawEcho
+      )
     );
     const rawChorus = note.chorus ?? spec.chorusSend ?? 0;
     const chorusAmt = this.ultraSynthEnabled
-      ? Math.max(0, Math.min(1, isSymphonic ? Math.max(rawChorus, 0.38) + 0.14 : isArcadeFm ? rawChorus * 0.65 : rawChorus))
+      ? Math.max(
+          0,
+          Math.min(
+            1,
+            isSymphonic
+              ? Math.max(rawChorus, 0.38) + 0.14
+              : isWorkstation32Bit
+              ? Math.max(rawChorus, 0.22)
+              : isArcadeFm
+              ? rawChorus * 0.65
+              : rawChorus
+          )
+        )
       : 0;
 
     const voiceGain = this.ctx.createGain();
@@ -2480,17 +2526,30 @@ export class SoundEngine {
     if (typeof this.ctx.createBiquadFilter === 'function') {
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      const profileBright = isSnesClassic ? 0.88 : isArcadeFm ? 1.15 : isSymphonic ? 1.12 : 1.08;
-      const brightFactor = (note.bright ? Math.pow(2, note.bright * 0.85) : 1) * profileBright;
+      const profileBright = isSnesClassic
+        ? 0.88
+        : isWorkstation32Bit
+        ? 1.18
+        : isArcadeFm
+        ? 1.15
+        : isSymphonic
+        ? 1.12
+        : 1.08;
+      // 32-bit float velocity-reactive harmonic excitement opens upper partials on dynamic accents
+      const velocityExcite = isWorkstation32Bit ? Math.min(1.38, 0.92 + vel * 0.34) : 1.0;
+      const filterCeilingHz = isWorkstation32Bit ? 19500 : 16500;
+      const brightFactor = (note.bright ? Math.pow(2, note.bright * 0.85) : 1) * profileBright * velocityExcite;
       const endBrightFactor =
-        note.brightEnd !== undefined ? Math.pow(2, note.brightEnd * 0.85) * profileBright : brightFactor;
+        note.brightEnd !== undefined
+          ? Math.pow(2, note.brightEnd * 0.85) * profileBright * velocityExcite
+          : brightFactor;
       const peakCutoff = Math.max(
         spec.filterMinHz,
-        Math.min(16500, spec.filterMaxHz * brightFactor, freq * spec.filterMult * (0.58 + 0.62 * vel) * brightFactor)
+        Math.min(filterCeilingHz, spec.filterMaxHz * brightFactor, freq * spec.filterMult * (0.58 + 0.62 * vel) * brightFactor)
       );
       const decayCutoff = Math.max(
         spec.filterMinHz,
-        Math.min(16500, peakCutoff * spec.filterDecayMult * (endBrightFactor / Math.max(0.2, brightFactor)))
+        Math.min(filterCeilingHz, peakCutoff * spec.filterDecayMult * (endBrightFactor / Math.max(0.2, brightFactor)))
       );
 
       if (
@@ -2624,21 +2683,34 @@ export class SoundEngine {
       mainOscs.push(osc);
     };
 
-    // Primary BRR-inspired wavetable oscillator + optional chorus/octave sub oscillator + true stereo unison wings
-    const widthSpread = (spec.stereoWidth ?? 0) * (isSymphonic ? 0.58 : 0.42);
+    // Primary BRR-inspired wavetable oscillator + optional chorus/octave sub oscillator + 3-voice 32-bit stereo unison wings
+    const widthSpread = (spec.stereoWidth ?? 0) * (isSymphonic ? 0.58 : isWorkstation32Bit ? 0.52 : 0.42);
+    const wingWidthThreshold = isWorkstation32Bit ? 0.3 : 0.35;
+    const wingMinDur = isWorkstation32Bit ? 0.1 : 0.12;
     if (spec.detuneCents > 0 && spec.subWaveId && spec.subMix > 0) {
       spawnWavetableOsc(spec.waveId, 1, -spec.detuneCents, 0.85, true);
       spawnWavetableOsc(spec.subWaveId, spec.subOctaveMult, spec.detuneCents, spec.subMix, true);
-      if (this.ultraSynthEnabled && (spec.stereoWidth ?? 0) >= 0.35 && dur >= 0.12) {
+      if (this.ultraSynthEnabled && (spec.stereoWidth ?? 0) >= wingWidthThreshold && dur >= wingMinDur) {
         const leftPan = Math.max(-0.92, pan - widthSpread);
         const rightPan = Math.min(0.92, pan + widthSpread);
-        spawnWavetableOsc(spec.waveId, 1, -spec.detuneCents * 0.65, 0.24, false, leftPan);
-        spawnWavetableOsc(spec.waveId, 1, spec.detuneCents * 0.65, 0.24, false, rightPan);
+        spawnWavetableOsc(spec.waveId, 1, -spec.detuneCents * 0.65, isWorkstation32Bit ? 0.27 : 0.24, false, leftPan);
+        spawnWavetableOsc(spec.waveId, 1, spec.detuneCents * 0.65, isWorkstation32Bit ? 0.27 : 0.24, false, rightPan);
       }
     } else {
       spawnWavetableOsc(spec.waveId, 1, 0, 1.0, true);
       if (spec.subWaveId && spec.subMix > 0) {
         spawnWavetableOsc(spec.subWaveId, spec.subOctaveMult, spec.detuneCents, spec.subMix, true);
+      }
+      if (
+        isWorkstation32Bit &&
+        this.ultraSynthEnabled &&
+        (spec.stereoWidth ?? 0) >= 0.35 &&
+        dur >= 0.12
+      ) {
+        const leftPan = Math.max(-0.92, pan - widthSpread);
+        const rightPan = Math.min(0.92, pan + widthSpread);
+        spawnWavetableOsc(spec.waveId, 1, -7, 0.24, false, leftPan);
+        spawnWavetableOsc(spec.waveId, 1, 7, 0.24, false, rightPan);
       }
     }
 
@@ -2653,7 +2725,8 @@ export class SoundEngine {
       const subGain = this.ctx.createGain();
       subOsc.type = 'sine';
       subOsc.frequency.setValueAtTime(freq * 0.5, playAt);
-      subGain.gain.setValueAtTime(spec.subWeight, playAt);
+      const subBoost = isWorkstation32Bit ? 1.08 : 1.0;
+      subGain.gain.setValueAtTime(Math.min(0.55, spec.subWeight * subBoost), playAt);
       subOsc.connect(subGain);
       subGain.connect(voiceDest);
       subOsc.start(playAt);
@@ -2663,7 +2736,7 @@ export class SoundEngine {
 
     // Optional 2-operator + 3-operator FM shimmer synthesis (Electric Piano, Bells, Fantasia, Steel Drums, Arcade FM)
     if (spec.fmRatio && spec.fmIndexHz && mainOscs[0]) {
-      const fmScale = isArcadeFm ? 1.38 : 1.0;
+      const fmScale = isArcadeFm ? 1.38 : isWorkstation32Bit ? 1.12 : 1.0;
       const modOsc = this.ctx.createOscillator();
       const modGain = this.ctx.createGain();
       modOsc.type = 'sine';
