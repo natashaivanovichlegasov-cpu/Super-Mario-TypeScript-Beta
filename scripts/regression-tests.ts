@@ -184,8 +184,12 @@ import {
   sanitizeCustomMidiBgm,
 } from '../src/game/midiBgm.ts';
 import {
+  REPO_MIDI_JINGLES,
   REPO_MIDI_TRACKS,
   getRepositoryDefaultMidiBgm,
+  getRepositoryDefaultMidiJingle,
+  getRepositoryMidiJingleRawBytes,
+  listLoadedRepositoryMidiJingles,
   listLoadedRepositoryMidiTracks,
   setRepositoryMidiDisabledForTest,
 } from '../src/game/midiRepo.ts';
@@ -214,6 +218,7 @@ import {
 } from '../src/game/audio.ts';
 import {
   buildSnesDspBus,
+  buildSnesSfxMasterBus,
   createSnesSoftClipCurve,
   SnesWavetableBank,
   type SnesInstrumentPreset,
@@ -10740,9 +10745,9 @@ async function main() {
     assert.ok((reparsed.notes[0].mod ?? 0) > 0.5, 'CC 1 Modulação deve sobreviver round-trip em SMF');
     assert.ok((reparsed.notes[0].echo ?? 0) > 0.7, 'CC 91 Eco Send deve sobreviver round-trip em SMF');
 
-    // 4. SoundEngine estado SNES (256 vozes + seletor de eco + UI)
+    // 4. SoundEngine estado SNES (384 vozes + seletor de eco + UI)
     const snd = SoundEngine.get();
-    assert.equal(snd.getStatus().snesMaxPolyphony, 256);
+    assert.equal(snd.getStatus().snesMaxPolyphony, 384);
     const prevEcho = snd.getSnesEchoMode();
     snd.setSnesEchoMode('cavern');
     assert.equal(snd.getSnesEchoMode(), 'cavern');
@@ -11193,7 +11198,7 @@ async function main() {
     snd.setUltraSynthEnabled(true);
     assert.equal(snd.isUltraSynthEnabled(), true);
     assert.equal(snd.getStatus().ultraSynthEnabled, true);
-    assert.equal(snd.getStatus().snesMaxPolyphony, 256);
+    assert.equal(snd.getStatus().snesMaxPolyphony, 384);
     snd.setSnesEchoMode('orchestral');
     assert.equal(snd.getSnesEchoMode(), 'orchestral');
     snd.setUltraSynthEnabled(prevUltra);
@@ -11864,10 +11869,10 @@ async function main() {
   });
 
   await test('Sintetizador MIDI SNES expandido: 64 instrumentais S-DSP, wavetables 48h, bateria Ch9 ampliada e suporte no Compositor MIDI', () => {
-    // 1. Catálogo com 80 presets distintos e cobertura dos instrumentais
-    assert.equal(SNES_INSTRUMENT_CATALOG.length, 80, 'SNES_INSTRUMENT_CATALOG deve possuir 80 instrumentais');
+    // 1. Catálogo com 96 presets distintos e cobertura dos instrumentais
+    assert.equal(SNES_INSTRUMENT_CATALOG.length, 96, 'SNES_INSTRUMENT_CATALOG deve possuir 96 instrumentais');
     const uniquePresets = new Set(SNES_INSTRUMENT_CATALOG.map(e => e.preset));
-    assert.equal(uniquePresets.size, 80, 'Todos os 80 presets do catálogo devem ser únicos');
+    assert.equal(uniquePresets.size, 96, 'Todos os 96 presets do catálogo devem ser únicos');
 
     const newProgramChecks: Array<[number, 0 | 1 | 2, string]> = [
       [3, 2, 'honky_tonk_piano'],
@@ -11976,8 +11981,8 @@ async function main() {
     const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
     const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
     assert.ok(composerSrc.includes('SNES_INSTRUMENT_CATALOG'), 'MidiComposerModal deve importar SNES_INSTRUMENT_CATALOG');
-    assert.ok(composerSrc.includes('S-DSP (80):'), 'MidiComposerModal deve exibir seletor S-DSP (80)');
-    assert.ok(settingsSrc.includes('80 instrumentais'), 'SettingsModal deve indicar os 80 instrumentais S-DSP');
+    assert.ok(composerSrc.includes('S-DSP (96):'), 'MidiComposerModal deve exibir seletor S-DSP (96)');
+    assert.ok(settingsSrc.includes('96 instrumentais'), 'SettingsModal deve indicar os 96 instrumentais S-DSP');
   });
 
   await test('Tradutor Universal de Interface (gemini-4-hydrogen), Canvas 60fps e Tradutor de Voz ao Vivo (gemini-4-live-translate)', () => {
@@ -12325,8 +12330,8 @@ async function main() {
       assert.equal(snd.getSnesSynthProfile(), profile);
       assert.equal(snd.getStatus().snesSynthProfile, profile);
     }
-    assert.equal(snd.getStatus().snesInstrumentCount, 80);
-    assert.equal((SoundEngine as any).MAX_ACTIVE_MUSIC_VOICES, 256);
+    assert.equal(snd.getStatus().snesInstrumentCount, 96);
+    assert.equal((SoundEngine as any).MAX_ACTIVE_MUSIC_VOICES, 384);
 
     // Verifica criação do SnesDspBus com 3-tap Early Reflections e troca de perfil
     const createdNodesCount = { delays: 0, filters: 0, gains: 0 };
@@ -12429,9 +12434,9 @@ async function main() {
 
     const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
     const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
-    assert.ok(settingsSrc.includes('80 instrumentais · 40 wavetables 128h · 256 vozes'), 'SettingsModal deve exibir novas specs S-DSP');
+    assert.ok(settingsSrc.includes('96 instrumentais · 48 wavetables 256h · 384 vozes'), 'SettingsModal deve exibir novas specs S-DSP');
     assert.ok(settingsSrc.includes('Perfil de Masterização S-DSP'), 'SettingsModal deve exibir seletor de perfis DSP');
-    assert.ok(composerSrc.includes('S-DSP (80):'), 'MidiComposerModal deve exibir seletor S-DSP (80)');
+    assert.ok(composerSrc.includes('S-DSP (96):'), 'MidiComposerModal deve exibir seletor S-DSP (96)');
     assert.ok(composerSrc.includes('Perfil de Masterização S-DSP no Compositor'), 'MidiComposerModal deve exibir seletor de perfil DSP');
   });
 
@@ -12459,7 +12464,7 @@ async function main() {
       assert.equal(classifySnesInstrument(program, role), expected, `GM ${program} deve classificar para ${expected}`);
       assert.equal(getSnesInstrumentCatalogEntry(program, role).preset, expected);
     }
-    assert.equal(SNES_INSTRUMENT_CATALOG.length, 80);
+    assert.equal(SNES_INSTRUMENT_CATALOG.length, 96);
 
     // 2. Todas as 40 wavetables em resolução padrão (48h -> 49) e Workstation 32-Bit (128h -> 129)
     const all40Waves: SnesWavetableId[] = [
@@ -12579,10 +12584,10 @@ async function main() {
       assert.equal(snd.getStatus().snesSynthProfile, p);
     }
     const status = snd.getStatus();
-    assert.equal(status.snesInstrumentCount, 80);
-    assert.equal(status.snesMaxPolyphony, 256);
-    assert.equal(status.snesBitDepth, 32);
-    assert.equal(status.snesHarmonicResolution, 128);
+    assert.equal(status.snesInstrumentCount, 96);
+    assert.equal(status.snesMaxPolyphony, 384);
+    assert.equal(status.snesBitDepth, 64);
+    assert.equal(status.snesHarmonicResolution, 256);
 
     snd.setSnesSynthProfile('workstation_32bit');
     for (const [program, role] of new32Bit16Checks) {
@@ -12595,9 +12600,273 @@ async function main() {
     const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
     assert.ok(settingsSrc.includes('32-BIT ULTRA'), 'SettingsModal deve expor botão 32-BIT ULTRA');
     assert.ok(settingsSrc.includes('workstation_32bit'), 'SettingsModal deve suportar perfil workstation_32bit');
-    assert.ok(settingsSrc.includes('Motor 32-Bit Float + SPC700 · 80 instrumentais · 40 wavetables 128h · 256 vozes · 5 Perfis DSP'));
+    assert.ok(settingsSrc.includes('Motor 64-Bit Double + SPC700 · 96 instrumentais · 48 wavetables 256h · 384 vozes · 6 Perfis DSP'));
     assert.ok(composerSrc.includes('32-Bit Float Ultra'), 'MidiComposerModal deve expor opção 32-Bit Float Ultra');
-    assert.ok(composerSrc.includes('S-DSP (80):'), 'MidiComposerModal deve exibir seletor S-DSP (80)');
+    assert.ok(composerSrc.includes('S-DSP (96):'), 'MidiComposerModal deve exibir seletor S-DSP (96)');
+  });
+
+  await test('Sintetizador 64-Bit Double Precision Ultra e Masterização de Mídia/SFX: 96 timbres, 48 wavetables 256h, bus SFX 4x, 6 Perfis DSP e 384 vozes', () => {
+    // 1. Cobertura dos 16 novos timbres da expansão 64-bit sem colisões
+    const new64Bit16Checks: Array<[number, 0 | 1 | 2, SnesInstrumentPreset]> = [
+      [2, 2, 'electric_grand_cp80'],
+      [8, 0, 'celesta_pure_64bit'],
+      [16, 0, 'hammond_b3_jazz'],
+      [23, 0, 'tango_bandoneon'],
+      [31, 2, 'guitar_harmonics_64bit'],
+      [37, 1, 'slap_bass_synth_64bit'],
+      [41, 2, 'viola_chamber'],
+      [49, 2, 'slow_strings_cinema'],
+      [51, 2, 'synth_strings_analog'],
+      [59, 0, 'muted_trumpet_jazz'],
+      [63, 2, 'analog_brass_64bit'],
+      [64, 0, 'soprano_sax_expressive'],
+      [71, 0, 'clarinet_wood_64bit'],
+      [85, 0, 'voice_lead_solo'],
+      [95, 2, 'sweep_pad_64bit'],
+      [107, 0, 'koto_japanese_64bit'],
+    ];
+    for (const [program, role, expected] of new64Bit16Checks) {
+      assert.equal(classifySnesInstrument(program, role), expected, `GM ${program} deve classificar para ${expected}`);
+      assert.equal(getSnesInstrumentCatalogEntry(program, role).preset, expected);
+    }
+    assert.equal(SNES_INSTRUMENT_CATALOG.length, 96);
+    assert.equal(new Set(SNES_INSTRUMENT_CATALOG.map(e => e.preset)).size, 96);
+
+    // 2. Todas as 48 wavetables em resolução 48h (49), 128h (129) e 64-bit Ultra 256h (257)
+    const all48Waves: SnesWavetableId[] = [
+      'pulse50', 'pulse25', 'pulse12', 'warmSaw', 'snesPiano', 'snesHarpsi',
+      'snesOrgan', 'snesGuitar', 'snesBass', 'snesStrings', 'snesBrass',
+      'snesReed', 'snesFlute', 'snesChoir', 'snesEthnic', 'metallicHat',
+      'snesMarimba', 'snesAccordion', 'snesSoloViolin', 'snesCello',
+      'snesTrumpet', 'snesClarinet', 'snesWarmPad', 'snesSitar',
+      'snesBrightPiano', 'snesPipeOrgan', 'snesDistGuitar', 'snesTrombone',
+      'snesFrenchHorn', 'snesAcidBass', 'snesSupersaw', 'snesKalimba',
+      'snesClavinet', 'snesPercOrgan', 'snesJazzGuitar', 'snesContrabass',
+      'snesSynthStrings', 'snesAltoSax', 'snesBowedGlass', 'snesLeadWire',
+      'snesCp80', 'snesHammondB3', 'snesSlapSynth', 'snesChamberViola',
+      'snesMutedTrumpet', 'snesSopranoSax', 'snesVoiceLead', 'snesKoto',
+    ];
+
+    const runBankTest = (harmonics?: 48 | 128 | 256) => {
+      const lens: number[] = [];
+      const ctxMock = {
+        createPeriodicWave: (real: Float32Array) => {
+          lens.push(real.length);
+          return { length: real.length };
+        },
+      } as unknown as AudioContext;
+      const bank = harmonics ? new SnesWavetableBank(ctxMock, harmonics) : new SnesWavetableBank(ctxMock);
+      const expectedHarmonics = harmonics ?? 48;
+      assert.equal(bank.getHarmonicCount(), expectedHarmonics);
+      for (const w of all48Waves) {
+        assert.ok(bank.getWave(w), `Wavetable ${expectedHarmonics}h '${w}' deve existir`);
+      }
+      assert.equal(lens.length, 48);
+      assert.ok(lens.every(l => l === expectedHarmonics + 1), `Todas as 48 wavetables ${expectedHarmonics}h devem ter length ${expectedHarmonics + 1}`);
+    };
+    runBankTest();
+    runBankTest(128);
+    runBankTest(256);
+
+    // 3. Curva Float64 4096 pts + Bus S-DSP 'workstation_64bit' (6-tap ER, 4x oversample, brickwall limiter) + Bus SFX Mídia
+    const clip4096 = createSnesSoftClipCurve(4096, 1.26);
+    assert.equal(clip4096.length, 4096);
+    assert.ok(clip4096[0] < 0 && clip4096[4095] > 0);
+
+    const makeParam64 = (init = 0) => ({
+      value: init,
+      setValueAtTime() {},
+      setTargetAtTime() {},
+      linearRampToValueAtTime() {},
+      exponentialRampToValueAtTime() {},
+      cancelScheduledValues() {},
+    });
+    const dspStats = { delays: 0, filters: 0, compressors: 0, shapers: [] as Array<{ oversample: string; len: number }> };
+    const sfxStats = { delays: 0, filters: 0, compressors: 0, shapers: [] as Array<{ oversample: string; len: number }> };
+    const makeFake64Ctx = (stats: typeof dspStats) => ({
+      currentTime: 0,
+      createGain: () => ({ gain: makeParam64(1), connect() {}, disconnect() {} }),
+      createBiquadFilter: () => {
+        stats.filters++;
+        return { type: 'lowpass', frequency: makeParam64(1000), gain: makeParam64(0), Q: makeParam64(1), connect() {}, disconnect() {} };
+      },
+      createDelay: () => {
+        stats.delays++;
+        return { delayTime: makeParam64(0.1), connect() {}, disconnect() {} };
+      },
+      createDynamicsCompressor: () => {
+        stats.compressors++;
+        return {
+          threshold: makeParam64(-12),
+          knee: makeParam64(6),
+          ratio: makeParam64(4),
+          attack: makeParam64(0.005),
+          release: makeParam64(0.15),
+          connect() {},
+          disconnect() {},
+        };
+      },
+      createChannelMerger: () => ({ connect() {}, disconnect() {} }),
+      createChannelSplitter: () => ({ connect() {}, disconnect() {} }),
+      createWaveShaper: () => {
+        const node = {
+          curve: null as Float32Array | null,
+          oversample: 'none',
+          connect() {},
+          disconnect() {},
+        };
+        const entry = { oversample: 'none', len: 0 };
+        stats.shapers.push(entry);
+        return new Proxy(node, {
+          set(target, prop, val) {
+            (target as any)[prop] = val;
+            if (prop === 'oversample') entry.oversample = String(val);
+            if (prop === 'curve' && val) entry.len = val.length;
+            return true;
+          },
+        });
+      },
+      createOscillator: () => ({ type: 'sine', frequency: makeParam64(1), connect() {}, start() {}, stop() {}, disconnect() {} }),
+    }) as unknown as AudioContext;
+
+    const fakeDspCtx = makeFake64Ctx(dspStats);
+    const bus64 = buildSnesDspBus(fakeDspCtx, fakeDspCtx.createGain(), 'classic', 'workstation_64bit');
+    assert.ok(bus64, 'buildSnesDspBus deve construir cadeia 64-bit com sucesso');
+    assert.equal(bus64.getSynthProfile(), 'workstation_64bit');
+    assert.ok(dspStats.delays >= 10, 'Deve criar 6-tap Early Reflections + 2 chorus + 2 echo delays (10+ delays)');
+    assert.ok(dspStats.compressors >= 2, 'Deve incluir compressor de bus + brickwall safety limiter');
+    assert.ok(dspStats.shapers.some(s => s.oversample === '4x' && s.len === 4096), 'Saturador MIDI deve operar com curva 4096 pts em oversample 4x');
+
+    const profiles6: SnesSynthProfile[] = ['workstation_64bit', 'workstation_32bit', 'studio_hd', 'snes_classic', 'arcade_fm', 'symphonic_ultra'];
+    for (const p of profiles6) {
+      bus64.setSynthProfile(p);
+      assert.equal(bus64.getSynthProfile(), p);
+    }
+
+    const fakeSfxCtx = makeFake64Ctx(sfxStats);
+    const sfxBus = buildSnesSfxMasterBus(fakeSfxCtx, fakeSfxCtx.createGain());
+    assert.ok(sfxBus, 'buildSnesSfxMasterBus deve construir bus de masterização 64-bit de mídia/SFX');
+    assert.ok(sfxStats.filters >= 4, 'Bus SFX deve incluir HPF, Punch, Clarity e Air Sparkle (4+ filtros)');
+    assert.ok(sfxStats.compressors >= 1, 'Bus SFX deve incluir brickwall limiter');
+    assert.ok(sfxStats.delays >= 2, 'Bus SFX deve incluir espacialização Haas estéreo (2+ delays)');
+    assert.ok(sfxStats.shapers.some(s => s.oversample === '4x' && s.len === 4096), 'Bus SFX deve usar clipper 4096 pts em 4x oversample');
+    sfxBus.setStereoDepth(false);
+    sfxBus.setStereoDepth(true);
+
+    // 4. SoundEngine 64-bit status, 16 novos timbres, SFX enriquecidos e UI
+    const snd = SoundEngine.get();
+    const prevProfile = snd.getSnesSynthProfile();
+    for (const p of profiles6) {
+      snd.setSnesSynthProfile(p);
+      assert.equal(snd.getStatus().snesSynthProfile, p);
+    }
+    const status64 = snd.getStatus();
+    assert.equal(status64.snesInstrumentCount, 96);
+    assert.equal(status64.snesMaxPolyphony, 384);
+    assert.equal(status64.snesBitDepth, 64);
+    assert.equal(status64.snesHarmonicResolution, 256);
+
+    snd.setSnesSynthProfile('workstation_64bit');
+    for (const [program, role] of new64Bit16Checks) {
+      snd.previewSingleMidiNote({ t: 0, d: 0.14, m: role === 1 ? 45 : 67, v: 0.9, r: role, p: program });
+    }
+    snd.playJumpSmall();
+    snd.playCoin();
+    snd.playPowerUpAppear();
+    snd.playPowerUpEat();
+    snd.play1Up();
+    snd.playStageClear();
+    snd.setSnesSynthProfile(prevProfile);
+
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
+    assert.ok(settingsSrc.includes('64-BIT ULTRA'), 'SettingsModal deve expor botão 64-BIT ULTRA');
+    assert.ok(settingsSrc.includes('workstation_64bit'), 'SettingsModal deve suportar perfil workstation_64bit');
+    assert.ok(settingsSrc.includes('Motor 64-Bit Double + SPC700 · 96 instrumentais · 48 wavetables 256h · 384 vozes · 6 Perfis DSP'));
+    assert.ok(composerSrc.includes('64-Bit Double Ultra'), 'MidiComposerModal deve expor opção 64-Bit Double Ultra');
+    assert.ok(composerSrc.includes('S-DSP (96):'), 'MidiComposerModal deve exibir seletor S-DSP (96)');
+  });
+
+  await test('Arquivos MIDI padrão de Finalização, Chave, Perca de Vida, Game Over e Vida Extra (.mid) + Sound Test e fallback', () => {
+    const midiDir = path.resolve(process.cwd(), 'src/game/midiLevels');
+    const jingleFiles: Array<[typeof REPO_MIDI_JINGLES[number], string]> = [
+      ['stage_clear', 'stage_clear.mid'],
+      ['keyhole_clear', 'keyhole_clear.mid'],
+      ['death', 'death.mid'],
+      ['game_over', 'game_over.mid'],
+      ['1up', '1up.mid'],
+    ];
+
+    try {
+      setRepositoryMidiDisabledForTest(false);
+      const loadedJingles = listLoadedRepositoryMidiJingles();
+      assert.equal(loadedJingles.length, 5, 'Devem estar carregados os 5 jingles MIDI');
+
+      for (const [id, filename] of jingleFiles) {
+        const fullPath = path.join(midiDir, filename);
+        assert.ok(fs.existsSync(fullPath), `Arquivo MIDI ausente em midiLevels: ${filename}`);
+        const rawBytes = fs.readFileSync(fullPath);
+        assert.equal(rawBytes.subarray(0, 4).toString('ascii'), 'MThd', `${filename} deve iniciar com header SMF MThd`);
+
+        const parsedDirect = parseMidiFileRichBgm(rawBytes, filename);
+        assert.ok(parsedDirect.notes.length >= 12, `${filename} deve ter arranjo multi-timbral`);
+        assert.ok(parsedDirect.durationSec >= 0.5, `${filename} deve ter duração >= 0.5s`);
+        assert.ok(parsedDirect.notes.some(n => n.r === 3), `${filename} deve incluir percussão Canal 9`);
+        assert.ok(parsedDirect.notes.some(n => typeof n.p === 'number' && n.p > 0), `${filename} deve incluir Program Change`);
+
+        assert.ok(loadedJingles.includes(id), `listLoadedRepositoryMidiJingles deve incluir '${id}'`);
+        const repoJingle = getRepositoryDefaultMidiJingle(id);
+        assert.ok(repoJingle && repoJingle.notes.length === parsedDirect.notes.length);
+        const rawRepoBytes = getRepositoryMidiJingleRawBytes(id);
+        assert.ok(rawRepoBytes && rawRepoBytes.byteLength === rawBytes.byteLength);
+      }
+
+      // Sound Test catalog identifica todas as 4 fanfarras com metadados .MID
+      const catalogWithMidi = getSoundTestCatalog();
+      for (const jId of ['jingle_stage_clear', 'jingle_keyhole_clear', 'jingle_death', 'jingle_game_over'] as const) {
+        const item = catalogWithMidi.find(i => i.entry.kind === 'jingle' && i.entry.jingleId === jId);
+        assert.equal(item?.source, 'midi', `${jId} deve aparecer como fonte .MID no Sound Test`);
+        assert.ok((item?.noteCount ?? 0) >= 20 && (item?.bpm ?? 0) > 0, `${jId} deve expor BPM e notas`);
+      }
+
+      // SoundEngine toca play1Up preservando música ativa, e playStageClear / playKeyholeClear / playDeath / playGameOver sem falhas
+      const snd = SoundEngine.get();
+      snd.playMusic('overworld');
+      assert.equal(snd.getStatus().currentTrack, 'overworld');
+      snd.play1Up();
+      assert.equal(snd.getStatus().currentTrack, 'overworld', 'play1Up MIDI não deve interromper a BGM atual');
+      snd.playStageClear();
+      assert.equal(snd.getStatus().currentTrack, 'none', 'playStageClear deve interromper BGM antes da fanfarra');
+      snd.playKeyholeClear();
+      assert.equal(snd.getStatus().currentTrack, 'none', 'playKeyholeClear deve interromper BGM antes da fanfarra da chave');
+      snd.playDeath();
+      assert.equal(snd.getStatus().currentTrack, 'none', 'playDeath deve interromper BGM antes do tema de perda de vida');
+      snd.playGameOver();
+      assert.equal(snd.getStatus().currentTrack, 'none', 'playGameOver deve interromper BGM antes do tema');
+
+      // Simulação de ausência/desativação -> fallback limpo para jingle sintetizado e catálogo 'jingle'
+      setRepositoryMidiDisabledForTest(true);
+      assert.equal(listLoadedRepositoryMidiJingles().length, 0);
+      for (const [id] of jingleFiles) {
+        assert.equal(getRepositoryDefaultMidiJingle(id), null);
+      }
+      const catalogFallback = getSoundTestCatalog();
+      for (const jId of ['jingle_stage_clear', 'jingle_keyhole_clear', 'jingle_death', 'jingle_game_over'] as const) {
+        assert.equal(
+          catalogFallback.find(i => i.entry.kind === 'jingle' && i.entry.jingleId === jId)?.source,
+          'jingle'
+        );
+      }
+      snd.play1Up();
+      snd.playStageClear();
+      snd.playKeyholeClear();
+      snd.playDeath();
+      snd.playGameOver();
+      assert.equal(snd.getStatus().lastPlayedMidiJingle, null);
+    } finally {
+      setRepositoryMidiDisabledForTest(false);
+      SoundEngine.get().stopMusic();
+    }
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

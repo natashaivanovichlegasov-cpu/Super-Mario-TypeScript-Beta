@@ -42,12 +42,26 @@ export const REPO_MIDI_TRACKS: readonly RepoMusicTrack[] = [
   'credits',
 ] as const;
 
+export type RepoMidiJingleId = 'stage_clear' | 'keyhole_clear' | 'death' | 'game_over' | '1up';
+
+export const REPO_MIDI_JINGLES: readonly RepoMidiJingleId[] = [
+  'stage_clear',
+  'keyhole_clear',
+  'death',
+  'game_over',
+  '1up',
+] as const;
+
 const TRACK_SET = new Set<string>(REPO_MIDI_TRACKS);
+const JINGLE_SET = new Set<string>(REPO_MIDI_JINGLES);
 const REPO_MIDI_RAW_MAP = new Map<RepoMusicTrack, Uint8Array>();
 const REPO_MIDI_PARSED_MAP = new Map<RepoMusicTrack, CustomMidiBgm>();
+const REPO_MIDI_JINGLE_RAW_MAP = new Map<RepoMidiJingleId, Uint8Array>();
+const REPO_MIDI_JINGLE_PARSED_MAP = new Map<RepoMidiJingleId, CustomMidiBgm>();
 
 let repoMidiDisabledForTest = false;
 const repoMidiOverridesForTest = new Map<RepoMusicTrack, CustomMidiBgm | null>();
+const repoMidiJingleOverridesForTest = new Map<RepoMidiJingleId, CustomMidiBgm | null>();
 
 function decodeInlineDataUrlToBytes(dataUrl: string): Uint8Array | null {
   if (!dataUrl || typeof dataUrl !== 'string') return null;
@@ -83,14 +97,23 @@ function decodeInlineDataUrlToBytes(dataUrl: string): Uint8Array | null {
 }
 
 function registerRepoMidiBytes(trackName: string, bytes: Uint8Array, filename: string) {
-  if (!TRACK_SET.has(trackName) || bytes.byteLength < 14) return;
+  if (bytes.byteLength < 14) return;
+  const isTrack = TRACK_SET.has(trackName);
+  const isJingle = JINGLE_SET.has(trackName);
+  if (!isTrack && !isJingle) return;
   try {
     const parsed = parseMidiFileRichBgm(bytes, filename);
-    const key = trackName as RepoMusicTrack;
-    REPO_MIDI_RAW_MAP.set(key, bytes);
-    REPO_MIDI_PARSED_MAP.set(key, parsed);
+    if (isTrack) {
+      const key = trackName as RepoMusicTrack;
+      REPO_MIDI_RAW_MAP.set(key, bytes);
+      REPO_MIDI_PARSED_MAP.set(key, parsed);
+    } else if (isJingle) {
+      const key = trackName as RepoMidiJingleId;
+      REPO_MIDI_JINGLE_RAW_MAP.set(key, bytes);
+      REPO_MIDI_JINGLE_PARSED_MAP.set(key, parsed);
+    }
   } catch {
-    // Ignore malformed .mid file so fallback music plays safely
+    // Ignore malformed .mid file so fallback music/sfx plays safely
   }
 }
 
@@ -106,7 +129,7 @@ try {
     for (const [modPath, inlineVal] of Object.entries(modules)) {
       const filename = modPath.split('/').pop() || '';
       const stem = filename.replace(/\.(mid|midi)$/i, '').trim();
-      if (!TRACK_SET.has(stem) || typeof inlineVal !== 'string') continue;
+      if ((!TRACK_SET.has(stem) && !JINGLE_SET.has(stem)) || typeof inlineVal !== 'string') continue;
       const bytes = decodeInlineDataUrlToBytes(inlineVal);
       if (bytes) {
         registerRepoMidiBytes(stem, bytes, filename);
@@ -159,7 +182,7 @@ if (!loadedViaViteGlob && typeof process !== 'undefined') {
         for (const filename of fsMod.readdirSync(midiDir)) {
           if (!/\.(mid|midi)$/i.test(filename)) continue;
           const stem = filename.replace(/\.(mid|midi)$/i, '').trim();
-          if (!TRACK_SET.has(stem)) continue;
+          if (!TRACK_SET.has(stem) && !JINGLE_SET.has(stem)) continue;
           const raw = fsMod.readFileSync(pathMod.join(midiDir, filename));
           registerRepoMidiBytes(stem, new Uint8Array(raw), filename);
         }
@@ -197,6 +220,33 @@ export function listLoadedRepositoryMidiTracks(): RepoMusicTrack[] {
   return REPO_MIDI_TRACKS.filter(t => REPO_MIDI_PARSED_MAP.has(t));
 }
 
+export function getRepositoryDefaultMidiJingle(jingle: RepoMidiJingleId): CustomMidiBgm | null {
+  if (repoMidiDisabledForTest) return null;
+  if (repoMidiJingleOverridesForTest.has(jingle)) {
+    const override = repoMidiJingleOverridesForTest.get(jingle);
+    return override
+      ? { ...override, notes: override.notes.map(n => ({ ...n })) }
+      : null;
+  }
+  const cached = REPO_MIDI_JINGLE_PARSED_MAP.get(jingle);
+  if (!cached || cached.notes.length === 0) return null;
+  return {
+    ...cached,
+    notes: cached.notes.map(n => ({ ...n })),
+  };
+}
+
+export function getRepositoryMidiJingleRawBytes(jingle: RepoMidiJingleId): Uint8Array | null {
+  if (repoMidiDisabledForTest) return null;
+  const cached = REPO_MIDI_JINGLE_RAW_MAP.get(jingle);
+  return cached ? new Uint8Array(cached) : null;
+}
+
+export function listLoadedRepositoryMidiJingles(): RepoMidiJingleId[] {
+  if (repoMidiDisabledForTest) return [];
+  return REPO_MIDI_JINGLES.filter(j => REPO_MIDI_JINGLE_PARSED_MAP.has(j));
+}
+
 export function setRepositoryMidiDisabledForTest(disabled: boolean) {
   repoMidiDisabledForTest = disabled;
 }
@@ -213,5 +263,20 @@ export function setRepositoryMidiOverrideForTest(
     repoMidiOverridesForTest.delete(track);
   } else {
     repoMidiOverridesForTest.set(track, bgm);
+  }
+}
+
+export function setRepositoryMidiJingleOverrideForTest(
+  jingle: RepoMidiJingleId | null,
+  bgm?: CustomMidiBgm | null
+) {
+  if (jingle === null) {
+    repoMidiJingleOverridesForTest.clear();
+    return;
+  }
+  if (bgm === undefined) {
+    repoMidiJingleOverridesForTest.delete(jingle);
+  } else {
+    repoMidiJingleOverridesForTest.set(jingle, bgm);
   }
 }

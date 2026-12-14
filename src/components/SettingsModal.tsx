@@ -718,7 +718,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       Eco S-DSP (Super Nintendo)
                     </div>
                     <div className="text-[10px] text-stone-400">
-                      Motor 32-Bit Float + SPC700 · 80 instrumentais · 40 wavetables 128h · 256 vozes · 5 Perfis DSP
+                      Motor 64-Bit Double + SPC700 · 96 instrumentais · 48 wavetables 256h · 384 vozes · 6 Perfis DSP
                     </div>
                   </div>
                   <button
@@ -765,9 +765,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="text-[10px] text-stone-400 font-medium">
                     Perfil de Masterização S-DSP
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5" role="group" aria-label="Perfil de Masterização S-DSP">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5" role="group" aria-label="Perfil de Masterização S-DSP">
                     {(
                       [
+                        { id: 'workstation_64bit', label: '64-BIT ULTRA' },
                         { id: 'workstation_32bit', label: '32-BIT ULTRA' },
                         { id: 'studio_hd', label: 'STUDIO HD' },
                         { id: 'snes_classic', label: 'SNES SPC700' },

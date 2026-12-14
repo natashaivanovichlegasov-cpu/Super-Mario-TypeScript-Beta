@@ -3,7 +3,12 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { getRepositoryDefaultMidiBgm, RepoMusicTrack } from './midiRepo.ts';
+import {
+  getRepositoryDefaultMidiBgm,
+  getRepositoryDefaultMidiJingle,
+  RepoMidiJingleId,
+  RepoMusicTrack,
+} from './midiRepo.ts';
 
 export type SoundTestJingleId =
   | 'jingle_stage_clear'
@@ -102,6 +107,26 @@ export function stepSoundTestIndex(currentIndex: number, delta: number): number 
 export function getSoundTestCatalog(): SoundTestCatalogItem[] {
   return SOUND_TEST_ENTRIES.map(entry => {
     if (entry.kind === 'jingle') {
+      const repoJingleId: RepoMidiJingleId | null =
+        entry.jingleId === 'jingle_stage_clear'
+          ? 'stage_clear'
+          : entry.jingleId === 'jingle_keyhole_clear'
+          ? 'keyhole_clear'
+          : entry.jingleId === 'jingle_death'
+          ? 'death'
+          : entry.jingleId === 'jingle_game_over'
+          ? 'game_over'
+          : null;
+      const repoJingle = repoJingleId ? getRepositoryDefaultMidiJingle(repoJingleId) : null;
+      if (repoJingle && repoJingle.notes.length > 0) {
+        return {
+          entry,
+          source: 'midi',
+          bpm: repoJingle.bpm,
+          durationSec: repoJingle.durationSec,
+          noteCount: repoJingle.notes.length,
+        };
+      }
       return {
         entry,
         source: 'jingle',
