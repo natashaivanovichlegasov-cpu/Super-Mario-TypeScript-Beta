@@ -1,8 +1,46 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
+
+function pwaSafeDevHmrPlugin(): Plugin {
+  return {
+    name: 'pwa-safe-dev-hmr',
+    apply: 'serve',
+    transform(code, id) {
+      if (!id.includes('pwa-entry-point-loaded')) return null;
+      const fnPattern =
+        /function registerDevSW\(\)\s*\{\s*try\s*\{\s*import\.meta\.hot\.send\((['"][^'"]+['"])\);\s*\}\s*catch\s*\([^)]*\)\s*\{[\s\S]*?\}\s*\}/;
+      const match = code.match(fnPattern);
+      if (!match) return null;
+      const eventLiteral = match[1];
+      const safeFn = `function registerDevSW() {
+  if (!import.meta.hot) return;
+  let sent = false;
+  const sendReady = (ws) => {
+    if (sent) return;
+    if (ws && typeof WebSocket !== 'undefined' && ws.readyState !== WebSocket.OPEN) return;
+    sent = true;
+    setTimeout(() => {
+      try {
+        Promise.resolve(import.meta.hot?.send(${eventLiteral})).catch(() => {});
+      } catch {
+        // Ignore when HMR WebSocket is unavailable
+      }
+    }, 0);
+  };
+  import.meta.hot.on('vite:ws:connect', (data) => {
+    sendReady(data?.webSocket);
+  });
+}`;
+      return {
+        code: code.replace(match[0], safeFn),
+        map: null,
+      };
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
@@ -10,6 +48,7 @@ export default defineConfig(() => {
     plugins: [
       react(),
       tailwindcss(),
+      pwaSafeDevHmrPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
