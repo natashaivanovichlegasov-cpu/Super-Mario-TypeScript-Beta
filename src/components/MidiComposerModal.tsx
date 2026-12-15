@@ -1794,10 +1794,10 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
 
             <label className="flex items-center gap-1 bg-stone-950 border border-fuchsia-500/50 rounded px-2 py-1 font-mono text-[11px] text-fuchsia-200">
               <span className="text-[10px] text-fuchsia-300 font-bold whitespace-nowrap">
-                S-DSP (96):
+                S-DSP (112):
               </span>
               <select
-                aria-label="Selecionar instrumental S-DSP (96 timbres)"
+                aria-label="Selecionar instrumental S-DSP (112 timbres)"
                 value={selectedProgramOverride === null ? '' : String(selectedProgramOverride)}
                 onChange={e => {
                   const val = e.target.value;
@@ -1857,6 +1857,7 @@ export const MidiComposerModal: React.FC<MidiComposerModalProps> = ({
                 }}
                 className="bg-stone-900 text-cyan-200 rounded px-1.5 py-0.5 text-[11px] border border-stone-700 focus:outline-none focus:border-cyan-400 cursor-pointer"
               >
+                <option value="workstation_128bit">128-Bit Quad Full HD</option>
                 <option value="workstation_64bit">64-Bit Double Ultra</option>
                 <option value="workstation_32bit">32-Bit Float Ultra</option>
                 <option value="studio_hd">Studio HD</option>

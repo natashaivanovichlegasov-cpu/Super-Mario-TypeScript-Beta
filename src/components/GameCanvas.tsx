@@ -23,6 +23,27 @@ import { WazzimaCommercialOverlay } from './WazzimaCommercialOverlay.tsx';
 import { EndingCreditsOverlay } from './EndingCreditsOverlay.tsx';
 import { PWAInstallButton } from './PWAInstallButton.tsx';
 import { OfflineIndicator } from './OfflineIndicator.tsx';
+import { ExtensionsManagerModal } from './ExtensionsManagerModal.tsx';
+import {
+  BureaucratAdminPage,
+  BureaucratAdminSection,
+} from './BureaucratAdminPage.tsx';
+import {
+  AntiCheatBotConfig,
+  DEFAULT_ANTI_CHEAT_BOT_CONFIG,
+  fetchOwnModerationStatus,
+  loadAntiCheatBotConfigAtStartup,
+  PatrolSweepResult,
+  recordStageClearTelemetryAndAudit,
+  runAutomatedBotPatrolSweep,
+  UserModerationRecord,
+} from '../game/antiCheatBots.ts';
+import {
+  createInitialGameExtensionsState,
+  GameExtensionsLoadResult,
+  isExtensionEnabled,
+  loadGameExtensionsAtStartup,
+} from '../game/extensions.ts';
 import {
   canPersistOptionalLocalData,
   getLegalPrivacyPreferences,
@@ -150,9 +171,14 @@ import {
   AlertTriangle,
   Scale,
   Languages,
+  Puzzle,
+  RefreshCw,
+  ShieldCheck,
+  X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
+  auth,
   formatFirebaseUploadError,
   signInWithGoogle,
   signOutGoogle,
@@ -2763,7 +2789,35 @@ export const GameCanvas: React.FC = () => {
     }
     return 'hd';
   });
-  const graphicsBackingScale = GameEngine.getGraphicsQualityScale(graphicsQuality);
+  const [extensionsState, setExtensionsState] = useState<GameExtensionsLoadResult>(() =>
+    createInitialGameExtensionsState()
+  );
+  const [isExtensionsWarningDismissed, setIsExtensionsWarningDismissed] = useState(false);
+  const [isExtensionsModalOpen, setIsExtensionsModalOpen] = useState(false);
+  const [isExtensionsReloading, setIsExtensionsReloading] = useState(false);
+  const [isBureaucratAdminOpen, setIsBureaucratAdminOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return (
+      window.location.hash === '#bureaucrat-admin' ||
+      new URLSearchParams(window.location.search).get('admin') === 'bureaucrat'
+    );
+  });
+  const [bureaucratAdminInitialSection, setBureaucratAdminInitialSection] =
+    useState<BureaucratAdminSection>('overview');
+  const [antiCheatBotConfig, setAntiCheatBotConfig] = useState<AntiCheatBotConfig>(
+    () => ({ ...DEFAULT_ANTI_CHEAT_BOT_CONFIG })
+  );
+  const antiCheatBotConfigRef = useRef<AntiCheatBotConfig>(antiCheatBotConfig);
+  const [lastPatrolResult, setLastPatrolResult] = useState<PatrolSweepResult | null>(null);
+  const [ownModerationStatus, setOwnModerationStatus] =
+    useState<UserModerationRecord | null>(null);
+  const effectiveGraphicsQuality: GraphicsQuality = isExtensionEnabled(
+    extensionsState.states,
+    'hd_ultrahd_render'
+  )
+    ? graphicsQuality
+    : 'classic';
+  const graphicsBackingScale = GameEngine.getGraphicsQualityScale(effectiveGraphicsQuality);
   const [isMultiplayerOpen, setIsMultiplayerOpen] = useState(false);
   const [isLevelEditorOpen, setIsLevelEditorOpen] = useState(false);
   const [isCommunityOpen, setIsCommunityOpen] = useState(false);
@@ -2859,6 +2913,119 @@ export const GameCanvas: React.FC = () => {
     });
     return () => unsubAuth();
   }, []);
+
+  const reloadGameExtensions = useCallback(async () => {
+    setIsExtensionsReloading(true);
+    try {
+      const res = await loadGameExtensionsAtStartup();
+      setExtensionsState(res);
+      if (res.loaded) {
+        setIsExtensionsWarningDismissed(false);
+      }
+      return res;
+    } finally {
+      setIsExtensionsReloading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadGameExtensionsAtStartup().then((res) => {
+      if (active) {
+        setExtensionsState(res);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authUser?.uid) {
+      setOwnModerationStatus(null);
+      return;
+    }
+    let active = true;
+    void fetchOwnModerationStatus(authUser.uid).then((rec) => {
+      if (active) setOwnModerationStatus(rec);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authUser]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncAdminHash = () => {
+      if (
+        window.location.hash === '#bureaucrat-admin' ||
+        new URLSearchParams(window.location.search).get('admin') === 'bureaucrat'
+      ) {
+        setIsBureaucratAdminOpen(true);
+      }
+    };
+    window.addEventListener('hashchange', syncAdminHash);
+    return () => window.removeEventListener('hashchange', syncAdminHash);
+  }, []);
+
+  useEffect(() => {
+    antiCheatBotConfigRef.current = antiCheatBotConfig;
+  }, [antiCheatBotConfig]);
+
+  useEffect(() => {
+    let active = true;
+    void loadAntiCheatBotConfigAtStartup().then((cfg) => {
+      if (active) {
+        setAntiCheatBotConfig(cfg);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const runBotPatrolNow = useCallback(
+    async (persistSummary: boolean = false) => {
+      const cfg = antiCheatBotConfigRef.current;
+      const peers = engineRef.current
+        ? Array.from(engineRef.current.remotePlayers.values()).map((rp) => ({
+            id: rp.id,
+            name: rp.name,
+            score: rp.score,
+            lives: rp.lives,
+            levelId: rp.levelId,
+            stageCleared: rp.stageCleared,
+          }))
+        : [];
+      const res = await runAutomatedBotPatrolSweep({
+        config: cfg,
+        multiplayerPlayers: peers,
+        actorUid: authUser?.uid || null,
+        actorName: authUser?.displayName || null,
+        persistSummaryToFirestore: persistSummary && isBureaucrat,
+      });
+      setLastPatrolResult(res);
+      return res;
+    },
+    [authUser, isBureaucrat]
+  );
+
+  // Automatic periodic bot patrol timer
+  useEffect(() => {
+    if (!antiCheatBotConfig.patrolActive) return;
+    const intervalMs = Math.max(15000, antiCheatBotConfig.patrolIntervalSec * 1000);
+    const id = setInterval(() => {
+      void runBotPatrolNow(false);
+    }, intervalMs);
+    return () => clearInterval(id);
+  }, [antiCheatBotConfig.patrolActive, antiCheatBotConfig.patrolIntervalSec, runBotPatrolNow]);
+
+  useEffect(() => {
+    SoundEngine.get().setExtensionSnesDspAllowed(
+      isExtensionEnabled(extensionsState.states, 'snes_dsp_64bit')
+    );
+    setSoundStatus(SoundEngine.get().getStatus());
+  }, [extensionsState.states]);
 
   useEffect(() => {
     worldMapConfigRef.current = worldMapConfig;
@@ -3035,30 +3202,46 @@ export const GameCanvas: React.FC = () => {
   useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
-    engine.setGraphicsQuality(graphicsQuality);
+    engine.setGraphicsQuality(effectiveGraphicsQuality);
     if (canvasRef.current) {
       const ctx = canvasRef.current.getContext('2d');
       if (ctx) {
         engine.render(ctx);
       }
     }
-  }, [graphicsQuality]);
+  }, [effectiveGraphicsQuality]);
 
-  const handleSelectGraphicsQuality = useCallback((quality: GraphicsQuality) => {
-    setGraphicsQuality(quality);
-    try {
-      if (canPersistOptionalLocalData()) {
-        localStorage.setItem('smb_graphics_quality', quality);
+  const handleSelectGraphicsQuality = useCallback(
+    (quality: GraphicsQuality) => {
+      if (
+        quality !== 'classic' &&
+        !isExtensionEnabled(extensionsState.states, 'hd_ultrahd_render')
+      ) {
+        setCheatToast('Extensão Renderização HD/ULTRA HD desativada pelo administrador burocrata.');
+        setTimeout(() => setCheatToast(''), 3200);
+        return;
       }
-    } catch {
-      // ignore storage errors
-    }
-    if (engineRef.current) {
-      engineRef.current.setGraphicsQuality(quality);
-    }
-  }, []);
+      setGraphicsQuality(quality);
+      try {
+        if (canPersistOptionalLocalData()) {
+          localStorage.setItem('smb_graphics_quality', quality);
+        }
+      } catch {
+        // ignore storage errors
+      }
+      if (engineRef.current) {
+        engineRef.current.setGraphicsQuality(quality);
+      }
+    },
+    [extensionsState.states]
+  );
 
   const cycleGraphicsQuality = useCallback(() => {
+    if (!isExtensionEnabled(extensionsState.states, 'hd_ultrahd_render')) {
+      setCheatToast('Extensão HD/ULTRA HD desativada pelo administrador burocrata (Clássico 256×240 ativo).');
+      setTimeout(() => setCheatToast(''), 3200);
+      return;
+    }
     const order: GraphicsQuality[] = ['classic', 'hd', 'ultrahd'];
     const idx = order.indexOf(graphicsQuality);
     const next = order[(idx + 1) % order.length];
@@ -3071,12 +3254,35 @@ export const GameCanvas: React.FC = () => {
         : 'Qualidade Gráfica: Clássico (256×240)'
     );
     setTimeout(() => setCheatToast(''), 2200);
-  }, [graphicsQuality, handleSelectGraphicsQuality]);
+  }, [extensionsState.states, graphicsQuality, handleSelectGraphicsQuality]);
+
+  const openMultiplayerModal = useCallback(() => {
+    if (ownModerationStatus?.status === 'suspended') {
+      setCheatToast('Sua conta está suspensa pela moderação burocrata para salas multiplayer.');
+      setTimeout(() => setCheatToast(''), 3600);
+      return;
+    }
+    if (!isExtensionEnabled(extensionsState.states, 'multiplayer_sync')) {
+      setCheatToast('Extensão Multiplayer Online desativada pelo administrador burocrata.');
+      setTimeout(() => setCheatToast(''), 3400);
+      return;
+    }
+    setIsMultiplayerOpen(true);
+  }, [extensionsState.states, ownModerationStatus]);
+
+  const openLiveTranslatorModal = useCallback(() => {
+    if (!isExtensionEnabled(extensionsState.states, 'voice_ui_translator')) {
+      setCheatToast('Extensão Tradutor Universal e Voz ao Vivo desativada pelo administrador burocrata.');
+      setTimeout(() => setCheatToast(''), 3400);
+      return;
+    }
+    setIsLiveTranslatorOpen(true);
+  }, [extensionsState.states]);
 
   // Initialize engine once
   useEffect(() => {
     const engine = new GameEngine();
-    engine.setGraphicsQuality(graphicsQuality);
+    engine.setGraphicsQuality(effectiveGraphicsQuality);
     engine.setFamilySafeMode(isFamilySafeModeEnabled(getAgeRatingSettings()));
     engine.stats.highScore = getTopScore();
     setAchievements(engine.getAchievements());
@@ -3357,6 +3563,25 @@ export const GameCanvas: React.FC = () => {
     questionBlocksRef.current = tileMapRef.current.getQuestionBlocks();
     multiplayerClient.setEngine(engine);
 
+    engine.onStageClearTelemetry = (tel) => {
+      void recordStageClearTelemetryAndAudit(
+        {
+          ...tel,
+          targetUid: auth.currentUser?.uid || 'local_session',
+          targetName:
+            auth.currentUser?.displayName ||
+            engine.localPlayerName ||
+            'Jogador',
+        },
+        antiCheatBotConfigRef.current
+      ).then((audit) => {
+        if (audit.noticeMessage) {
+          setCheatToast(audit.noticeMessage);
+          setTimeout(() => setCheatToast(''), 4200);
+        }
+      });
+    };
+
     return () => {
       engine.onSmwStageCompleted = undefined;
       engine.onSmwReturnToWorldOnDeath = undefined;
@@ -3368,6 +3593,7 @@ export const GameCanvas: React.FC = () => {
       engine.onCommunityStageCompleted = undefined;
       engine.onRequestWorldOnlineWarp = undefined;
       engine.onRequestWorldOnlineRestart = undefined;
+      engine.onStageClearTelemetry = undefined;
       if (achievementToastTimerRef.current) {
         clearTimeout(achievementToastTimerRef.current);
       }
@@ -4914,6 +5140,11 @@ export const GameCanvas: React.FC = () => {
   );
 
   const openLevelEditor = useCallback(() => {
+    if (!isExtensionEnabled(extensionsState.states, 'lunar_magic_editor')) {
+      setCheatToast('Extensão Editor de Fases Lunar Magic desativada pelo administrador burocrata.');
+      setTimeout(() => setCheatToast(''), 3500);
+      return;
+    }
     if (!canOpenLevelEditor(getModePolicyInput())) {
       setCheatToast('Editor de Fases bloqueado após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
       setTimeout(() => setCheatToast(''), 3500);
@@ -4947,7 +5178,7 @@ export const GameCanvas: React.FC = () => {
     setIsSettingsOpen(false);
     setIsUpdatesOpen(false);
     setIsLevelEditorOpen(true);
-  }, [hasStarted, getModePolicyInput]);
+  }, [extensionsState.states, hasStarted, getModePolicyInput]);
 
   const handlePlayCustomLevel = useCallback(
     (
@@ -5024,6 +5255,16 @@ export const GameCanvas: React.FC = () => {
   );
 
   const handleOpenCommunityMode = useCallback(() => {
+    if (ownModerationStatus?.status === 'suspended') {
+      setCheatToast('Conta suspensa pela moderação burocrata: acesso à Comunidade restrito.');
+      setTimeout(() => setCheatToast(''), 3600);
+      return;
+    }
+    if (!isExtensionEnabled(extensionsState.states, 'lunar_magic_editor')) {
+      setCheatToast('Extensão Editor & Comunidade desativada pelo administrador burocrata.');
+      setTimeout(() => setCheatToast(''), 3500);
+      return;
+    }
     if (multiplayerStatus.connected) {
       setCheatToast('Desconecte do multiplayer para explorar as Fases da Comunidade!');
       setTimeout(() => setCheatToast(''), 3500);
@@ -5043,7 +5284,7 @@ export const GameCanvas: React.FC = () => {
     setIsLevelEditorOpen(false);
     setIsUpdatesOpen(false);
     setIsCommunityOpen(true);
-  }, [multiplayerStatus.connected, isCustomLevelActive, activeCommunityLevel, getModePolicyInput, hasStarted]);
+  }, [extensionsState.states, multiplayerStatus.connected, isCustomLevelActive, activeCommunityLevel, getModePolicyInput, hasStarted, ownModerationStatus?.status]);
 
   const handlePlayCommunityLevel = useCallback(
     (record: CommunityLevelRecord) => {
@@ -5590,6 +5831,11 @@ export const GameCanvas: React.FC = () => {
   }, [ageSettings.ageChoice, openSmwWorldMapDirect]);
 
   const openWorldOnlineDirect = useCallback(async () => {
+    if (!isExtensionEnabled(extensionsState.states, 'world_online_cloud')) {
+      setCheatToast('Extensão World Online desativada pelo administrador burocrata.');
+      setTimeout(() => setCheatToast(''), 3500);
+      return;
+    }
     if (!canSwitchGameMode(getModePolicyInput())) {
       setCheatToast('Troca de modo bloqueada após iniciar a partida! Disponível apenas no Modo Desenvolvedor ou usando o Editor.');
       setTimeout(() => setCheatToast(''), 3500);
@@ -6021,6 +6267,54 @@ export const GameCanvas: React.FC = () => {
         />
       )}
 
+      {/* Startup Extensions Load Failure Warning (Outside Start Screen) */}
+      {!isFullscreen && hasStarted && !extensionsState.loaded && extensionsState.status !== 'loading' && !isExtensionsWarningDismissed && (
+        <div
+          role="alert"
+          className="w-full max-w-4xl px-3 sm:px-4 pt-2"
+        >
+          <div className="rounded-lg border border-amber-500/70 bg-amber-950/90 px-3.5 py-2.5 text-amber-100 flex flex-wrap items-center justify-between gap-2.5 shadow-lg">
+            <div className="flex items-start gap-2 min-w-0 flex-1">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs leading-snug">
+                <span className="font-bold text-amber-200">Aviso de Extensões:</span>{' '}
+                {extensionsState.warningMessage ||
+                  'As extensões não foram carregadas ao entrar no jogo. O jogo pode não funcionar corretamente.'}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={isExtensionsReloading}
+                onClick={() => void reloadGameExtensions()}
+                className="min-h-[36px] px-3 py-1 rounded-md bg-amber-500 hover:bg-amber-400 text-stone-950 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isExtensionsReloading ? 'animate-spin' : ''}`} />
+                <span>{isExtensionsReloading ? 'Tentando...' : 'Recarregar'}</span>
+              </button>
+              {isBureaucrat && (
+                <button
+                  type="button"
+                  onClick={() => setIsExtensionsModalOpen(true)}
+                  className="min-h-[36px] px-3 py-1 rounded-md bg-stone-900 hover:bg-stone-800 border border-amber-400/60 text-amber-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                >
+                  <Puzzle className="w-3.5 h-3.5" />
+                  <span>Gerenciar</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsExtensionsWarningDismissed(true)}
+                aria-label="Dispensar aviso de extensões"
+                className="min-h-[36px] min-w-[36px] p-1.5 rounded-md hover:bg-amber-900/70 text-amber-200 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Compact Sonic Debug Placement Bar when Debug Mode is active */}
       {!isFullscreen && hasStarted && isDebugMode && !isIllegalInstructionBug && !isSmwMapOpen && (
         <div className="w-full max-w-4xl px-2 sm:px-4 pt-1 flex flex-wrap items-center justify-between gap-1.5 text-[10px] font-mono">
@@ -6204,12 +6498,12 @@ export const GameCanvas: React.FC = () => {
             onPointerDown={handleCanvasPointerDown}
             onClick={handleCanvasDebugClick}
             className={`w-full h-full object-contain focus:outline-none ${
-              graphicsQuality === 'classic' ? 'image-rendering-pixelated' : ''
+              effectiveGraphicsQuality === 'classic' ? 'image-rendering-pixelated' : ''
             } ${
               isDebugMode && isDebugPlacementActive ? 'cursor-crosshair' : ''
             }`}
             style={{
-              imageRendering: graphicsQuality === 'classic' ? 'pixelated' : 'auto',
+              imageRendering: effectiveGraphicsQuality === 'classic' ? 'pixelated' : 'auto',
             }}
           />
 
@@ -6254,7 +6548,7 @@ export const GameCanvas: React.FC = () => {
               onRestart={handleRestart}
               isFullscreen={isFullscreen}
               onToggleFullscreen={toggleFullscreen}
-              onOpenMultiplayer={() => setIsMultiplayerOpen(true)}
+              onOpenMultiplayer={openMultiplayerModal}
               onOpenSettings={() => setIsSettingsOpen(true)}
               multiplayerConnected={multiplayerStatus.connected}
             />
@@ -6329,17 +6623,17 @@ export const GameCanvas: React.FC = () => {
                     onClick={cycleGraphicsQuality}
                     title="Alternar qualidade gráfica (Clássico / HD / ULTRA HD)"
                     className={`px-2.5 py-1.5 rounded-lg border text-[10px] sm:text-xs font-mono font-bold flex items-center gap-1 cursor-pointer transition ${
-                      graphicsQuality === 'ultrahd'
+                      effectiveGraphicsQuality === 'ultrahd'
                         ? 'bg-cyan-900/90 border-cyan-400 text-cyan-100'
-                        : graphicsQuality === 'hd'
+                        : effectiveGraphicsQuality === 'hd'
                         ? 'bg-emerald-900/90 border-emerald-400 text-emerald-100'
                         : 'bg-stone-900/90 hover:bg-stone-800 border-stone-700 text-stone-300'
                     }`}
                   >
                     <span>
-                      {graphicsQuality === 'ultrahd'
+                      {effectiveGraphicsQuality === 'ultrahd'
                         ? 'ULTRA HD'
-                        : graphicsQuality === 'hd'
+                        : effectiveGraphicsQuality === 'hd'
                         ? 'HD'
                         : '256p'}
                     </span>
@@ -6372,6 +6666,67 @@ export const GameCanvas: React.FC = () => {
                   </button>
                 </div>
               </div>
+
+              {/* Startup Extensions Failed-Load Warning inside Start Screen */}
+              {!extensionsState.loaded && extensionsState.status !== 'loading' && !isExtensionsWarningDismissed && (
+                <div
+                  role="alert"
+                  className="w-full max-w-3xl mt-2 rounded-xl border border-amber-500/75 bg-amber-950/90 px-3.5 py-2.5 text-left text-amber-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-lg"
+                >
+                  <div className="flex items-start gap-2 min-w-0">
+                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-[11px] sm:text-xs leading-snug">
+                      <span className="font-bold text-amber-200">Aviso: Extensões não carregadas.</span>{' '}
+                      {extensionsState.warningMessage ||
+                        'As extensões não foram carregadas ao entrar no jogo. O jogo pode não funcionar corretamente.'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 justify-end">
+                    <button
+                      type="button"
+                      disabled={isExtensionsReloading}
+                      onClick={() => void reloadGameExtensions()}
+                      className="min-h-[36px] px-3 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isExtensionsReloading ? 'animate-spin' : ''}`} />
+                      <span>{isExtensionsReloading ? 'Tentando...' : 'Recarregar'}</span>
+                    </button>
+                    {isBureaucrat && (
+                      <button
+                        type="button"
+                        onClick={() => setIsExtensionsModalOpen(true)}
+                        className="min-h-[36px] px-3 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 border border-amber-400/60 text-amber-200 text-[11px] font-bold flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        <Puzzle className="w-3.5 h-3.5" />
+                        <span>Gerenciar</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsExtensionsWarningDismissed(true)}
+                      aria-label="Fechar aviso de extensões"
+                      className="min-h-[36px] min-w-[36px] p-1.5 rounded-lg hover:bg-amber-900/70 text-amber-200 flex items-center justify-center cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Bureaucrat Suspension Warning Banner */}
+              {ownModerationStatus?.status === 'suspended' && (
+                <div
+                  role="alert"
+                  className="w-full max-w-3xl mt-2 rounded-xl border border-red-500/75 bg-red-950/90 px-3.5 py-2.5 text-left text-red-100 flex items-start gap-2 shadow-lg"
+                >
+                  <ShieldAlert className="w-4 h-4 text-red-300 shrink-0 mt-0.5" />
+                  <div className="text-[11px] sm:text-xs leading-snug">
+                    <span className="font-bold text-red-200">Conta suspensa pela moderação burocrata:</span>{' '}
+                    {ownModerationStatus.lastIncidentReason ||
+                      'Recursos online (Multiplayer e Comunidade) estão restritos até revisão administrativa.'}
+                  </div>
+                </div>
+              )}
 
               {/* Center Hero & Focused Mode Selection */}
               <div className="w-full max-w-3xl my-auto py-3 flex flex-col items-center">
@@ -6451,7 +6806,7 @@ export const GameCanvas: React.FC = () => {
 
                   <button
                     type="button"
-                    onClick={() => setIsMultiplayerOpen(true)}
+                    onClick={openMultiplayerModal}
                     className="px-3 py-2 rounded-lg bg-emerald-950/85 hover:bg-emerald-900 border border-emerald-500/70 text-emerald-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition"
                   >
                     <Users className="w-3.5 h-3.5 text-emerald-400" />
@@ -6504,6 +6859,31 @@ export const GameCanvas: React.FC = () => {
                     <Settings className="w-3.5 h-3.5 text-stone-300" />
                     <span>Opções</span>
                   </button>
+
+                  {isBureaucrat && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBureaucratAdminInitialSection('overview');
+                          setIsBureaucratAdminOpen(true);
+                        }}
+                        className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>Painel Burocrata</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setIsExtensionsModalOpen(true)}
+                        className="px-3 py-2 rounded-lg bg-amber-950/85 hover:bg-amber-900 border border-amber-500/70 text-amber-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap shrink-0"
+                      >
+                        <Puzzle className="w-3.5 h-3.5 text-amber-400" />
+                        <span>Extensões</span>
+                      </button>
+                    </>
+                  )}
 
                   <a
                     href="https://wazzimagiygg.com/rv/?uid=https://github.com/natashaivanovichlegasov-cpu/Super-Mario-TypeScript-Beta"
@@ -6819,6 +7199,7 @@ export const GameCanvas: React.FC = () => {
             customLevels={customLevels}
             isDeveloperMode={isDeveloperModeActive}
             isFamilySafeMode={isFamilySafeMode}
+            enableCastleIntroFx={isExtensionEnabled(extensionsState.states, 'smw_castle_fx')}
             onLoadWorldMapJson={nextWorld => {
               const cloned = cloneWorldMapJson(nextWorld);
               setWorldMapConfig(cloned);
@@ -7322,16 +7703,16 @@ export const GameCanvas: React.FC = () => {
             onClick={cycleGraphicsQuality}
             title="Alternar qualidade gráfica (Clássico / HD / ULTRA HD)"
             className={`hidden sm:inline-block px-3 py-1.5 rounded-lg border font-mono text-[11px] font-bold transition cursor-pointer ${
-              graphicsQuality === 'ultrahd'
+              effectiveGraphicsQuality === 'ultrahd'
                 ? 'bg-cyan-950/80 border-cyan-500/70 text-cyan-300'
-                : graphicsQuality === 'hd'
+                : effectiveGraphicsQuality === 'hd'
                 ? 'bg-emerald-950/80 border-emerald-500/70 text-emerald-300'
                 : 'bg-stone-900 border-stone-700 text-stone-300'
             }`}
           >
-            {graphicsQuality === 'ultrahd'
+            {effectiveGraphicsQuality === 'ultrahd'
               ? 'ULTRA HD'
-              : graphicsQuality === 'hd'
+              : effectiveGraphicsQuality === 'hd'
               ? 'HD'
               : '256p'}
           </button>
@@ -7375,7 +7756,7 @@ export const GameCanvas: React.FC = () => {
           {/* Multiplayer Firebase (Login Google) */}
           <button
             type="button"
-            onClick={() => setIsMultiplayerOpen(true)}
+            onClick={openMultiplayerModal}
             title="Multiplayer Online com Login Google (Firebase)"
             className={`p-2 rounded-lg border text-xs transition flex items-center gap-1.5 cursor-pointer ${
               multiplayerStatus.connected
@@ -7490,7 +7871,7 @@ export const GameCanvas: React.FC = () => {
           {/* Tradutor de Voz ao Vivo */}
           <button
             type="button"
-            onClick={() => setIsLiveTranslatorOpen(true)}
+            onClick={openLiveTranslatorModal}
             title="Tradutor de voz ao vivo"
             className="p-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-sky-600/45 text-sky-300 hover:text-white transition flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -7553,7 +7934,7 @@ export const GameCanvas: React.FC = () => {
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setIsLiveTranslatorOpen(true)}
+              onClick={openLiveTranslatorModal}
               aria-label="Tradutor de voz ao vivo"
               title="Tradutor de voz ao vivo"
               className="min-h-[40px] min-w-[40px] p-2 rounded-lg bg-stone-900 border border-sky-600/45 text-sky-300 flex items-center justify-center"
@@ -7634,7 +8015,7 @@ export const GameCanvas: React.FC = () => {
           onRestart={handleRestart}
           isFullscreen={isFullscreen}
           onToggleFullscreen={toggleFullscreen}
-          onOpenMultiplayer={() => setIsMultiplayerOpen(true)}
+          onOpenMultiplayer={openMultiplayerModal}
           onOpenSettings={() => setIsSettingsOpen(true)}
           multiplayerConnected={multiplayerStatus.connected}
         />
@@ -7666,7 +8047,7 @@ export const GameCanvas: React.FC = () => {
         onSelectResolution={(scale: ResolutionScale) => {
           setResolutionScale(scale);
         }}
-        graphicsQuality={graphicsQuality}
+        graphicsQuality={effectiveGraphicsQuality}
         onSelectGraphicsQuality={handleSelectGraphicsQuality}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
@@ -7718,7 +8099,13 @@ export const GameCanvas: React.FC = () => {
         replaceFemboyWithPeach={ageSettings.replaceFemboyWithPeach}
         onSelectAgeChoice={handleSelectAgeChoice}
         onToggleReplaceFemboyWithPeach={handleToggleReplaceFemboyWithPeach}
-        onOpenLiveTranslator={() => setIsLiveTranslatorOpen(true)}
+        onOpenLiveTranslator={openLiveTranslatorModal}
+        extensionsState={extensionsState}
+        onOpenExtensionsManager={() => setIsExtensionsModalOpen(true)}
+        onOpenBureaucratAdmin={() => {
+          setBureaucratAdminInitialSection('overview');
+          setIsBureaucratAdminOpen(true);
+        }}
       />
 
       {/* Leaderboard / Placar Modal */}
@@ -7954,6 +8341,62 @@ export const GameCanvas: React.FC = () => {
       <LiveTranslatorModal
         isOpen={isLiveTranslatorOpen}
         onClose={() => setIsLiveTranslatorOpen(false)}
+      />
+
+      {/* Bureaucrat Game Extensions Manager Modal */}
+      <ExtensionsManagerModal
+        isOpen={isExtensionsModalOpen}
+        onClose={() => setIsExtensionsModalOpen(false)}
+        extensionsState={extensionsState}
+        onExtensionsUpdated={(next) => {
+          setExtensionsState(next);
+          if (next.loaded) {
+            setIsExtensionsWarningDismissed(false);
+          }
+        }}
+        onReloadFromServer={reloadGameExtensions}
+        isSignedIn={Boolean(authUser)}
+        isBureaucrat={Boolean(authUser && isBureaucrat)}
+        onSignInGoogle={async () => {
+          const user = await signInWithGoogle();
+          setAuthUser(user);
+          const ok = await checkIsBureaucrat();
+          setIsBureaucrat(ok);
+        }}
+      />
+
+      {/* Exclusive Bureaucrat Administrators Page (Users, Extensions & Anti-Cheat Patrol Bots) */}
+      <BureaucratAdminPage
+        isOpen={isBureaucratAdminOpen}
+        onClose={() => {
+          setIsBureaucratAdminOpen(false);
+          if (typeof window !== 'undefined' && window.location.hash === '#bureaucrat-admin') {
+            window.history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        }}
+        initialSection={bureaucratAdminInitialSection}
+        isSignedIn={Boolean(authUser)}
+        isBureaucrat={Boolean(authUser && isBureaucrat)}
+        currentUserUid={authUser?.uid || null}
+        currentUserName={authUser?.displayName || maskEmailForDisplay(authUser?.email) || null}
+        onSignInGoogle={async () => {
+          const user = await signInWithGoogle();
+          setAuthUser(user);
+          const ok = await checkIsBureaucrat();
+          setIsBureaucrat(ok);
+        }}
+        extensionsState={extensionsState}
+        onExtensionsUpdated={(next) => {
+          setExtensionsState(next);
+          if (next.loaded) {
+            setIsExtensionsWarningDismissed(false);
+          }
+        }}
+        onReloadExtensions={reloadGameExtensions}
+        botConfig={antiCheatBotConfig}
+        onBotConfigUpdated={(next) => setAntiCheatBotConfig(next)}
+        onRunBotPatrolNow={() => runBotPatrolNow(true)}
+        lastPatrolResult={lastPatrolResult}
       />
 
       {/* Achievement Unlock Toast Notification */}

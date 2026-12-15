@@ -4,12 +4,13 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight, Languages } from 'lucide-react';
+import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight, Languages, Puzzle, AlertTriangle } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale, GraphicsQuality } from '../game/types.ts';
 import type { AgeRatingChoice } from '../game/ageRating.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
 import { SoundEngine, type SnesEchoMode, type SnesSynthProfile } from '../game/audio.ts';
 import { formatSoundTestDuration, getSoundTestCatalog, stepSoundTestIndex } from '../game/soundTest.ts';
+import { GAME_EXTENSIONS_CATALOG, GameExtensionsLoadResult, isExtensionEnabled } from '../game/extensions.ts';
 import { useUiTranslation } from './UniversalTranslator.tsx';
 
 interface SettingsModalProps {
@@ -66,6 +67,9 @@ interface SettingsModalProps {
   onSelectAgeChoice?: (choice: 'under18' | 'adult18plus') => void;
   onToggleReplaceFemboyWithPeach?: (enabled: boolean) => void;
   onOpenLiveTranslator?: () => void;
+  extensionsState?: GameExtensionsLoadResult;
+  onOpenExtensionsManager?: () => void;
+  onOpenBureaucratAdmin?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -122,6 +126,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectAgeChoice,
   onToggleReplaceFemboyWithPeach,
   onOpenLiveTranslator,
+  extensionsState,
+  onOpenExtensionsManager,
+  onOpenBureaucratAdmin,
 }) => {
   const {
     languageCode,
@@ -346,6 +353,70 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       </button>
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Bureaucrat Extensions Manager Trigger */}
+              {onOpenExtensionsManager && (
+                <div className="pt-2.5 border-t border-stone-700/70 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs text-stone-100 flex items-center gap-1.5">
+                      <Puzzle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>Extensões do Jogo</span>
+                    </div>
+                    <div className="text-[10px] text-stone-400 mt-0.5">
+                      {extensionsState && !extensionsState.loaded && extensionsState.status !== 'loading'
+                        ? 'Falha ao carregar extensões ao entrar no jogo'
+                        : extensionsState
+                        ? `${GAME_EXTENSIONS_CATALOG.filter(e => isExtensionEnabled(extensionsState.states, e.id)).length}/${GAME_EXTENSIONS_CATALOG.length} ativas · ${isBureaucrat ? 'Gerenciar como burocrata' : 'Visualização'}`
+                        : 'Ativar ou desativar extensões no servidor'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenExtensionsManager();
+                    }}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                      extensionsState && !extensionsState.loaded && extensionsState.status !== 'loading'
+                        ? 'bg-amber-600 hover:bg-amber-500 border-amber-400 text-stone-950'
+                        : 'bg-stone-900 hover:bg-stone-700 border-stone-600 text-stone-100'
+                    }`}
+                  >
+                    {extensionsState && !extensionsState.loaded && extensionsState.status !== 'loading' ? (
+                      <AlertTriangle className="w-3.5 h-3.5" />
+                    ) : (
+                      <Puzzle className="w-3.5 h-3.5 text-amber-400" />
+                    )}
+                    <span>{isBureaucrat ? 'Gerenciar Extensões' : 'Ver Extensões'}</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Exclusive Bureaucrat Admin Console Trigger */}
+              {isBureaucrat && onOpenBureaucratAdmin && (
+                <div className="pt-2.5 border-t border-stone-700/70 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="min-w-0">
+                    <div className="font-bold text-xs text-stone-100 flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>Portal Administrativo Burocrata</span>
+                    </div>
+                    <div className="text-[10px] text-stone-400 mt-0.5">
+                      Gestão de usuários, extensões e bots de patrulha anti-trapaça
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenBureaucratAdmin();
+                    }}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Abrir Painel Burocrata</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -718,14 +789,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       Eco S-DSP (Super Nintendo)
                     </div>
                     <div className="text-[10px] text-stone-400">
-                      Motor 64-Bit Double + SPC700 · 96 instrumentais · 48 wavetables 256h · 384 vozes · 6 Perfis DSP
+                      Motor 128-Bit Quad + Full HD · 112 instrumentais · 64 wavetables 512h · 512 vozes · 7 Perfis DSP
                     </div>
+                    {extensionsState && !isExtensionEnabled(extensionsState.states, 'snes_dsp_64bit') && (
+                      <div className="text-[10px] text-amber-300 mt-0.5">
+                        Extensão S-DSP 128-Bit Full HD desativada pelo administrador burocrata (modo 8-bit básico ativo).
+                      </div>
+                    )}
                   </div>
                   <button
                     type="button"
+                    disabled={Boolean(extensionsState && !isExtensionEnabled(extensionsState.states, 'snes_dsp_64bit'))}
                     aria-pressed={ultraSynthEnabled}
                     onClick={handleToggleUltraSynth}
-                    className={`px-2 py-1 rounded text-[10px] font-bold transition cursor-pointer border ${
+                    className={`px-2 py-1 rounded text-[10px] font-bold transition cursor-pointer border disabled:opacity-45 disabled:cursor-not-allowed ${
                       ultraSynthEnabled
                         ? 'bg-amber-600 border-amber-400 text-stone-950'
                         : 'bg-stone-900/80 hover:bg-stone-800 border-stone-700 text-stone-300'
@@ -768,6 +845,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5" role="group" aria-label="Perfil de Masterização S-DSP">
                     {(
                       [
+                        { id: 'workstation_128bit', label: '128-BIT FULL HD' },
                         { id: 'workstation_64bit', label: '64-BIT ULTRA' },
                         { id: 'workstation_32bit', label: '32-BIT ULTRA' },
                         { id: 'studio_hd', label: 'STUDIO HD' },
@@ -1090,6 +1168,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         : 'CLÁSSICO (256×240 · 1X)'}
                     </span>
                   </div>
+                  {extensionsState && !isExtensionEnabled(extensionsState.states, 'hd_ultrahd_render') && (
+                    <div className="mb-2 px-2.5 py-1.5 rounded bg-amber-950/55 border border-amber-500/45 text-[10px] text-amber-200">
+                      Extensão Renderização HD/ULTRA HD desativada pelo administrador burocrata (travado em 256×240 Clássico).
+                    </div>
+                  )}
                   <div className="grid grid-cols-3 gap-1.5 text-[10px] font-mono">
                     {(
                       [
@@ -1097,25 +1180,33 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         { id: 'hd', label: 'HD', sub: '1024×960' },
                         { id: 'ultrahd', label: 'ULTRA HD', sub: '2048×1920' },
                       ] as const
-                    ).map(opt => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => onSelectGraphicsQuality(opt.id)}
-                        className={`py-1.5 px-2 rounded text-center transition font-bold cursor-pointer border ${
-                          graphicsQuality === opt.id
-                            ? opt.id === 'ultrahd'
-                              ? 'bg-cyan-600 border-cyan-300 text-white shadow-md'
-                              : opt.id === 'hd'
-                              ? 'bg-emerald-600 border-emerald-300 text-white shadow-md'
-                              : 'bg-amber-600 border-amber-300 text-white shadow-md'
-                            : 'bg-stone-900 hover:bg-stone-700 text-stone-300 border-stone-700'
-                        }`}
-                      >
-                        <div>{opt.label}</div>
-                        <div className="text-[9px] opacity-80 font-normal">{opt.sub}</div>
-                      </button>
-                    ))}
+                    ).map(opt => {
+                      const hdDisabled = Boolean(
+                        opt.id !== 'classic' &&
+                          extensionsState &&
+                          !isExtensionEnabled(extensionsState.states, 'hd_ultrahd_render')
+                      );
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={hdDisabled}
+                          onClick={() => onSelectGraphicsQuality(opt.id)}
+                          className={`py-1.5 px-2 rounded text-center transition font-bold cursor-pointer border disabled:opacity-40 disabled:cursor-not-allowed ${
+                            graphicsQuality === opt.id
+                              ? opt.id === 'ultrahd'
+                                ? 'bg-cyan-600 border-cyan-300 text-white shadow-md'
+                                : opt.id === 'hd'
+                                ? 'bg-emerald-600 border-emerald-300 text-white shadow-md'
+                                : 'bg-amber-600 border-amber-300 text-white shadow-md'
+                              : 'bg-stone-900 hover:bg-stone-700 text-stone-300 border-stone-700'
+                          }`}
+                        >
+                          <div>{opt.label}</div>
+                          <div className="text-[9px] opacity-80 font-normal">{opt.sub}</div>
+                        </button>
+                      );
+                    })}
                   </div>
                   <p className="text-[10px] text-stone-400 mt-1">
                     HD e ULTRA HD renderizam textos, luzes e contornos em alta definição com pixels nítidos.

@@ -113,6 +113,144 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidGameExtensionsRegistry(data) {
+      return data.keys().hasAll(['registryId', 'schemaVersion', 'states', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['registryId', 'schemaVersion', 'states', 'notes', 'updatedByUid', 'createdAt', 'updatedAt'])
+        && isValidId(data.registryId)
+        && data.registryId == 'registry'
+        && data.schemaVersion is int
+        && data.schemaVersion >= 1
+        && data.schemaVersion <= 100
+        && data.states is map
+        && data.states.keys().hasAll([
+          'snes_dsp_64bit',
+          'hd_ultrahd_render',
+          'world_online_cloud',
+          'lunar_magic_editor',
+          'multiplayer_sync',
+          'voice_ui_translator',
+          'smw_castle_fx',
+          'pwa_offline_cache'
+        ])
+        && data.states.keys().hasOnly([
+          'snes_dsp_64bit',
+          'hd_ultrahd_render',
+          'world_online_cloud',
+          'lunar_magic_editor',
+          'multiplayer_sync',
+          'voice_ui_translator',
+          'smw_castle_fx',
+          'pwa_offline_cache'
+        ])
+        && data.states.snes_dsp_64bit is bool
+        && data.states.hd_ultrahd_render is bool
+        && data.states.world_online_cloud is bool
+        && data.states.lunar_magic_editor is bool
+        && data.states.multiplayer_sync is bool
+        && data.states.voice_ui_translator is bool
+        && data.states.smw_castle_fx is bool
+        && data.states.pwa_offline_cache is bool
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 300))
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserModeration(data) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'status', 'flagsCount',
+          'lastIncidentReason', 'note', 'moderatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'status', 'flagsCount',
+          'lastIncidentReason', 'note', 'moderatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && data.status in ['active', 'flagged', 'suspended']
+        && data.flagsCount is int && data.flagsCount >= 0 && data.flagsCount <= 9999
+        && data.lastIncidentReason is string && data.lastIncidentReason.size() <= 240
+        && data.note is string && data.note.size() <= 300
+        && isValidId(data.moderatedByUid)
+        && data.moderatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAntiCheatBotRegistry(data) {
+      return data.keys().hasAll([
+          'configId', 'schemaVersion', 'patrolActive', 'patrolIntervalSec',
+          'scoreBotEnabled', 'maxSingleRunScore', 'maxStageScoreDelta', 'maxPointsPerSecond',
+          'timeBotEnabled', 'minStageClearSec', 'maxClearTilesPerSec',
+          'integrityBotEnabled', 'autoFlagOnCritical', 'lastPatrolSummary', 'lastPatrolAtMs',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'configId', 'schemaVersion', 'patrolActive', 'patrolIntervalSec',
+          'scoreBotEnabled', 'maxSingleRunScore', 'maxStageScoreDelta', 'maxPointsPerSecond',
+          'timeBotEnabled', 'minStageClearSec', 'maxClearTilesPerSec',
+          'integrityBotEnabled', 'autoFlagOnCritical', 'lastPatrolSummary', 'lastPatrolAtMs',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.configId)
+        && data.configId == 'registry'
+        && data.schemaVersion is int && data.schemaVersion >= 1 && data.schemaVersion <= 100
+        && data.patrolActive is bool
+        && data.patrolIntervalSec is int && data.patrolIntervalSec >= 15 && data.patrolIntervalSec <= 3600
+        && data.scoreBotEnabled is bool
+        && data.maxSingleRunScore is int && data.maxSingleRunScore >= 10000 && data.maxSingleRunScore <= 10000000
+        && data.maxStageScoreDelta is int && data.maxStageScoreDelta >= 5000 && data.maxStageScoreDelta <= 5000000
+        && data.maxPointsPerSecond is int && data.maxPointsPerSecond >= 100 && data.maxPointsPerSecond <= 50000
+        && data.timeBotEnabled is bool
+        && data.minStageClearSec is number && data.minStageClearSec >= 1 && data.minStageClearSec <= 120
+        && data.maxClearTilesPerSec is number && data.maxClearTilesPerSec >= 5 && data.maxClearTilesPerSec <= 100
+        && data.integrityBotEnabled is bool
+        && data.autoFlagOnCritical is bool
+        && data.lastPatrolSummary is string && data.lastPatrolSummary.size() <= 240
+        && data.lastPatrolAtMs is int && data.lastPatrolAtMs >= 0 && data.lastPatrolAtMs <= 9999999999999
+        && isValidId(data.updatedByUid)
+        && data.updatedByUid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAntiCheatIncident(data) {
+      return data.keys().hasAll([
+          'incidentId', 'reporterUid', 'targetUid', 'targetName',
+          'botId', 'category', 'severity', 'status',
+          'stageId', 'stageTitle', 'score', 'scoreDelta',
+          'clearDurationSec', 'minExpectedSec', 'pointsPerSec',
+          'details', 'reviewedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'incidentId', 'reporterUid', 'targetUid', 'targetName',
+          'botId', 'category', 'severity', 'status',
+          'stageId', 'stageTitle', 'score', 'scoreDelta',
+          'clearDurationSec', 'minExpectedSec', 'pointsPerSec',
+          'details', 'reviewedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.incidentId)
+        && isValidId(data.reporterUid)
+        && isValidId(data.targetUid)
+        && data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 50
+        && data.botId in ['score_sentinel', 'stage_time_watchdog', 'integrity_patrol_bot']
+        && data.category in ['suspicious_score', 'suspicious_clear_time', 'state_tampering']
+        && data.severity in ['medium', 'high', 'critical']
+        && data.status in ['open', 'confirmed_cheat', 'false_positive', 'resolved']
+        && data.stageId is string && data.stageId.size() >= 1 && data.stageId.size() <= 64
+        && data.stageTitle is string && data.stageTitle.size() >= 1 && data.stageTitle.size() <= 64
+        && data.score is int && data.score >= 0 && data.score <= 999999999
+        && data.scoreDelta is int && data.scoreDelta >= 0 && data.scoreDelta <= 999999999
+        && data.clearDurationSec is number && data.clearDurationSec >= 0 && data.clearDurationSec <= 86400
+        && data.minExpectedSec is number && data.minExpectedSec >= 0 && data.minExpectedSec <= 86400
+        && data.pointsPerSec is number && data.pointsPerSec >= 0 && data.pointsPerSec <= 9999999
+        && data.details is string && data.details.size() >= 1 && data.details.size() <= 300
+        && data.reviewedByUid is string && data.reviewedByUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidRoom(data) {
       return data.keys().hasAll(['roomId', 'hostUid', 'hostName', 'levelId', 'endlessStage', 'seed', 'matchGeneration', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly(['roomId', 'hostUid', 'hostName', 'levelId', 'endlessStage', 'seed', 'matchGeneration', 'status', 'createdAt', 'updatedAt'])
@@ -423,9 +561,10 @@ service cloud.firestore {
 
     // --- Collection Rules ---
 
-    // Private User Profile (PII isolated strictly to verified owner)
+    // Private User Profile (PII isolated strictly to verified owner or verified bureaucrat)
     match /users/{userId} {
-      allow get: if isVerified() && isOwner(userId) && isValidId(userId);
+      allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isBureaucrat());
+      allow list: if isBureaucrat() && resource.data.uid is string;
       allow create: if isVerified() && isOwner(userId) && isValidId(userId)
         && isValidUserProfile(incoming())
         && (!('email' in request.auth.token) || request.auth.token.email == null || incoming().email.lower() == request.auth.token.email.lower())
@@ -731,6 +870,104 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
       allow delete: if isVerified() && isValidId(reportId)
         && (isOwner(existing().reporterUid) || isBureaucrat());
+    }
+
+    // Global Game Extensions Registry (Bureaucrat Managed, Read at Startup)
+    match /game_extensions/{registryId} {
+      allow get: if isValidId(registryId) && registryId == 'registry';
+      allow list: if false;
+      allow create: if isBureaucrat() && isValidId(registryId)
+        && registryId == 'registry'
+        && isValidGameExtensionsRegistry(incoming())
+        && incoming().registryId == registryId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBureaucrat() && isValidId(registryId)
+        && registryId == 'registry'
+        && isValidGameExtensionsRegistry(incoming())
+        && incoming().registryId == existing().registryId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'schemaVersion', 'states', 'notes', 'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if isBureaucrat() && isValidId(registryId) && registryId == 'registry';
+    }
+
+    // Bureaucrat User Moderation & Anti-Cheat Standing
+    match /user_moderation/{userId} {
+      allow get: if isValidId(userId) && (isBureaucrat() || (isVerified() && isOwner(userId)));
+      allow list: if isBureaucrat() && resource.data.uid is string;
+      allow create: if isBureaucrat() && isValidId(userId)
+        && isValidUserModeration(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBureaucrat() && isValidId(userId)
+        && isValidUserModeration(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'status', 'flagsCount', 'lastIncidentReason', 'note', 'moderatedByUid', 'updatedAt'
+        ]);
+      allow delete: if isBureaucrat() && isValidId(userId);
+    }
+
+    // Automated Anti-Cheat Patrol Bots Configuration (Bureaucrat Managed)
+    match /anti_cheat_bots/{configId} {
+      allow get: if isValidId(configId) && configId == 'registry';
+      allow list: if false;
+      allow create: if isBureaucrat() && isValidId(configId)
+        && configId == 'registry'
+        && isValidAntiCheatBotRegistry(incoming())
+        && incoming().configId == configId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBureaucrat() && isValidId(configId)
+        && configId == 'registry'
+        && isValidAntiCheatBotRegistry(incoming())
+        && incoming().configId == existing().configId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'schemaVersion', 'patrolActive', 'patrolIntervalSec',
+          'scoreBotEnabled', 'maxSingleRunScore', 'maxStageScoreDelta', 'maxPointsPerSecond',
+          'timeBotEnabled', 'minStageClearSec', 'maxClearTilesPerSec',
+          'integrityBotEnabled', 'autoFlagOnCritical', 'lastPatrolSummary', 'lastPatrolAtMs',
+          'updatedByUid', 'updatedAt'
+        ]);
+      allow delete: if isBureaucrat() && isValidId(configId) && configId == 'registry';
+    }
+
+    // Anti-Cheat Incidents (Suspicious Scores & Suspicious Stage Clear Times)
+    match /anti_cheat_incidents/{incidentId} {
+      allow get: if isValidId(incidentId)
+        && resource != null
+        && (isBureaucrat() || (isVerified() && resource.data.reporterUid == request.auth.uid));
+      allow list: if isBureaucrat()
+        || (isVerified() && resource.data.reporterUid == request.auth.uid);
+      allow create: if isVerified() && isValidId(incidentId)
+        && isValidAntiCheatIncident(incoming())
+        && incoming().incidentId == incidentId
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().reviewedByUid == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isBureaucrat() && isValidId(incidentId)
+        && isValidAntiCheatIncident(incoming())
+        && incoming().incidentId == existing().incidentId
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().targetUid == existing().targetUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().reviewedByUid == request.auth.uid
+        && incoming().status in ['open', 'confirmed_cheat', 'false_positive', 'resolved']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'severity', 'reviewedByUid', 'details', 'updatedAt'
+        ]);
+      allow delete: if isBureaucrat() && isValidId(incidentId);
     }
   }
 }

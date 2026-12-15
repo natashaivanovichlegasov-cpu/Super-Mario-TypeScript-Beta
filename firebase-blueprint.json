@@ -1181,6 +1181,366 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "GameExtensionsRegistry": {
+      "title": "GameExtensionsRegistry",
+      "description": "Global runtime game extensions state managed exclusively by verified bureaucrats and loaded on game startup.",
+      "type": "object",
+      "properties": {
+        "registryId": {
+          "type": "string",
+          "description": "Fixed registry document ID ('registry')",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Registry schema version (1..100)"
+        },
+        "states": {
+          "type": "object",
+          "description": "Boolean activation map for the 8 core runtime game extensions"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional bureaucrat status note",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the bureaucrat who last updated extensions",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Initial publish server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification server timestamp"
+        }
+      },
+      "required": [
+        "registryId",
+        "schemaVersion",
+        "states",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserModerationRecord": {
+      "title": "UserModerationRecord",
+      "description": "Bureaucrat moderation and anti-cheat standing record per user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the moderated user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Latest display name observed for the user",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "flagged", "suspended"],
+          "description": "Account standing under bureaucrat anti-cheat moderation"
+        },
+        "flagsCount": {
+          "type": "integer",
+          "description": "Cumulative confirmed/active anti-cheat flag count (0..9999)"
+        },
+        "lastIncidentReason": {
+          "type": "string",
+          "description": "Brief summary of latest anti-cheat or moderation trigger",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional bureaucrat administrative note",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "moderatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the bureaucrat who updated the record",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Record creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Record update timestamp"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "status",
+        "flagsCount",
+        "lastIncidentReason",
+        "note",
+        "moderatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AntiCheatBotRegistry": {
+      "title": "AntiCheatBotRegistry",
+      "description": "Bureaucrat-managed configuration for automatic anti-cheat patrol bots checking suspicious scores and suspicious stage completion times.",
+      "type": "object",
+      "properties": {
+        "configId": {
+          "type": "string",
+          "description": "Fixed registry document ID ('registry')",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "schemaVersion": {
+          "type": "integer",
+          "description": "Configuration schema version (1..100)"
+        },
+        "patrolActive": {
+          "type": "boolean",
+          "description": "Master switch enabling automated background bot patrols"
+        },
+        "patrolIntervalSec": {
+          "type": "integer",
+          "description": "Automated patrol sweep interval in seconds (15..3600)"
+        },
+        "scoreBotEnabled": {
+          "type": "boolean",
+          "description": "Enables the suspicious score & points-per-second patrol bot"
+        },
+        "maxSingleRunScore": {
+          "type": "integer",
+          "description": "Maximum single-run score before automated bot alert"
+        },
+        "maxStageScoreDelta": {
+          "type": "integer",
+          "description": "Maximum points gained within a single stage clear before alert"
+        },
+        "maxPointsPerSecond": {
+          "type": "integer",
+          "description": "Maximum legitimate score rate in points per second"
+        },
+        "timeBotEnabled": {
+          "type": "boolean",
+          "description": "Enables the suspicious stage completion time & speedhack patrol bot"
+        },
+        "minStageClearSec": {
+          "type": "number",
+          "description": "Minimum legitimate stage completion duration in seconds"
+        },
+        "maxClearTilesPerSec": {
+          "type": "number",
+          "description": "Maximum plausible average traversal velocity in tiles per second"
+        },
+        "integrityBotEnabled": {
+          "type": "boolean",
+          "description": "Enables runtime integrity and multiplayer anomaly patrol sweeps"
+        },
+        "autoFlagOnCritical": {
+          "type": "boolean",
+          "description": "Automatically marks accounts for bureaucrat review on critical cheat findings"
+        },
+        "lastPatrolSummary": {
+          "type": "string",
+          "description": "Short summary of the last completed bureaucrat or automated patrol sweep",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "lastPatrolAtMs": {
+          "type": "integer",
+          "description": "Unix millisecond timestamp of last patrol execution"
+        },
+        "updatedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the bureaucrat who saved settings",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Initial publish timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp"
+        }
+      },
+      "required": [
+        "configId",
+        "schemaVersion",
+        "patrolActive",
+        "patrolIntervalSec",
+        "scoreBotEnabled",
+        "maxSingleRunScore",
+        "maxStageScoreDelta",
+        "maxPointsPerSecond",
+        "timeBotEnabled",
+        "minStageClearSec",
+        "maxClearTilesPerSec",
+        "integrityBotEnabled",
+        "autoFlagOnCritical",
+        "lastPatrolSummary",
+        "lastPatrolAtMs",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AntiCheatIncident": {
+      "title": "AntiCheatIncident",
+      "description": "Suspicious score, suspicious stage clear time, or cheat incident flagged by automated patrol bots.",
+      "type": "object",
+      "properties": {
+        "incidentId": {
+          "type": "string",
+          "description": "Unique incident document ID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterUid": {
+          "type": "string",
+          "description": "Authenticated session UID that transmitted the bot detection",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetUid": {
+          "type": "string",
+          "description": "Target player UID or local identifier under review",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetName": {
+          "type": "string",
+          "description": "Target player display name",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "botId": {
+          "type": "string",
+          "enum": ["score_sentinel", "stage_time_watchdog", "integrity_patrol_bot"],
+          "description": "Automated patrol bot that raised the incident"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["suspicious_score", "suspicious_clear_time", "state_tampering"],
+          "description": "Anti-cheat anomaly category"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["medium", "high", "critical"],
+          "description": "Risk severity computed by patrol bot thresholds"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "confirmed_cheat", "false_positive", "resolved"],
+          "description": "Bureaucrat moderation workflow status"
+        },
+        "stageId": {
+          "type": "string",
+          "description": "Identifier of the stage or mode involved",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "stageTitle": {
+          "type": "string",
+          "description": "Human-readable stage or mode title",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "score": {
+          "type": "integer",
+          "description": "Total run score recorded at detection"
+        },
+        "scoreDelta": {
+          "type": "integer",
+          "description": "Score earned during the inspected stage"
+        },
+        "clearDurationSec": {
+          "type": "number",
+          "description": "Measured stage completion duration in seconds"
+        },
+        "minExpectedSec": {
+          "type": "number",
+          "description": "Physics/threshold minimum legitimate duration in seconds"
+        },
+        "pointsPerSec": {
+          "type": "number",
+          "description": "Computed score rate in points per second"
+        },
+        "details": {
+          "type": "string",
+          "description": "Detailed diagnostic message emitted by the patrol bot or bureaucrat",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "reviewedByUid": {
+          "type": "string",
+          "description": "UID of the bureaucrat who reviewed the incident (empty when open)",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Incident creation server timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Incident update server timestamp"
+        }
+      },
+      "required": [
+        "incidentId",
+        "reporterUid",
+        "targetUid",
+        "targetName",
+        "botId",
+        "category",
+        "severity",
+        "status",
+        "stageId",
+        "stageTitle",
+        "score",
+        "scoreDelta",
+        "clearDurationSec",
+        "minExpectedSec",
+        "pointsPerSec",
+        "details",
+        "reviewedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1227,6 +1587,22 @@
     "/content_reports/{reportId}": {
       "schema": { "$ref": "#/entities/ContentReport" },
       "description": "Moderation reports for user-generated content under Marco Civil da Internet and LGPD."
+    },
+    "/game_extensions/{registryId}": {
+      "schema": { "$ref": "#/entities/GameExtensionsRegistry" },
+      "description": "Global game extension switches toggled by verified bureaucrats and loaded on game boot."
+    },
+    "/user_moderation/{userId}": {
+      "schema": { "$ref": "#/entities/UserModerationRecord" },
+      "description": "Bureaucrat moderation status and anti-cheat flag counters per user UID."
+    },
+    "/anti_cheat_bots/{configId}": {
+      "schema": { "$ref": "#/entities/AntiCheatBotRegistry" },
+      "description": "Automated anti-cheat patrol bot rules and thresholds managed exclusively by bureaucrats."
+    },
+    "/anti_cheat_incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/AntiCheatIncident" },
+      "description": "Suspicious scores, suspicious stage clear times, and anti-cheat patrol detections."
     }
   }
 }

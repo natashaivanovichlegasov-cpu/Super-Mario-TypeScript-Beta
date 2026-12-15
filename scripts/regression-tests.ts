@@ -236,6 +236,35 @@ import { CameraSystem } from '../src/game/camera.ts';
 import { EnemySpawnManager } from '../src/game/enemySpawnManager.ts';
 import { AchievementManager } from '../src/game/achievements.ts';
 import {
+  buildExtensionsLoadWarning,
+  buildGameExtensionsRegistryWritePayload,
+  DEFAULT_GAME_EXTENSION_STATES,
+  GAME_EXTENSION_IDS,
+  GAME_EXTENSIONS_CATALOG,
+  GAME_EXTENSIONS_NOTES_MAX_LEN,
+  GAME_EXTENSIONS_REGISTRY_DOC_ID,
+  GAME_EXTENSIONS_SCHEMA_VERSION,
+  getDisabledCriticalExtensions,
+  getDisabledExtensions,
+  isExtensionEnabled,
+  isValidExtensionStatesMap,
+  loadGameExtensionsAtStartup,
+  sanitizeExtensionStates,
+} from '../src/game/extensions.ts';
+import {
+  PATROL_BOT_CATALOG,
+  DEFAULT_ANTI_CHEAT_BOT_CONFIG,
+  sanitizeAntiCheatBotConfig,
+  buildAntiCheatBotRegistryPayload,
+  buildUserModerationPayload,
+  buildAntiCheatIncidentPayload,
+  computeExpectedMinClearSeconds,
+  analyzeStageClearForCheats,
+  recordStageClearTelemetryAndAudit,
+  runAutomatedBotPatrolSweep,
+  getLocalAntiCheatIncidents,
+} from '../src/game/antiCheatBots.ts';
+import {
   JOHANNNNES_CASTLE_1_BOSS_NAME,
   SMW_ISLANDS,
   SMW_ISLAND2_NODES,
@@ -10745,9 +10774,9 @@ async function main() {
     assert.ok((reparsed.notes[0].mod ?? 0) > 0.5, 'CC 1 Modulação deve sobreviver round-trip em SMF');
     assert.ok((reparsed.notes[0].echo ?? 0) > 0.7, 'CC 91 Eco Send deve sobreviver round-trip em SMF');
 
-    // 4. SoundEngine estado SNES (384 vozes + seletor de eco + UI)
+    // 4. SoundEngine estado SNES (512 vozes + seletor de eco + UI)
     const snd = SoundEngine.get();
-    assert.equal(snd.getStatus().snesMaxPolyphony, 384);
+    assert.equal(snd.getStatus().snesMaxPolyphony, 512);
     const prevEcho = snd.getSnesEchoMode();
     snd.setSnesEchoMode('cavern');
     assert.equal(snd.getSnesEchoMode(), 'cavern');
@@ -11198,7 +11227,7 @@ async function main() {
     snd.setUltraSynthEnabled(true);
     assert.equal(snd.isUltraSynthEnabled(), true);
     assert.equal(snd.getStatus().ultraSynthEnabled, true);
-    assert.equal(snd.getStatus().snesMaxPolyphony, 384);
+    assert.equal(snd.getStatus().snesMaxPolyphony, 512);
     snd.setSnesEchoMode('orchestral');
     assert.equal(snd.getSnesEchoMode(), 'orchestral');
     snd.setUltraSynthEnabled(prevUltra);
@@ -11869,10 +11898,10 @@ async function main() {
   });
 
   await test('Sintetizador MIDI SNES expandido: 64 instrumentais S-DSP, wavetables 48h, bateria Ch9 ampliada e suporte no Compositor MIDI', () => {
-    // 1. Catálogo com 96 presets distintos e cobertura dos instrumentais
-    assert.equal(SNES_INSTRUMENT_CATALOG.length, 96, 'SNES_INSTRUMENT_CATALOG deve possuir 96 instrumentais');
+    // 1. Catálogo com 112 presets distintos e cobertura dos instrumentais
+    assert.equal(SNES_INSTRUMENT_CATALOG.length, 112, 'SNES_INSTRUMENT_CATALOG deve possuir 112 instrumentais');
     const uniquePresets = new Set(SNES_INSTRUMENT_CATALOG.map(e => e.preset));
-    assert.equal(uniquePresets.size, 96, 'Todos os 96 presets do catálogo devem ser únicos');
+    assert.equal(uniquePresets.size, 112, 'Todos os 112 presets do catálogo devem ser únicos');
 
     const newProgramChecks: Array<[number, 0 | 1 | 2, string]> = [
       [3, 2, 'honky_tonk_piano'],
@@ -11981,8 +12010,8 @@ async function main() {
     const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
     const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
     assert.ok(composerSrc.includes('SNES_INSTRUMENT_CATALOG'), 'MidiComposerModal deve importar SNES_INSTRUMENT_CATALOG');
-    assert.ok(composerSrc.includes('S-DSP (96):'), 'MidiComposerModal deve exibir seletor S-DSP (96)');
-    assert.ok(settingsSrc.includes('96 instrumentais'), 'SettingsModal deve indicar os 96 instrumentais S-DSP');
+    assert.ok(composerSrc.includes('S-DSP (112):'), 'MidiComposerModal deve exibir seletor S-DSP (112)');
+    assert.ok(settingsSrc.includes('112 instrumentais'), 'SettingsModal deve indicar os 112 instrumentais S-DSP');
   });
 
   await test('Tradutor Universal de Interface (gemini-4-hydrogen), Canvas 60fps e Tradutor de Voz ao Vivo (gemini-4-live-translate)', () => {
@@ -12330,8 +12359,8 @@ async function main() {
       assert.equal(snd.getSnesSynthProfile(), profile);
       assert.equal(snd.getStatus().snesSynthProfile, profile);
     }
-    assert.equal(snd.getStatus().snesInstrumentCount, 96);
-    assert.equal((SoundEngine as any).MAX_ACTIVE_MUSIC_VOICES, 384);
+    assert.equal(snd.getStatus().snesInstrumentCount, 112);
+    assert.equal((SoundEngine as any).MAX_ACTIVE_MUSIC_VOICES, 512);
 
     // Verifica criação do SnesDspBus com 3-tap Early Reflections e troca de perfil
     const createdNodesCount = { delays: 0, filters: 0, gains: 0 };
@@ -12434,9 +12463,9 @@ async function main() {
 
     const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
     const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
-    assert.ok(settingsSrc.includes('96 instrumentais · 48 wavetables 256h · 384 vozes'), 'SettingsModal deve exibir novas specs S-DSP');
+    assert.ok(settingsSrc.includes('112 instrumentais · 64 wavetables 512h · 512 vozes'), 'SettingsModal deve exibir novas specs S-DSP');
     assert.ok(settingsSrc.includes('Perfil de Masterização S-DSP'), 'SettingsModal deve exibir seletor de perfis DSP');
-    assert.ok(composerSrc.includes('S-DSP (96):'), 'MidiComposerModal deve exibir seletor S-DSP (96)');
+    assert.ok(composerSrc.includes('S-DSP (112):'), 'MidiComposerModal deve exibir seletor S-DSP (112)');
     assert.ok(composerSrc.includes('Perfil de Masterização S-DSP no Compositor'), 'MidiComposerModal deve exibir seletor de perfil DSP');
   });
 
@@ -12464,7 +12493,7 @@ async function main() {
       assert.equal(classifySnesInstrument(program, role), expected, `GM ${program} deve classificar para ${expected}`);
       assert.equal(getSnesInstrumentCatalogEntry(program, role).preset, expected);
     }
-    assert.equal(SNES_INSTRUMENT_CATALOG.length, 96);
+    assert.equal(SNES_INSTRUMENT_CATALOG.length, 112);
 
     // 2. Todas as 40 wavetables em resolução padrão (48h -> 49) e Workstation 32-Bit (128h -> 129)
     const all40Waves: SnesWavetableId[] = [
@@ -12584,10 +12613,10 @@ async function main() {
       assert.equal(snd.getStatus().snesSynthProfile, p);
     }
     const status = snd.getStatus();
-    assert.equal(status.snesInstrumentCount, 96);
-    assert.equal(status.snesMaxPolyphony, 384);
-    assert.equal(status.snesBitDepth, 64);
-    assert.equal(status.snesHarmonicResolution, 256);
+    assert.equal(status.snesInstrumentCount, 112);
+    assert.equal(status.snesMaxPolyphony, 512);
+    assert.equal(status.snesBitDepth, 128);
+    assert.equal(status.snesHarmonicResolution, 512);
 
     snd.setSnesSynthProfile('workstation_32bit');
     for (const [program, role] of new32Bit16Checks) {
@@ -12600,9 +12629,9 @@ async function main() {
     const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
     assert.ok(settingsSrc.includes('32-BIT ULTRA'), 'SettingsModal deve expor botão 32-BIT ULTRA');
     assert.ok(settingsSrc.includes('workstation_32bit'), 'SettingsModal deve suportar perfil workstation_32bit');
-    assert.ok(settingsSrc.includes('Motor 64-Bit Double + SPC700 · 96 instrumentais · 48 wavetables 256h · 384 vozes · 6 Perfis DSP'));
+    assert.ok(settingsSrc.includes('Motor 128-Bit Quad + Full HD · 112 instrumentais · 64 wavetables 512h · 512 vozes · 7 Perfis DSP'));
     assert.ok(composerSrc.includes('32-Bit Float Ultra'), 'MidiComposerModal deve expor opção 32-Bit Float Ultra');
-    assert.ok(composerSrc.includes('S-DSP (96):'), 'MidiComposerModal deve exibir seletor S-DSP (96)');
+    assert.ok(composerSrc.includes('S-DSP (112):'), 'MidiComposerModal deve exibir seletor S-DSP (112)');
   });
 
   await test('Sintetizador 64-Bit Double Precision Ultra e Masterização de Mídia/SFX: 96 timbres, 48 wavetables 256h, bus SFX 4x, 6 Perfis DSP e 384 vozes', () => {
@@ -12629,8 +12658,8 @@ async function main() {
       assert.equal(classifySnesInstrument(program, role), expected, `GM ${program} deve classificar para ${expected}`);
       assert.equal(getSnesInstrumentCatalogEntry(program, role).preset, expected);
     }
-    assert.equal(SNES_INSTRUMENT_CATALOG.length, 96);
-    assert.equal(new Set(SNES_INSTRUMENT_CATALOG.map(e => e.preset)).size, 96);
+    assert.equal(SNES_INSTRUMENT_CATALOG.length, 112);
+    assert.equal(new Set(SNES_INSTRUMENT_CATALOG.map(e => e.preset)).size, 112);
 
     // 2. Todas as 48 wavetables em resolução 48h (49), 128h (129) e 64-bit Ultra 256h (257)
     const all48Waves: SnesWavetableId[] = [
@@ -12733,9 +12762,9 @@ async function main() {
     const bus64 = buildSnesDspBus(fakeDspCtx, fakeDspCtx.createGain(), 'classic', 'workstation_64bit');
     assert.ok(bus64, 'buildSnesDspBus deve construir cadeia 64-bit com sucesso');
     assert.equal(bus64.getSynthProfile(), 'workstation_64bit');
-    assert.ok(dspStats.delays >= 10, 'Deve criar 6-tap Early Reflections + 2 chorus + 2 echo delays (10+ delays)');
+    assert.ok(dspStats.delays >= 12, 'Deve criar 8-tap Early Reflections + 2 chorus + 2 echo delays (12+ delays)');
     assert.ok(dspStats.compressors >= 2, 'Deve incluir compressor de bus + brickwall safety limiter');
-    assert.ok(dspStats.shapers.some(s => s.oversample === '4x' && s.len === 4096), 'Saturador MIDI deve operar com curva 4096 pts em oversample 4x');
+    assert.ok(dspStats.shapers.some(s => s.oversample === '4x' && s.len === 4096), 'Saturador MIDI workstation_64bit deve operar com curva 4096 pts em oversample 4x');
 
     const profiles6: SnesSynthProfile[] = ['workstation_64bit', 'workstation_32bit', 'studio_hd', 'snes_classic', 'arcade_fm', 'symphonic_ultra'];
     for (const p of profiles6) {
@@ -12745,11 +12774,11 @@ async function main() {
 
     const fakeSfxCtx = makeFake64Ctx(sfxStats);
     const sfxBus = buildSnesSfxMasterBus(fakeSfxCtx, fakeSfxCtx.createGain());
-    assert.ok(sfxBus, 'buildSnesSfxMasterBus deve construir bus de masterização 64-bit de mídia/SFX');
+    assert.ok(sfxBus, 'buildSnesSfxMasterBus deve construir bus de masterização de mídia/SFX');
     assert.ok(sfxStats.filters >= 4, 'Bus SFX deve incluir HPF, Punch, Clarity e Air Sparkle (4+ filtros)');
     assert.ok(sfxStats.compressors >= 1, 'Bus SFX deve incluir brickwall limiter');
     assert.ok(sfxStats.delays >= 2, 'Bus SFX deve incluir espacialização Haas estéreo (2+ delays)');
-    assert.ok(sfxStats.shapers.some(s => s.oversample === '4x' && s.len === 4096), 'Bus SFX deve usar clipper 4096 pts em 4x oversample');
+    assert.ok(sfxStats.shapers.some(s => s.oversample === '4x' && s.len === 8192), 'Bus SFX deve usar clipper 8192 pts em 4x oversample');
     sfxBus.setStereoDepth(false);
     sfxBus.setStereoDepth(true);
 
@@ -12761,10 +12790,10 @@ async function main() {
       assert.equal(snd.getStatus().snesSynthProfile, p);
     }
     const status64 = snd.getStatus();
-    assert.equal(status64.snesInstrumentCount, 96);
-    assert.equal(status64.snesMaxPolyphony, 384);
-    assert.equal(status64.snesBitDepth, 64);
-    assert.equal(status64.snesHarmonicResolution, 256);
+    assert.equal(status64.snesInstrumentCount, 112);
+    assert.equal(status64.snesMaxPolyphony, 512);
+    assert.equal(status64.snesBitDepth, 128);
+    assert.equal(status64.snesHarmonicResolution, 512);
 
     snd.setSnesSynthProfile('workstation_64bit');
     for (const [program, role] of new64Bit16Checks) {
@@ -12782,9 +12811,9 @@ async function main() {
     const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
     assert.ok(settingsSrc.includes('64-BIT ULTRA'), 'SettingsModal deve expor botão 64-BIT ULTRA');
     assert.ok(settingsSrc.includes('workstation_64bit'), 'SettingsModal deve suportar perfil workstation_64bit');
-    assert.ok(settingsSrc.includes('Motor 64-Bit Double + SPC700 · 96 instrumentais · 48 wavetables 256h · 384 vozes · 6 Perfis DSP'));
+    assert.ok(settingsSrc.includes('Motor 128-Bit Quad + Full HD · 112 instrumentais · 64 wavetables 512h · 512 vozes · 7 Perfis DSP'));
     assert.ok(composerSrc.includes('64-Bit Double Ultra'), 'MidiComposerModal deve expor opção 64-Bit Double Ultra');
-    assert.ok(composerSrc.includes('S-DSP (96):'), 'MidiComposerModal deve exibir seletor S-DSP (96)');
+    assert.ok(composerSrc.includes('S-DSP (112):'), 'MidiComposerModal deve exibir seletor S-DSP (112)');
   });
 
   await test('Arquivos MIDI padrão de Finalização, Chave, Perca de Vida, Game Over e Vida Extra (.mid) + Sound Test e fallback', () => {
@@ -12898,6 +12927,537 @@ async function main() {
     // Barra utilitária mobile do GameCanvas com alvos confortáveis (>= 40px)
     assert.ok(gameCanvasSrc.includes('min-h-[40px] min-w-[40px]'));
     assert.ok(gameCanvasSrc.includes('min-h-[40px] px-3 py-1.5'));
+  });
+
+  await test('Extensões gerenciadas por burocrata: catálogo, schema Firestore, alerta de falha ao entrar e bloqueio nos subsistemas', async () => {
+    // 1) Catálogo com 8 extensões válidas e estados padrão
+    assert.equal(GAME_EXTENSIONS_CATALOG.length, 8);
+    assert.equal(GAME_EXTENSION_IDS.length, 8);
+    assert.equal(GAME_EXTENSIONS_REGISTRY_DOC_ID, 'registry');
+    assert.equal(GAME_EXTENSIONS_SCHEMA_VERSION, 1);
+    for (const id of GAME_EXTENSION_IDS) {
+      assert.equal(DEFAULT_GAME_EXTENSION_STATES[id], true, `Extensão ${id} deve iniciar habilitada por padrão`);
+    }
+
+    // 2) Validação estrita e sanitização do mapa de estados
+    assert.equal(isValidExtensionStatesMap(DEFAULT_GAME_EXTENSION_STATES), true);
+    assert.equal(isValidExtensionStatesMap(null), false);
+    assert.equal(isValidExtensionStatesMap([]), false);
+    assert.equal(isValidExtensionStatesMap({ ...DEFAULT_GAME_EXTENSION_STATES, snes_dsp_64bit: 'yes' }), false);
+    const missingKeyCopy = { ...DEFAULT_GAME_EXTENSION_STATES } as Record<string, unknown>;
+    delete missingKeyCopy.pwa_offline_cache;
+    assert.equal(isValidExtensionStatesMap(missingKeyCopy), false);
+
+    const sanitized = sanitizeExtensionStates({ snes_dsp_64bit: false, hd_ultrahd_render: false, extra_bogus: 123 });
+    assert.equal(sanitized.snes_dsp_64bit, false);
+    assert.equal(sanitized.hd_ultrahd_render, false);
+    assert.equal(sanitized.world_online_cloud, true);
+    assert.equal('extra_bogus' in (sanitized as Record<string, unknown>), false);
+    assert.equal(isExtensionEnabled(sanitized, 'snes_dsp_64bit'), false);
+    assert.equal(isExtensionEnabled(sanitized, 'multiplayer_sync'), true);
+    assert.equal(getDisabledExtensions(sanitized).length, 2);
+    assert.equal(getDisabledCriticalExtensions(sanitized).length, 2);
+
+    // 3) Alinhamento com firebase-blueprint.json & firestore.rules
+    const blueprint = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8'));
+    const regEntity = blueprint.entities?.GameExtensionsRegistry;
+    assert.ok(regEntity, 'firebase-blueprint.json deve conter entidade GameExtensionsRegistry');
+    assert.ok(blueprint.firestore?.['/game_extensions/{registryId}'], 'firebase-blueprint.json deve mapear /game_extensions/{registryId}');
+
+    const longNotes = 'A'.repeat(GAME_EXTENSIONS_NOTES_MAX_LEN + 80);
+    const writePayload = buildGameExtensionsRegistryWritePayload({
+      states: sanitized,
+      notes: longNotes,
+      updatedByUid: 'bureaucrat-uid-123',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    assert.equal(writePayload.registryId, 'registry');
+    assert.equal(writePayload.schemaVersion, 1);
+    assert.equal(writePayload.notes.length, GAME_EXTENSIONS_NOTES_MAX_LEN);
+    assert.equal(findNestedArrayPath(writePayload), null, 'Payload de extensões não pode ter arrays aninhados');
+    for (const reqField of regEntity.required as string[]) {
+      assert.ok(reqField in writePayload, `Payload deve incluir campo obrigatório '${reqField}'`);
+    }
+    assert.ok(writePayload.createdAt instanceof FieldValue);
+    assert.ok(writePayload.updatedAt instanceof FieldValue);
+
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    assert.ok(rulesSrc.includes('function isValidGameExtensionsRegistry(data)'));
+    assert.ok(rulesSrc.includes('match /game_extensions/{registryId}'));
+    assert.ok(rulesSrc.includes("allow get: if isValidId(registryId) && registryId == 'registry'"));
+    assert.ok(rulesSrc.includes('allow create: if isBureaucrat() && isValidId(registryId)'));
+    assert.ok(rulesSrc.includes('allow update: if isBureaucrat() && isValidId(registryId)'));
+    assert.ok(rulesSrc.includes('allow delete: if isBureaucrat() && isValidId(registryId)'));
+
+    // 4) Falha ao carregar na inicialização -> aviso explícito de que o jogo pode não funcionar corretamente
+    const missingWarn = buildExtensionsLoadWarning('missing');
+    assert.ok(missingWarn.message.toLowerCase().includes('não foram carregadas'));
+    assert.ok(missingWarn.message.toLowerCase().includes('o jogo pode não funcionar corretamente'));
+
+    const failLoad = await loadGameExtensionsAtStartup({ simulateFailure: true });
+    assert.equal(failLoad.loaded, false);
+    assert.equal(failLoad.status, 'error');
+    assert.equal(failLoad.source, 'fallback');
+    assert.ok(failLoad.warningMessage && failLoad.warningMessage.toLowerCase().includes('o jogo pode não funcionar corretamente'));
+    assert.equal(isExtensionEnabled(failLoad.states, 'snes_dsp_64bit'), true);
+
+    // 5) Controle real em runtime no SoundEngine (S-DSP 64-Bit)
+    const snd = SoundEngine.get();
+    const prevSnesExt = snd.isExtensionSnesDspAllowed();
+    try {
+      snd.setUltraSynthEnabled(true);
+      snd.setExtensionSnesDspAllowed(false);
+      assert.equal(snd.isExtensionSnesDspAllowed(), false);
+      assert.equal(snd.isEffectiveUltraSynth(), false);
+      assert.equal(snd.isUltraSynthEnabled(), false);
+      assert.equal(snd.getStatus().snesDspExtensionActive, false);
+
+      snd.setExtensionSnesDspAllowed(true);
+      assert.equal(snd.isExtensionSnesDspAllowed(), true);
+      assert.equal(snd.isEffectiveUltraSynth(), true);
+      assert.equal(snd.getStatus().snesDspExtensionActive, true);
+    } finally {
+      snd.setExtensionSnesDspAllowed(prevSnesExt);
+    }
+
+    // 6) Integração UI/Engine (carregamento na entrada, banner role="alert", bloqueio de subsistemas e painel do burocrata)
+    const gameCanvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    const modalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ExtensionsManagerModal.tsx'), 'utf8');
+
+    assert.ok(gameCanvasSrc.includes('loadGameExtensionsAtStartup'));
+    assert.ok(gameCanvasSrc.includes('effectiveGraphicsQuality'));
+    assert.ok(gameCanvasSrc.includes('role="alert"'));
+    assert.ok(gameCanvasSrc.includes('ExtensionsManagerModal'));
+    assert.ok(gameCanvasSrc.includes("isExtensionEnabled(extensionsState.states, 'multiplayer_sync')"));
+    assert.ok(gameCanvasSrc.includes("isExtensionEnabled(extensionsState.states, 'voice_ui_translator')"));
+    assert.ok(gameCanvasSrc.includes("isExtensionEnabled(extensionsState.states, 'lunar_magic_editor')"));
+    assert.ok(gameCanvasSrc.includes("isExtensionEnabled(extensionsState.states, 'world_online_cloud')"));
+    assert.ok(gameCanvasSrc.includes("isExtensionEnabled(extensionsState.states, 'smw_castle_fx')"));
+    assert.ok(settingsSrc.includes('onOpenExtensionsManager'));
+    assert.ok(modalSrc.includes('saveGameExtensionsByBureaucrat'));
+  });
+
+  await test('Página Exclusiva dos Administradores Burocratas & Bots Anti-Trapaça (Usuários, Extensões, Pontuações e Tempos Suspeitos)', async () => {
+    // 1) Catálogo de bots e configuração padrão
+    assert.equal(PATROL_BOT_CATALOG.length, 3);
+    const botIds = PATROL_BOT_CATALOG.map((b) => b.id);
+    assert.ok(botIds.includes('score_sentinel'));
+    assert.ok(botIds.includes('stage_time_watchdog'));
+    assert.ok(botIds.includes('integrity_patrol_bot'));
+    assert.equal(DEFAULT_ANTI_CHEAT_BOT_CONFIG.configId, 'registry');
+    assert.equal(DEFAULT_ANTI_CHEAT_BOT_CONFIG.schemaVersion, 1);
+
+    const sanitizedCfg = sanitizeAntiCheatBotConfig({
+      patrolActive: true,
+      patrolIntervalSec: 3, // clamp min 15
+      maxSingleRunScore: 999999999, // clamp max 10000000
+      minStageClearSec: 0, // clamp min 1
+      lastPatrolSummary: 'X'.repeat(400),
+    });
+    assert.equal(sanitizedCfg.patrolIntervalSec, 15);
+    assert.equal(sanitizedCfg.maxSingleRunScore, 10000000);
+    assert.equal(sanitizedCfg.minStageClearSec, 1);
+    assert.equal(sanitizedCfg.lastPatrolSummary.length, 240);
+
+    // 2) Blueprint & Firestore Rules sincronizados (UserModerationRecord, AntiCheatBotRegistry, AntiCheatIncident)
+    const blueprint = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'firebase-blueprint.json'), 'utf8'));
+    assert.ok(blueprint.entities?.UserModerationRecord, 'Blueprint deve conter UserModerationRecord');
+    assert.ok(blueprint.entities?.AntiCheatBotRegistry, 'Blueprint deve conter AntiCheatBotRegistry');
+    assert.ok(blueprint.entities?.AntiCheatIncident, 'Blueprint deve conter AntiCheatIncident');
+    assert.ok(blueprint.firestore?.['/user_moderation/{userId}']);
+    assert.ok(blueprint.firestore?.['/anti_cheat_bots/{configId}']);
+    assert.ok(blueprint.firestore?.['/anti_cheat_incidents/{incidentId}']);
+
+    const botPayload = buildAntiCheatBotRegistryPayload({
+      config: { ...DEFAULT_ANTI_CHEAT_BOT_CONFIG, lastPatrolSummary: 'S'.repeat(350) },
+      updatedByUid: 'bureaucrat_01',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    assert.equal(botPayload.lastPatrolSummary.length, 240);
+    assert.equal(findNestedArrayPath(botPayload), null);
+    for (const reqField of blueprint.entities.AntiCheatBotRegistry.required as string[]) {
+      assert.ok(reqField in botPayload, `Bot registry payload deve incluir '${reqField}'`);
+    }
+
+    const modPayload = buildUserModerationPayload({
+      uid: 'target_user_1',
+      displayName: 'N'.repeat(90),
+      status: 'suspended',
+      flagsCount: 3,
+      lastIncidentReason: 'R'.repeat(300),
+      note: 'O'.repeat(400),
+      moderatedByUid: 'bureaucrat_01',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    assert.equal(modPayload.displayName.length, 50);
+    assert.equal(modPayload.lastIncidentReason.length, 240);
+    assert.equal(modPayload.note.length, 300);
+    assert.equal(findNestedArrayPath(modPayload), null);
+    for (const reqField of blueprint.entities.UserModerationRecord.required as string[]) {
+      assert.ok(reqField in modPayload, `User moderation payload deve incluir '${reqField}'`);
+    }
+
+    const incPayload = buildAntiCheatIncidentPayload({
+      incidentId: 'inc_test_1',
+      reporterUid: 'player_1',
+      targetUid: 'player_1',
+      targetName: 'T'.repeat(80),
+      botId: 'stage_time_watchdog',
+      category: 'suspicious_clear_time',
+      severity: 'critical',
+      status: 'open',
+      stageId: '1-1_'.repeat(30),
+      stageTitle: 'World 1-1 '.repeat(15),
+      score: 12000,
+      scoreDelta: 4500,
+      clearDurationSec: 1.2,
+      minExpectedSec: 7.5,
+      pointsPerSec: 3750,
+      details: 'D'.repeat(450),
+      reviewedByUid: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    assert.equal(incPayload.targetName.length, 50);
+    assert.equal(incPayload.stageId.length, 64);
+    assert.equal(incPayload.stageTitle.length, 64);
+    assert.equal(incPayload.details.length, 300);
+    assert.equal(findNestedArrayPath(incPayload), null);
+    for (const reqField of blueprint.entities.AntiCheatIncident.required as string[]) {
+      assert.ok(reqField in incPayload, `Incident payload deve incluir '${reqField}'`);
+    }
+
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    assert.ok(rulesSrc.includes('function isValidUserModeration(data)'));
+    assert.ok(rulesSrc.includes('function isValidAntiCheatBotRegistry(data)'));
+    assert.ok(rulesSrc.includes('function isValidAntiCheatIncident(data)'));
+    assert.ok(rulesSrc.includes('match /user_moderation/{userId}'));
+    assert.ok(rulesSrc.includes('match /anti_cheat_bots/{configId}'));
+    assert.ok(rulesSrc.includes('match /anti_cheat_incidents/{incidentId}'));
+    assert.ok(rulesSrc.includes('allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isBureaucrat());'));
+    assert.ok(rulesSrc.includes('allow list: if isBureaucrat() && resource.data.uid is string;'));
+
+    // 3) Detecção de tempo suspeito, manipulação de relógio e pontuação suspeita
+    const minExp = computeExpectedMinClearSeconds(200, DEFAULT_ANTI_CHEAT_BOT_CONFIG, false);
+    assert.ok(minExp >= 7, `Mínimo esperado para fase de 200 blocos deve ser >= 7s (obtido: ${minExp})`);
+
+    const normalRunFindings = analyzeStageClearForCheats({
+      stageId: '1-1',
+      stageTitle: 'World 1-1',
+      stageWidthTiles: 160,
+      stageTimeLimitSec: 300,
+      remainingTimeSec: 255,
+      clearDurationSec: 45,
+      scoreBefore: 1000,
+      scoreAfter: 4200,
+      usedDebugMode: false,
+    }, DEFAULT_ANTI_CHEAT_BOT_CONFIG);
+    assert.equal(normalRunFindings.length, 0, 'Partida normal não deve gerar alertas');
+
+    const speedhackFindings = analyzeStageClearForCheats({
+      stageId: '1-1',
+      stageTitle: 'World 1-1',
+      stageWidthTiles: 200,
+      stageTimeLimitSec: 300,
+      remainingTimeSec: 298,
+      clearDurationSec: 1.2,
+      scoreBefore: 0,
+      scoreAfter: 1800,
+      usedDebugMode: false,
+      recordedAtMs: 123456,
+    }, DEFAULT_ANTI_CHEAT_BOT_CONFIG);
+    assert.ok(
+      speedhackFindings.some((f) => f.botId === 'stage_time_watchdog' && f.category === 'suspicious_clear_time' && f.severity === 'critical'),
+      'Conclusão em 1.2s em fase longa deve disparar stage_time_watchdog crítico'
+    );
+
+    const clockTamperFindings = analyzeStageClearForCheats({
+      stageId: '1-2',
+      stageTitle: 'World 1-2',
+      stageWidthTiles: 160,
+      stageTimeLimitSec: 300,
+      remainingTimeSec: 450,
+      clearDurationSec: 30,
+      scoreBefore: 0,
+      scoreAfter: 2400,
+      usedDebugMode: false,
+    }, DEFAULT_ANTI_CHEAT_BOT_CONFIG);
+    assert.ok(
+      clockTamperFindings.some((f) => f.botId === 'stage_time_watchdog' && f.category === 'suspicious_clear_time'),
+      'Tempo restante acima do limite original deve ser detectado'
+    );
+
+    const scoreCheatFindings = analyzeStageClearForCheats({
+      stageId: '1-3',
+      stageTitle: 'World 1-3',
+      stageWidthTiles: 160,
+      stageTimeLimitSec: 300,
+      remainingTimeSec: 280,
+      clearDurationSec: 15,
+      scoreBefore: 1000,
+      scoreAfter: 350000,
+      usedDebugMode: false,
+    }, DEFAULT_ANTI_CHEAT_BOT_CONFIG);
+    assert.ok(
+      scoreCheatFindings.some((f) => f.botId === 'score_sentinel' && f.category === 'suspicious_score' && f.severity === 'critical'),
+      'Delta/total de pontuação anômalo deve disparar score_sentinel crítico'
+    );
+
+    const debugModeFindings = analyzeStageClearForCheats({
+      stageId: '1-1',
+      stageTitle: 'World 1-1',
+      stageWidthTiles: 200,
+      stageTimeLimitSec: 300,
+      remainingTimeSec: 299,
+      clearDurationSec: 0.5,
+      scoreBefore: 0,
+      scoreAfter: 900000,
+      usedDebugMode: true,
+    }, DEFAULT_ANTI_CHEAT_BOT_CONFIG);
+    assert.equal(debugModeFindings.length, 0, 'Modo Dev oficial não deve acionar bots de tempo/pontuação');
+
+    // 4) Varredura automática (recordStageClearTelemetryAndAudit + runAutomatedBotPatrolSweep)
+    const auditRes = await recordStageClearTelemetryAndAudit({
+      telemetryId: 'tel_reg_1',
+      targetUid: 'suspect_player_99',
+      targetName: 'SuspectRunner',
+      stageId: '4-1',
+      stageTitle: 'World 4-1',
+      stageWidthTiles: 200,
+      stageTimeLimitSec: 300,
+      remainingTimeSec: 299,
+      clearDurationSec: 1.0,
+      scoreBefore: 0,
+      scoreAfter: 120000,
+      usedDebugMode: false,
+      recordedAtMs: 777777,
+    }, DEFAULT_ANTI_CHEAT_BOT_CONFIG);
+    assert.ok(auditRes.findings.length >= 2, 'Deve detectar tempo e pontuação suspeitos juntos');
+    assert.equal(auditRes.criticalDetected, true);
+    assert.ok(auditRes.noticeMessage && auditRes.noticeMessage.includes('Patrulha Anti-Trapaça'));
+
+    const sweepRes = await runAutomatedBotPatrolSweep({
+      config: DEFAULT_ANTI_CHEAT_BOT_CONFIG,
+      multiplayerPlayers: [
+        { id: 'mp_cheater_1', name: 'MpGlitch', score: 980000, lives: 5, levelId: '1-1' },
+      ],
+      persistSummaryToFirestore: false,
+    });
+    assert.ok(sweepRes.scannedItemsCount >= 2);
+    assert.ok(sweepRes.newFindingsCount >= 1);
+    assert.ok(getLocalAntiCheatIncidents().some((i) => i.targetName === 'MpGlitch'));
+
+    // 5) Telemetria real no GameEngine.finishStage()
+    const telEngine = createFreshEngine();
+    let capturedTelemetry: any = null;
+    telEngine.onStageClearTelemetry = (ev) => {
+      capturedTelemetry = ev;
+    };
+    telEngine.stageElapsedMs = 1500;
+    telEngine.stats.score = 12340;
+    (telEngine as any).finishStage();
+    assert.ok(capturedTelemetry, 'GameEngine.finishStage deve emitir evento onStageClearTelemetry');
+    assert.ok(capturedTelemetry.scoreAfter >= 12340, `Esperado scoreAfter >= 12340, obtido ${capturedTelemetry.scoreAfter}`);
+    assert.ok(typeof capturedTelemetry.clearDurationSec === 'number' && capturedTelemetry.clearDurationSec >= 1.4);
+    assert.ok(capturedTelemetry.stageWidthTiles >= 20);
+
+    // 6) Integração UI exclusiva para Burocratas (4 abas, Configurações e GameCanvas)
+    const adminPageSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/BureaucratAdminPage.tsx'), 'utf8');
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    const gameCanvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+
+    assert.ok(adminPageSrc.includes("'overview'") && adminPageSrc.includes("'users'") && adminPageSrc.includes("'extensions'") && adminPageSrc.includes("'bots'"));
+    assert.ok(adminPageSrc.includes('isBureaucrat'));
+    assert.ok(adminPageSrc.includes('runAutomatedBotPatrolSweep') || adminPageSrc.includes('onRunBotPatrolNow'));
+    assert.ok(adminPageSrc.includes('updateUserModerationByBureaucrat'));
+    assert.ok(adminPageSrc.includes('saveGameExtensionsByBureaucrat'));
+    assert.ok(settingsSrc.includes('onOpenBureaucratAdmin'));
+    assert.ok(gameCanvasSrc.includes('BureaucratAdminPage'));
+    assert.ok(gameCanvasSrc.includes('checkIsBureaucrat'));
+    assert.ok(gameCanvasSrc.includes('runBotPatrolNow'));
+    assert.ok(gameCanvasSrc.includes('onStageClearTelemetry'));
+    assert.ok(gameCanvasSrc.includes('ownModerationStatus'));
+  });
+
+  await test('Sintetizador 128-Bit Quad Precision Full HD: 112 instrumentais, 64 wavetables 512h Two-Sum, 8-tap ER, saturador 8192pt e 512 vozes', () => {
+    // 1. Cobertura dos 16 novos timbres Full HD (GM 67..110) sem colisões
+    const fullHd16Checks: Array<[number, 0 | 1 | 2, SnesInstrumentPreset]> = [
+      [67, 0, 'baritone_sax_fullhd'],
+      [74, 0, 'recorder_wood_fullhd'],
+      [76, 0, 'bottle_chime_fullhd'],
+      [77, 0, 'shakuhachi_zen_fullhd'],
+      [78, 0, 'whistle_lyric_fullhd'],
+      [83, 0, 'chiff_crystal_fullhd'],
+      [87, 0, 'bass_lead_fullhd'],
+      [91, 2, 'choir_halo_fullhd'],
+      [93, 2, 'metallic_halo_fullhd'],
+      [94, 2, 'sweep_cinema_fullhd'],
+      [97, 2, 'soundtrack_fullhd'],
+      [99, 2, 'atmosphere_hd_fullhd'],
+      [100, 0, 'brightness_bell_fullhd'],
+      [101, 2, 'goblins_synth_fullhd'],
+      [106, 0, 'shamisen_master_fullhd'],
+      [110, 0, 'fiddle_concert_fullhd'],
+    ];
+    for (const [program, role, expected] of fullHd16Checks) {
+      assert.equal(classifySnesInstrument(program, role), expected, `GM ${program} deve classificar para ${expected}`);
+      assert.equal(getSnesInstrumentCatalogEntry(program, role).preset, expected);
+    }
+    assert.equal(SNES_INSTRUMENT_CATALOG.length, 112);
+    assert.equal(new Set(SNES_INSTRUMENT_CATALOG.map(e => e.preset)).size, 112);
+
+    // 2. Especificações acústicas Full HD nos novos instrumentos
+    assert.ok((getSnesInstrumentSpec('baritone_sax_fullhd').bodyResonanceHz ?? 0) > 0);
+    assert.ok((getSnesInstrumentSpec('brightness_bell_fullhd').airSparkleDb ?? 0) > 0);
+    assert.ok((getSnesInstrumentSpec('choir_halo_fullhd').sympatheticOvertones ?? 0) > 0);
+
+    // 3. Todas as 64 wavetables em resolução 48h, 128h, 256h e 128-Bit Full HD 512h (length 513)
+    const all64Waves: SnesWavetableId[] = [
+      'pulse50', 'pulse25', 'pulse12', 'warmSaw', 'snesPiano', 'snesHarpsi',
+      'snesOrgan', 'snesGuitar', 'snesBass', 'snesStrings', 'snesBrass',
+      'snesReed', 'snesFlute', 'snesChoir', 'snesEthnic', 'metallicHat',
+      'snesMarimba', 'snesAccordion', 'snesSoloViolin', 'snesCello',
+      'snesTrumpet', 'snesClarinet', 'snesWarmPad', 'snesSitar',
+      'snesBrightPiano', 'snesPipeOrgan', 'snesDistGuitar', 'snesTrombone',
+      'snesFrenchHorn', 'snesAcidBass', 'snesSupersaw', 'snesKalimba',
+      'snesClavinet', 'snesPercOrgan', 'snesJazzGuitar', 'snesContrabass',
+      'snesSynthStrings', 'snesAltoSax', 'snesBowedGlass', 'snesLeadWire',
+      'snesCp80', 'snesHammondB3', 'snesSlapSynth', 'snesChamberViola',
+      'snesMutedTrumpet', 'snesSopranoSax', 'snesVoiceLead', 'snesKoto',
+      'snesSteinwayD', 'snesRhodesMk1', 'snesHarpsichordHD', 'snesMarimbaConcert',
+      'snesNylonConcert', 'snesStratClean', 'snesPrecisionBass', 'snesViennaStrings',
+      'snesStudioHarp', 'snesAngelChoir', 'snesRoyalBrass', 'snesConcertFlute',
+      'snesSuperLeadHD', 'snesCinemaPadHD', 'snesOcarinaTime', 'snesShamisenHD',
+    ];
+    assert.equal(all64Waves.length, 64);
+
+    const runBankTest128 = (harmonics: 48 | 128 | 256 | 512) => {
+      const lens: number[] = [];
+      const ctxMock = {
+        createPeriodicWave: (real: Float32Array) => {
+          lens.push(real.length);
+          return { length: real.length };
+        },
+      } as unknown as AudioContext;
+      const bank = new SnesWavetableBank(ctxMock, harmonics);
+      assert.equal(bank.getHarmonicCount(), harmonics);
+      for (const w of all64Waves) {
+        assert.ok(bank.getWave(w), `Wavetable ${harmonics}h '${w}' deve existir`);
+      }
+      assert.equal(lens.length, 64);
+      assert.ok(lens.every(l => l === harmonics + 1), `Todas as 64 wavetables ${harmonics}h devem ter length ${harmonics + 1}`);
+    };
+    runBankTest128(256);
+    runBankTest128(512);
+
+    // 4. Curva Quad-Precision 8192 pts + Bus S-DSP 'workstation_128bit' (8-tap ER, 4x oversample, brickwall limiter)
+    const clip8192 = createSnesSoftClipCurve(8192, 1.22);
+    assert.equal(clip8192.length, 8192);
+    assert.ok(clip8192[0] < 0 && clip8192[8191] > 0);
+
+    const makeParam128 = (init = 0) => ({
+      value: init,
+      setValueAtTime() {},
+      setTargetAtTime() {},
+      linearRampToValueAtTime() {},
+      exponentialRampToValueAtTime() {},
+      cancelScheduledValues() {},
+    });
+    const dspStats = { delays: 0, filters: 0, compressors: 0, shapers: [] as Array<{ oversample: string; len: number }> };
+    const fake128Ctx = {
+      currentTime: 0,
+      createGain: () => ({ gain: makeParam128(1), connect() {}, disconnect() {} }),
+      createBiquadFilter: () => {
+        dspStats.filters++;
+        return { type: 'lowpass', frequency: makeParam128(1000), gain: makeParam128(0), Q: makeParam128(1), connect() {}, disconnect() {} };
+      },
+      createDelay: () => {
+        dspStats.delays++;
+        return { delayTime: makeParam128(0.1), connect() {}, disconnect() {} };
+      },
+      createDynamicsCompressor: () => {
+        dspStats.compressors++;
+        return {
+          threshold: makeParam128(-12),
+          knee: makeParam128(6),
+          ratio: makeParam128(4),
+          attack: makeParam128(0.005),
+          release: makeParam128(0.15),
+          connect() {},
+          disconnect() {},
+        };
+      },
+      createChannelMerger: () => ({ connect() {}, disconnect() {} }),
+      createChannelSplitter: () => ({ connect() {}, disconnect() {} }),
+      createWaveShaper: () => {
+        const node = { curve: null as Float32Array | null, oversample: 'none', connect() {}, disconnect() {} };
+        const entry = { oversample: 'none', len: 0 };
+        dspStats.shapers.push(entry);
+        return new Proxy(node, {
+          set(target, prop, val) {
+            (target as any)[prop] = val;
+            if (prop === 'oversample') entry.oversample = String(val);
+            if (prop === 'curve' && val) entry.len = val.length;
+            return true;
+          },
+        });
+      },
+      createOscillator: () => ({ type: 'sine', frequency: makeParam128(1), connect() {}, start() {}, stop() {}, disconnect() {} }),
+    } as unknown as AudioContext;
+
+    const bus128 = buildSnesDspBus(fake128Ctx, fake128Ctx.createGain(), 'classic', 'workstation_128bit');
+    assert.ok(bus128, 'buildSnesDspBus deve construir cadeia 128-bit Full HD com sucesso');
+    assert.equal(bus128.getSynthProfile(), 'workstation_128bit');
+    assert.ok(dspStats.delays >= 12, 'Deve criar 8-tap Early Reflections + 2 chorus + 2 echo delays (12+ delays)');
+    assert.ok(dspStats.compressors >= 2, 'Deve incluir bus compressor + brickwall limiter');
+    assert.ok(dspStats.shapers.some(s => s.oversample === '4x' && s.len === 8192), 'Saturador MIDI deve operar com curva 8192 pts em oversample 4x');
+
+    const profiles7: SnesSynthProfile[] = [
+      'workstation_128bit',
+      'workstation_64bit',
+      'workstation_32bit',
+      'studio_hd',
+      'snes_classic',
+      'arcade_fm',
+      'symphonic_ultra',
+    ];
+    for (const p of profiles7) {
+      bus128.setSynthProfile(p);
+      assert.equal(bus128.getSynthProfile(), p);
+    }
+
+    // 5. SoundEngine status 128-bit Full HD + preview dos 16 novos timbres + UI
+    const snd = SoundEngine.get();
+    const prevProfile = snd.getSnesSynthProfile();
+    for (const p of profiles7) {
+      snd.setSnesSynthProfile(p);
+      assert.equal(snd.getStatus().snesSynthProfile, p);
+    }
+    const status128 = snd.getStatus();
+    assert.equal(status128.snesInstrumentCount, 112);
+    assert.equal(status128.snesMaxPolyphony, 512);
+    assert.equal(status128.snesBitDepth, 128);
+    assert.equal(status128.snesHarmonicResolution, 512);
+
+    snd.setSnesSynthProfile('workstation_128bit');
+    for (const [program, role] of fullHd16Checks) {
+      snd.previewSingleMidiNote({ t: 0, d: 0.14, m: role === 1 ? 45 : 67, v: 0.9, r: role, p: program });
+    }
+    snd.setSnesSynthProfile(prevProfile);
+
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    const composerSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MidiComposerModal.tsx'), 'utf8');
+    const extSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/game/extensions.ts'), 'utf8');
+    assert.ok(settingsSrc.includes('128-BIT FULL HD'), 'SettingsModal deve expor botão 128-BIT FULL HD');
+    assert.ok(settingsSrc.includes('workstation_128bit'), 'SettingsModal deve suportar perfil workstation_128bit');
+    assert.ok(settingsSrc.includes('Motor 128-Bit Quad + Full HD · 112 instrumentais · 64 wavetables 512h · 512 vozes · 7 Perfis DSP'));
+    assert.ok(composerSrc.includes('128-Bit Quad Full HD'), 'MidiComposerModal deve expor opção 128-Bit Quad Full HD');
+    assert.ok(composerSrc.includes('S-DSP (112):'), 'MidiComposerModal deve exibir seletor S-DSP (112)');
+    assert.ok(extSrc.includes('128-Bit Full HD'), 'extensions.ts deve documentar S-DSP 128-Bit Full HD');
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

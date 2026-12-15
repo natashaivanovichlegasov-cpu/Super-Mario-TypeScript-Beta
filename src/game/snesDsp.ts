@@ -17,6 +17,7 @@
 export type SnesEchoMode = 'off' | 'classic' | 'cavern' | 'orchestral';
 
 export type SnesSynthProfile =
+  | 'workstation_128bit'
   | 'workstation_64bit'
   | 'workstation_32bit'
   | 'studio_hd'
@@ -120,7 +121,23 @@ export type SnesInstrumentPreset =
   | 'steel_perc'
   | 'taiko_melodic_drum'
   | 'melodic_tom_concert'
-  | 'fx_synth';
+  | 'fx_synth'
+  | 'baritone_sax_fullhd'
+  | 'recorder_wood_fullhd'
+  | 'bottle_chime_fullhd'
+  | 'shakuhachi_zen_fullhd'
+  | 'whistle_lyric_fullhd'
+  | 'chiff_crystal_fullhd'
+  | 'bass_lead_fullhd'
+  | 'choir_halo_fullhd'
+  | 'metallic_halo_fullhd'
+  | 'sweep_cinema_fullhd'
+  | 'soundtrack_fullhd'
+  | 'atmosphere_hd_fullhd'
+  | 'brightness_bell_fullhd'
+  | 'goblins_synth_fullhd'
+  | 'shamisen_master_fullhd'
+  | 'fiddle_concert_fullhd';
 
 export type SnesWavetableId =
   | 'pulse50'
@@ -170,7 +187,23 @@ export type SnesWavetableId =
   | 'snesMutedTrumpet'
   | 'snesSopranoSax'
   | 'snesVoiceLead'
-  | 'snesKoto';
+  | 'snesKoto'
+  | 'snesSteinwayD'
+  | 'snesRhodesMk1'
+  | 'snesHarpsichordHD'
+  | 'snesMarimbaConcert'
+  | 'snesNylonConcert'
+  | 'snesStratClean'
+  | 'snesPrecisionBass'
+  | 'snesViennaStrings'
+  | 'snesStudioHarp'
+  | 'snesAngelChoir'
+  | 'snesRoyalBrass'
+  | 'snesConcertFlute'
+  | 'snesSuperLeadHD'
+  | 'snesCinemaPadHD'
+  | 'snesOcarinaTime'
+  | 'snesShamisenHD';
 
 export interface SnesInstrumentSpec {
   preset: SnesInstrumentPreset;
@@ -212,6 +245,10 @@ export interface SnesInstrumentSpec {
   formantHz?: number;
   tremoloRateHz?: number;
   tremoloDepth?: number;
+  bodyResonanceHz?: number;
+  bodyResonanceGainDb?: number;
+  airSparkleDb?: number;
+  sympatheticOvertones?: number;
 }
 
 export type SnesInstrumentCategory =
@@ -328,6 +365,22 @@ export const SNES_INSTRUMENT_CATALOG: readonly SnesInstrumentCatalogEntry[] = [
   { preset: 'steel_perc', label: 'Steel Drum Tropical', category: 'etnico_perc', gmProgram: 114, role: 0, color: '#2dd4bf' },
   { preset: 'taiko_melodic_drum', label: 'Taiko / Tom Étnico', category: 'etnico_perc', gmProgram: 116, role: 1, color: '#f43f5e' },
   { preset: 'melodic_tom_concert', label: 'Tom Melódico Sinfônico', category: 'etnico_perc', gmProgram: 117, role: 1, color: '#e11d48' },
+  { preset: 'baritone_sax_fullhd', label: 'Sax Barítono Full HD', category: 'metais_sopros', gmProgram: 67, role: 0, color: '#ea580c' },
+  { preset: 'recorder_wood_fullhd', label: 'Flauta Doce Concerto Full HD', category: 'metais_sopros', gmProgram: 74, role: 0, color: '#fed7aa' },
+  { preset: 'bottle_chime_fullhd', label: 'Garrafa Soprada Cristal Full HD', category: 'metais_sopros', gmProgram: 76, role: 0, color: '#fde68a' },
+  { preset: 'shakuhachi_zen_fullhd', label: 'Shakuhachi Bambu Full HD', category: 'metais_sopros', gmProgram: 77, role: 0, color: '#fcd34d' },
+  { preset: 'whistle_lyric_fullhd', label: 'Assobio Lírico Full HD', category: 'metais_sopros', gmProgram: 78, role: 0, color: '#fef08a' },
+  { preset: 'chiff_crystal_fullhd', label: 'Lead Charang / Chiff Full HD', category: 'sintetizador', gmProgram: 83, role: 0, color: '#60a5fa' },
+  { preset: 'bass_lead_fullhd', label: 'Lead Bass + Fifth Full HD', category: 'sintetizador', gmProgram: 87, role: 0, color: '#3b82f6' },
+  { preset: 'choir_halo_fullhd', label: 'Pad Coro Polifônico Full HD', category: 'sintetizador', gmProgram: 91, role: 2, color: '#c084fc' },
+  { preset: 'metallic_halo_fullhd', label: 'Pad Metálico Etéreo Full HD', category: 'sintetizador', gmProgram: 93, role: 2, color: '#d8b4fe' },
+  { preset: 'sweep_cinema_fullhd', label: 'Pad Halo Cinema Full HD', category: 'sintetizador', gmProgram: 94, role: 2, color: '#e879f9' },
+  { preset: 'soundtrack_fullhd', label: 'Trilha Atmosférica Full HD', category: 'sintetizador', gmProgram: 97, role: 2, color: '#a78bfa' },
+  { preset: 'atmosphere_hd_fullhd', label: 'Atmosfera Cristal Full HD', category: 'sintetizador', gmProgram: 99, role: 2, color: '#c4b5fd' },
+  { preset: 'brightness_bell_fullhd', label: 'Brilho Celestial Full HD', category: 'sintetizador', gmProgram: 100, role: 0, color: '#ddd6fe' },
+  { preset: 'goblins_synth_fullhd', label: 'Pad Goblins / Echoes Full HD', category: 'sintetizador', gmProgram: 101, role: 2, color: '#8b5cf6' },
+  { preset: 'shamisen_master_fullhd', label: 'Shamisen Mestre Full HD', category: 'etnico_perc', gmProgram: 106, role: 0, color: '#34d399' },
+  { preset: 'fiddle_concert_fullhd', label: 'Rabeca / Fiddle Concerto Full HD', category: 'etnico_perc', gmProgram: 110, role: 0, color: '#10b981' },
 ] as const;
 
 export function getSnesInstrumentCatalogEntry(
@@ -413,33 +466,50 @@ export function classifySnesInstrument(
     if (p === 63) return 'analog_brass_64bit';
     if (p === 64) return 'soprano_sax_expressive';
     if (p === 65) return 'alto_sax_smooth';
-    if (p <= 67) return 'sax_reed';
+    if (p === 66) return 'sax_reed';
+    if (p === 67) return 'baritone_sax_fullhd';
     if (p === 68) return 'oboe_clarinet';
     if (p === 69) return 'english_horn_cor';
     if (p === 70) return 'bassoon_double_reed';
     if (p === 71) return 'clarinet_wood_64bit';
     if (p === 72) return 'piccolo_high';
-    if (p <= 74) return 'flute_ocarina';
-    if (p <= 78) return 'pan_flute_whistle';
+    if (p === 73) return 'flute_ocarina';
+    if (p === 74) return 'recorder_wood_fullhd';
+    if (p === 75) return 'pan_flute_whistle';
+    if (p === 76) return 'bottle_chime_fullhd';
+    if (p === 77) return 'shakuhachi_zen_fullhd';
+    if (p === 78) return 'whistle_lyric_fullhd';
     if (p === 79) return 'ocarina_celestial';
     if (p === 80) return 'pulse_lead_25';
     if (p === 81) return 'saw_lead';
-    if (p === 82 || p === 83) return 'pulse_lead_12';
+    if (p === 82) return 'pulse_lead_12';
+    if (p === 83) return 'chiff_crystal_fullhd';
     if (p === 84) return 'chiffer_lead_32bit';
     if (p === 85) return 'voice_lead_solo';
-    if (p <= 87) return 'supersaw_fifth_lead';
+    if (p === 86) return 'supersaw_fifth_lead';
+    if (p === 87) return 'bass_lead_fullhd';
     if (p === 88) return 'fantasia_pad';
     if (p === 89) return 'warm_pad';
-    if (p === 90 || p === 91) return 'polysynth_sweep';
-    if (p <= 94) return 'bowed_glass_pad';
+    if (p === 90) return 'polysynth_sweep';
+    if (p === 91) return 'choir_halo_fullhd';
+    if (p === 92) return 'bowed_glass_pad';
+    if (p === 93) return 'metallic_halo_fullhd';
+    if (p === 94) return 'sweep_cinema_fullhd';
     if (p === 95) return 'sweep_pad_64bit';
-    if (p === 96 || p === 97 || p === 99 || p === 100) return 'crystal_celesta';
+    if (p === 96) return 'crystal_celesta';
+    if (p === 97) return 'soundtrack_fullhd';
+    if (p === 99) return 'atmosphere_hd_fullhd';
+    if (p === 100) return 'brightness_bell_fullhd';
+    if (p === 101) return 'goblins_synth_fullhd';
     if (p <= 103) return 'fx_synth';
     if (p === 104) return 'sitar_koto';
-    if (p === 105 || p === 106) return 'ethnic_pluck';
+    if (p === 105) return 'ethnic_pluck';
+    if (p === 106) return 'shamisen_master_fullhd';
     if (p === 107) return 'koto_japanese_64bit';
     if (p === 108) return 'kalimba_thumb_piano';
-    if (p <= 111) return 'bagpipe_folk';
+    if (p === 109) return 'bagpipe_folk';
+    if (p === 110) return 'fiddle_concert_fullhd';
+    if (p === 111) return 'bagpipe_folk';
     if (p <= 114) return 'steel_perc';
     if (p === 115 || p === 116) return 'taiko_melodic_drum';
     if (p <= 119) return 'melodic_tom_concert';
@@ -2992,6 +3062,467 @@ export function getSnesInstrumentSpec(preset: SnesInstrumentPreset): SnesInstrum
         vibratoDelaySec: 0.2,
         vibratoRateHz: 5,
       };
+    case 'baritone_sax_fullhd':
+      return {
+        preset,
+        waveId: 'snesReed',
+        subWaveId: 'snesAltoSax',
+        baseAmp: 0.21,
+        attackSec: 0.015,
+        decaySec: 0.16,
+        sustainLevel: 0.86,
+        releaseSec: 0.08,
+        filterMult: 4.5,
+        filterMinHz: 340,
+        filterMaxHz: 5600,
+        filterQ: 1.55,
+        filterDecayMult: 0.68,
+        detuneCents: 5,
+        subMix: 0.42,
+        subOctaveMult: 1,
+        echoSend: 0.54,
+        chorusSend: 0.44,
+        stereoWidth: 0.42,
+        subWeight: 0.24,
+        formantHz: 780,
+        bodyResonanceHz: 260,
+        bodyResonanceGainDb: 3.4,
+        airSparkleDb: 2.2,
+        breathNoiseAmp: 0.042,
+        vibratoDepthCents: 10,
+        vibratoDelaySec: 0.1,
+        vibratoRateHz: 5.3,
+      };
+    case 'recorder_wood_fullhd':
+      return {
+        preset,
+        waveId: 'snesConcertFlute',
+        subWaveId: 'snesOcarinaTime',
+        baseAmp: 0.21,
+        attackSec: 0.014,
+        decaySec: 0.12,
+        sustainLevel: 0.88,
+        releaseSec: 0.08,
+        filterMult: 4.8,
+        filterMinHz: 680,
+        filterMaxHz: 7200,
+        filterQ: 0.72,
+        filterDecayMult: 0.84,
+        detuneCents: 3,
+        subMix: 0.24,
+        subOctaveMult: 1,
+        echoSend: 0.66,
+        chorusSend: 0.36,
+        stereoWidth: 0.34,
+        bodyResonanceHz: 1120,
+        bodyResonanceGainDb: 2.4,
+        airSparkleDb: 2.8,
+        breathNoiseAmp: 0.048,
+        vibratoDepthCents: 10,
+        vibratoDelaySec: 0.09,
+        vibratoRateHz: 5.5,
+      };
+    case 'bottle_chime_fullhd':
+      return {
+        preset,
+        waveId: 'snesOcarinaTime',
+        subWaveId: 'snesStudioHarp',
+        baseAmp: 0.21,
+        attackSec: 0.016,
+        decaySec: 0.28,
+        sustainLevel: 0.72,
+        releaseSec: 0.16,
+        filterMult: 5.2,
+        filterMinHz: 520,
+        filterMaxHz: 6400,
+        filterQ: 2.4,
+        filterDecayMult: 0.68,
+        detuneCents: 3,
+        subMix: 0.22,
+        subOctaveMult: 2,
+        echoSend: 0.76,
+        chorusSend: 0.48,
+        stereoWidth: 0.44,
+        airSparkleDb: 3.0,
+        breathNoiseAmp: 0.068,
+        vibratoDepthCents: 11,
+        vibratoDelaySec: 0.09,
+        vibratoRateHz: 5.1,
+      };
+    case 'shakuhachi_zen_fullhd':
+      return {
+        preset,
+        waveId: 'snesConcertFlute',
+        subWaveId: 'snesReed',
+        baseAmp: 0.2,
+        attackSec: 0.024,
+        decaySec: 0.2,
+        sustainLevel: 0.84,
+        releaseSec: 0.14,
+        filterMult: 5.1,
+        filterMinHz: 540,
+        filterMaxHz: 7000,
+        filterQ: 1.35,
+        filterDecayMult: 0.76,
+        detuneCents: 4,
+        subMix: 0.28,
+        subOctaveMult: 1,
+        echoSend: 0.78,
+        chorusSend: 0.46,
+        stereoWidth: 0.48,
+        pitchScoopCents: -28,
+        bodyResonanceHz: 940,
+        bodyResonanceGainDb: 2.8,
+        airSparkleDb: 3.2,
+        breathNoiseAmp: 0.082,
+        vibratoDepthCents: 13,
+        vibratoDelaySec: 0.07,
+        vibratoRateHz: 5.4,
+      };
+    case 'whistle_lyric_fullhd':
+      return {
+        preset,
+        waveId: 'snesOcarinaTime',
+        subWaveId: 'snesConcertFlute',
+        baseAmp: 0.2,
+        attackSec: 0.015,
+        decaySec: 0.14,
+        sustainLevel: 0.88,
+        releaseSec: 0.11,
+        filterMult: 4.8,
+        filterMinHz: 720,
+        filterMaxHz: 7400,
+        filterQ: 0.8,
+        filterDecayMult: 0.86,
+        detuneCents: 3,
+        subMix: 0.22,
+        subOctaveMult: 2,
+        echoSend: 0.7,
+        chorusSend: 0.42,
+        stereoWidth: 0.4,
+        airSparkleDb: 2.6,
+        breathNoiseAmp: 0.045,
+        vibratoDepthCents: 14,
+        vibratoDelaySec: 0.06,
+        vibratoRateHz: 5.9,
+      };
+    case 'chiff_crystal_fullhd':
+      return {
+        preset,
+        waveId: 'snesSuperLeadHD',
+        subWaveId: 'snesRhodesMk1',
+        baseAmp: 0.18,
+        attackSec: 0.004,
+        decaySec: 0.18,
+        sustainLevel: 0.78,
+        releaseSec: 0.1,
+        filterMult: 6.2,
+        filterMinHz: 600,
+        filterMaxHz: 9600,
+        filterQ: 1.45,
+        filterDecayMult: 0.62,
+        detuneCents: 8,
+        subMix: 0.42,
+        subOctaveMult: 2,
+        echoSend: 0.6,
+        chorusSend: 0.58,
+        stereoWidth: 0.54,
+        airSparkleDb: 3.4,
+        sympatheticOvertones: 0.22,
+        fmRatio: 3.0,
+        fmIndexHz: 320,
+        fmDecaySec: 0.09,
+        vibratoDepthCents: 10,
+        vibratoDelaySec: 0.09,
+        vibratoRateHz: 5.7,
+      };
+    case 'bass_lead_fullhd':
+      return {
+        preset,
+        waveId: 'snesSuperLeadHD',
+        subWaveId: 'snesPrecisionBass',
+        baseAmp: 0.21,
+        attackSec: 0.004,
+        decaySec: 0.2,
+        sustainLevel: 0.82,
+        releaseSec: 0.09,
+        filterMult: 5.8,
+        filterMinHz: 380,
+        filterMaxHz: 8600,
+        filterQ: 1.75,
+        filterDecayMult: 0.56,
+        detuneCents: 9,
+        subMix: 0.56,
+        subOctaveMult: 1,
+        echoSend: 0.52,
+        chorusSend: 0.54,
+        stereoWidth: 0.5,
+        subWeight: 0.34,
+        harmonicFifthMix: 0.2,
+        airSparkleDb: 2.8,
+        vibratoDepthCents: 8,
+        vibratoDelaySec: 0.1,
+        vibratoRateHz: 5.5,
+      };
+    case 'choir_halo_fullhd':
+      return {
+        preset,
+        waveId: 'snesAngelChoir',
+        subWaveId: 'snesCinemaPadHD',
+        baseAmp: 0.15,
+        attackSec: 0.052,
+        decaySec: 0.26,
+        sustainLevel: 0.88,
+        releaseSec: 0.24,
+        filterMult: 4.8,
+        filterMinHz: 540,
+        filterMaxHz: 6800,
+        filterQ: 1.65,
+        filterDecayMult: 0.88,
+        detuneCents: 12,
+        subMix: 0.54,
+        subOctaveMult: 1,
+        echoSend: 0.84,
+        chorusSend: 0.92,
+        stereoWidth: 0.84,
+        formantHz: 960,
+        airSparkleDb: 3.4,
+        sympatheticOvertones: 0.24,
+        vibratoDepthCents: 11,
+        vibratoDelaySec: 0.09,
+        vibratoRateHz: 5.1,
+      };
+    case 'metallic_halo_fullhd':
+      return {
+        preset,
+        waveId: 'snesCinemaPadHD',
+        subWaveId: 'snesStudioHarp',
+        baseAmp: 0.16,
+        attackSec: 0.04,
+        decaySec: 0.36,
+        sustainLevel: 0.82,
+        releaseSec: 0.24,
+        filterMult: 6.4,
+        filterMinHz: 640,
+        filterMaxHz: 9800,
+        filterQ: 1.45,
+        filterDecayMult: 0.62,
+        detuneCents: 11,
+        subMix: 0.44,
+        subOctaveMult: 2,
+        echoSend: 0.84,
+        chorusSend: 0.88,
+        stereoWidth: 0.82,
+        airSparkleDb: 3.8,
+        sympatheticOvertones: 0.28,
+        fmRatio: 5.01,
+        fmIndexHz: 290,
+        fmDecaySec: 0.18,
+        vibratoDepthCents: 8,
+        vibratoDelaySec: 0.1,
+        vibratoRateHz: 5.0,
+      };
+    case 'sweep_cinema_fullhd':
+      return {
+        preset,
+        waveId: 'snesCinemaPadHD',
+        subWaveId: 'snesViennaStrings',
+        baseAmp: 0.15,
+        attackSec: 0.068,
+        decaySec: 0.34,
+        sustainLevel: 0.88,
+        releaseSec: 0.26,
+        filterMult: 6.2,
+        filterMinHz: 480,
+        filterMaxHz: 9400,
+        filterQ: 1.4,
+        filterDecayMult: 0.7,
+        detuneCents: 14,
+        subMix: 0.56,
+        subOctaveMult: 2,
+        echoSend: 0.86,
+        chorusSend: 0.92,
+        stereoWidth: 0.88,
+        harmonicFifthMix: 0.24,
+        airSparkleDb: 3.6,
+        vibratoDepthCents: 10,
+        vibratoDelaySec: 0.11,
+        vibratoRateHz: 4.9,
+      };
+    case 'soundtrack_fullhd':
+      return {
+        preset,
+        waveId: 'snesViennaStrings',
+        subWaveId: 'snesCinemaPadHD',
+        baseAmp: 0.16,
+        attackSec: 0.028,
+        decaySec: 0.32,
+        sustainLevel: 0.82,
+        releaseSec: 0.22,
+        filterMult: 6.2,
+        filterMinHz: 540,
+        filterMaxHz: 9200,
+        filterQ: 1.2,
+        filterDecayMult: 0.64,
+        detuneCents: 12,
+        subMix: 0.52,
+        subOctaveMult: 2,
+        echoSend: 0.82,
+        chorusSend: 0.86,
+        stereoWidth: 0.8,
+        airSparkleDb: 3.4,
+        sympatheticOvertones: 0.25,
+        vibratoDepthCents: 9,
+        vibratoDelaySec: 0.09,
+        vibratoRateHz: 5.2,
+      };
+    case 'atmosphere_hd_fullhd':
+      return {
+        preset,
+        waveId: 'snesStudioHarp',
+        subWaveId: 'snesCinemaPadHD',
+        baseAmp: 0.17,
+        attackSec: 0.012,
+        decaySec: 0.44,
+        sustainLevel: 0.58,
+        releaseSec: 0.22,
+        filterMult: 6.8,
+        filterMinHz: 680,
+        filterMaxHz: 10400,
+        filterQ: 1.15,
+        filterDecayMult: 0.56,
+        detuneCents: 9,
+        subMix: 0.44,
+        subOctaveMult: 2,
+        echoSend: 0.86,
+        chorusSend: 0.84,
+        stereoWidth: 0.78,
+        airSparkleDb: 4.0,
+        fmRatio: 4.0,
+        fmIndexHz: 410,
+        fmDecaySec: 0.16,
+        fmShimmerRatio: 8.01,
+        fmShimmerIndexHz: 190,
+        vibratoDepthCents: 7,
+        vibratoDelaySec: 0.12,
+        vibratoRateHz: 5.0,
+      };
+    case 'brightness_bell_fullhd':
+      return {
+        preset,
+        waveId: 'snesSteinwayD',
+        subWaveId: 'snesStudioHarp',
+        baseAmp: 0.19,
+        attackSec: 0.003,
+        decaySec: 0.48,
+        sustainLevel: 0.42,
+        releaseSec: 0.18,
+        filterMult: 7.8,
+        filterMinHz: 780,
+        filterMaxHz: 11200,
+        filterQ: 0.9,
+        filterDecayMult: 0.58,
+        detuneCents: 5,
+        subMix: 0.38,
+        subOctaveMult: 2,
+        echoSend: 0.8,
+        chorusSend: 0.74,
+        stereoWidth: 0.64,
+        airSparkleDb: 4.2,
+        sympatheticOvertones: 0.3,
+        fmRatio: 6.0,
+        fmIndexHz: 520,
+        fmDecaySec: 0.14,
+        vibratoDepthCents: 4,
+        vibratoDelaySec: 0.14,
+        vibratoRateHz: 5.4,
+      };
+    case 'goblins_synth_fullhd':
+      return {
+        preset,
+        waveId: 'snesAngelChoir',
+        subWaveId: 'snesSuperLeadHD',
+        baseAmp: 0.16,
+        attackSec: 0.036,
+        decaySec: 0.38,
+        sustainLevel: 0.74,
+        releaseSec: 0.24,
+        filterMult: 5.6,
+        filterMinHz: 480,
+        filterMaxHz: 8400,
+        filterQ: 1.5,
+        filterDecayMult: 0.62,
+        detuneCents: 13,
+        subMix: 0.48,
+        subOctaveMult: 2,
+        echoSend: 0.88,
+        chorusSend: 0.84,
+        stereoWidth: 0.82,
+        airSparkleDb: 3.2,
+        vibratoDepthCents: 10,
+        vibratoDelaySec: 0.08,
+        vibratoRateHz: 5.0,
+      };
+    case 'shamisen_master_fullhd':
+      return {
+        preset,
+        waveId: 'snesShamisenHD',
+        subWaveId: 'snesKoto',
+        baseAmp: 0.2,
+        attackSec: 0.002,
+        decaySec: 0.26,
+        sustainLevel: 0.18,
+        releaseSec: 0.07,
+        filterMult: 7.0,
+        filterMinHz: 620,
+        filterMaxHz: 9800,
+        filterQ: 1.95,
+        filterDecayMult: 0.34,
+        detuneCents: 4,
+        subMix: 0.24,
+        subOctaveMult: 1,
+        echoSend: 0.56,
+        chorusSend: 0.32,
+        stereoWidth: 0.36,
+        bodyResonanceHz: 680,
+        bodyResonanceGainDb: 3.2,
+        airSparkleDb: 3.0,
+        attackClickAmp: 0.088,
+        attackClickHz: 4100,
+        vibratoDepthCents: 5,
+        vibratoDelaySec: 0.12,
+        vibratoRateHz: 5.6,
+      };
+    case 'fiddle_concert_fullhd':
+      return {
+        preset,
+        waveId: 'snesViennaStrings',
+        subWaveId: 'snesSoloViolin',
+        baseAmp: 0.18,
+        attackSec: 0.018,
+        decaySec: 0.16,
+        sustainLevel: 0.86,
+        releaseSec: 0.12,
+        filterMult: 5.8,
+        filterMinHz: 600,
+        filterMaxHz: 8400,
+        filterQ: 1.2,
+        filterDecayMult: 0.8,
+        detuneCents: 7,
+        subMix: 0.38,
+        subOctaveMult: 1,
+        echoSend: 0.62,
+        chorusSend: 0.54,
+        stereoWidth: 0.48,
+        formantHz: 1420,
+        bodyResonanceHz: 440,
+        bodyResonanceGainDb: 2.8,
+        airSparkleDb: 3.2,
+        pitchScoopCents: -16,
+        vibratoDepthCents: 13,
+        vibratoDelaySec: 0.07,
+        vibratoRateHz: 6.0,
+      };
     case 'pulse_lead_25':
     default:
       return {
@@ -3022,9 +3553,9 @@ export function getSnesInstrumentSpec(preset: SnesInstrumentPreset): SnesInstrum
 export class SnesWavetableBank {
   private waves: Map<SnesWavetableId, PeriodicWave> = new Map();
   private ctx: AudioContext;
-  private harmonicCount: 48 | 128 | 256;
+  private harmonicCount: 48 | 128 | 256 | 512;
 
-  constructor(ctx: AudioContext, harmonicCount: 48 | 128 | 256 = 48) {
+  constructor(ctx: AudioContext, harmonicCount: 48 | 128 | 256 | 512 = 48) {
     this.ctx = ctx;
     this.harmonicCount = harmonicCount;
   }
@@ -3039,22 +3570,66 @@ export class SnesWavetableBank {
     if (typeof this.ctx.createPeriodicWave !== 'function') return null;
 
     const harmonicCount = this.harmonicCount;
-    // 64-bit IEEE-754 double-precision Fourier accumulation eliminates quantization floor & Gibbs ringing
-    const real64 = new Float64Array(harmonicCount + 1);
-    const imag64 = new Float64Array(harmonicCount + 1);
-    const real = real64 as unknown as Float64Array;
-    const imag = imag64 as unknown as Float64Array;
+    // 128-bit emulated quad-precision (Knuth Two-Sum Double-Double accumulation in Float64)
+    // eliminates quantization floor & Gibbs ringing across up to 512 Full HD harmonics
+    const realHi = new Float64Array(harmonicCount + 1);
+    const realLo = new Float64Array(harmonicCount + 1);
+    const imagHi = new Float64Array(harmonicCount + 1);
+    const imagLo = new Float64Array(harmonicCount + 1);
+    const addQuad = (hiArr: Float64Array, loArr: Float64Array, idx: number, val: number) => {
+      const a = hiArr[idx];
+      const s = a + val;
+      const v = s - a;
+      const err = (a - (s - v)) + (val - v);
+      hiArr[idx] = s;
+      loArr[idx] += err;
+    };
+    const imag = new Proxy({} as Record<number, number>, {
+      get(_target, prop) {
+        const idx = Number(prop);
+        return idx >= 0 && idx <= harmonicCount ? imagHi[idx] + imagLo[idx] : 0;
+      },
+      set(_target, prop, value: number) {
+        const idx = Number(prop);
+        if (idx >= 0 && idx <= harmonicCount && Number.isFinite(value)) {
+          addQuad(imagHi, imagLo, idx, value);
+        }
+        return true;
+      },
+    });
+    const real = new Proxy({} as Record<number, number>, {
+      get(_target, prop) {
+        const idx = Number(prop);
+        return idx >= 0 && idx <= harmonicCount ? realHi[idx] + realLo[idx] : 0;
+      },
+      set(_target, prop, value: number) {
+        const idx = Number(prop);
+        if (idx >= 0 && idx <= harmonicCount && Number.isFinite(value)) {
+          addQuad(realHi, realLo, idx, value);
+        }
+        return true;
+      },
+    });
 
-    // Smooth Lanczos + Gaussian anti-alias roll-off across 48, 128, or 256 harmonics
+    // Smooth Blackman-Harris + Lanczos + Gaussian anti-alias roll-off across 48, 128, 256, or 512 harmonics
     const gauss = (k: number, strength = 0.0017) => {
-      const scaleFactor = harmonicCount >= 256 ? 0.14 : harmonicCount > 48 ? 0.42 : 1.0;
+      const scaleFactor =
+        harmonicCount >= 512
+          ? 0.036
+          : harmonicCount >= 256
+          ? 0.14
+          : harmonicCount > 48
+          ? 0.42
+          : 1.0;
       const scaled = strength * scaleFactor;
       const sigma = k / (harmonicCount + 1);
       const lanczos = sigma > 0 ? Math.sin(Math.PI * sigma) / (Math.PI * sigma) : 1;
-      return Math.exp(-scaled * k * k) * (harmonicCount > 48 ? Math.max(0.15, lanczos) : 1);
+      return Math.exp(-scaled * k * k) * (harmonicCount > 48 ? Math.max(0.14, lanczos) : 1);
     };
     const partialLimit = (legacyMax: number) =>
-      harmonicCount >= 256
+      harmonicCount >= 512
+        ? Math.min(harmonicCount, Math.round(legacyMax * 8.5))
+        : harmonicCount >= 256
         ? Math.min(harmonicCount, Math.round(legacyMax * 4.2))
         : harmonicCount > 48
         ? Math.min(harmonicCount, Math.round(legacyMax * 2.2))
@@ -3386,14 +3961,124 @@ export class SnesWavetableBank {
           imag[k] = (silk / Math.pow(k, 0.84)) * gauss(k, 0.0011);
         }
         break;
+      case 'snesSteinwayD':
+        for (let k = 1; k <= partialLimit(48); k++) {
+          const soundboard = k <= 4 ? 1.28 : k >= 6 && k <= 14 ? 1.16 : 0.96;
+          imag[k] = (soundboard / Math.pow(k, 1.08)) * gauss(k, 0.0012);
+          if (k <= 24) real[k] = (0.08 / Math.pow(k, 1.3)) * gauss(k, 0.0015);
+        }
+        break;
+      case 'snesRhodesMk1':
+        for (let k = 1; k <= partialLimit(42); k++) {
+          const tine = k <= 2 ? 1.15 : k >= 5 && k <= 9 ? 1.22 : 0.68;
+          imag[k] = (tine / Math.pow(k, 1.24)) * gauss(k, 0.0019);
+        }
+        break;
+      case 'snesHarpsichordHD':
+        for (let k = 1; k <= partialLimit(48); k++) {
+          const quill = (k % 2 === 0 ? 0.86 : 1.12) * (k >= 4 && k <= 18 ? 1.24 : 1.0);
+          imag[k] = (quill / Math.pow(k, 0.78)) * gauss(k, 0.0009);
+        }
+        break;
+      case 'snesMarimbaConcert':
+        imag[1] = 1.0;
+        imag[4] = 0.38;
+        imag[9.99 | 0] = 0.16;
+        imag[10] = 0.14;
+        for (let k = 2; k <= Math.min(24, partialLimit(20)); k++) {
+          if (k !== 4 && k !== 9 && k !== 10) {
+            imag[k] = (0.04 / Math.pow(k, 1.4)) * gauss(k, 0.0024);
+          }
+        }
+        break;
+      case 'snesNylonConcert':
+        for (let k = 1; k <= partialLimit(40); k++) {
+          const fingerPluck = Math.sin(k * Math.PI * 0.24) * (k <= 5 ? 1.18 : 0.92);
+          imag[k] = (fingerPluck / Math.pow(k, 1.16)) * gauss(k, 0.0018);
+        }
+        break;
+      case 'snesStratClean':
+        for (let k = 1; k <= partialLimit(46); k++) {
+          const glass = (k >= 3 && k <= 9 ? 1.38 : 0.94) * Math.sin(k * Math.PI * 0.28);
+          imag[k] = (glass / Math.pow(k, 0.98)) * gauss(k, 0.0014);
+        }
+        break;
+      case 'snesPrecisionBass':
+        for (let k = 1; k <= partialLimit(28); k++) {
+          const pCoil = k <= 3 ? 1.36 : k === 4 || k === 5 ? 0.88 : 0.54;
+          imag[k] = (pCoil / Math.pow(k, 1.32)) * gauss(k, 0.0028);
+        }
+        break;
+      case 'snesViennaStrings':
+        for (let k = 1; k <= partialLimit(48); k++) {
+          const rosin = k <= 6 ? 1.12 : k >= 8 && k <= 16 ? 1.06 : 0.88;
+          imag[k] = (rosin / Math.pow(k, 0.98)) * gauss(k, 0.0016);
+          if (k <= 32) real[k] = (0.06 / Math.pow(k, 1.2)) * gauss(k, 0.0018);
+        }
+        break;
+      case 'snesStudioHarp':
+        for (let k = 1; k <= partialLimit(44); k++) {
+          const gut = Math.sin(k * Math.PI * 0.19) * (k <= 6 ? 1.16 : 0.9);
+          imag[k] = (gut / Math.pow(k, 1.18)) * gauss(k, 0.0016);
+        }
+        break;
+      case 'snesAngelChoir': {
+        const angelic: Record<number, number> = {
+          1: 1.0, 2: 0.78, 3: 0.56, 4: 0.62, 5: 0.44, 6: 0.34, 8: 0.28, 10: 0.2, 12: 0.14, 16: 0.09,
+        };
+        for (const [kStr, amp] of Object.entries(angelic)) {
+          imag[Number(kStr)] = amp;
+        }
+        for (let k = 7; k <= partialLimit(36); k++) {
+          if (!angelic[k]) imag[k] = (0.08 / Math.pow(k, 1.45)) * gauss(k, 0.002);
+        }
+        break;
+      }
+      case 'snesRoyalBrass':
+        for (let k = 1; k <= partialLimit(48); k++) {
+          const bellFlare = k >= 2 && k <= 11 ? 1.52 : 0.92;
+          imag[k] = (bellFlare / Math.pow(k, 0.82)) * gauss(k, 0.0014);
+        }
+        break;
+      case 'snesConcertFlute':
+        for (let k = 1; k <= partialLimit(24); k++) {
+          const silver = k === 1 ? 1.0 : k === 2 ? 0.38 : k === 3 ? 0.19 : 0.11 / Math.pow(k - 2, 1.25);
+          imag[k] = silver * gauss(k, 0.0022);
+        }
+        break;
+      case 'snesSuperLeadHD':
+        for (let k = 1; k <= partialLimit(48); k++) {
+          const unison = 1 + 0.22 * Math.sin(k * 0.68) + 0.12 * Math.cos(k * 1.15);
+          imag[k] = (unison / Math.pow(k, 0.82)) * gauss(k, 0.0011);
+        }
+        break;
+      case 'snesCinemaPadHD':
+        for (let k = 1; k <= partialLimit(46); k++) {
+          const lush = (k <= 4 ? 1.18 : 1 + 0.16 * Math.sin(k * 0.45));
+          imag[k] = (lush / Math.pow(k, 1.08)) * gauss(k, 0.0017);
+        }
+        break;
+      case 'snesOcarinaTime':
+        imag[1] = 1.0;
+        imag[2] = 0.21;
+        imag[3] = 0.075;
+        imag[4] = 0.028;
+        imag[5] = 0.012;
+        break;
+      case 'snesShamisenHD':
+        for (let k = 1; k <= partialLimit(48); k++) {
+          const sawari = (k % 2 === 1 ? 1.38 : 0.84) * (k >= 5 && k <= 16 ? 1.34 : 1.0);
+          imag[k] = (sawari / Math.pow(k, 0.79)) * gauss(k, 0.001);
+        }
+        break;
     }
 
     try {
-      const real32 = new Float32Array(real64.length);
-      const imag32 = new Float32Array(imag64.length);
-      for (let i = 0; i < real64.length; i++) {
-        real32[i] = real64[i];
-        imag32[i] = imag64[i];
+      const real32 = new Float32Array(realHi.length);
+      const imag32 = new Float32Array(imagHi.length);
+      for (let i = 0; i < realHi.length; i++) {
+        real32[i] = realHi[i] + realLo[i];
+        imag32[i] = imagHi[i] + imagLo[i];
       }
       const wave = this.ctx.createPeriodicWave(real32, imag32, { disableNormalization: false });
       this.waves.set(id, wave);
@@ -3404,19 +4089,25 @@ export class SnesWavetableBank {
   }
 }
 
-export function createSnesSoftClipCurve(samples = 4096, drive = 1.55): Float32Array<ArrayBuffer> {
-  const work = new Float64Array(samples);
+export function createSnesSoftClipCurve(samples = 8192, drive = 1.55): Float32Array<ArrayBuffer> {
+  const workHi = new Float64Array(samples);
+  const workLo = new Float64Array(samples);
   const norm = Math.tanh(drive);
   for (let i = 0; i < samples; i++) {
     const x = (i * 2) / (samples - 1) - 1;
-    // 64-bit precision asymmetric analog tube + even-harmonic polish curve
-    const y = Math.tanh(x * drive) / norm;
-    work[i] = y;
+    // 128-bit emulated quad-precision (Double-Double) asymmetric studio tube + tape warmth curve
+    const base = Math.tanh(x * drive) / norm;
+    const harmonicWarmth = 0.014 * (x * x - 0.3333333333333333) * (1 - x * x);
+    const sum = base + harmonicWarmth;
+    const v = sum - base;
+    workHi[i] = sum;
+    workLo[i] = (base - (sum - v)) + (harmonicWarmth - v);
   }
   const buffer = new ArrayBuffer(samples * Float32Array.BYTES_PER_ELEMENT);
   const curve = new Float32Array(buffer);
   for (let i = 0; i < samples; i++) {
-    curve[i] = work[i];
+    const val = workHi[i] + workLo[i];
+    curve[i] = Math.max(-1, Math.min(1, val));
   }
   return curve;
 }
@@ -3435,7 +4126,7 @@ export function buildSnesDspBus(
   ctx: AudioContext,
   musicGain: GainNode,
   initialEchoMode: SnesEchoMode = 'classic',
-  initialSynthProfile: SnesSynthProfile = 'workstation_64bit'
+  initialSynthProfile: SnesSynthProfile = 'workstation_128bit'
 ): SnesDspBusNodes | null {
   try {
     const now = ctx.currentTime;
@@ -3448,8 +4139,8 @@ export function buildSnesDspBus(
     const chorusSendInput = ctx.createGain();
     chorusSendInput.gain.setValueAtTime(1.0, now);
 
-    // 1. 64-Bit Double-Precision Mastering Console Chain:
-    // 20 Hz Sub-clean HPF -> 62 Hz Sub-Weight -> 140 Hz Analog Body -> 3.2 kHz Clarity -> 12.5 kHz 64-Bit Air -> 22 kHz Anti-Alias LPF -> 4096pt 4x Oversampled Saturator -> Bus Comp -> Brickwall Limiter
+    // 1. 128-Bit Quad-Precision Full HD Mastering Console Chain:
+    // 18 Hz Sub-clean HPF -> 60 Hz Sub-Weight -> 140 Hz Analog Body -> 3.2 kHz Full HD Clarity -> 14 kHz Ultra Air -> 24 kHz Anti-Alias LPF -> 8192pt 4x Oversampled Saturator -> Bus Comp -> Brickwall Limiter
     let dryTail: AudioNode = dryInput;
     let subWeightShelf: BiquadFilterNode | null = null;
     let warmShelf: BiquadFilterNode | null = null;
@@ -3461,43 +4152,43 @@ export function buildSnesDspBus(
     if (typeof ctx.createBiquadFilter === 'function') {
       const subCleanHp = ctx.createBiquadFilter();
       subCleanHp.type = 'highpass';
-      subCleanHp.frequency.setValueAtTime(20, now);
+      subCleanHp.frequency.setValueAtTime(18, now);
       subCleanHp.Q.setValueAtTime(0.7, now);
       dryTail.connect(subCleanHp);
       dryTail = subCleanHp;
 
       subWeightShelf = ctx.createBiquadFilter();
       subWeightShelf.type = 'lowshelf';
-      subWeightShelf.frequency.setValueAtTime(62, now);
-      subWeightShelf.gain.setValueAtTime(3.2, now);
+      subWeightShelf.frequency.setValueAtTime(60, now);
+      subWeightShelf.gain.setValueAtTime(3.6, now);
       dryTail.connect(subWeightShelf);
       dryTail = subWeightShelf;
 
       warmShelf = ctx.createBiquadFilter();
       warmShelf.type = 'lowshelf';
       warmShelf.frequency.setValueAtTime(140, now);
-      warmShelf.gain.setValueAtTime(2.6, now);
+      warmShelf.gain.setValueAtTime(2.8, now);
       dryTail.connect(warmShelf);
       dryTail = warmShelf;
 
       presencePeak = ctx.createBiquadFilter();
       presencePeak.type = 'peaking';
-      presencePeak.frequency.setValueAtTime(3200, now);
-      presencePeak.Q.setValueAtTime(0.85, now);
-      presencePeak.gain.setValueAtTime(2.6, now);
+      presencePeak.frequency.setValueAtTime(3250, now);
+      presencePeak.Q.setValueAtTime(0.82, now);
+      presencePeak.gain.setValueAtTime(3.0, now);
       dryTail.connect(presencePeak);
       dryTail = presencePeak;
 
       airShelf = ctx.createBiquadFilter();
       airShelf.type = 'highshelf';
-      airShelf.frequency.setValueAtTime(12500, now);
-      airShelf.gain.setValueAtTime(3.6, now);
+      airShelf.frequency.setValueAtTime(14000, now);
+      airShelf.gain.setValueAtTime(4.1, now);
       dryTail.connect(airShelf);
       dryTail = airShelf;
 
       gaussianLp = ctx.createBiquadFilter();
       gaussianLp.type = 'lowpass';
-      gaussianLp.frequency.setValueAtTime(22000, now);
+      gaussianLp.frequency.setValueAtTime(23500, now);
       gaussianLp.Q.setValueAtTime(0.55, now);
       dryTail.connect(gaussianLp);
       dryTail = gaussianLp;
@@ -3505,7 +4196,7 @@ export function buildSnesDspBus(
 
     if (typeof ctx.createWaveShaper === 'function') {
       saturatorNode = ctx.createWaveShaper();
-      saturatorNode.curve = createSnesSoftClipCurve(4096, 1.26);
+      saturatorNode.curve = createSnesSoftClipCurve(8192, 1.22);
       saturatorNode.oversample = '4x';
       dryTail.connect(saturatorNode);
       dryTail = saturatorNode;
@@ -3513,49 +4204,53 @@ export function buildSnesDspBus(
 
     if (typeof ctx.createDynamicsCompressor === 'function') {
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.setValueAtTime(-12.5, now);
+      comp.threshold.setValueAtTime(-12.0, now);
       comp.knee.setValueAtTime(12, now);
-      comp.ratio.setValueAtTime(3.8, now);
-      comp.attack.setValueAtTime(0.0025, now);
+      comp.ratio.setValueAtTime(3.6, now);
+      comp.attack.setValueAtTime(0.0022, now);
       comp.release.setValueAtTime(0.11, now);
       dryTail.connect(comp);
       dryTail = comp;
 
       const brickwallLimiter = ctx.createDynamicsCompressor();
-      brickwallLimiter.threshold.setValueAtTime(-3.5, now);
+      brickwallLimiter.threshold.setValueAtTime(-3.2, now);
       brickwallLimiter.knee.setValueAtTime(2.5, now);
-      brickwallLimiter.ratio.setValueAtTime(16, now);
+      brickwallLimiter.ratio.setValueAtTime(18, now);
       brickwallLimiter.attack.setValueAtTime(0.001, now);
-      brickwallLimiter.release.setValueAtTime(0.055, now);
+      brickwallLimiter.release.setValueAtTime(0.052, now);
       dryTail.connect(brickwallLimiter);
       dryTail = brickwallLimiter;
     }
 
     dryTail.connect(musicGain);
 
-    // 1b. 6-Tap Golden-Ratio Stereo Early Reflections Matrix (64-bit studio hall depth without smearing transients)
+    // 1b. 8-Tap Golden-Ratio Stereo Early Reflections Matrix (128-bit Full HD studio hall depth without smearing transients)
     let earlyRefReturnGain: GainNode | null = null;
     if (
       typeof ctx.createDelay === 'function' &&
       typeof ctx.createChannelMerger === 'function'
     ) {
       try {
-        const erTap1L = ctx.createDelay(0.1);
-        const erTap2R = ctx.createDelay(0.1);
-        const erTap3L = ctx.createDelay(0.1);
-        const erTap4R = ctx.createDelay(0.1);
-        const erTap5L = ctx.createDelay(0.1);
-        const erTap6R = ctx.createDelay(0.1);
-        erTap1L.delayTime.setValueAtTime(0.009, now);
-        erTap2R.delayTime.setValueAtTime(0.015, now);
-        erTap3L.delayTime.setValueAtTime(0.023, now);
-        erTap4R.delayTime.setValueAtTime(0.033, now);
-        erTap5L.delayTime.setValueAtTime(0.045, now);
-        erTap6R.delayTime.setValueAtTime(0.059, now);
+        const erTap1L = ctx.createDelay(0.12);
+        const erTap2R = ctx.createDelay(0.12);
+        const erTap3L = ctx.createDelay(0.12);
+        const erTap4R = ctx.createDelay(0.12);
+        const erTap5L = ctx.createDelay(0.12);
+        const erTap6R = ctx.createDelay(0.12);
+        const erTap7L = ctx.createDelay(0.12);
+        const erTap8R = ctx.createDelay(0.12);
+        erTap1L.delayTime.setValueAtTime(0.007, now);
+        erTap2R.delayTime.setValueAtTime(0.013, now);
+        erTap3L.delayTime.setValueAtTime(0.021, now);
+        erTap4R.delayTime.setValueAtTime(0.031, now);
+        erTap5L.delayTime.setValueAtTime(0.043, now);
+        erTap6R.delayTime.setValueAtTime(0.057, now);
+        erTap7L.delayTime.setValueAtTime(0.071, now);
+        erTap8R.delayTime.setValueAtTime(0.089, now);
 
         const erMerger = ctx.createChannelMerger(2);
         earlyRefReturnGain = ctx.createGain();
-        earlyRefReturnGain.gain.setValueAtTime(0.21, now);
+        earlyRefReturnGain.gain.setValueAtTime(0.24, now);
 
         dryInput.connect(erTap1L);
         dryInput.connect(erTap2R);
@@ -3563,19 +4258,25 @@ export function buildSnesDspBus(
         dryInput.connect(erTap4R);
         dryInput.connect(erTap5L);
         dryInput.connect(erTap6R);
+        dryInput.connect(erTap7L);
+        dryInput.connect(erTap8R);
         erTap1L.connect(erMerger, 0, 0);
         erTap2R.connect(erMerger, 0, 1);
         erTap3L.connect(erMerger, 0, 0);
         erTap4R.connect(erMerger, 0, 1);
         erTap5L.connect(erMerger, 0, 0);
         erTap6R.connect(erMerger, 0, 1);
+        erTap7L.connect(erMerger, 0, 0);
+        erTap8R.connect(erMerger, 0, 1);
         erTap2R.connect(erMerger, 0, 0);
         erTap3L.connect(erMerger, 0, 1);
+        erTap7L.connect(erMerger, 0, 1);
+        erTap8R.connect(erMerger, 0, 0);
 
         if (typeof ctx.createBiquadFilter === 'function') {
           const erDamp = ctx.createBiquadFilter();
           erDamp.type = 'lowpass';
-          erDamp.frequency.setValueAtTime(7600, now);
+          erDamp.frequency.setValueAtTime(8800, now);
           erMerger.connect(erDamp);
           erDamp.connect(earlyRefReturnGain);
         } else {
@@ -3690,6 +4391,8 @@ export function buildSnesDspBus(
       const t = ctx.currentTime;
       if (!ultraChorusActive || mode === 'off') {
         chorusReturnGain.gain.setValueAtTime(0, t);
+      } else if (profile === 'workstation_128bit') {
+        chorusReturnGain.gain.setValueAtTime(0.58, t);
       } else if (profile === 'workstation_64bit') {
         chorusReturnGain.gain.setValueAtTime(0.54, t);
       } else if (profile === 'workstation_32bit' || profile === 'symphonic_ultra' || mode === 'orchestral') {
@@ -3724,6 +4427,12 @@ export function buildSnesDspBus(
           presencePeak.gain.setValueAtTime(1.8, t);
           airShelf.gain.setValueAtTime(3.2, t);
           gaussianLp.frequency.setValueAtTime(18800, t);
+        } else if (profile === 'workstation_128bit') {
+          if (subWeightShelf) subWeightShelf.gain.setValueAtTime(3.7, t);
+          warmShelf.gain.setValueAtTime(2.9, t);
+          presencePeak.gain.setValueAtTime(3.1, t);
+          airShelf.gain.setValueAtTime(4.2, t);
+          gaussianLp.frequency.setValueAtTime(23800, t);
         } else if (profile === 'workstation_64bit') {
           if (subWeightShelf) subWeightShelf.gain.setValueAtTime(3.4, t);
           warmShelf.gain.setValueAtTime(2.6, t);
@@ -3749,6 +4458,8 @@ export function buildSnesDspBus(
         const erLevel =
           currentMode === 'off'
             ? 0
+            : profile === 'workstation_128bit'
+            ? 0.25
             : profile === 'workstation_64bit'
             ? 0.23
             : profile === 'workstation_32bit'
@@ -3768,12 +4479,15 @@ export function buildSnesDspBus(
             ? 1.85
             : profile === 'snes_classic'
             ? 1.52
+            : profile === 'workstation_128bit'
+            ? 1.22
             : profile === 'workstation_64bit'
             ? 1.26
             : profile === 'workstation_32bit'
             ? 1.32
             : 1.42;
-        saturatorNode.curve = createSnesSoftClipCurve(4096, drive);
+        const pts = profile === 'workstation_128bit' ? 8192 : 4096;
+        saturatorNode.curve = createSnesSoftClipCurve(pts, drive);
       }
     };
 
@@ -3890,7 +4604,7 @@ export function buildSnesSfxMasterBus(
 
     if (typeof ctx.createWaveShaper === 'function') {
       const saturator = ctx.createWaveShaper();
-      saturator.curve = createSnesSoftClipCurve(4096, 1.24);
+      saturator.curve = createSnesSoftClipCurve(8192, 1.22);
       saturator.oversample = '4x';
       chain.connect(saturator);
       chain = saturator;

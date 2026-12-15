@@ -99,6 +99,19 @@ import {
   sanitizeMarioPowerForAgeRating,
 } from './ageRating.ts';
 
+export interface StageClearTelemetryEvent {
+  stageId: string;
+  stageTitle: string;
+  stageWidthTiles: number;
+  stageTimeLimitSec: number;
+  remainingTimeSec: number;
+  clearDurationSec: number;
+  scoreBefore: number;
+  scoreAfter: number;
+  usedDebugMode: boolean;
+  isBonusOrCustom: boolean;
+}
+
 export class GameEngine {
   // Screen Dimensions (NES native 256x240)
   public static readonly NES_WIDTH = 256;
@@ -483,12 +496,15 @@ export class GameEngine {
     }
   }
 
-  // Achievement Tracking System
+  // Achievement Tracking System & Anti-Cheat Telemetry Hook
   public achievementManager: AchievementManager = new AchievementManager();
   public stageElapsedMs: number = 0;
+  private stageStartScore: number = 0;
+  private stageStartTimeLimitSec: number = 400;
   public recentAchievementUnlock: AchievementUnlockEvent | null = null;
   public onAchievementUnlocked?: (event: AchievementUnlockEvent) => void;
   public onAchievementsChanged?: (views: AchievementProgressView[]) => void;
+  public onStageClearTelemetry?: (event: StageClearTelemetryEvent) => void;
 
   // Age rating / family-safe filter (<18 replaces "Princesa Femboy" with "Princesa Peach" and disables femboy power-up)
   public isFamilySafeMode: boolean = isFamilySafeModeEnabled();
@@ -780,6 +796,7 @@ export class GameEngine {
     this.stats.suggestEasyMode = this.isEasyModeSuggestionActive;
     if (!isRespawn) {
       this.stageElapsedMs = 0;
+      this.stageStartScore = Math.max(0, this.stats.score || 0);
       this.stageEntrySnapshot = {
         onYoshi: this.marioOnYoshi,
         power: this.marioPower,
@@ -1134,6 +1151,9 @@ export class GameEngine {
         : newLevel.name;
     const timeBonus = this.difficulty === 'easy' ? 80 : this.difficulty === 'hard' ? -80 : 0;
     this.stats.time = Math.max(150, resolvedLevel.timeLimit + timeBonus);
+    if (!isRespawn) {
+      this.stageStartTimeLimitSec = this.stats.time;
+    }
     this.stats.difficulty = this.difficulty;
     this.flagY = 3 * GameEngine.TILE_SIZE;
 
@@ -10121,6 +10141,20 @@ export class GameEngine {
       }
     }
     this.syncHighScore(true);
+    if (!this.isBonusStageActive) {
+      this.onStageClearTelemetry?.({
+        stageId: this.level?.id || 'unknown',
+        stageTitle: this.level?.name || this.stats.world || 'Fase',
+        stageWidthTiles: Math.max(20, this.level?.width || 120),
+        stageTimeLimitSec: this.stageStartTimeLimitSec || this.level?.timeLimit || 400,
+        remainingTimeSec: Math.max(0, this.stats.time || 0),
+        clearDurationSec: Math.max(0, Math.round((this.stageElapsedMs / 1000) * 100) / 100),
+        scoreBefore: this.stageStartScore,
+        scoreAfter: Math.max(0, this.stats.score || 0),
+        usedDebugMode: Boolean(this.isCheatActive),
+        isBonusOrCustom: Boolean(this.level?.isCustom || this.customLevelTemplate),
+      });
+    }
     this.onMultiplayerSyncNeeded?.();
   }
 

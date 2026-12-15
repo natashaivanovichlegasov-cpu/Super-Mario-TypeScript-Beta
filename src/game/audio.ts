@@ -112,8 +112,9 @@ export class SoundEngine {
   private snesWavetableBank: SnesWavetableBank | null = null;
   private snesOverdriveCurve: Float32Array<ArrayBuffer> | null = null;
   private snesEchoMode: SnesEchoMode = 'classic';
-  private snesSynthProfile: SnesSynthProfile = 'workstation_64bit';
+  private snesSynthProfile: SnesSynthProfile = 'workstation_128bit';
   private ultraSynthEnabled: boolean = true;
+  private extensionSnesDspAllowed: boolean = true;
   private noiseBuffer: AudioBuffer | null = null;
 
   private isMuted: boolean = false;
@@ -137,7 +138,7 @@ export class SoundEngine {
   private customMidiLoopNum: number = 0;
   private customMidiNextIdx: number = 0;
   private activeMusicVoices: Set<{ stop: (atTime: number) => void; expiresAt: number; role: 0 | 1 | 2 | 3 }> = new Set();
-  private static readonly MAX_ACTIVE_MUSIC_VOICES = 384;
+  private static readonly MAX_ACTIVE_MUSIC_VOICES = 512;
   private soundTestBypassMusicDisable: boolean = false;
   private lastPlayedMidiJingle: RepoMidiJingleId | null = null;
 
@@ -146,6 +147,7 @@ export class SoundEngine {
       if (typeof localStorage !== 'undefined') {
         const savedProfile = localStorage.getItem('smb_snes_synth_profile');
         if (
+          savedProfile === 'workstation_128bit' ||
           savedProfile === 'workstation_64bit' ||
           savedProfile === 'workstation_32bit' ||
           savedProfile === 'studio_hd' ||
@@ -233,7 +235,7 @@ export class SoundEngine {
       try {
         this.sfxMasterBus = buildSnesSfxMasterBus(this.ctx, this.masterGain);
         if (this.sfxMasterBus) {
-          this.sfxMasterBus.setStereoDepth(this.ultraSynthEnabled);
+          this.sfxMasterBus.setStereoDepth(this.isEffectiveUltraSynth());
           this.sfxGain.connect(this.sfxMasterBus.sfxInput);
         } else {
           this.sfxGain.connect(this.masterGain);
@@ -246,10 +248,10 @@ export class SoundEngine {
       this.musicGain.gain.setValueAtTime(0.5, this.ctx.currentTime);
       this.musicGain.connect(this.masterGain);
 
-      // 64-Bit Double-Precision + SNES S-DSP mastering chain: 256-harmonic Float64 wavetables + 4096pt 4x saturator + FIR echo + stereo convolution hall
+      // 128-Bit Quad-Precision Full HD + SNES S-DSP mastering chain: 512-harmonic Two-Sum wavetables + 8192pt 4x saturator + FIR echo + 8-tap ER + stereo convolution hall
       try {
-        this.snesWavetableBank = new SnesWavetableBank(this.ctx, 256);
-        this.snesOverdriveCurve = createSnesSoftClipCurve(4096, 3.2);
+        this.snesWavetableBank = new SnesWavetableBank(this.ctx, 512);
+        this.snesOverdriveCurve = createSnesSoftClipCurve(8192, 3.2);
         this.snesDspBus = buildSnesDspBus(
           this.ctx,
           this.musicGain,
@@ -257,7 +259,7 @@ export class SoundEngine {
           this.snesSynthProfile
         );
         if (this.snesDspBus) {
-          this.snesDspBus.setUltraChorusEnabled(this.ultraSynthEnabled);
+          this.snesDspBus.setUltraChorusEnabled(this.isEffectiveUltraSynth());
           this.musicBusGain = this.snesDspBus.dryInput;
         } else {
           this.musicBusGain = this.ctx.createGain();
@@ -464,18 +466,38 @@ export class SoundEngine {
     return this.snesSynthProfile;
   }
 
-  public setUltraSynthEnabled(enabled: boolean) {
-    this.ultraSynthEnabled = Boolean(enabled);
+  public isEffectiveUltraSynth(): boolean {
+    return this.ultraSynthEnabled && this.extensionSnesDspAllowed;
+  }
+
+  public setExtensionSnesDspAllowed(allowed: boolean) {
+    this.extensionSnesDspAllowed = Boolean(allowed);
+    const active = this.isEffectiveUltraSynth();
     if (this.snesDspBus) {
-      this.snesDspBus.setUltraChorusEnabled(this.ultraSynthEnabled);
+      this.snesDspBus.setUltraChorusEnabled(active);
     }
     if (this.sfxMasterBus) {
-      this.sfxMasterBus.setStereoDepth(this.ultraSynthEnabled);
+      this.sfxMasterBus.setStereoDepth(active);
+    }
+  }
+
+  public isExtensionSnesDspAllowed(): boolean {
+    return this.extensionSnesDspAllowed;
+  }
+
+  public setUltraSynthEnabled(enabled: boolean) {
+    this.ultraSynthEnabled = Boolean(enabled);
+    const active = this.isEffectiveUltraSynth();
+    if (this.snesDspBus) {
+      this.snesDspBus.setUltraChorusEnabled(active);
+    }
+    if (this.sfxMasterBus) {
+      this.sfxMasterBus.setStereoDepth(active);
     }
   }
 
   public isUltraSynthEnabled(): boolean {
-    return this.ultraSynthEnabled;
+    return this.isEffectiveUltraSynth();
   }
 
   public getStatus() {
@@ -491,10 +513,11 @@ export class SoundEngine {
       snesSynthProfile: this.snesSynthProfile,
       snesInstrumentCount: SNES_INSTRUMENT_CATALOG.length,
       snesMaxPolyphony: SoundEngine.MAX_ACTIVE_MUSIC_VOICES,
-      snesBitDepth: 64 as const,
-      snesHarmonicResolution: this.snesWavetableBank?.getHarmonicCount() ?? 256,
+      snesBitDepth: 128 as const,
+      snesHarmonicResolution: this.snesWavetableBank?.getHarmonicCount() ?? 512,
       snesSfxMastered: Boolean(this.sfxMasterBus),
-      ultraSynthEnabled: this.ultraSynthEnabled,
+      ultraSynthEnabled: this.isEffectiveUltraSynth(),
+      snesDspExtensionActive: this.extensionSnesDspAllowed,
       lastPlayedMidiJingle: this.lastPlayedMidiJingle,
     };
   }
@@ -561,7 +584,7 @@ export class SoundEngine {
   }
 
   private apply64BitSfxWave(osc: OscillatorNode, waveId: SnesWavetableId, fallback: OscillatorType) {
-    const wave = this.ultraSynthEnabled ? this.snesWavetableBank?.getWave(waveId) : null;
+    const wave = this.isEffectiveUltraSynth() ? this.snesWavetableBank?.getWave(waveId) : null;
     if (wave && typeof osc.setPeriodicWave === 'function') {
       osc.setPeriodicWave(wave);
     } else {
@@ -1806,7 +1829,9 @@ export class SoundEngine {
     // 1. Acoustic / Electric Kick (35, 36): punchy sub drop + 64-bit studio sub-harmonic punch + transient beater click
     if (m === 35 || m === 36) {
       const profilePunch =
-        this.snesSynthProfile === 'arcade_fm'
+        this.snesSynthProfile === 'workstation_128bit'
+          ? 1.13
+          : this.snesSynthProfile === 'arcade_fm'
           ? 1.12
           : this.snesSynthProfile === 'workstation_64bit'
           ? 1.1
@@ -2076,7 +2101,9 @@ export class SoundEngine {
           const snapGain = this.ctx.createGain();
           snapGain.gain.setValueAtTime(0.001, playAt);
           const snapAmp =
-            this.snesSynthProfile === 'workstation_64bit'
+            this.snesSynthProfile === 'workstation_128bit'
+              ? 0.185
+              : this.snesSynthProfile === 'workstation_64bit'
               ? 0.175
               : this.snesSynthProfile === 'workstation_32bit'
               ? 0.165
@@ -2238,7 +2265,9 @@ export class SoundEngine {
         const gain = this.ctx.createGain();
         gain.gain.setValueAtTime(0.001, playAt);
         const airBoost =
-          this.snesSynthProfile === 'workstation_64bit'
+          this.snesSynthProfile === 'workstation_128bit'
+            ? 1.15
+            : this.snesSynthProfile === 'workstation_64bit'
             ? 1.12
             : this.snesSynthProfile === 'workstation_32bit'
             ? 1.08
@@ -2532,9 +2561,10 @@ export class SoundEngine {
     const defaultPan = note.r === 1 ? 0 : note.r === 0 ? 0.06 : note.m % 2 === 0 ? -0.34 : 0.34;
     const pan = note.pan ?? defaultPan;
 
+    const isWorkstation128Bit = this.snesSynthProfile === 'workstation_128bit';
     const isWorkstation64Bit = this.snesSynthProfile === 'workstation_64bit';
     const isWorkstation32Bit = this.snesSynthProfile === 'workstation_32bit';
-    const isHighResWorkstation = isWorkstation64Bit || isWorkstation32Bit;
+    const isHighResWorkstation = isWorkstation128Bit || isWorkstation64Bit || isWorkstation32Bit;
     const isArcadeFm = this.snesSynthProfile === 'arcade_fm';
     const isSymphonic = this.snesSynthProfile === 'symphonic_ultra';
     const isSnesClassic = this.snesSynthProfile === 'snes_classic';
@@ -2548,6 +2578,8 @@ export class SoundEngine {
           ? rawEcho * 0.78
           : isSymphonic
           ? rawEcho + 0.14
+          : isWorkstation128Bit
+          ? rawEcho * 1.1
           : isWorkstation64Bit
           ? rawEcho * 1.08
           : isWorkstation32Bit
@@ -2563,6 +2595,8 @@ export class SoundEngine {
             1,
             isSymphonic
               ? Math.max(rawChorus, 0.38) + 0.14
+              : isWorkstation128Bit
+              ? Math.max(rawChorus, 0.3)
               : isWorkstation64Bit
               ? Math.max(rawChorus, 0.26)
               : isWorkstation32Bit
@@ -2637,11 +2671,46 @@ export class SoundEngine {
       }
     }
 
+    // Optional acoustic body resonance & Full HD air brilliance stages (128-bit / Full HD instruments)
+    if (
+      this.ultraSynthEnabled &&
+      (isWorkstation128Bit || isWorkstation64Bit) &&
+      typeof this.ctx.createBiquadFilter === 'function'
+    ) {
+      if (spec.bodyResonanceHz && spec.bodyResonanceGainDb) {
+        try {
+          const bodyEq = this.ctx.createBiquadFilter();
+          bodyEq.type = 'peaking';
+          bodyEq.frequency.setValueAtTime(spec.bodyResonanceHz, playAt);
+          bodyEq.Q.setValueAtTime(1.4, playAt);
+          bodyEq.gain.setValueAtTime(spec.bodyResonanceGainDb * (isWorkstation128Bit ? 1.08 : 0.9), playAt);
+          bodyEq.connect(voiceDest);
+          voiceDest = bodyEq;
+        } catch {
+          // Ignore body resonance fallback
+        }
+      }
+      if (spec.airSparkleDb && isWorkstation128Bit) {
+        try {
+          const sparkleEq = this.ctx.createBiquadFilter();
+          sparkleEq.type = 'highshelf';
+          sparkleEq.frequency.setValueAtTime(8400, playAt);
+          sparkleEq.gain.setValueAtTime(spec.airSparkleDb, playAt);
+          sparkleEq.connect(voiceDest);
+          voiceDest = sparkleEq;
+        } catch {
+          // Ignore air sparkle fallback
+        }
+      }
+    }
+
     if (typeof this.ctx.createBiquadFilter === 'function') {
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
       const profileBright = isSnesClassic
         ? 0.88
+        : isWorkstation128Bit
+        ? 1.28
         : isWorkstation64Bit
         ? 1.22
         : isWorkstation32Bit
@@ -2651,13 +2720,21 @@ export class SoundEngine {
         : isSymphonic
         ? 1.12
         : 1.08;
-      // 64-bit double-precision velocity-reactive harmonic excitement opens upper partials on dynamic accents
-      const velocityExcite = isWorkstation64Bit
+      // 128-bit quad-precision velocity-reactive harmonic excitement opens upper partials on dynamic accents
+      const velocityExcite = isWorkstation128Bit
+        ? Math.min(1.48, 0.96 + vel * 0.38)
+        : isWorkstation64Bit
         ? Math.min(1.42, 0.94 + vel * 0.36)
         : isWorkstation32Bit
         ? Math.min(1.38, 0.92 + vel * 0.34)
         : 1.0;
-      const filterCeilingHz = isWorkstation64Bit ? 21500 : isWorkstation32Bit ? 19500 : 16500;
+      const filterCeilingHz = isWorkstation128Bit
+        ? 23500
+        : isWorkstation64Bit
+        ? 21500
+        : isWorkstation32Bit
+        ? 19500
+        : 16500;
       const brightFactor = (note.bright ? Math.pow(2, note.bright * 0.85) : 1) * profileBright * velocityExcite;
       const endBrightFactor =
         note.brightEnd !== undefined
@@ -2803,9 +2880,18 @@ export class SoundEngine {
       mainOscs.push(osc);
     };
 
-    // Primary BRR-inspired wavetable oscillator + optional chorus/octave sub oscillator + 4-voice 64-bit stereo unison & air sparkle
+    // Primary BRR-inspired wavetable oscillator + optional chorus/octave sub oscillator + 4-voice 128-bit Full HD stereo unison & air sparkle
     const widthSpread =
-      (spec.stereoWidth ?? 0) * (isSymphonic ? 0.58 : isWorkstation64Bit ? 0.56 : isWorkstation32Bit ? 0.52 : 0.42);
+      (spec.stereoWidth ?? 0) *
+      (isSymphonic
+        ? 0.58
+        : isWorkstation128Bit
+        ? 0.62
+        : isWorkstation64Bit
+        ? 0.56
+        : isWorkstation32Bit
+        ? 0.52
+        : 0.42);
     const wingWidthThreshold = isHighResWorkstation ? 0.28 : 0.35;
     const wingMinDur = isHighResWorkstation ? 0.1 : 0.12;
     if (spec.detuneCents > 0 && spec.subWaveId && spec.subMix > 0) {
@@ -2814,7 +2900,7 @@ export class SoundEngine {
       if (this.ultraSynthEnabled && (spec.stereoWidth ?? 0) >= wingWidthThreshold && dur >= wingMinDur) {
         const leftPan = Math.max(-0.92, pan - widthSpread);
         const rightPan = Math.min(0.92, pan + widthSpread);
-        const wingMix = isWorkstation64Bit ? 0.29 : isWorkstation32Bit ? 0.27 : 0.24;
+        const wingMix = isWorkstation128Bit ? 0.31 : isWorkstation64Bit ? 0.29 : isWorkstation32Bit ? 0.27 : 0.24;
         spawnWavetableOsc(spec.waveId, 1, -spec.detuneCents * 0.65, wingMix, false, leftPan);
         spawnWavetableOsc(spec.waveId, 1, spec.detuneCents * 0.65, wingMix, false, rightPan);
       }
@@ -2831,21 +2917,23 @@ export class SoundEngine {
       ) {
         const leftPan = Math.max(-0.92, pan - widthSpread);
         const rightPan = Math.min(0.92, pan + widthSpread);
-        spawnWavetableOsc(spec.waveId, 1, -7, isWorkstation64Bit ? 0.26 : 0.24, false, leftPan);
-        spawnWavetableOsc(spec.waveId, 1, 7, isWorkstation64Bit ? 0.26 : 0.24, false, rightPan);
+        const wingMixSingle = isWorkstation128Bit ? 0.28 : isWorkstation64Bit ? 0.26 : 0.24;
+        spawnWavetableOsc(spec.waveId, 1, -7, wingMixSingle, false, leftPan);
+        spawnWavetableOsc(spec.waveId, 1, 7, wingMixSingle, false, rightPan);
       }
     }
 
-    // 64-Bit airy upper-octave harmonic sheen for lush leads, pads, strings, and concert keys
+    // 128-Bit & 64-Bit Full HD airy upper-octave harmonic sheen for lush leads, pads, strings, and concert keys
     if (
-      isWorkstation64Bit &&
+      (isWorkstation128Bit || isWorkstation64Bit) &&
       this.ultraSynthEnabled &&
       note.r !== 1 &&
-      (spec.stereoWidth ?? 0) >= 0.42 &&
-      dur >= 0.14 &&
-      freq <= 1200
+      ((spec.stereoWidth ?? 0) >= (isWorkstation128Bit ? 0.36 : 0.42) || (spec.sympatheticOvertones ?? 0) > 0) &&
+      dur >= 0.12 &&
+      freq <= 1400
     ) {
-      spawnWavetableOsc(spec.waveId, 2, 4, 0.09, false);
+      const sheenGain = isWorkstation128Bit ? Math.max(0.11, (spec.sympatheticOvertones ?? 0) * 0.48) : 0.09;
+      spawnWavetableOsc(spec.waveId, 2, 4, Math.min(0.18, sheenGain), false);
     }
 
     // Lush fifth / shimmering harmonic voice for accordion, pads, crystal celesta, supersaws, and folk reeds
@@ -2859,7 +2947,7 @@ export class SoundEngine {
       const subGain = this.ctx.createGain();
       subOsc.type = 'sine';
       subOsc.frequency.setValueAtTime(freq * 0.5, playAt);
-      const subBoost = isWorkstation64Bit ? 1.12 : isWorkstation32Bit ? 1.08 : 1.0;
+      const subBoost = isWorkstation128Bit ? 1.15 : isWorkstation64Bit ? 1.12 : isWorkstation32Bit ? 1.08 : 1.0;
       subGain.gain.setValueAtTime(Math.min(0.55, spec.subWeight * subBoost), playAt);
       subOsc.connect(subGain);
       subGain.connect(voiceDest);
@@ -2870,7 +2958,15 @@ export class SoundEngine {
 
     // Optional 2-operator + 3-operator FM shimmer synthesis (Electric Piano, Bells, Fantasia, Steel Drums, Arcade FM)
     if (spec.fmRatio && spec.fmIndexHz && mainOscs[0]) {
-      const fmScale = isArcadeFm ? 1.38 : isWorkstation64Bit ? 1.18 : isWorkstation32Bit ? 1.12 : 1.0;
+      const fmScale = isArcadeFm
+        ? 1.38
+        : isWorkstation128Bit
+        ? 1.22
+        : isWorkstation64Bit
+        ? 1.18
+        : isWorkstation32Bit
+        ? 1.12
+        : 1.0;
       const modOsc = this.ctx.createOscillator();
       const modGain = this.ctx.createGain();
       modOsc.type = 'sine';

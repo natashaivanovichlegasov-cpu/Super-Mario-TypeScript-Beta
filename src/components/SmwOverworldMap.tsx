@@ -97,6 +97,7 @@ interface SmwOverworldMapProps {
   customLevels?: LevelData[];
   isDeveloperMode?: boolean;
   isFamilySafeMode?: boolean;
+  enableCastleIntroFx?: boolean;
   onLoadWorldMapJson?: (world: SmwWorldMapJson) => void;
   onResetWorldMapJson?: () => void;
   onSelectNode: (nodeId: string) => void;
@@ -235,6 +236,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
   customLevels = [],
   isDeveloperMode = false,
   isFamilySafeMode,
+  enableCastleIntroFx = true,
   onLoadWorldMapJson,
   onResetWorldMapJson,
   onSelectNode,
@@ -602,7 +604,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         companionFacing: 'right',
       }));
 
-      if (justOpened && justClearedCastle && clearedNode && !prefersReducedMotion && !openingLoadDirectly) {
+      if (justOpened && justClearedCastle && clearedNode && !prefersReducedMotion && enableCastleIntroFx && !openingLoadDirectly) {
         pendingCastleDestroyNodeIdRef.current = clearedNode.id;
         pendingSaveSlotsAfterDestroyRef.current = Boolean(castleSavePromptNodeTitle);
         setShowSlotsModal(false);
@@ -621,7 +623,7 @@ export const SmwOverworldMap: React.FC<SmwOverworldMapProps> = ({
         return;
       }
 
-      const shouldPlayEntryAnim = !prefersReducedMotion && !(justOpened && openingSlotsDirectly);
+      const shouldPlayEntryAnim = !prefersReducedMotion && enableCastleIntroFx && !(justOpened && openingSlotsDirectly);
       if (shouldPlayEntryAnim) {
         entryAnimStartRef.current = performance.now();
         entryAnimActiveRef.current = true;
