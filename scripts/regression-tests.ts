@@ -189,6 +189,7 @@ import {
   getRepositoryDefaultMidiBgm,
   getRepositoryDefaultMidiJingle,
   getRepositoryMidiJingleRawBytes,
+  listAllDetectedRepositoryMidiFiles,
   listLoadedRepositoryMidiJingles,
   listLoadedRepositoryMidiTracks,
   setRepositoryMidiDisabledForTest,
@@ -227,7 +228,11 @@ import {
 } from '../src/game/snesDsp.ts';
 import {
   formatSoundTestDuration,
+  getDetectedAudioFolders,
+  getDigitalRepoSoundTestCatalog,
+  getMultiFolderAudioTestCatalog,
   getSoundTestCatalog,
+  parseScannedAudioFileBytes,
   SOUND_TEST_ENTRIES,
   stepSoundTestIndex,
 } from '../src/game/soundTest.ts';
@@ -412,6 +417,7 @@ import {
   clearRepositoryDigitalAssetsForTest,
   getRepositoryDigitalAssetsForStem,
   hasRepositoryDigitalAssetForStem,
+  listLoadedRepositoryDigitalAssets,
   registerRepositoryDigitalAssetForTest,
   setRepositoryDigitalDisabledForTest,
 } from '../src/game/digitalAudioRepo.ts';
@@ -13677,14 +13683,14 @@ async function main() {
       clearRepositoryDigitalAssetsForTest();
       setRepositoryDigitalDisabledForTest(false);
 
-      // Sem arquivo SPC correspondente em overworld -> HD auto desativado
+      // Com repositório digital desabilitado, faixa sem SPC -> HD auto desativado
+      setRepositoryDigitalDisabledForTest(true);
       snd.playMusic('overworld');
       assert.equal(snd.getStatus().hdActivatedByRepoFile, false);
       assert.equal(snd.isUltraSynthEnabled(), false);
 
-      // Com overworld.spc em spcLevels matching overworld.mid -> ativa HD automaticamente
-      const spcEntry = registerRepositoryDigitalAssetForTest('overworld', '.spc', spcBuf, 'overworld.spc');
-      assert.equal(spcEntry?.folder, 'spcLevels');
+      // Reabilitado: arquivo real 11a Overworld.spc (ou overworld.spc) em spcLevels ativa HD automaticamente
+      setRepositoryDigitalDisabledForTest(false);
       assert.equal(hasRepositoryDigitalAssetForStem('overworld'), true);
       snd.playMusic('overworld');
       const statusOverworld = snd.getStatus();
@@ -13692,7 +13698,7 @@ async function main() {
       assert.equal(snd.isUltraSynthEnabled(), true);
       assert.ok(
         statusOverworld.activeRepoDigitalAssets.some(
-          (a) => a.folder === 'spcLevels' && a.fileName === 'overworld.spc'
+          (a) => a.folder === 'spcLevels' && a.fileName === '11a Overworld.spc'
         )
       );
 
@@ -13701,7 +13707,7 @@ async function main() {
       assert.equal(snd.getStatus().hdActivatedByRepoFile, false);
       assert.equal(snd.isUltraSynthEnabled(), false);
 
-      // Desativado (Apenas .MIDI) respeita o desligamento mesmo com overworld.spc presente
+      // Desativado (Apenas .MIDI) respeita o desligamento mesmo com 11a Overworld.spc presente
       snd.setDigitalAudioMode('midi_only');
       snd.playMusic('overworld');
       assert.equal(snd.getStatus().hdActivatedByRepoFile, false);
@@ -13731,9 +13737,318 @@ async function main() {
       assert.equal(snd.getStatus().hdActivatedByRepoFile, true);
     } finally {
       clearRepositoryDigitalAssetsForTest();
+      setRepositoryDigitalDisabledForTest(false);
       snd.stopMusic();
       snd.setUltraSynthEnabled(prevUltra);
       snd.setSnesSynthProfile(prevProfile);
+      snd.setDigitalAudioMode(prevMode);
+    }
+  });
+
+  await test('11a Overworld.spc, teste de reprodução digital nas Opções e carregamento de sons no jogo', () => {
+    // 1. Confirma o arquivo real src/game/spcLevels/11a Overworld.spc carregado no catálogo e vinculado a overworld
+    const overworldDigital = getRepositoryDigitalAssetsForStem('overworld');
+    const realSpc = overworldDigital.find((a) => a.fileName === '11a Overworld.spc');
+    assert.ok(realSpc, '11a Overworld.spc deve ser mapeado para overworld automaticamente');
+    assert.equal(realSpc?.folder, 'spcLevels');
+    assert.equal(realSpc?.parsed.spcMeta?.songTitle, 'Overworld');
+    assert.ok((realSpc?.parsed.samples.length ?? 0) >= 8);
+
+    const soundTestCatalog = getSoundTestCatalog();
+    const overworldSt = soundTestCatalog.find((c) => c.entry.kind === 'music' && c.entry.track === 'overworld');
+    assert.ok(overworldSt?.hasDigitalHd, 'Sound Test de Overworld deve sinalizar suporte Digital HD');
+    assert.ok(overworldSt?.digitalFormats.includes('.spc'));
+
+    const digitalCatalog = getDigitalRepoSoundTestCatalog();
+    const realSpcItem = digitalCatalog.find((d) => d.fileName === '11a Overworld.spc');
+    assert.ok(realSpcItem, 'getDigitalRepoSoundTestCatalog() deve listar 11a Overworld.spc');
+    assert.equal(realSpcItem?.mappedTrack, 'overworld');
+
+    // 2. Testa reprodução no Sound Test das Opções (mapeado e avulso)
+    const snd = SoundEngine.get();
+    const prevMode = snd.getDigitalAudioMode();
+
+    const audioMetrics = {
+      bufferSourcesCreated: 0,
+      oscillatorsCreated: 0,
+      buffersCreated: 0,
+      resumes: 0,
+    };
+
+    const makeParam = () => ({
+      value: 0,
+      setValueAtTime: () => {},
+      linearRampToValueAtTime: () => {},
+      exponentialRampToValueAtTime: () => {},
+      cancelScheduledValues: () => {},
+    });
+    const mockNode = () => ({
+      connect: () => {},
+      disconnect: () => {},
+      gain: makeParam(),
+      frequency: makeParam(),
+      detune: makeParam(),
+      Q: makeParam(),
+      delayTime: makeParam(),
+      threshold: makeParam(),
+      knee: makeParam(),
+      ratio: makeParam(),
+      attack: makeParam(),
+      release: makeParam(),
+      pan: makeParam(),
+      type: 'sine',
+      curve: null,
+      oversample: 'none',
+      buffer: null,
+      channelCount: 2,
+      setPeriodicWave: () => {},
+      start: () => {},
+      stop: () => {},
+      onended: null,
+    });
+    class MockAudioContext {
+      public state: 'suspended' | 'running' = 'running';
+      public currentTime = 1.0;
+      public sampleRate = 44100;
+      public destination = mockNode();
+      public createGain() { return mockNode(); }
+      public createOscillator() { audioMetrics.oscillatorsCreated++; return mockNode(); }
+      public createBiquadFilter() { return mockNode(); }
+      public createDynamicsCompressor() { return mockNode(); }
+      public createDelay() { return mockNode(); }
+      public createWaveShaper() { return mockNode(); }
+      public createStereoPanner() { return mockNode(); }
+      public createConvolver() { return mockNode(); }
+      public createPeriodicWave() { return {}; }
+      public createBuffer(channels: number, len: number, sr: number) {
+        audioMetrics.buffersCreated++;
+        return {
+          numberOfChannels: channels,
+          length: len,
+          sampleRate: sr,
+          duration: len / sr,
+          getChannelData: () => new Float32Array(len),
+        };
+      }
+      public createBufferSource() {
+        audioMetrics.bufferSourcesCreated++;
+        return mockNode();
+      }
+      public resume() {
+        audioMetrics.resumes++;
+        this.state = 'running';
+        return Promise.resolve();
+      }
+      public suspend() {
+        this.state = 'suspended';
+        return Promise.resolve();
+      }
+    }
+
+    const prevWindow = (globalThis as any).window;
+    const prevAudioCtx = prevWindow?.AudioContext;
+    try {
+      if (typeof (globalThis as any).window !== 'object' || !(globalThis as any).window) {
+        (globalThis as any).window = {
+          setInterval: globalThis.setInterval.bind(globalThis),
+          clearInterval: globalThis.clearInterval.bind(globalThis),
+          setTimeout: globalThis.setTimeout.bind(globalThis),
+          clearTimeout: globalThis.clearTimeout.bind(globalThis),
+        };
+      } else {
+        if (typeof (globalThis as any).window.setInterval !== 'function') {
+          (globalThis as any).window.setInterval = globalThis.setInterval.bind(globalThis);
+          (globalThis as any).window.clearInterval = globalThis.clearInterval.bind(globalThis);
+        }
+        if (typeof (globalThis as any).window.setTimeout !== 'function') {
+          (globalThis as any).window.setTimeout = globalThis.setTimeout.bind(globalThis);
+          (globalThis as any).window.clearTimeout = globalThis.clearTimeout.bind(globalThis);
+        }
+      }
+      (globalThis as any).window.AudioContext = MockAudioContext;
+      // Garante instância limpa de contexto para inspecionar métricas de carregamento em jogo
+      (snd as any).ctx = null;
+
+      snd.setDigitalAudioMode('hybrid');
+      const brrSolo = encodeBrrBlocks(new Float32Array(128).fill(0.25), { loop: true });
+      const customEntry = registerRepositoryDigitalAssetForTest(
+        'custom_solo_track',
+        '.brr',
+        brrSolo,
+        'custom_solo_track.brr'
+      )!;
+
+      // Teste direto do arquivo avulso .brr/.spc nas Opções -> Sound Test
+      snd.playSoundTestDigitalFile(customEntry);
+      assert.equal(snd.getStatus().hdActivatedByRepoFile, true);
+      assert.equal(snd.getStatus().currentTrack, 'custom_midi');
+      assert.ok(audioMetrics.bufferSourcesCreated > 0, 'Deve reproduzir camadas PCM digitais no teste');
+
+      // Teste direto do 11a Overworld.spc nas Opções -> Sound Test
+      snd.playSoundTestDigitalFile(realSpcItem!.entry);
+      assert.equal(snd.getStatus().currentTrack, 'overworld');
+      assert.equal(snd.getStatus().hdActivatedByRepoFile, true);
+      assert.ok(snd.previewRepoDigitalAssetSample(realSpcItem!.entry, 0));
+
+      // 3. Verifica carregamento completo de sons (.mid + .spc + banco digital) durante o jogo
+      const engine = createFreshEngine();
+      engine.restartGame();
+      snd.resume();
+      const gameAudioStatus = snd.getStatus();
+      assert.equal(gameAudioStatus.audioContextState, 'running');
+      assert.ok(gameAudioStatus.loadedMidiTracksCount >= 16, 'Todas as faixas MIDI devem estar carregadas no jogo');
+      assert.ok(gameAudioStatus.loadedMidiJinglesCount >= 5, 'Todos os jingles MIDI devem estar carregados no jogo');
+      assert.ok(gameAudioStatus.loadedRepoSpcCount >= 1, 'Pelo menos 11a Overworld.spc deve estar carregado no jogo');
+      assert.equal(gameAudioStatus.hdActivatedByRepoFile, true);
+      assert.ok(gameAudioStatus.digitalSampleCount > 0, 'Banco de amostras PCM digitais deve estar carregado');
+
+      const prevBufSources = audioMetrics.bufferSourcesCreated;
+      snd.playCoin();
+      snd.playJumpSmall();
+      assert.ok(audioMetrics.oscillatorsCreated > 0, 'SFX em jogo devem disparar normalmente');
+      assert.ok(prevBufSources > 0);
+    } finally {
+      clearRepositoryDigitalAssetsForTest();
+      snd.stopSoundTest();
+      (snd as any).ctx = null;
+      (snd as any).digitalBufferBank = null;
+      if (prevWindow === undefined) {
+        delete (globalThis as any).window;
+      } else {
+        (globalThis as any).window.AudioContext = prevAudioCtx;
+      }
+      snd.setDigitalAudioMode(prevMode);
+    }
+  });
+
+  await test('Multi-Folder Sound Test: detecta MIDI extra, todos os SPC em spcLevels, .nsf/.m3u em src/game e pastas locais escaneadas', () => {
+    // 1. MIDIs detectados recursivamente (incluindo extras fora das 16 faixas padrão)
+    const allMidis = listAllDetectedRepositoryMidiFiles();
+    assert.ok(allMidis.length >= 21, 'Deve detectar faixas padrão + MIDIs extras do repositório');
+    const iceCap = allMidis.find((m) => m.fileName === 'ice-cap-zone-act-1-18-.mid');
+    assert.ok(iceCap, 'Deve detectar MIDI extra ice-cap-zone-act-1-18-.mid em midiLevels');
+
+    // 2. Digitais/NSF/M3U detectados recursivamente (spcLevels + src/game root)
+    const allDigital = listLoadedRepositoryDigitalAssets();
+    const spcFiles = allDigital.filter((a) => a.ext === '.spc');
+    assert.ok(spcFiles.length >= 7, 'Deve detectar os 7 arquivos .spc adicionados em spcLevels');
+    assert.ok(allDigital.some((a) => a.fileName === 'starman.spc' && a.folder === 'spcLevels'));
+    assert.ok(allDigital.some((a) => a.fileName === 'ghost_house.spc' && a.folder === 'spcLevels'));
+    assert.ok(allDigital.some((a) => a.fileName === 'underwater.spc' && a.folder === 'spcLevels'));
+    assert.ok(allDigital.some((a) => a.fileName === 'bonus.spc' && a.folder === 'spcLevels'));
+
+    const nsfItem = allDigital.find((a) => a.ext === '.nsf');
+    const m3uItem = allDigital.find((a) => a.ext === '.m3u');
+    assert.ok(nsfItem, 'Deve detectar arquivo .nsf fora de midiLevels');
+    assert.equal(nsfItem?.parsed.nsfMeta?.totalSongs, 25);
+    assert.ok(m3uItem, 'Deve detectar arquivo .m3u fora de midiLevels');
+    assert.ok((m3uItem?.parsed.containerEntries?.length ?? 0) >= 20);
+
+    // 3. Catálogo unificado por pasta
+    const unified = getMultiFolderAudioTestCatalog();
+    const folders = getDetectedAudioFolders(unified);
+    assert.ok(folders.includes('midiLevels'));
+    assert.ok(folders.includes('spcLevels'));
+    assert.ok(folders.some((f) => f === '' || f === 'src/game'));
+
+    // 4. Parser de pasta local escaneada (.mid e .spc/.nsf de qualquer diretório)
+    const scannedMidiBytes = buildTestStandardMidiBytes([
+      { deltaTicks: 0, midiNote: 72, durationTicks: 240 },
+      { deltaTicks: 240, midiNote: 76, durationTicks: 240 },
+    ]);
+    const scannedMidi = parseScannedAudioFileBytes(
+      scannedMidiBytes,
+      'custom_stage.mid',
+      'minhaPasta/sons/custom_stage.mid'
+    );
+    assert.ok(scannedMidi && scannedMidi.kind === 'midi' && scannedMidi.folder === 'minhaPasta/sons');
+    assert.ok((scannedMidi?.midiBgm?.notes.length ?? 0) > 0);
+
+    const scannedBrr = parseScannedAudioFileBytes(
+      encodeBrrBlocks(new Float32Array(64).fill(0.2), { loop: true }),
+      'sfx_extra.brr',
+      'brrCustom/sfx_extra.brr'
+    );
+    assert.ok(scannedBrr && scannedBrr.kind === 'digital' && scannedBrr.folder === 'brrCustom');
+
+    // 5. Reprodução de MIDI extra, .nsf, .m3u e pasta escaneada no SoundEngine
+    const snd = SoundEngine.get();
+    const prevMode = snd.getDigitalAudioMode();
+    const prevWindow = (globalThis as any).window;
+    try {
+      (globalThis as any).window = {
+        setInterval: globalThis.setInterval.bind(globalThis),
+        clearInterval: globalThis.clearInterval.bind(globalThis),
+        setTimeout: globalThis.setTimeout.bind(globalThis),
+        clearTimeout: globalThis.clearTimeout.bind(globalThis),
+        AudioContext: class {
+          state = 'running';
+          currentTime = 0.5;
+          sampleRate = 44100;
+          destination = { connect: () => {} };
+          private node = () => ({
+            connect: () => {},
+            disconnect: () => {},
+            gain: { value: 0, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, cancelScheduledValues: () => {} },
+            frequency: { value: 0, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, cancelScheduledValues: () => {} },
+            detune: { value: 0, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, cancelScheduledValues: () => {} },
+            Q: { value: 0, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, cancelScheduledValues: () => {} },
+            delayTime: { value: 0, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, cancelScheduledValues: () => {} },
+            threshold: { value: 0, setValueAtTime: () => {} },
+            knee: { value: 0, setValueAtTime: () => {} },
+            ratio: { value: 0, setValueAtTime: () => {} },
+            attack: { value: 0, setValueAtTime: () => {} },
+            release: { value: 0, setValueAtTime: () => {} },
+            pan: { value: 0, setValueAtTime: () => {} },
+            type: 'sine',
+            curve: null,
+            oversample: 'none',
+            buffer: null,
+            channelCount: 2,
+            setPeriodicWave: () => {},
+            start: () => {},
+            stop: () => {},
+            onended: null,
+          });
+          createGain() { return this.node(); }
+          createOscillator() { return this.node(); }
+          createBiquadFilter() { return this.node(); }
+          createDynamicsCompressor() { return this.node(); }
+          createDelay() { return this.node(); }
+          createWaveShaper() { return this.node(); }
+          createStereoPanner() { return this.node(); }
+          createConvolver() { return this.node(); }
+          createPeriodicWave() { return {}; }
+          createBuffer(c: number, l: number, s: number) { return { numberOfChannels: c, length: l, sampleRate: s, duration: l / s, getChannelData: () => new Float32Array(l) }; }
+          createBufferSource() { return this.node(); }
+          resume() { return Promise.resolve(); }
+          suspend() { return Promise.resolve(); }
+        },
+      };
+      (snd as any).ctx = null;
+
+      snd.playSoundTestCustomMidi(iceCap!.bgm, iceCap!.stem);
+      assert.equal(snd.getStatus().currentTrack, 'custom_midi');
+      assert.equal(snd.getStatus().activeMidiName, iceCap!.bgm.name);
+
+      snd.playSoundTestDigitalFile(nsfItem!);
+      assert.equal(snd.getStatus().hdActivatedByRepoFile, true);
+      assert.equal(snd.getStatus().currentTrack, 'custom_midi');
+
+      snd.playSoundTestDigitalFile(m3uItem!);
+      assert.equal(snd.getStatus().hdActivatedByRepoFile, true);
+
+      snd.playSoundTestCustomMidi(scannedMidi!.midiBgm!);
+      assert.equal(snd.getStatus().activeMidiName, 'custom_stage');
+    } finally {
+      snd.stopSoundTest();
+      (snd as any).ctx = null;
+      (snd as any).digitalBufferBank = null;
+      if (prevWindow === undefined) {
+        delete (globalThis as any).window;
+      } else {
+        (globalThis as any).window = prevWindow;
+      }
       snd.setDigitalAudioMode(prevMode);
     }
   });

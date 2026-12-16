@@ -59,6 +59,20 @@ const REPO_MIDI_PARSED_MAP = new Map<RepoMusicTrack, CustomMidiBgm>();
 const REPO_MIDI_JINGLE_RAW_MAP = new Map<RepoMidiJingleId, Uint8Array>();
 const REPO_MIDI_JINGLE_PARSED_MAP = new Map<RepoMidiJingleId, CustomMidiBgm>();
 
+export interface RepoMidiFileEntry {
+  id: string;
+  fileName: string;
+  folder: string;
+  relativePath: string;
+  stem: string;
+  bgm: CustomMidiBgm;
+  mappedTrack: RepoMusicTrack | null;
+  mappedJingle: RepoMidiJingleId | null;
+  rawByteLength: number;
+}
+
+const ALL_DETECTED_MIDI_MAP = new Map<string, RepoMidiFileEntry>();
+
 let repoMidiDisabledForTest = false;
 const repoMidiOverridesForTest = new Map<RepoMusicTrack, CustomMidiBgm | null>();
 const repoMidiJingleOverridesForTest = new Map<RepoMidiJingleId, CustomMidiBgm | null>();
@@ -96,21 +110,47 @@ function decodeInlineDataUrlToBytes(dataUrl: string): Uint8Array | null {
   return null;
 }
 
-function registerRepoMidiBytes(trackName: string, bytes: Uint8Array, filename: string) {
+function registerRepoMidiBytes(
+  trackName: string,
+  bytes: Uint8Array,
+  filename: string,
+  relativePath = `midiLevels/${filename}`
+) {
   if (bytes.byteLength < 14) return;
-  const isTrack = TRACK_SET.has(trackName);
-  const isJingle = JINGLE_SET.has(trackName);
-  if (!isTrack && !isJingle) return;
   try {
     const parsed = parseMidiFileRichBgm(bytes, filename);
+    if (!parsed || parsed.notes.length === 0) return;
+
+    const cleanRel = relativePath.replace(/^\.\//, '');
+    const slashIdx = cleanRel.lastIndexOf('/');
+    const folder = slashIdx >= 0 ? cleanRel.slice(0, slashIdx) : 'src/game';
+    const isTrack = TRACK_SET.has(trackName);
+    const isJingle = JINGLE_SET.has(trackName);
+
+    ALL_DETECTED_MIDI_MAP.set(cleanRel, {
+      id: cleanRel,
+      fileName: filename,
+      folder,
+      relativePath: cleanRel,
+      stem: trackName,
+      bgm: parsed,
+      mappedTrack: isTrack ? (trackName as RepoMusicTrack) : null,
+      mappedJingle: isJingle ? (trackName as RepoMidiJingleId) : null,
+      rawByteLength: bytes.byteLength,
+    });
+
     if (isTrack) {
       const key = trackName as RepoMusicTrack;
-      REPO_MIDI_RAW_MAP.set(key, bytes);
-      REPO_MIDI_PARSED_MAP.set(key, parsed);
+      if (!REPO_MIDI_PARSED_MAP.has(key) || folder === 'midiLevels') {
+        REPO_MIDI_RAW_MAP.set(key, bytes);
+        REPO_MIDI_PARSED_MAP.set(key, parsed);
+      }
     } else if (isJingle) {
       const key = trackName as RepoMidiJingleId;
-      REPO_MIDI_JINGLE_RAW_MAP.set(key, bytes);
-      REPO_MIDI_JINGLE_PARSED_MAP.set(key, parsed);
+      if (!REPO_MIDI_JINGLE_PARSED_MAP.has(key) || folder === 'midiLevels') {
+        REPO_MIDI_JINGLE_RAW_MAP.set(key, bytes);
+        REPO_MIDI_JINGLE_PARSED_MAP.set(key, parsed);
+      }
     }
   } catch {
     // Ignore malformed .mid file so fallback music/sfx plays safely
@@ -119,7 +159,7 @@ function registerRepoMidiBytes(trackName: string, bytes: Uint8Array, filename: s
 
 let loadedViaViteGlob = false;
 try {
-  const modules = import.meta.glob('./midiLevels/*.mid', {
+  const modules = import.meta.glob('./**/*.{mid,midi}', {
     eager: true,
     query: '?inline',
     import: 'default',
@@ -127,12 +167,12 @@ try {
   if (modules && typeof modules === 'object') {
     loadedViaViteGlob = true;
     for (const [modPath, inlineVal] of Object.entries(modules)) {
+      if (typeof inlineVal !== 'string') continue;
       const filename = modPath.split('/').pop() || '';
       const stem = filename.replace(/\.(mid|midi)$/i, '').trim();
-      if ((!TRACK_SET.has(stem) && !JINGLE_SET.has(stem)) || typeof inlineVal !== 'string') continue;
       const bytes = decodeInlineDataUrlToBytes(inlineVal);
       if (bytes) {
-        registerRepoMidiBytes(stem, bytes, filename);
+        registerRepoMidiBytes(stem, bytes, filename, modPath);
       }
     }
   }
@@ -149,7 +189,7 @@ if (!loadedViaViteGlob && typeof process !== 'undefined') {
     const fsMod = proc.getBuiltinModule?.('fs') as
       | {
           existsSync?: (p: string) => boolean;
-          readdirSync?: (p: string) => string[];
+          readdirSync?: (p: string, opts?: { withFileTypes?: boolean }) => Array<string | { name: string; isDirectory: () => boolean }>;
           readFileSync?: (p: string) => Uint8Array;
         }
       | undefined;
@@ -158,6 +198,7 @@ if (!loadedViaViteGlob && typeof process !== 'undefined') {
           resolve?: (...parts: string[]) => string;
           join?: (...parts: string[]) => string;
           dirname?: (p: string) => string;
+          relative?: (from: string, to: string) => string;
         }
       | undefined;
     const urlMod = proc.getBuiltinModule?.('url') as
@@ -171,26 +212,43 @@ if (!loadedViaViteGlob && typeof process !== 'undefined') {
       pathMod?.join &&
       pathMod?.resolve
     ) {
-      let midiDir = pathMod.resolve(proc.cwd?.() || '.', 'src/game/midiLevels');
+      let baseGameDir = pathMod.resolve(proc.cwd?.() || '.', 'src/game');
       if (import.meta.url && urlMod?.fileURLToPath && pathMod.dirname) {
-        const localDir = pathMod.join(pathMod.dirname(urlMod.fileURLToPath(import.meta.url)), 'midiLevels');
+        const localDir = pathMod.dirname(urlMod.fileURLToPath(import.meta.url));
         if (fsMod.existsSync(localDir)) {
-          midiDir = localDir;
+          baseGameDir = localDir;
         }
       }
-      if (fsMod.existsSync(midiDir)) {
-        for (const filename of fsMod.readdirSync(midiDir)) {
-          if (!/\.(mid|midi)$/i.test(filename)) continue;
-          const stem = filename.replace(/\.(mid|midi)$/i, '').trim();
-          if (!TRACK_SET.has(stem) && !JINGLE_SET.has(stem)) continue;
-          const raw = fsMod.readFileSync(pathMod.join(midiDir, filename));
-          registerRepoMidiBytes(stem, new Uint8Array(raw), filename);
+      const walkMidis = (dir: string, depth = 0) => {
+        if (depth > 4 || !fsMod.existsSync!(dir)) return;
+        const entries = fsMod.readdirSync!(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          const name = typeof entry === 'string' ? entry : entry.name;
+          const full = pathMod.join!(dir, name);
+          const isDir = typeof entry === 'object' && entry !== null && typeof entry.isDirectory === 'function' && entry.isDirectory();
+          if (isDir) {
+            if (name === 'worldLevels' || name === 'spriteAssets' || name === 'node_modules') continue;
+            walkMidis(full, depth + 1);
+          } else if (/\.(mid|midi)$/i.test(name)) {
+            const stem = name.replace(/\.(mid|midi)$/i, '').trim();
+            const rel = pathMod.relative ? pathMod.relative(baseGameDir, full).replace(/\\/g, '/') : name;
+            const raw = fsMod.readFileSync!(full);
+            registerRepoMidiBytes(stem, new Uint8Array(raw), name, rel);
+          }
         }
-      }
+      };
+      walkMidis(baseGameDir);
     }
   } catch {
     // Graceful absence fallback
   }
+}
+
+export function listAllDetectedRepositoryMidiFiles(): RepoMidiFileEntry[] {
+  if (repoMidiDisabledForTest) return [];
+  return Array.from(ALL_DETECTED_MIDI_MAP.values()).sort((a, b) =>
+    a.relativePath.localeCompare(b.relativePath)
+  );
 }
 
 export function getRepositoryDefaultMidiBgm(track: RepoMusicTrack): CustomMidiBgm | null {

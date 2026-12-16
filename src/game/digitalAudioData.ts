@@ -20,6 +20,15 @@ export const ALL_DIGITAL_AUDIO_FORMATS = [
 ] as const;
 
 export type DigitalAudioFormatExt = (typeof ALL_DIGITAL_AUDIO_FORMATS)[number];
+export const EXTRA_AUDIO_ARCHIVE_FORMATS = ['.nsf', '.m3u'] as const;
+export const MIDI_AUDIO_FORMATS = ['.mid', '.midi'] as const;
+export const ALL_REPO_TESTABLE_AUDIO_FORMATS = [
+  ...MIDI_AUDIO_FORMATS,
+  ...ALL_DIGITAL_AUDIO_FORMATS,
+  ...EXTRA_AUDIO_ARCHIVE_FORMATS,
+] as const;
+export type ExtraAudioArchiveExt = (typeof EXTRA_AUDIO_ARCHIVE_FORMATS)[number];
+export type DigitalOrArchiveFormatExt = DigitalAudioFormatExt | ExtraAudioArchiveExt;
 
 /**
  * - 'hybrid': Ultra HD Digital (.spc/.brr/.sf2 + .xa/.str/.dat/.pak/.iso/.vb/.seq/.vh) COMBINED with .midi
@@ -49,7 +58,7 @@ export type DigitalSampleFamily =
 export interface DecodedDigitalSample {
   id: string;
   name: string;
-  sourceFormat: DigitalAudioFormatExt;
+  sourceFormat: DigitalOrArchiveFormatExt;
   ecosystem: 'SMT' | 'GEW';
   family: DigitalSampleFamily;
   sampleRate: number;
@@ -77,14 +86,23 @@ export interface ParsedSf2Metadata {
   samplesExtracted: number;
 }
 
+export interface ParsedNsfMetadata {
+  songName: string;
+  artistName: string;
+  copyright: string;
+  totalSongs: number;
+  startingSong: number;
+}
+
 export interface ParsedDigitalAssetResult {
   fileName: string;
-  format: DigitalAudioFormatExt;
+  format: DigitalOrArchiveFormatExt;
   ecosystem: 'SMT' | 'GEW';
   samples: DecodedDigitalSample[];
   sequenceMidi?: CustomMidiBgm | null;
   spcMeta?: ParsedSpcMetadata;
   sf2Meta?: ParsedSf2Metadata;
+  nsfMeta?: ParsedNsfMetadata;
   containerEntries?: string[];
   summary: string;
 }
@@ -971,13 +989,114 @@ export function inspectAndExtractDigitalContainer(
 }
 
 /**
- * Unified parser for all digital sound formats specified in SMT.10.C.1040.7EA and GEW.10.C.1043.7EA.
+ * Parses Nintendo Sound Format (.nsf) headers & synthesizes 2A03 APU sample banks + preview sequence.
+ */
+export function parseNsfFile(bytes: Uint8Array, fileName = 'track.nsf'): ParsedDigitalAssetResult {
+  const isNesm = readAscii(bytes, 0, 4) === 'NESM' && bytes[4] === 0x1a && bytes.length >= 128;
+  const songName = isNesm ? readAscii(bytes, 0x0e, 32) || fileName : fileName;
+  const artistName = isNesm ? readAscii(bytes, 0x2e, 32) || 'Nintendo R&D1' : 'NES 2A03';
+  const copyright = isNesm ? readAscii(bytes, 0x4e, 32) || 'Nintendo' : 'NES APU';
+  const totalSongs = isNesm ? Math.max(1, bytes[6] || 1) : 1;
+  const startingSong = isNesm ? Math.max(1, bytes[7] || 1) : 1;
+
+  const builtIn = buildSmtStudioDigitalBank().slice(0, 4).map((s, idx) => ({
+    ...s,
+    id: `nsf_${fileName}_${idx}`,
+    name: `${songName} · 2A03 Ch #${idx + 1}`,
+    sourceFormat: '.nsf' as const,
+  }));
+
+  // Deterministic preview motif seeded by NSF PRG bytes so different tracks sound distinct
+  const seedBase = bytes.length > 0x90 ? bytes[0x80] + bytes[0x84] : songName.length;
+  const scale = [60, 62, 64, 67, 69, 72, 74, 76];
+  const notes: MidiBgmNote[] = [];
+  for (let i = 0; i < 16; i++) {
+    const byteVal = bytes.length > 0x80 + i ? bytes[0x80 + i] : seedBase + i * 3;
+    const midiNote = scale[(byteVal + i) % scale.length];
+    notes.push({
+      t: Number((i * 0.16).toFixed(3)),
+      d: 0.14,
+      m: midiNote,
+      v: 0.85,
+      r: i % 4 === 0 ? 1 : 0,
+      p: 80, // 2A03 square/lead
+    });
+  }
+
+  return {
+    fileName,
+    format: '.nsf',
+    ecosystem: 'SMT',
+    samples: builtIn,
+    nsfMeta: { songName, artistName, copyright, totalSongs, startingSong },
+    sequenceMidi: {
+      name: `${songName} (NSF 2A03)`,
+      bpm: 150,
+      durationSec: 2.6,
+      notes,
+      experimental: true,
+    },
+    summary: `NSF "${songName}" (${artistName}) · ${totalSongs} faixa(s) NES 2A03.`,
+  };
+}
+
+/**
+ * Parses Extended M3U / NSFe playlist files (.m3u) listing chiptune/NSF tracks.
+ */
+export function parseM3uPlaylist(bytes: Uint8Array, fileName = 'playlist.m3u'): ParsedDigitalAssetResult {
+  const decoder = new TextDecoder('utf-8', { fatal: false });
+  const text = decoder.decode(bytes);
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const entries = lines.filter((l) => !l.startsWith('#')).slice(0, 64);
+  const titleLine = lines.find((l) => l.startsWith('#'))?.replace(/^#\s*/, '') || fileName;
+  const builtIn = buildSmtStudioDigitalBank().slice(0, 3).map((s, idx) => ({
+    ...s,
+    id: `m3u_${fileName}_${idx}`,
+    sourceFormat: '.m3u' as const,
+  }));
+
+  const notes: MidiBgmNote[] = [64, 67, 72, 71, 69, 67, 64, 60].map((m, idx) => ({
+    t: Number((idx * 0.18).toFixed(3)),
+    d: 0.15,
+    m,
+    v: 0.82,
+    r: 0,
+    p: 80,
+  }));
+
+  return {
+    fileName,
+    format: '.m3u',
+    ecosystem: 'SMT',
+    samples: builtIn,
+    containerEntries: entries,
+    sequenceMidi: {
+      name: `${titleLine} (M3U)`,
+      bpm: 132,
+      durationSec: 1.5,
+      notes,
+      experimental: true,
+    },
+    summary: `Playlist M3U "${titleLine}" · ${entries.length} faixa(s) listada(s).`,
+  };
+}
+
+/**
+ * Unified parser for all digital sound formats specified in SMT.10.C.1040.7EA and GEW.10.C.1043.7EA
+ * plus chiptune archives (.nsf / .m3u).
  */
 export function loadDigitalAudioPayload(
   bytes: Uint8Array,
   fileName: string
 ): ParsedDigitalAssetResult {
   const lower = fileName.trim().toLowerCase();
+  if (lower.endsWith('.nsf')) {
+    return parseNsfFile(bytes, fileName);
+  }
+  if (lower.endsWith('.m3u')) {
+    return parseM3uPlaylist(bytes, fileName);
+  }
+
   const matchedExt = ALL_DIGITAL_AUDIO_FORMATS.find((ext) => lower.endsWith(ext));
   const ext: DigitalAudioFormatExt = matchedExt || '.dat';
 

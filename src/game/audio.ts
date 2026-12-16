@@ -8,6 +8,10 @@ import { CustomMidiBgm, MidiBgmNote, midiNoteToFreq } from './midiBgm.ts';
 import {
   getRepositoryDefaultMidiBgm,
   getRepositoryDefaultMidiJingle,
+  listLoadedRepositoryMidiJingles,
+  listLoadedRepositoryMidiTracks,
+  REPO_MIDI_JINGLES,
+  REPO_MIDI_TRACKS,
   RepoMidiJingleId,
   RepoMusicTrack,
 } from './midiRepo.ts';
@@ -31,14 +35,18 @@ import {
 
 import {
   ALL_DIGITAL_AUDIO_FORMATS,
+  ALL_REPO_TESTABLE_AUDIO_FORMATS,
   DecodedDigitalSample,
   DigitalAudioBufferBank,
   DigitalAudioFormatExt,
   DigitalAudioUltraHdMode,
+  DigitalOrArchiveFormatExt,
   DigitalSampleFamily,
+  EXTRA_AUDIO_ARCHIVE_FORMATS,
   GEW_DIGITAL_FORMATS,
   loadDigitalAudioPayload,
   mapPresetToDigitalFamily,
+  MIDI_AUDIO_FORMATS,
   ParsedDigitalAssetResult,
   SMT_DIGITAL_FORMATS,
 } from './digitalAudioData.ts';
@@ -51,18 +59,22 @@ import {
 
 export {
   ALL_DIGITAL_AUDIO_FORMATS,
+  ALL_REPO_TESTABLE_AUDIO_FORMATS,
   classifySnesInstrument,
   DIGITAL_AUDIO_LEVEL_DIRS,
+  EXTRA_AUDIO_ARCHIVE_FORMATS,
   GEW_DIGITAL_FORMATS,
   getSnesInstrumentCatalogEntry,
   getSnesInstrumentSpec,
   loadDigitalAudioPayload,
+  MIDI_AUDIO_FORMATS,
   SMT_DIGITAL_FORMATS,
   SNES_INSTRUMENT_CATALOG,
 };
 export type {
   DigitalAudioFormatExt,
   DigitalAudioUltraHdMode,
+  DigitalOrArchiveFormatExt,
   ParsedDigitalAssetResult,
   RepoDigitalAssetEntry,
   SnesEchoMode,
@@ -376,6 +388,26 @@ export class SoundEngine {
     }
   }
 
+  private maybeResumePendingMusic() {
+    if (
+      !this.commercialSuspended &&
+      !this.musicPaused &&
+      (this.musicEnabled || this.soundTestBypassMusicDisable) &&
+      this.currentTrack !== 'none' &&
+      this.musicTimer === null &&
+      this.customMidiTimer === null &&
+      this.ctx?.state === 'running'
+    ) {
+      if (this.activeCustomMidi && this.activeCustomMidi.notes.length > 0) {
+        this.startCustomMidiScheduler();
+      } else if (this.currentScore.length > 0) {
+        this.playNextMusicSlice();
+      } else if (this.currentTrack !== 'custom_midi') {
+        this.playMusic(this.currentTrack);
+      }
+    }
+  }
+
   public resume() {
     if (this.commercialSuspended) return;
     if (
@@ -389,29 +421,16 @@ export class SoundEngine {
       }
     }
     this.init();
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (!this.ctx) return;
+    if (this.ctx.state === 'suspended') {
       this.ctx
         .resume()
         .then(() => {
-          if (
-            !this.commercialSuspended &&
-            !this.musicPaused &&
-            (this.musicEnabled || this.soundTestBypassMusicDisable) &&
-            this.currentTrack !== 'none' &&
-            this.musicTimer === null &&
-            this.customMidiTimer === null &&
-            this.ctx?.state === 'running'
-          ) {
-            if (this.activeCustomMidi && this.activeCustomMidi.notes.length > 0) {
-              this.startCustomMidiScheduler();
-            } else if (this.currentScore.length > 0) {
-              this.playNextMusicSlice();
-            } else if (this.currentTrack !== 'custom_midi') {
-              this.playMusic(this.currentTrack);
-            }
-          }
+          this.maybeResumePendingMusic();
         })
         .catch(() => {});
+    } else if (this.ctx.state === 'running') {
+      this.maybeResumePendingMusic();
     }
   }
 
@@ -742,7 +761,11 @@ export class SoundEngine {
         ecosystem: entry.ecosystem,
         sampleCount: entry.parsed.samples.length,
       })),
+      audioContextState: this.ctx ? this.ctx.state : ('uninitialized' as const),
+      loadedMidiTracksCount: listLoadedRepositoryMidiTracks().length,
+      loadedMidiJinglesCount: listLoadedRepositoryMidiJingles().length,
       loadedRepoDigitalCount: listLoadedRepositoryDigitalAssets().length,
+      loadedRepoSpcCount: listLoadedRepositoryDigitalAssets().filter((a) => a.ext === '.spc').length,
       digitalSampleCount: this.digitalBufferBank?.getSampleCount() ?? 0,
       loadedDigitalAsset: this.loadedDigitalAssetSummary
         ? {
@@ -1879,6 +1902,116 @@ export class SoundEngine {
     } else if (jingleId === 'jingle_game_over') {
       this.playGameOver();
     }
+  }
+
+  public playSoundTestCustomMidi(bgm: CustomMidiBgm, matchStem?: string) {
+    if (this.commercialSuspended || !bgm || bgm.notes.length === 0) return;
+    if (matchStem) {
+      this.resolveTrackDigitalHdState(matchStem);
+    }
+    this.playCustomMidi(bgm, { bypassMusicDisabled: true });
+  }
+
+  public playSoundTestDigitalFile(entry: RepoDigitalAssetEntry) {
+    if (this.commercialSuspended) return;
+    this.soundTestBypassMusicDisable = true;
+    if (this.digitalAudioMode === 'midi_only') {
+      this.setDigitalAudioMode('hybrid');
+    }
+    this.activeRepoDigitalAssets = [entry];
+    this.hdActivatedByRepoFile = true;
+    this.pendingRepoTrackSamples = entry.parsed.samples;
+    this.digitalBufferBank?.setRepoTrackSamples(entry.parsed.samples);
+    this.syncDspHdState();
+
+    const mappedStem = entry.canonicalStem || entry.normalizedStem;
+    const isTrack = (REPO_MIDI_TRACKS as readonly string[]).includes(mappedStem);
+    const isJingle = (REPO_MIDI_JINGLES as readonly string[]).includes(mappedStem);
+
+    if (entry.parsed.sequenceMidi && entry.parsed.sequenceMidi.notes.length > 0) {
+      this.playCustomMidi(entry.parsed.sequenceMidi, { bypassMusicDisabled: true });
+      this.activeRepoDigitalAssets = [entry];
+      this.hdActivatedByRepoFile = true;
+      return;
+    }
+
+    if (isTrack) {
+      this.startTrackPlaybackInternal(mappedStem as RepoMusicTrack);
+      // Pin the explicitly selected file first so multiple files with the same stem test cleanly
+      this.activeRepoDigitalAssets = [
+        entry,
+        ...this.activeRepoDigitalAssets.filter(
+          (a) => !(a.folder === entry.folder && a.fileName === entry.fileName)
+        ),
+      ];
+      this.pendingRepoTrackSamples = entry.parsed.samples;
+      this.digitalBufferBank?.setRepoTrackSamples(entry.parsed.samples);
+      this.hdActivatedByRepoFile = true;
+      this.syncDspHdState();
+      return;
+    }
+
+    if (isJingle) {
+      this.playOneShotRepoMidiJingle(mappedStem as RepoMidiJingleId);
+      return;
+    }
+
+    // Standalone digital file (.spc, .brr, .sf2, .xa, .str, .dat, .pak, .iso, .vb, .vh) without matching .midi:
+    // synthesize an audible HD phrase stepping through all decoded PCM samples.
+    const phraseMidiNotes = [60, 64, 67, 71, 72, 67, 64, 60];
+    const auditionNotes: MidiBgmNote[] = phraseMidiNotes.map((m, idx) => ({
+      t: Number((idx * 0.28).toFixed(3)),
+      d: 0.24,
+      m,
+      v: 0.9,
+      r: 0,
+      p: 0,
+      echo: 0.3,
+    }));
+    const auditionBgm: CustomMidiBgm = {
+      name: `${entry.folder}/${entry.fileName}`,
+      bpm: 108,
+      durationSec: Number((phraseMidiNotes.length * 0.28).toFixed(3)),
+      notes: auditionNotes,
+      experimental: true,
+    };
+    this.playCustomMidi(auditionBgm, { bypassMusicDisabled: true });
+    this.activeRepoDigitalAssets = [entry];
+    this.hdActivatedByRepoFile = true;
+    this.pendingRepoTrackSamples = entry.parsed.samples;
+    this.digitalBufferBank?.setRepoTrackSamples(entry.parsed.samples);
+    this.syncDspHdState();
+  }
+
+  public previewRepoDigitalAssetSample(entry: RepoDigitalAssetEntry, sampleIndex = 0): boolean {
+    if (this.commercialSuspended || this.isMuted) return false;
+    this.init();
+    if (!this.ctx || !this.digitalBufferBank || typeof this.ctx.createBufferSource !== 'function') {
+      return false;
+    }
+    const sample = entry.parsed.samples[sampleIndex] || entry.parsed.samples[0];
+    if (!sample) return false;
+    const buf = this.digitalBufferBank.getAudioBuffer(sample);
+    if (!buf) return false;
+    const play = () => {
+      if (!this.ctx || this.commercialSuspended || this.isMuted) return;
+      const now = this.ctx.currentTime + 0.01;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.42, now);
+      src.connect(g);
+      const disconnect = this.connectMusicOut(g, 0, 0.2, 0.15);
+      src.onended = () => disconnect();
+      src.start(now);
+      src.stop(now + Math.min(2.4, Math.max(0.25, buf.duration)));
+    };
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(play).catch(() => {});
+    } else {
+      play();
+    }
+    return true;
   }
 
   public stopSoundTest() {

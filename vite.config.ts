@@ -58,6 +58,8 @@ export default defineConfig(() => {
       '**/*.vb',
       '**/*.seq',
       '**/*.vh',
+      '**/*.nsf',
+      '**/*.m3u',
     ],
     plugins: [
       react(),

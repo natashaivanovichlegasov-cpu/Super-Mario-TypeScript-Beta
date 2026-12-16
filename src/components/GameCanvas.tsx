@@ -4732,6 +4732,12 @@ export const GameCanvas: React.FC = () => {
       }
     };
 
+    const handleGestureAudioUnlock = () => {
+      if (!isCommercialOpen) {
+        SoundEngine.get().resume();
+      }
+    };
+
     const handleVisibilityChange = () => {
       if (document.hidden) clearAllInputs();
     };
@@ -4739,6 +4745,8 @@ export const GameCanvas: React.FC = () => {
     window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('keypress', handleKeyPressFallback, true);
     window.addEventListener('keyup', handleKeyUp, true);
+    window.addEventListener('pointerdown', handleGestureAudioUnlock, { passive: true, capture: true });
+    window.addEventListener('touchstart', handleGestureAudioUnlock, { passive: true, capture: true });
     window.addEventListener('blur', clearAllInputs);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
@@ -4758,6 +4766,8 @@ export const GameCanvas: React.FC = () => {
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('keypress', handleKeyPressFallback, true);
       window.removeEventListener('keyup', handleKeyUp, true);
+      window.removeEventListener('pointerdown', handleGestureAudioUnlock, { capture: true });
+      window.removeEventListener('touchstart', handleGestureAudioUnlock, { capture: true });
       window.removeEventListener('blur', clearAllInputs);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };

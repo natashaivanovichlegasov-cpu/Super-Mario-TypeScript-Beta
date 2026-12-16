@@ -10,6 +10,7 @@ import type { AgeRatingChoice } from '../game/ageRating.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
 import {
   ALL_DIGITAL_AUDIO_FORMATS,
+  ALL_REPO_TESTABLE_AUDIO_FORMATS,
   DigitalAudioUltraHdMode,
   GEW_DIGITAL_FORMATS,
   SMT_DIGITAL_FORMATS,
@@ -17,7 +18,15 @@ import {
   type SnesEchoMode,
   type SnesSynthProfile,
 } from '../game/audio.ts';
-import { formatSoundTestDuration, getSoundTestCatalog, stepSoundTestIndex } from '../game/soundTest.ts';
+import {
+  formatSoundTestDuration,
+  getDetectedAudioFolders,
+  getMultiFolderAudioTestCatalog,
+  getSoundTestCatalog,
+  parseScannedAudioFileBytes,
+  stepSoundTestIndex,
+  UnifiedAudioTestItem,
+} from '../game/soundTest.ts';
 import { GAME_EXTENSIONS_CATALOG, GameExtensionsLoadResult, isExtensionEnabled } from '../game/extensions.ts';
 import { useUiTranslation } from './UniversalTranslator.tsx';
 
@@ -173,6 +182,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [repoLoadedCount, setRepoLoadedCount] = useState<number>(
     () => SoundEngine.get().getStatus().loadedRepoDigitalCount
   );
+  const [scannedLocalAudioItems, setScannedLocalAudioItems] = useState<UnifiedAudioTestItem[]>([]);
+  const [selectedAudioFolder, setSelectedAudioFolder] = useState<string>('ALL');
+  const [folderScanNotice, setFolderScanNotice] = useState<string | null>(null);
 
   const syncDigitalRepoUiStatus = () => {
     const st = SoundEngine.get().getStatus();
@@ -182,6 +194,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   };
 
   const soundTestCatalog = useMemo(() => getSoundTestCatalog(), []);
+  const repoMultiFolderCatalog = useMemo(() => getMultiFolderAudioTestCatalog(), []);
+  const combinedMultiFolderCatalog = useMemo(
+    () => [...repoMultiFolderCatalog, ...scannedLocalAudioItems],
+    [repoMultiFolderCatalog, scannedLocalAudioItems]
+  );
+  const detectedAudioFolders = useMemo(
+    () => getDetectedAudioFolders(combinedMultiFolderCatalog),
+    [combinedMultiFolderCatalog]
+  );
+  const filteredMultiFolderCatalog = useMemo(
+    () =>
+      selectedAudioFolder === 'ALL'
+        ? combinedMultiFolderCatalog
+        : combinedMultiFolderCatalog.filter((item) => item.folder === selectedAudioFolder),
+    [combinedMultiFolderCatalog, selectedAudioFolder]
+  );
   const selectedSoundItem = soundTestCatalog[soundTestIdx] || soundTestCatalog[0];
 
   const handlePlaySoundTestItem = (idx: number) => {
@@ -200,10 +228,85 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     syncDigitalRepoUiStatus();
   };
 
+  const handlePlayUnifiedAudioItem = (audioItem: UnifiedAudioTestItem) => {
+    const engine = SoundEngine.get();
+    onSoundTestPlayed?.();
+    if (audioItem.kind === 'midi' && audioItem.midiBgm) {
+      const matchStem = audioItem.mappedTrack || audioItem.mappedJingle || audioItem.midiEntry?.stem;
+      engine.playSoundTestCustomMidi(audioItem.midiBgm, matchStem);
+      setSoundTestPlayingId(audioItem.id);
+      if (audioItem.mappedTrack) {
+        const matchIdx = soundTestCatalog.findIndex(
+          (c) => c.entry.kind === 'music' && c.entry.track === audioItem.mappedTrack
+        );
+        if (matchIdx >= 0) setSoundTestIdx(matchIdx);
+      }
+    } else if (audioItem.digitalEntry) {
+      engine.playSoundTestDigitalFile(audioItem.digitalEntry);
+      setDigitalAudioMode(engine.getDigitalAudioMode());
+      setSoundTestPlayingId(audioItem.id);
+      if (audioItem.mappedTrack) {
+        const matchIdx = soundTestCatalog.findIndex(
+          (c) => c.entry.kind === 'music' && c.entry.track === audioItem.mappedTrack
+        );
+        if (matchIdx >= 0) setSoundTestIdx(matchIdx);
+      }
+    }
+    syncDigitalRepoUiStatus();
+  };
+
+  const handlePreviewUnifiedAudioSample = (audioItem: UnifiedAudioTestItem) => {
+    if (!audioItem.digitalEntry) return;
+    onSoundTestPlayed?.();
+    SoundEngine.get().previewRepoDigitalAssetSample(audioItem.digitalEntry, 0);
+    syncDigitalRepoUiStatus();
+  };
+
+  const handleScanAudioFolderOrFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
+    if (fileList.length === 0) return;
+
+    const detected: UnifiedAudioTestItem[] = [];
+    for (const file of fileList) {
+      try {
+        const relPath =
+          (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+        const buf = await file.arrayBuffer();
+        const item = parseScannedAudioFileBytes(new Uint8Array(buf), file.name, relPath);
+        if (item) {
+          detected.push(item);
+        }
+      } catch {
+        // Skip unreadable or unsupported files while scanning folder
+      }
+    }
+
+    if (detected.length === 0) {
+      setFolderScanNotice(
+        `Nenhum som compatível (${ALL_REPO_TESTABLE_AUDIO_FORMATS.slice(0, 6).join(', ')}...) encontrado na seleção.`
+      );
+      return;
+    }
+
+    setScannedLocalAudioItems((prev) => {
+      const merged = new Map<string, UnifiedAudioTestItem>();
+      for (const existing of prev) merged.set(existing.id, existing);
+      for (const item of detected) merged.set(item.id, item);
+      return Array.from(merged.values());
+    });
+    const firstFolder = detected[0]?.folder;
+    if (firstFolder) {
+      setSelectedAudioFolder(firstFolder);
+    }
+    setFolderScanNotice(`${detected.length} arquivo(s) de som detectado(s) e pronto(s) para teste.`);
+  };
+
   const handleStopSoundTest = () => {
     SoundEngine.get().stopSoundTest();
     setSoundTestPlayingId(null);
     onSoundTestPlayed?.();
+    syncDigitalRepoUiStatus();
   };
 
   const handleSelectSnesEchoMode = (mode: SnesEchoMode) => {
@@ -1124,6 +1227,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               : selectedSoundItem.source === 'chiptune'
                               ? '8-BIT'
                               : 'FANFARRA'}
+                            {selectedSoundItem.hasDigitalHd
+                              ? ` + ${selectedSoundItem.digitalFormats.join('/').toUpperCase()} HD`
+                              : ''}
                           </span>
                           {selectedSoundItem.bpm ? (
                             <span className="font-mono text-stone-400">
@@ -1145,7 +1251,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       >
                         {soundTestCatalog.map(item => (
                           <option key={item.entry.code} value={item.entry.index}>
-                            *{item.entry.code} — {item.entry.label} ({item.source === 'midi' ? '.MID' : item.source === 'chiptune' ? '8-BIT' : 'SFX'})
+                            *{item.entry.code} — {item.entry.label} ({item.source === 'midi' ? '.MID' : item.source === 'chiptune' ? '8-BIT' : 'SFX'}{item.hasDigitalHd ? ` + ${item.digitalFormats.join('/').toUpperCase()} HD` : ''})
                           </option>
                         ))}
                       </select>
@@ -1204,12 +1310,150 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               </span>
                               <span className="text-[9px] font-mono text-cyan-300 shrink-0">
                                 {item.source === 'midi' ? '.MID' : item.source === 'chiptune' ? '8-BIT' : 'SFX'}
+                                {item.hasDigitalHd ? `+${item.digitalFormats.join('').toUpperCase()}` : ''}
                               </span>
                             </button>
                           );
                         })}
                       </div>
                     )}
+
+                    {/* Multi-Folder Detected Audio Scanner & Tester (.MID, .MIDI, .SPC, .NSF, .M3U, .BRR, etc.) */}
+                    <div className="pt-2.5 mt-1.5 border-t border-stone-800 space-y-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div>
+                          <div className="text-[10px] font-mono text-emerald-300 font-semibold">
+                            SONS DETECTADOS NAS PASTAS ({filteredMultiFolderCatalog.length}/{combinedMultiFolderCatalog.length})
+                          </div>
+                          <div className="text-[10px] text-stone-400">
+                            Detecta .mid, .midi, .spc, .nsf, .m3u, .brr, .sf2 e outros em todas as pastas
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <label className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                            <FolderOpen className="w-3 h-3 text-amber-400" />
+                            <span>Escanear Pasta</span>
+                            <input
+                              type="file"
+                              multiple
+                              {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+                              onChange={handleScanAudioFolderOrFiles}
+                              className="sr-only"
+                            />
+                          </label>
+                          <label className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap">
+                            <Upload className="w-3 h-3 text-cyan-400" />
+                            <span>Arquivos</span>
+                            <input
+                              type="file"
+                              multiple
+                              accept={ALL_REPO_TESTABLE_AUDIO_FORMATS.join(',')}
+                              onChange={handleScanAudioFolderOrFiles}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                      </div>
+
+                      {detectedAudioFolders.length > 0 && (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedAudioFolder('ALL')}
+                            className={`px-2 py-0.5 rounded text-[10px] font-mono border cursor-pointer transition ${
+                              selectedAudioFolder === 'ALL'
+                                ? 'bg-cyan-700 border-cyan-400 text-white font-bold'
+                                : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                            }`}
+                          >
+                            Todas ({combinedMultiFolderCatalog.length})
+                          </button>
+                          {detectedAudioFolders.map((folderName) => {
+                            const count = combinedMultiFolderCatalog.filter(
+                              (item) => item.folder === folderName
+                            ).length;
+                            const active = selectedAudioFolder === folderName;
+                            return (
+                              <button
+                                key={folderName}
+                                type="button"
+                                onClick={() => setSelectedAudioFolder(folderName)}
+                                className={`px-2 py-0.5 rounded text-[10px] font-mono border cursor-pointer transition ${
+                                  active
+                                    ? 'bg-emerald-700 border-emerald-400 text-white font-bold'
+                                    : 'bg-stone-900 border-stone-700 text-stone-300 hover:bg-stone-800'
+                                }`}
+                              >
+                                {folderName} ({count})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {folderScanNotice && (
+                        <div className="text-[10px] text-cyan-300 font-mono">{folderScanNotice}</div>
+                      )}
+
+                      {filteredMultiFolderCatalog.length > 0 && (
+                        <div className="space-y-1 max-h-48 overflow-y-auto">
+                          {filteredMultiFolderCatalog.map((aItem) => {
+                            const isPlayingFile = soundTestPlayingId === aItem.id;
+                            return (
+                              <div
+                                key={aItem.id}
+                                className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded border text-[11px] ${
+                                  isPlayingFile
+                                    ? 'bg-emerald-950/60 border-emerald-400 text-emerald-100'
+                                    : 'bg-stone-900/80 border-stone-800 text-stone-200'
+                                }`}
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="font-medium truncate flex items-center gap-1.5">
+                                    <span
+                                      className={`px-1 py-0.5 rounded text-[9px] font-mono uppercase shrink-0 ${
+                                        aItem.kind === 'midi'
+                                          ? 'bg-cyan-950 border border-cyan-500/50 text-cyan-200'
+                                          : 'bg-emerald-950 border border-emerald-500/50 text-emerald-200'
+                                      }`}
+                                    >
+                                      {aItem.ext}
+                                    </span>
+                                    <span className="truncate">
+                                      {aItem.folder}/{aItem.fileName}
+                                    </span>
+                                  </div>
+                                  <div className="text-[10px] text-stone-400 truncate mt-0.5">
+                                    {aItem.title} · {aItem.subtitle}
+                                    {aItem.mappedTrack ? ` · Faixa: ${aItem.mappedTrack}` : ''}
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() => handlePlayUnifiedAudioItem(aItem)}
+                                    className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <Play className="w-2.5 h-2.5 fill-current" />
+                                    <span>Testar</span>
+                                  </button>
+                                  {aItem.digitalEntry && aItem.sampleCount > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePreviewUnifiedAudioSample(aItem)}
+                                      className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 text-[10px] font-medium cursor-pointer"
+                                      title="Ouvir amostra PCM decodificada"
+                                    >
+                                      Amostra
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}
