@@ -87,6 +87,7 @@ export interface RepoDigitalAssetEntry {
   fileName: string;
   ecosystem: 'SMT' | 'GEW';
   rawByteLength: number;
+  rawBytes?: Uint8Array;
   parsed: ParsedDigitalAssetResult;
 }
 
@@ -287,6 +288,7 @@ function registerRepoDigitalBytes(
       fileName: filename,
       ecosystem: parsed.ecosystem,
       rawByteLength: bytes.byteLength,
+      rawBytes: bytes,
       parsed,
     };
     DIGITAL_ALL_BY_PATH.set(cleanRel, entry);
@@ -511,6 +513,7 @@ export function registerRepositoryDigitalAssetForTest(
     fileName: resolvedName,
     ecosystem: parsed.ecosystem,
     rawByteLength: bytes.byteLength,
+    rawBytes: bytes,
     parsed,
   };
   DIGITAL_TEST_ALL_BY_PATH.set(relativePath, entry);

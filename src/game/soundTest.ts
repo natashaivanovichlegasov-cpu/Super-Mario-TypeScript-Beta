@@ -96,6 +96,7 @@ export interface UnifiedAudioTestItem {
   sampleCount: number;
   bpm: number | null;
   durationSec: number | null;
+  rawBytes?: Uint8Array;
   midiBgm?: CustomMidiBgm;
   midiEntry?: RepoMidiFileEntry;
   digitalEntry?: RepoDigitalAssetEntry;
@@ -291,6 +292,7 @@ export function getMultiFolderAudioTestCatalog(): UnifiedAudioTestItem[] {
       sampleCount: 0,
       bpm: entry.bgm.bpm,
       durationSec: entry.bgm.durationSec,
+      rawBytes: entry.rawBytes,
       midiBgm: entry.bgm,
       midiEntry: entry,
     };
@@ -326,6 +328,7 @@ export function getMultiFolderAudioTestCatalog(): UnifiedAudioTestItem[] {
       sampleCount: entry.parsed.samples.length,
       bpm: seq?.bpm ?? null,
       durationSec: seq?.durationSec ?? null,
+      rawBytes: entry.rawBytes,
       digitalEntry: entry,
     };
   });
@@ -382,6 +385,7 @@ export function parseScannedAudioFileBytes(
         sampleCount: 0,
         bpm: parsed.bpm,
         durationSec: parsed.durationSec,
+        rawBytes: bytes,
         midiBgm: parsed,
       };
     } catch {
@@ -419,6 +423,7 @@ export function parseScannedAudioFileBytes(
       fileName,
       ecosystem: parsed.ecosystem,
       rawByteLength: bytes.byteLength,
+      rawBytes: bytes,
       parsed,
     };
     const trackSet = new Set<string>(REPO_MIDI_TRACKS);
@@ -447,11 +452,16 @@ export function parseScannedAudioFileBytes(
       sampleCount: parsed.samples.length,
       bpm: seq?.bpm ?? null,
       durationSec: seq?.durationSec ?? null,
+      rawBytes: bytes,
       digitalEntry,
     };
   } catch {
     return null;
   }
+}
+
+export function getUnifiedAudioItemDownloadBytes(item: UnifiedAudioTestItem): Uint8Array | null {
+  return item.rawBytes ?? item.midiEntry?.rawBytes ?? item.digitalEntry?.rawBytes ?? null;
 }
 
 export function formatSoundTestDuration(durationSec: number | null): string {

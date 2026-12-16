@@ -4,7 +4,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight, Languages, Puzzle, AlertTriangle, Upload } from 'lucide-react';
+import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight, Languages, Puzzle, AlertTriangle, Upload, Download } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale, GraphicsQuality } from '../game/types.ts';
 import type { AgeRatingChoice } from '../game/ageRating.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
@@ -23,6 +23,7 @@ import {
   getDetectedAudioFolders,
   getMultiFolderAudioTestCatalog,
   getSoundTestCatalog,
+  getUnifiedAudioItemDownloadBytes,
   parseScannedAudioFileBytes,
   stepSoundTestIndex,
   UnifiedAudioTestItem,
@@ -260,6 +261,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     onSoundTestPlayed?.();
     SoundEngine.get().previewRepoDigitalAssetSample(audioItem.digitalEntry, 0);
     syncDigitalRepoUiStatus();
+  };
+
+  const handleDownloadUnifiedAudioItem = (audioItem: UnifiedAudioTestItem) => {
+    const raw = getUnifiedAudioItemDownloadBytes(audioItem);
+    if (!raw || raw.byteLength === 0) return;
+    const copy = new Uint8Array(raw.byteLength);
+    copy.set(raw);
+    const blob = new Blob([copy.buffer], { type: 'application/octet-stream' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = audioItem.fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
   };
 
   const handleScanAudioFolderOrFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1445,6 +1462,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                                       title="Ouvir amostra PCM decodificada"
                                     >
                                       Amostra
+                                    </button>
+                                  )}
+                                  {getUnifiedAudioItemDownloadBytes(aItem) && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDownloadUnifiedAudioItem(aItem)}
+                                      className="px-2 py-1 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-amber-300 text-[10px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                                      title={`Baixar ${aItem.fileName}`}
+                                    >
+                                      <Download className="w-2.5 h-2.5" />
+                                      <span>Baixar</span>
                                     </button>
                                   )}
                                 </div>

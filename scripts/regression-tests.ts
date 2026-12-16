@@ -232,6 +232,7 @@ import {
   getDigitalRepoSoundTestCatalog,
   getMultiFolderAudioTestCatalog,
   getSoundTestCatalog,
+  getUnifiedAudioItemDownloadBytes,
   parseScannedAudioFileBytes,
   SOUND_TEST_ENTRIES,
   stepSoundTestIndex,
@@ -8403,8 +8404,9 @@ async function runR1021L44AndMidiTests() {
       assert.equal(statusWithRepo.currentTrack, 'overworld', 'currentTrack deve manter overworld');
       assert.equal(statusWithRepo.activeMidiSource, 'repo_midi', 'Deve reproduzir arquivo MIDI padrão do repositório');
 
-      // Simula ausência de arquivos .mid no repositório -> passa a música padrão sintetizada do projeto
+      // Simula ausência de arquivos .mid/.seq no repositório -> passa a música padrão sintetizada do projeto
       setRepositoryMidiDisabledForTest(true);
+      setRepositoryDigitalDisabledForTest(true);
       sound.playMusic('overworld');
       const statusFallback = sound.getStatus();
       assert.equal(statusFallback.currentTrack, 'overworld');
@@ -8419,6 +8421,7 @@ async function runR1021L44AndMidiTests() {
       );
     } finally {
       setRepositoryMidiDisabledForTest(false);
+      setRepositoryDigitalDisabledForTest(false);
       sound.stopMusic();
     }
   });
@@ -13703,7 +13706,7 @@ async function main() {
       );
 
       // Faixa sem arquivo digital correspondente reverte HD auto
-      snd.playMusic('underground');
+      snd.playMusic('sunset');
       assert.equal(snd.getStatus().hdActivatedByRepoFile, false);
       assert.equal(snd.isUltraSynthEnabled(), false);
 
@@ -14057,6 +14060,33 @@ async function main() {
         (globalThis as any).window = prevWindow;
       }
       snd.setDigitalAudioMode(prevMode);
+    }
+  });
+
+  await test('Pacote completo Super Mario World: 13 formatos (.spc, .nsf, .m3u, .brr, .sf2, .xa, .str, .dat, .pak, .iso, .vb, .seq, .vh) nos repositórios e download', () => {
+    const unified = getMultiFolderAudioTestCatalog();
+    const expectedFormats = [
+      '.spc', '.nsf', '.m3u', '.brr', '.sf2',
+      '.xa', '.str', '.dat', '.pak', '.iso',
+      '.vb', '.seq', '.vh',
+    ];
+    for (const ext of expectedFormats) {
+      const matching = unified.filter((item) => item.ext === ext);
+      assert.ok(matching.length >= 1, `Formato ${ext} deve possuir arquivos no repositório`);
+      const firstBytes = getUnifiedAudioItemDownloadBytes(matching[0]);
+      assert.ok(firstBytes && firstBytes.byteLength > 0, `Download bytes de ${matching[0].fileName} disponível`);
+    }
+    assert.ok(
+      unified.some((item) => item.fileName === 'Super Mario World (1990)(Nintendo EAD)(Nintendo).nsf'),
+      'Deve conter NSF de Super Mario World na raiz de src/game'
+    );
+    assert.ok(
+      unified.some((item) => item.fileName === 'Super Mario World (1990)(Nintendo EAD)(Nintendo).m3u'),
+      'Deve conter M3U de Super Mario World na raiz de src/game'
+    );
+    for (const [ext, dirName] of Object.entries(DIGITAL_AUDIO_LEVEL_DIRS)) {
+      const dirItems = unified.filter((item) => item.folder === dirName && item.ext === ext);
+      assert.ok(dirItems.length >= 16, `Pasta ${dirName} deve conter todas as 16 faixas SMW em ${ext}`);
     }
   });
 

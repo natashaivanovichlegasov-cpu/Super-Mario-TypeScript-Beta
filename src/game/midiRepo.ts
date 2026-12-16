@@ -69,6 +69,7 @@ export interface RepoMidiFileEntry {
   mappedTrack: RepoMusicTrack | null;
   mappedJingle: RepoMidiJingleId | null;
   rawByteLength: number;
+  rawBytes?: Uint8Array;
 }
 
 const ALL_DETECTED_MIDI_MAP = new Map<string, RepoMidiFileEntry>();
@@ -137,6 +138,7 @@ function registerRepoMidiBytes(
       mappedTrack: isTrack ? (trackName as RepoMusicTrack) : null,
       mappedJingle: isJingle ? (trackName as RepoMidiJingleId) : null,
       rawByteLength: bytes.byteLength,
+      rawBytes: bytes,
     });
 
     if (isTrack) {
