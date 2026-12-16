@@ -186,6 +186,8 @@ export class SoundEngine {
   private activeMusicVoices: Set<{ stop: (atTime: number) => void; expiresAt: number; role: 0 | 1 | 2 | 3 }> = new Set();
   private static readonly MAX_ACTIVE_MUSIC_VOICES = 512;
   private soundTestBypassMusicDisable: boolean = false;
+  private isStartingTrack: boolean = false;
+  private isResumingPendingMusic: boolean = false;
   private lastPlayedMidiJingle: RepoMidiJingleId | null = null;
   private digitalAudioMode: DigitalAudioUltraHdMode = 'hybrid';
   private lastActiveDigitalMode: 'hybrid' | 'digital_only' = 'hybrid';
@@ -389,6 +391,7 @@ export class SoundEngine {
   }
 
   private maybeResumePendingMusic() {
+    if (this.isStartingTrack || this.isResumingPendingMusic) return;
     if (
       !this.commercialSuspended &&
       !this.musicPaused &&
@@ -398,17 +401,22 @@ export class SoundEngine {
       this.customMidiTimer === null &&
       this.ctx?.state === 'running'
     ) {
-      if (this.activeCustomMidi && this.activeCustomMidi.notes.length > 0) {
-        this.startCustomMidiScheduler();
-      } else if (this.currentScore.length > 0) {
-        this.playNextMusicSlice();
-      } else if (this.currentTrack !== 'custom_midi') {
-        this.playMusic(this.currentTrack);
+      this.isResumingPendingMusic = true;
+      try {
+        if (this.activeCustomMidi && this.activeCustomMidi.notes.length > 0) {
+          this.startCustomMidiScheduler();
+        } else if (this.currentScore.length > 0) {
+          this.playNextMusicSlice();
+        } else if (this.currentTrack !== 'custom_midi') {
+          this.playMusic(this.currentTrack);
+        }
+      } finally {
+        this.isResumingPendingMusic = false;
       }
     }
   }
 
-  public resume() {
+  public resume(options?: { skipAutoResumeMusic?: boolean }) {
     if (this.commercialSuspended) return;
     if (
       !this.ctx &&
@@ -422,14 +430,17 @@ export class SoundEngine {
     }
     this.init();
     if (!this.ctx) return;
+    const shouldAutoResumeMusic = !options?.skipAutoResumeMusic;
     if (this.ctx.state === 'suspended') {
       this.ctx
         .resume()
         .then(() => {
-          this.maybeResumePendingMusic();
+          if (shouldAutoResumeMusic) {
+            this.maybeResumePendingMusic();
+          }
         })
         .catch(() => {});
-    } else if (this.ctx.state === 'running') {
+    } else if (this.ctx.state === 'running' && shouldAutoResumeMusic) {
       this.maybeResumePendingMusic();
     }
   }
@@ -1757,78 +1768,88 @@ export class SoundEngine {
   }
 
   private startTrackPlaybackInternal(track: RepoMusicTrack) {
-    this.activeCustomMidi = null;
-    this.activeMidiSource = 'none';
-    this.currentTrack = track;
-    this.musicPaused = false;
-    const repoDigitalSeq = this.resolveTrackDigitalHdState(track);
-    if (!(this.musicEnabled || this.soundTestBypassMusicDisable) || this.commercialSuspended) return;
-    this.stopMusicSequence();
-    this.resume();
+    this.isStartingTrack = true;
+    try {
+      this.activeCustomMidi = null;
+      this.activeMidiSource = 'none';
+      this.currentTrack = track;
+      this.musicPaused = false;
+      const repoDigitalSeq = this.resolveTrackDigitalHdState(track);
+      if (!(this.musicEnabled || this.soundTestBypassMusicDisable) || this.commercialSuspended) return;
+      this.stopMusicSequence();
+      this.resume({ skipAutoResumeMusic: true });
 
-    // Tenta executar o arquivo .mid padrão correspondente no repositório (ou .seq digital se ativo);
-    // na presença de arquivo digital (.spc, .brr, .sf2, .xa, etc.) do mesmo nome em sua pasta *Levels,
-    // o modo HD é ativado automaticamente com as amostras decodificadas.
-    const repoMidi = getRepositoryDefaultMidiBgm(track);
-    const chosenBgm =
-      this.digitalAudioMode === 'digital_only' && repoDigitalSeq
-        ? repoDigitalSeq
-        : repoMidi && repoMidi.notes.length > 0
-        ? repoMidi
-        : repoDigitalSeq;
-    if (chosenBgm && chosenBgm.notes.length > 0) {
-      this.activeCustomMidi = chosenBgm;
-      this.activeMidiSource = 'repo_midi';
-      this.startCustomMidiScheduler();
-      return;
-    }
+      // Tenta executar o arquivo .mid padrão correspondente no repositório (ou .seq digital se ativo);
+      // na presença de arquivo digital (.spc, .brr, .sf2, .xa, etc.) do mesmo nome em sua pasta *Levels,
+      // o modo HD é ativado automaticamente com as amostras decodificadas.
+      const repoMidi = getRepositoryDefaultMidiBgm(track);
+      const chosenBgm =
+        this.digitalAudioMode === 'digital_only' && repoDigitalSeq
+          ? repoDigitalSeq
+          : repoMidi && repoMidi.notes.length > 0
+          ? repoMidi
+          : repoDigitalSeq;
+      if (chosenBgm && chosenBgm.notes.length > 0) {
+        this.activeCustomMidi = chosenBgm;
+        this.activeMidiSource = 'repo_midi';
+        this.startCustomMidiScheduler();
+        return;
+      }
 
-    if (track === 'overworld') {
-      this.initOverworldMusic();
-    } else if (track === 'underground') {
-      this.initUndergroundMusic();
-    } else if (track === 'underwater') {
-      this.initUnderwaterMusic();
-    } else if (track === 'castle') {
-      this.initCastleMusic();
-    } else if (track === 'ghost_house') {
-      this.initGhostHouseMusic();
-    } else if (track === 'desert') {
-      this.initDesertMusic();
-    } else if (track === 'snow') {
-      this.initSnowMusic();
-    } else if (track === 'sky') {
-      this.initSkyMusic();
-    } else if (track === 'forest') {
-      this.initForestMusic();
-    } else if (track === 'volcano') {
-      this.initVolcanoMusic();
-    } else if (track === 'night') {
-      this.initNightMusic();
-    } else if (track === 'sunset') {
-      this.initSunsetMusic();
-    } else if (track === 'star_world') {
-      this.initStarWorldMusic();
-    } else if (track === 'bonus') {
-      this.initBonusMusic();
-    } else if (track === 'starman') {
-      this.initStarmanMusic();
-    } else if (track === 'credits') {
-      this.initCreditsMusic();
+      if (track === 'overworld') {
+        this.initOverworldMusic();
+      } else if (track === 'underground') {
+        this.initUndergroundMusic();
+      } else if (track === 'underwater') {
+        this.initUnderwaterMusic();
+      } else if (track === 'castle') {
+        this.initCastleMusic();
+      } else if (track === 'ghost_house') {
+        this.initGhostHouseMusic();
+      } else if (track === 'desert') {
+        this.initDesertMusic();
+      } else if (track === 'snow') {
+        this.initSnowMusic();
+      } else if (track === 'sky') {
+        this.initSkyMusic();
+      } else if (track === 'forest') {
+        this.initForestMusic();
+      } else if (track === 'volcano') {
+        this.initVolcanoMusic();
+      } else if (track === 'night') {
+        this.initNightMusic();
+      } else if (track === 'sunset') {
+        this.initSunsetMusic();
+      } else if (track === 'star_world') {
+        this.initStarWorldMusic();
+      } else if (track === 'bonus') {
+        this.initBonusMusic();
+      } else if (track === 'starman') {
+        this.initStarmanMusic();
+      } else if (track === 'credits') {
+        this.initCreditsMusic();
+      }
+    } finally {
+      this.isStartingTrack = false;
     }
   }
 
   public playCustomMidi(bgm: CustomMidiBgm, options?: { bypassMusicDisabled?: boolean }) {
     if (!bgm || bgm.notes.length === 0) return;
-    this.soundTestBypassMusicDisable = Boolean(options?.bypassMusicDisabled);
-    this.activeCustomMidi = bgm;
-    this.activeMidiSource = 'custom_midi';
-    this.currentTrack = 'custom_midi';
-    this.musicPaused = false;
-    if (!(this.musicEnabled || this.soundTestBypassMusicDisable) || this.commercialSuspended) return;
-    this.stopMusicSequence();
-    this.resume();
-    this.startCustomMidiScheduler();
+    this.isStartingTrack = true;
+    try {
+      this.soundTestBypassMusicDisable = Boolean(options?.bypassMusicDisabled);
+      this.activeCustomMidi = bgm;
+      this.activeMidiSource = 'custom_midi';
+      this.currentTrack = 'custom_midi';
+      this.musicPaused = false;
+      if (!(this.musicEnabled || this.soundTestBypassMusicDisable) || this.commercialSuspended) return;
+      this.stopMusicSequence();
+      this.resume({ skipAutoResumeMusic: true });
+      this.startCustomMidiScheduler();
+    } finally {
+      this.isStartingTrack = false;
+    }
   }
 
   public getAudioCurrentTime(): number | null {

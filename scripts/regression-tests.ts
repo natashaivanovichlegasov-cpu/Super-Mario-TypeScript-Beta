@@ -14040,6 +14040,13 @@ async function main() {
 
       snd.playSoundTestCustomMidi(scannedMidi!.midiBgm!);
       assert.equal(snd.getStatus().activeMidiName, 'custom_stage');
+
+      // Garante ausência de recursão infinita entre playMusic -> resume -> maybeResumePendingMusic
+      snd.resume();
+      snd.playMusic('overworld');
+      snd.playMusic('starman');
+      snd.resume();
+      assert.equal(snd.getStatus().currentTrack, 'starman');
     } finally {
       snd.stopSoundTest();
       (snd as any).ctx = null;
