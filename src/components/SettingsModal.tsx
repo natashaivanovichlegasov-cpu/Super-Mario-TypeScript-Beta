@@ -167,6 +167,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     () => SoundEngine.get().getStatus().loadedDigitalAsset?.summary ?? null
   );
   const [digitalAssetError, setDigitalAssetError] = useState<string | null>(null);
+  const [repoHdAssets, setRepoHdAssets] = useState<
+    Array<{ fileName: string; ext: string; folder: string; ecosystem: 'SMT' | 'GEW'; sampleCount: number }>
+  >(() => SoundEngine.get().getStatus().activeRepoDigitalAssets);
+  const [repoLoadedCount, setRepoLoadedCount] = useState<number>(
+    () => SoundEngine.get().getStatus().loadedRepoDigitalCount
+  );
+
+  const syncDigitalRepoUiStatus = () => {
+    const st = SoundEngine.get().getStatus();
+    setRepoHdAssets(st.activeRepoDigitalAssets);
+    setRepoLoadedCount(st.loadedRepoDigitalCount);
+    setUltraSynthEnabled(st.ultraSynthEnabled);
+  };
 
   const soundTestCatalog = useMemo(() => getSoundTestCatalog(), []);
   const selectedSoundItem = soundTestCatalog[soundTestIdx] || soundTestCatalog[0];
@@ -184,6 +197,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       engine.playSoundTestJingle(item.entry.jingleId);
       setSoundTestPlayingId(item.entry.jingleId);
     }
+    syncDigitalRepoUiStatus();
   };
 
   const handleStopSoundTest = () => {
@@ -211,6 +225,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const handleSelectDigitalAudioMode = (mode: DigitalAudioUltraHdMode) => {
     SoundEngine.get().setDigitalAudioMode(mode);
     setDigitalAudioMode(mode);
+    syncDigitalRepoUiStatus();
   };
 
   const handleDigitalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -247,6 +262,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       setUltraSynthEnabled(SoundEngine.get().isUltraSynthEnabled());
       setDigitalAudioMode(SoundEngine.get().getDigitalAudioMode());
       setDigitalAssetNotice(SoundEngine.get().getStatus().loadedDigitalAsset?.summary ?? null);
+      syncDigitalRepoUiStatus();
       if (currentEndlessSeedCode) {
         setEndlessSeedInput(currentEndlessSeedCode);
       }
@@ -1021,6 +1037,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   {digitalAssetError && (
                     <p className="text-[11px] text-red-300">{digitalAssetError}</p>
                   )}
+                  <div className="text-[11px] text-stone-400 leading-snug">
+                    {repoHdAssets.length > 0 ? (
+                      <span className="text-emerald-300 font-medium">
+                        Modo HD ativo automaticamente por faixa:{' '}
+                        {repoHdAssets.map((a) => `${a.folder}/${a.fileName}`).join(', ')}
+                      </span>
+                    ) : (
+                      <span>
+                        Pastas automáticas (mesmo nome do .midi): spcLevels, brrLevels, sf2Levels, xaLevels, strLevels, datLevels, pakLevels, isoLevels, vbLevels, seqLevels e vhLevels
+                        {repoLoadedCount > 0 ? ` · ${repoLoadedCount} faixa(s) detectada(s)` : ''}.
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
 

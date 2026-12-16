@@ -33,6 +33,7 @@ import {
   ALL_DIGITAL_AUDIO_FORMATS,
   DecodedDigitalSample,
   DigitalAudioBufferBank,
+  DigitalAudioFormatExt,
   DigitalAudioUltraHdMode,
   DigitalSampleFamily,
   GEW_DIGITAL_FORMATS,
@@ -41,10 +42,17 @@ import {
   ParsedDigitalAssetResult,
   SMT_DIGITAL_FORMATS,
 } from './digitalAudioData.ts';
+import {
+  DIGITAL_AUDIO_LEVEL_DIRS,
+  getRepositoryDigitalAssetsForStem,
+  listLoadedRepositoryDigitalAssets,
+  RepoDigitalAssetEntry,
+} from './digitalAudioRepo.ts';
 
 export {
   ALL_DIGITAL_AUDIO_FORMATS,
   classifySnesInstrument,
+  DIGITAL_AUDIO_LEVEL_DIRS,
   GEW_DIGITAL_FORMATS,
   getSnesInstrumentCatalogEntry,
   getSnesInstrumentSpec,
@@ -53,8 +61,10 @@ export {
   SNES_INSTRUMENT_CATALOG,
 };
 export type {
+  DigitalAudioFormatExt,
   DigitalAudioUltraHdMode,
   ParsedDigitalAssetResult,
+  RepoDigitalAssetEntry,
   SnesEchoMode,
   SnesInstrumentCatalogEntry,
   SnesInstrumentPreset,
@@ -168,8 +178,11 @@ export class SoundEngine {
   private digitalAudioMode: DigitalAudioUltraHdMode = 'hybrid';
   private lastActiveDigitalMode: 'hybrid' | 'digital_only' = 'hybrid';
   private digitalBufferBank: DigitalAudioBufferBank | null = null;
+  private pendingRepoTrackSamples: DecodedDigitalSample[] = [];
   private pendingCustomDigitalSamples: DecodedDigitalSample[] = [];
   private loadedDigitalAssetSummary: ParsedDigitalAssetResult | null = null;
+  private activeRepoDigitalAssets: RepoDigitalAssetEntry[] = [];
+  private hdActivatedByRepoFile: boolean = false;
 
   private constructor() {
     try {
@@ -291,6 +304,9 @@ export class SoundEngine {
       // 128-Bit Quad-Precision Full HD + SNES S-DSP mastering chain: 512-harmonic Two-Sum wavetables + 8192pt 4x saturator + FIR echo + 8-tap ER + stereo convolution hall
       try {
         this.digitalBufferBank = new DigitalAudioBufferBank(this.ctx);
+        if (this.pendingRepoTrackSamples.length > 0) {
+          this.digitalBufferBank.setRepoTrackSamples(this.pendingRepoTrackSamples);
+        }
         if (this.pendingCustomDigitalSamples.length > 0) {
           this.digitalBufferBank.setCustomSamples(this.pendingCustomDigitalSamples);
         }
@@ -521,18 +537,61 @@ export class SoundEngine {
   }
 
   public isEffectiveUltraSynth(): boolean {
-    return this.ultraSynthEnabled && this.extensionSnesDspAllowed;
+    return (
+      (this.ultraSynthEnabled || this.hdActivatedByRepoFile) &&
+      this.extensionSnesDspAllowed
+    );
   }
 
-  public setExtensionSnesDspAllowed(allowed: boolean) {
-    this.extensionSnesDspAllowed = Boolean(allowed);
+  private syncDspHdState() {
     const active = this.isEffectiveUltraSynth();
     if (this.snesDspBus) {
       this.snesDspBus.setUltraChorusEnabled(active);
+      this.snesDspBus.setSynthProfile(
+        this.hdActivatedByRepoFile && this.snesSynthProfile === 'snes_classic'
+          ? 'workstation_128bit'
+          : this.snesSynthProfile
+      );
     }
     if (this.sfxMasterBus) {
       this.sfxMasterBus.setStereoDepth(active);
     }
+  }
+
+  private resolveTrackDigitalHdState(stem: string): CustomMidiBgm | null {
+    const matches = getRepositoryDigitalAssetsForStem(stem);
+    const allowed = this.digitalAudioMode !== 'midi_only' && this.extensionSnesDspAllowed;
+    if (!allowed || matches.length === 0) {
+      this.activeRepoDigitalAssets = [];
+      this.hdActivatedByRepoFile = false;
+      this.pendingRepoTrackSamples = [];
+      this.digitalBufferBank?.clearRepoTrackSamples();
+      this.syncDspHdState();
+      return null;
+    }
+
+    this.activeRepoDigitalAssets = matches;
+    this.hdActivatedByRepoFile = true;
+    const combinedSamples = matches.flatMap((entry) => entry.parsed.samples);
+    this.pendingRepoTrackSamples = combinedSamples;
+    this.digitalBufferBank?.setRepoTrackSamples(combinedSamples);
+    this.syncDspHdState();
+
+    const seqAsset = matches.find(
+      (entry) => entry.parsed.sequenceMidi && entry.parsed.sequenceMidi.notes.length > 0
+    );
+    return seqAsset?.parsed.sequenceMidi ?? null;
+  }
+
+  public setExtensionSnesDspAllowed(allowed: boolean) {
+    this.extensionSnesDspAllowed = Boolean(allowed);
+    if (!this.extensionSnesDspAllowed) {
+      this.activeRepoDigitalAssets = [];
+      this.hdActivatedByRepoFile = false;
+      this.pendingRepoTrackSamples = [];
+      this.digitalBufferBank?.clearRepoTrackSamples();
+    }
+    this.syncDspHdState();
   }
 
   public isExtensionSnesDspAllowed(): boolean {
@@ -541,13 +600,7 @@ export class SoundEngine {
 
   public setUltraSynthEnabled(enabled: boolean) {
     this.ultraSynthEnabled = Boolean(enabled);
-    const active = this.isEffectiveUltraSynth();
-    if (this.snesDspBus) {
-      this.snesDspBus.setUltraChorusEnabled(active);
-    }
-    if (this.sfxMasterBus) {
-      this.sfxMasterBus.setStereoDepth(active);
-    }
+    this.syncDspHdState();
   }
 
   public isUltraSynthEnabled(): boolean {
@@ -558,6 +611,15 @@ export class SoundEngine {
     this.digitalAudioMode = mode;
     if (mode !== 'midi_only') {
       this.lastActiveDigitalMode = mode;
+    }
+    if (mode === 'midi_only') {
+      this.activeRepoDigitalAssets = [];
+      this.hdActivatedByRepoFile = false;
+      this.pendingRepoTrackSamples = [];
+      this.digitalBufferBank?.clearRepoTrackSamples();
+      this.syncDspHdState();
+    } else if (this.currentTrack !== 'none' && this.currentTrack !== 'custom_midi') {
+      this.resolveTrackDigitalHdState(this.currentTrack);
     }
     try {
       if (typeof localStorage !== 'undefined') {
@@ -671,6 +733,16 @@ export class SoundEngine {
       digitalCombineWithMidi: this.isDigitalCombinedWithMidi(),
       digitalSmtFormats: [...SMT_DIGITAL_FORMATS],
       digitalGewFormats: [...GEW_DIGITAL_FORMATS],
+      digitalRepoDirs: { ...DIGITAL_AUDIO_LEVEL_DIRS },
+      hdActivatedByRepoFile: this.hdActivatedByRepoFile,
+      activeRepoDigitalAssets: this.activeRepoDigitalAssets.map((entry) => ({
+        fileName: entry.fileName,
+        ext: entry.ext,
+        folder: entry.folder,
+        ecosystem: entry.ecosystem,
+        sampleCount: entry.parsed.samples.length,
+      })),
+      loadedRepoDigitalCount: listLoadedRepositoryDigitalAssets().length,
       digitalSampleCount: this.digitalBufferBank?.getSampleCount() ?? 0,
       loadedDigitalAsset: this.loadedDigitalAssetSummary
         ? {
@@ -719,7 +791,11 @@ export class SoundEngine {
   // --- 64-BIT GAME MEDIA & SOUND EFFECTS HELPERS ---
 
   private playOneShotRepoMidiJingle(jingleId: RepoMidiJingleId): boolean {
-    const repoJingle = getRepositoryDefaultMidiJingle(jingleId);
+    const seqOverride = this.resolveTrackDigitalHdState(jingleId);
+    const repoJingle =
+      (this.digitalAudioMode === 'digital_only' && seqOverride ? seqOverride : null) ||
+      getRepositoryDefaultMidiJingle(jingleId) ||
+      seqOverride;
     if (!repoJingle || repoJingle.notes.length === 0) return false;
     if (this.commercialSuspended) return true;
     this.init();
@@ -1662,15 +1738,23 @@ export class SoundEngine {
     this.activeMidiSource = 'none';
     this.currentTrack = track;
     this.musicPaused = false;
+    const repoDigitalSeq = this.resolveTrackDigitalHdState(track);
     if (!(this.musicEnabled || this.soundTestBypassMusicDisable) || this.commercialSuspended) return;
     this.stopMusicSequence();
     this.resume();
 
-    // Tenta executar o arquivo .mid padrão correspondente no repositório;
-    // na ausência do arquivo MIDI no repositório, cai automaticamente na música padrão do projeto.
+    // Tenta executar o arquivo .mid padrão correspondente no repositório (ou .seq digital se ativo);
+    // na presença de arquivo digital (.spc, .brr, .sf2, .xa, etc.) do mesmo nome em sua pasta *Levels,
+    // o modo HD é ativado automaticamente com as amostras decodificadas.
     const repoMidi = getRepositoryDefaultMidiBgm(track);
-    if (repoMidi && repoMidi.notes.length > 0) {
-      this.activeCustomMidi = repoMidi;
+    const chosenBgm =
+      this.digitalAudioMode === 'digital_only' && repoDigitalSeq
+        ? repoDigitalSeq
+        : repoMidi && repoMidi.notes.length > 0
+        ? repoMidi
+        : repoDigitalSeq;
+    if (chosenBgm && chosenBgm.notes.length > 0) {
+      this.activeCustomMidi = chosenBgm;
       this.activeMidiSource = 'repo_midi';
       this.startCustomMidiScheduler();
       return;
@@ -1808,6 +1892,11 @@ export class SoundEngine {
     this.activeMidiSource = 'none';
     this.currentTrack = 'none';
     this.musicPaused = false;
+    this.activeRepoDigitalAssets = [];
+    this.hdActivatedByRepoFile = false;
+    this.pendingRepoTrackSamples = [];
+    this.digitalBufferBank?.clearRepoTrackSamples();
+    this.syncDspHdState();
     this.stopMusicSequence();
   }
 
@@ -3918,50 +4007,84 @@ export class SoundEngine {
 
     const now = this.ctx.currentTime;
 
-    // Lead 64-bit dual-detuned SNES chiptune voice with soft anti-click envelope
+    // Lead 64-bit dual-detuned SNES chiptune voice with soft anti-click envelope (or Ultra HD digital PCM layer)
     if (noteFreq > 0) {
-      const osc = this.ctx.createOscillator();
-      const oscSub = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      const subMix = this.ctx.createGain();
-      this.apply64BitSfxWave(osc, 'pulse25', 'square');
-      osc.frequency.setValueAtTime(noteFreq, now);
-      this.apply64BitSfxWave(oscSub, 'snesSupersaw', 'sawtooth');
-      oscSub.frequency.setValueAtTime(noteFreq, now);
-      if (oscSub.detune) oscSub.detune.setValueAtTime(5, now);
-      subMix.gain.setValueAtTime(0.32, now);
+      const midiNote = Math.max(24, Math.min(96, Math.round(69 + 12 * Math.log2(noteFreq / 440))));
+      const digitalOnly = this.digitalAudioMode === 'digital_only';
+      const triggeredDigitalLead = this.isDigitalAudioUltraHdEnabled()
+        ? this.triggerDigitalSampleLayer(
+            now,
+            noteDur,
+            midiNote,
+            0.75,
+            -0.08,
+            0.25,
+            0.12,
+            'synth_lead',
+            digitalOnly
+          )
+        : false;
+      if (!(digitalOnly && triggeredDigitalLead)) {
+        const osc = this.ctx.createOscillator();
+        const oscSub = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const subMix = this.ctx.createGain();
+        this.apply64BitSfxWave(osc, 'pulse25', 'square');
+        osc.frequency.setValueAtTime(noteFreq, now);
+        this.apply64BitSfxWave(oscSub, 'snesSupersaw', 'sawtooth');
+        oscSub.frequency.setValueAtTime(noteFreq, now);
+        if (oscSub.detune) oscSub.detune.setValueAtTime(5, now);
+        subMix.gain.setValueAtTime(0.32, now);
 
-      gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.17, now + 0.004);
-      gain.gain.exponentialRampToValueAtTime(0.008, now + Math.max(0.02, noteDur * 0.92));
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.17, now + 0.004);
+        gain.gain.exponentialRampToValueAtTime(0.008, now + Math.max(0.02, noteDur * 0.92));
 
-      osc.connect(gain);
-      oscSub.connect(subMix);
-      subMix.connect(gain);
-      gain.connect(targetNode);
+        osc.connect(gain);
+        oscSub.connect(subMix);
+        subMix.connect(gain);
+        gain.connect(targetNode);
 
-      osc.start(now);
-      oscSub.start(now);
-      osc.stop(now + noteDur);
-      oscSub.stop(now + noteDur);
+        osc.start(now);
+        oscSub.start(now);
+        osc.stop(now + noteDur);
+        oscSub.stop(now + noteDur);
+      }
     }
 
-    // Warm Bass 64-bit wavetable+sub voice
+    // Warm Bass 64-bit wavetable+sub voice (or Ultra HD digital bass layer)
     if (bassFreq > 0) {
-      const bOsc = this.ctx.createOscillator();
-      const bGain = this.ctx.createGain();
-      this.apply64BitSfxWave(bOsc, 'snesBass', 'triangle');
-      bOsc.frequency.setValueAtTime(bassFreq, now);
+      const bassMidi = Math.max(21, Math.min(64, Math.round(69 + 12 * Math.log2(bassFreq / 440))));
+      const digitalOnly = this.digitalAudioMode === 'digital_only';
+      const triggeredDigitalBass = this.isDigitalAudioUltraHdEnabled()
+        ? this.triggerDigitalSampleLayer(
+            now,
+            noteDur,
+            bassMidi,
+            0.78,
+            0,
+            0.1,
+            0,
+            'bass',
+            digitalOnly
+          )
+        : false;
+      if (!(digitalOnly && triggeredDigitalBass)) {
+        const bOsc = this.ctx.createOscillator();
+        const bGain = this.ctx.createGain();
+        this.apply64BitSfxWave(bOsc, 'snesBass', 'triangle');
+        bOsc.frequency.setValueAtTime(bassFreq, now);
 
-      bGain.gain.setValueAtTime(0.001, now);
-      bGain.gain.linearRampToValueAtTime(0.24, now + 0.004);
-      bGain.gain.exponentialRampToValueAtTime(0.008, now + Math.max(0.02, noteDur * 0.92));
+        bGain.gain.setValueAtTime(0.001, now);
+        bGain.gain.linearRampToValueAtTime(0.24, now + 0.004);
+        bGain.gain.exponentialRampToValueAtTime(0.008, now + Math.max(0.02, noteDur * 0.92));
 
-      bOsc.connect(bGain);
-      bGain.connect(targetNode);
+        bOsc.connect(bGain);
+        bGain.connect(targetNode);
 
-      bOsc.start(now);
-      bOsc.stop(now + noteDur);
+        bOsc.start(now);
+        bOsc.stop(now + noteDur);
+      }
     }
 
     this.musicStep++;

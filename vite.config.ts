@@ -44,7 +44,21 @@ function pwaSafeDevHmrPlugin(): Plugin {
 
 export default defineConfig(() => {
   return {
-    assetsInclude: ['**/*.mid', '**/*.midi'],
+    assetsInclude: [
+      '**/*.mid',
+      '**/*.midi',
+      '**/*.spc',
+      '**/*.brr',
+      '**/*.sf2',
+      '**/*.xa',
+      '**/*.str',
+      '**/*.dat',
+      '**/*.pak',
+      '**/*.iso',
+      '**/*.vb',
+      '**/*.seq',
+      '**/*.vh',
+    ],
     plugins: [
       react(),
       tailwindcss(),

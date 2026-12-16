@@ -1325,12 +1325,30 @@ export class DigitalAudioBufferBank {
   private bufferCache = new Map<string, AudioBuffer>();
   private smtSamples: DecodedDigitalSample[];
   private gewSamples: DecodedDigitalSample[];
+  private repoTrackSamples: DecodedDigitalSample[] = [];
   private customSamples: DecodedDigitalSample[] = [];
 
   constructor(ctx: AudioContext) {
     this.ctx = ctx;
     this.smtSamples = buildSmtStudioDigitalBank();
     this.gewSamples = buildGewEcosystemDigitalBank();
+  }
+
+  public setRepoTrackSamples(samples: DecodedDigitalSample[]) {
+    for (const prev of this.repoTrackSamples) {
+      this.bufferCache.delete(prev.id);
+    }
+    this.repoTrackSamples = samples;
+    for (const s of samples) {
+      this.bufferCache.delete(s.id);
+    }
+  }
+
+  public clearRepoTrackSamples() {
+    for (const s of this.repoTrackSamples) {
+      this.bufferCache.delete(s.id);
+    }
+    this.repoTrackSamples = [];
   }
 
   public setCustomSamples(samples: DecodedDigitalSample[]) {
@@ -1348,7 +1366,12 @@ export class DigitalAudioBufferBank {
   }
 
   public getSampleCount(): number {
-    return this.smtSamples.length + this.gewSamples.length + this.customSamples.length;
+    return (
+      this.smtSamples.length +
+      this.gewSamples.length +
+      this.repoTrackSamples.length +
+      this.customSamples.length
+    );
   }
 
   public findBestSample(
@@ -1360,6 +1383,16 @@ export class DigitalAudioBufferBank {
 
     const customMatch = this.customSamples.find((s) => s.family === family) || this.customSamples[0];
     if (customMatch) return customMatch;
+
+    if (this.repoTrackSamples.length > 0) {
+      const repoMatch =
+        this.repoTrackSamples.find((s) => s.family === family) ||
+        (family.startsWith('drum_')
+          ? this.repoTrackSamples.find((s) => s.family.startsWith('drum_'))
+          : this.repoTrackSamples.find((s) => !s.family.startsWith('drum_'))) ||
+        this.repoTrackSamples[0];
+      if (repoMatch) return repoMatch;
+    }
 
     const pool: DecodedDigitalSample[] = [
       ...(allowSmt ? this.smtSamples : []),

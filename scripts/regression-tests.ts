@@ -408,6 +408,14 @@ import {
   parseSpcFile,
 } from '../src/game/digitalAudioData.ts';
 import {
+  DIGITAL_AUDIO_LEVEL_DIRS,
+  clearRepositoryDigitalAssetsForTest,
+  getRepositoryDigitalAssetsForStem,
+  hasRepositoryDigitalAssetForStem,
+  registerRepositoryDigitalAssetForTest,
+  setRepositoryDigitalDisabledForTest,
+} from '../src/game/digitalAudioRepo.ts';
+import {
   getAgeRatingBadgeLabel,
   getAgeRatingSettings,
   getPrincessDisplayTitle,
@@ -13623,6 +13631,111 @@ async function main() {
     assert.ok(settingsSrc.includes('Digital Sem .MIDI'));
     assert.ok(settingsSrc.includes('Apenas .MIDI'));
     assert.ok(settingsSrc.includes('importDigitalAudioFile'));
+  });
+
+  await test('Pastas spcLevels, brrLevels e irmãs ativam Modo HD automaticamente pelo mesmo nome do .midi', () => {
+    const viteCfg = fs.readFileSync(path.resolve(process.cwd(), 'vite.config.ts'), 'utf8');
+    for (const [ext, folder] of Object.entries(DIGITAL_AUDIO_LEVEL_DIRS)) {
+      const folderPath = path.resolve(process.cwd(), 'src/game', folder);
+      assert.equal(fs.existsSync(folderPath), true, `Pasta src/game/${folder} deve existir para ${ext}`);
+      assert.ok(viteCfg.includes(`**/*${ext}`), `vite.config.ts assetsInclude deve conter **/*${ext}`);
+    }
+
+    const sine = new Float32Array(256);
+    for (let i = 0; i < sine.length; i++) {
+      sine[i] = Math.sin((2 * Math.PI * 220 * i) / 32000) * 0.5;
+    }
+    const brrEncoded = encodeBrrBlocks(sine, { loop: true });
+    const spcBuf = new Uint8Array(0x10200);
+    const spcSig = 'SNES-SPC700 Sound File Data v0.30';
+    for (let i = 0; i < spcSig.length; i++) spcBuf[i] = spcSig.charCodeAt(i);
+    const songTitle = 'Overworld SPC HD';
+    for (let i = 0; i < songTitle.length; i++) spcBuf[0x2e + i] = songTitle.charCodeAt(i);
+    spcBuf[0x1015d] = 0x02;
+    spcBuf[0x100 + 0x200] = 0x00;
+    spcBuf[0x100 + 0x201] = 0x04;
+    spcBuf.set(brrEncoded, 0x100 + 0x400);
+
+    const vagEncoded = encodeVagBlocks(sine, true);
+    const seqBytes = new Uint8Array([
+      0x70, 0x51, 0x45, 0x53, 0, 0, 0, 1,
+      0x01, 0xe0, 0x07, 0xa1, 0x20, 0, 0,
+      0x00, 0x90, 64, 100,
+      0x83, 0x60, 0x80, 64, 0,
+      0x00, 0xff, 0x2f, 0x00,
+    ]);
+
+    const snd = SoundEngine.get();
+    const prevMode = snd.getDigitalAudioMode();
+    const prevUltra = snd.isUltraSynthEnabled();
+    const prevProfile = snd.getSnesSynthProfile();
+
+    try {
+      snd.setDigitalAudioMode('hybrid');
+      snd.setUltraSynthEnabled(false);
+      snd.setSnesSynthProfile('snes_classic');
+      clearRepositoryDigitalAssetsForTest();
+      setRepositoryDigitalDisabledForTest(false);
+
+      // Sem arquivo SPC correspondente em overworld -> HD auto desativado
+      snd.playMusic('overworld');
+      assert.equal(snd.getStatus().hdActivatedByRepoFile, false);
+      assert.equal(snd.isUltraSynthEnabled(), false);
+
+      // Com overworld.spc em spcLevels matching overworld.mid -> ativa HD automaticamente
+      const spcEntry = registerRepositoryDigitalAssetForTest('overworld', '.spc', spcBuf, 'overworld.spc');
+      assert.equal(spcEntry?.folder, 'spcLevels');
+      assert.equal(hasRepositoryDigitalAssetForStem('overworld'), true);
+      snd.playMusic('overworld');
+      const statusOverworld = snd.getStatus();
+      assert.equal(statusOverworld.hdActivatedByRepoFile, true);
+      assert.equal(snd.isUltraSynthEnabled(), true);
+      assert.ok(
+        statusOverworld.activeRepoDigitalAssets.some(
+          (a) => a.folder === 'spcLevels' && a.fileName === 'overworld.spc'
+        )
+      );
+
+      // Faixa sem arquivo digital correspondente reverte HD auto
+      snd.playMusic('underground');
+      assert.equal(snd.getStatus().hdActivatedByRepoFile, false);
+      assert.equal(snd.isUltraSynthEnabled(), false);
+
+      // Desativado (Apenas .MIDI) respeita o desligamento mesmo com overworld.spc presente
+      snd.setDigitalAudioMode('midi_only');
+      snd.playMusic('overworld');
+      assert.equal(snd.getStatus().hdActivatedByRepoFile, false);
+
+      // Reativa e valida todas as 11 pastas/extensões (.spc, .brr, .sf2, .xa, .str, .dat, .pak, .iso, .vb, .seq, .vh)
+      snd.setDigitalAudioMode('hybrid');
+      for (const ext of ALL_DIGITAL_AUDIO_FORMATS) {
+        const payload = ext === '.spc' ? spcBuf : ext === '.seq' ? seqBytes : ext === '.brr' ? brrEncoded : vagEncoded;
+        registerRepositoryDigitalAssetForTest('castle', ext, payload, `castle${ext}`);
+      }
+      const castleEntries = getRepositoryDigitalAssetsForStem('castle');
+      assert.equal(castleEntries.length, ALL_DIGITAL_AUDIO_FORMATS.length);
+      snd.playMusic('castle');
+      const castleStatus = snd.getStatus();
+      assert.equal(castleStatus.hdActivatedByRepoFile, true);
+      assert.ok(
+        ALL_DIGITAL_AUDIO_FORMATS.every((ext) =>
+          castleStatus.activeRepoDigitalAssets.some(
+            (a) => a.ext === ext && a.folder === DIGITAL_AUDIO_LEVEL_DIRS[ext]
+          )
+        )
+      );
+
+      // Jingle com arquivo digital correspondente (stage_clear.spc -> stage_clear.mid) também ativa HD
+      registerRepositoryDigitalAssetForTest('stage_clear', '.spc', spcBuf, 'stage_clear.spc');
+      snd.playStageClear();
+      assert.equal(snd.getStatus().hdActivatedByRepoFile, true);
+    } finally {
+      clearRepositoryDigitalAssetsForTest();
+      snd.stopMusic();
+      snd.setUltraSynthEnabled(prevUltra);
+      snd.setSnesSynthProfile(prevProfile);
+      snd.setDigitalAudioMode(prevMode);
+    }
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);
