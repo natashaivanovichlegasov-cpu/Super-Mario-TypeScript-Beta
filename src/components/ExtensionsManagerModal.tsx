@@ -199,7 +199,9 @@ export const ExtensionsManagerModal: React.FC<ExtensionsManagerModalProps> = ({
 
   const statusText =
     extensionsState.status === 'loaded'
-      ? 'Carregadas do Firebase'
+      ? extensionsState.source === 'default'
+        ? 'Ativas (padrão · aguardando publicação)'
+        : 'Carregadas do Firebase'
       : extensionsState.status === 'missing'
       ? 'Não publicadas no servidor'
       : extensionsState.status === 'error'
@@ -392,7 +394,7 @@ export const ExtensionsManagerModal: React.FC<ExtensionsManagerModalProps> = ({
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>
-                      {extensionsState.status === 'missing'
+                      {extensionsState.status === 'missing' || extensionsState.publishedOnServer === false
                         ? 'Publicar e Ativar Todas'
                         : 'Ativar Todas'}
                     </span>

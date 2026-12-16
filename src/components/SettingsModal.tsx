@@ -4,11 +4,19 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight, Languages, Puzzle, AlertTriangle } from 'lucide-react';
+import { Volume2, VolumeX, Music, RotateCcw, X, Gamepad2, Keyboard, Compass, ShieldAlert, Monitor, Maximize2, Minimize2, Hammer, Crown, Map as MapIcon, Bug, Tv, FolderOpen, Lock, Shuffle, Globe, Flame, LogIn, LogOut, ShieldCheck, Scale, Disc3, Play, Square, ChevronLeft, ChevronRight, Languages, Puzzle, AlertTriangle, Upload } from 'lucide-react';
 import { LevelData, GameDifficulty, ResolutionScale, GraphicsQuality } from '../game/types.ts';
 import type { AgeRatingChoice } from '../game/ageRating.ts';
 import { createWorld1_1, createSecretVault, createWorld1_2, createWorld2_2, createWorldGhostHouse, createWorld1_4, createEndlessLevel, normalizeEndlessSeed, formatEndlessSeed } from '../game/levels.ts';
-import { SoundEngine, type SnesEchoMode, type SnesSynthProfile } from '../game/audio.ts';
+import {
+  ALL_DIGITAL_AUDIO_FORMATS,
+  DigitalAudioUltraHdMode,
+  GEW_DIGITAL_FORMATS,
+  SMT_DIGITAL_FORMATS,
+  SoundEngine,
+  type SnesEchoMode,
+  type SnesSynthProfile,
+} from '../game/audio.ts';
 import { formatSoundTestDuration, getSoundTestCatalog, stepSoundTestIndex } from '../game/soundTest.ts';
 import { GAME_EXTENSIONS_CATALOG, GameExtensionsLoadResult, isExtensionEnabled } from '../game/extensions.ts';
 import { useUiTranslation } from './UniversalTranslator.tsx';
@@ -152,6 +160,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [snesEchoMode, setSnesEchoMode] = useState<SnesEchoMode>(() => SoundEngine.get().getSnesEchoMode());
   const [snesSynthProfile, setSnesSynthProfile] = useState<SnesSynthProfile>(() => SoundEngine.get().getSnesSynthProfile());
   const [ultraSynthEnabled, setUltraSynthEnabled] = useState<boolean>(() => SoundEngine.get().isUltraSynthEnabled());
+  const [digitalAudioMode, setDigitalAudioMode] = useState<DigitalAudioUltraHdMode>(() =>
+    SoundEngine.get().getDigitalAudioMode()
+  );
+  const [digitalAssetNotice, setDigitalAssetNotice] = useState<string | null>(
+    () => SoundEngine.get().getStatus().loadedDigitalAsset?.summary ?? null
+  );
+  const [digitalAssetError, setDigitalAssetError] = useState<string | null>(null);
 
   const soundTestCatalog = useMemo(() => getSoundTestCatalog(), []);
   const selectedSoundItem = soundTestCatalog[soundTestIdx] || soundTestCatalog[0];
@@ -193,11 +208,45 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     setUltraSynthEnabled(next);
   };
 
+  const handleSelectDigitalAudioMode = (mode: DigitalAudioUltraHdMode) => {
+    SoundEngine.get().setDigitalAudioMode(mode);
+    setDigitalAudioMode(mode);
+  };
+
+  const handleDigitalFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setDigitalAssetError(null);
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = SoundEngine.get().importDigitalAudioFile(new Uint8Array(buf), file.name);
+      setDigitalAudioMode(SoundEngine.get().getDigitalAudioMode());
+      setDigitalAssetNotice(parsed.summary);
+      if (!parsed.sequenceMidi) {
+        SoundEngine.get().previewImportedDigitalSample(0);
+      }
+      onSoundTestPlayed?.();
+    } catch (err) {
+      setDigitalAssetError(
+        err instanceof Error ? err.message : 'Não foi possível ler o arquivo de dados digitais.'
+      );
+    }
+  };
+
+  const handleClearDigitalAsset = () => {
+    SoundEngine.get().clearImportedDigitalAudio();
+    setDigitalAssetNotice(null);
+    setDigitalAssetError(null);
+  };
+
   useEffect(() => {
     if (isOpen) {
       setSnesEchoMode(SoundEngine.get().getSnesEchoMode());
       setSnesSynthProfile(SoundEngine.get().getSnesSynthProfile());
       setUltraSynthEnabled(SoundEngine.get().isUltraSynthEnabled());
+      setDigitalAudioMode(SoundEngine.get().getDigitalAudioMode());
+      setDigitalAssetNotice(SoundEngine.get().getStatus().loadedDigitalAsset?.summary ?? null);
       if (currentEndlessSeedCode) {
         setEndlessSeedInput(currentEndlessSeedCode);
       }
@@ -872,6 +921,106 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       );
                     })}
                   </div>
+                </div>
+
+                {/* Digital Sound Data Ultra HD Layer (SMT.10.C.1040.7EA & GEW.10.C.1043.7EA) */}
+                <div className="pt-3 mt-1 border-t border-stone-700/70 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="min-w-0">
+                      <div className="text-stone-100 font-semibold text-xs">
+                        Dados Digitais de Som (Ultra HD)
+                      </div>
+                      <div className="text-[11px] text-stone-400 leading-snug mt-0.5">
+                        SMT: {SMT_DIGITAL_FORMATS.join(' · ')} / GEW: {GEW_DIGITAL_FORMATS.join(' · ')}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(extensionsState && !isExtensionEnabled(extensionsState.states, 'snes_dsp_64bit'))}
+                      aria-pressed={digitalAudioMode !== 'midi_only'}
+                      onClick={() =>
+                        handleSelectDigitalAudioMode(
+                          digitalAudioMode === 'midi_only' ? 'hybrid' : 'midi_only'
+                        )
+                      }
+                      className={`min-h-[40px] px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer border whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
+                        digitalAudioMode !== 'midi_only'
+                          ? 'bg-emerald-600 border-emerald-400 text-white'
+                          : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-300'
+                      }`}
+                    >
+                      {digitalAudioMode !== 'midi_only'
+                        ? 'Ultra HD Ativado'
+                        : 'Desativado (Apenas .MIDI)'}
+                    </button>
+                  </div>
+
+                  <div
+                    className="grid grid-cols-1 sm:grid-cols-3 gap-1.5"
+                    role="group"
+                    aria-label="Modo de Dados Digitais Ultra HD"
+                  >
+                    {(
+                      [
+                        { id: 'hybrid', label: 'Ultra HD + .MIDI' },
+                        { id: 'digital_only', label: 'Digital Sem .MIDI' },
+                        { id: 'midi_only', label: 'Apenas .MIDI' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = digitalAudioMode === opt.id;
+                      const isDisabled = Boolean(
+                        opt.id !== 'midi_only' &&
+                          extensionsState &&
+                          !isExtensionEnabled(extensionsState.states, 'snes_dsp_64bit')
+                      );
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={isDisabled}
+                          aria-pressed={active}
+                          onClick={() => handleSelectDigitalAudioMode(opt.id)}
+                          className={`min-h-[40px] px-3 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer border whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+                            active
+                              ? 'bg-amber-500 border-amber-300 text-stone-950'
+                              : 'bg-stone-900 hover:bg-stone-800 border-stone-700 text-stone-300'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                    <label className="min-h-[40px] px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                      <Upload className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Carregar Arquivo Digital</span>
+                      <input
+                        type="file"
+                        accept={ALL_DIGITAL_AUDIO_FORMATS.join(',')}
+                        onChange={handleDigitalFileUpload}
+                        className="sr-only"
+                      />
+                    </label>
+                    {digitalAssetNotice && (
+                      <div className="flex items-center gap-2 min-w-0 flex-1 justify-end">
+                        <span className="text-[11px] text-emerald-300 truncate">
+                          {digitalAssetNotice}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleClearDigitalAsset}
+                          className="text-[11px] text-stone-400 hover:text-stone-200 underline cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          Padrão
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                  {digitalAssetError && (
+                    <p className="text-[11px] text-red-300">{digitalAssetError}</p>
+                  )}
                 </div>
               </div>
 

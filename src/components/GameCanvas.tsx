@@ -43,6 +43,8 @@ import {
   GameExtensionsLoadResult,
   isExtensionEnabled,
   loadGameExtensionsAtStartup,
+  saveGameExtensionsByBureaucrat,
+  subscribeGameExtensions,
 } from '../game/extensions.ts';
 import {
   canPersistOptionalLocalData,
@@ -2928,6 +2930,8 @@ export const GameCanvas: React.FC = () => {
     }
   }, []);
 
+  const autoPublishedExtensionsRef = useRef(false);
+
   useEffect(() => {
     let active = true;
     void loadGameExtensionsAtStartup().then((res) => {
@@ -2935,10 +2939,48 @@ export const GameCanvas: React.FC = () => {
         setExtensionsState(res);
       }
     });
+    const unsubscribeExtensions = subscribeGameExtensions((liveRes) => {
+      if (!active) return;
+      setExtensionsState((prev) => {
+        if (prev.status === 'error' && liveRes.source !== 'firestore') {
+          return prev;
+        }
+        return liveRes;
+      });
+    });
+    return () => {
+      active = false;
+      unsubscribeExtensions();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      !isBureaucrat ||
+      !extensionsState.loaded ||
+      extensionsState.publishedOnServer !== false ||
+      autoPublishedExtensionsRef.current
+    ) {
+      return;
+    }
+    autoPublishedExtensionsRef.current = true;
+    let active = true;
+    void saveGameExtensionsByBureaucrat({
+      states: extensionsState.states,
+      notes: extensionsState.notes || 'Registro inicial publicado automaticamente.',
+    })
+      .then((saved) => {
+        if (active) {
+          setExtensionsState(saved);
+        }
+      })
+      .catch(() => {
+        autoPublishedExtensionsRef.current = false;
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [isBureaucrat, extensionsState.loaded, extensionsState.publishedOnServer, extensionsState.states, extensionsState.notes]);
 
   useEffect(() => {
     if (!authUser?.uid) {

@@ -4122,6 +4122,15 @@ export interface SnesDspBusNodes {
   getSynthProfile: () => SnesSynthProfile;
 }
 
+function clampBiquadFrequency(ctx: AudioContext, freqHz: number): number {
+  const sampleRate =
+    typeof ctx.sampleRate === 'number' && Number.isFinite(ctx.sampleRate) && ctx.sampleRate > 0
+      ? ctx.sampleRate
+      : 44100;
+  const maxSafeHz = Math.max(18000, sampleRate * 0.495);
+  return Math.max(20, Math.min(freqHz, maxSafeHz));
+}
+
 export function buildSnesDspBus(
   ctx: AudioContext,
   musicGain: GainNode,
@@ -4188,7 +4197,7 @@ export function buildSnesDspBus(
 
       gaussianLp = ctx.createBiquadFilter();
       gaussianLp.type = 'lowpass';
-      gaussianLp.frequency.setValueAtTime(23500, now);
+      gaussianLp.frequency.setValueAtTime(clampBiquadFrequency(ctx, 23500), now);
       gaussianLp.Q.setValueAtTime(0.55, now);
       dryTail.connect(gaussianLp);
       dryTail = gaussianLp;
@@ -4414,44 +4423,44 @@ export function buildSnesDspBus(
           warmShelf.gain.setValueAtTime(3.6, t);
           presencePeak.gain.setValueAtTime(1.4, t);
           airShelf.gain.setValueAtTime(-1.5, t);
-          gaussianLp.frequency.setValueAtTime(11800, t);
+          gaussianLp.frequency.setValueAtTime(clampBiquadFrequency(ctx, 11800), t);
         } else if (profile === 'arcade_fm') {
           if (subWeightShelf) subWeightShelf.gain.setValueAtTime(2.0, t);
           warmShelf.gain.setValueAtTime(2.4, t);
           presencePeak.gain.setValueAtTime(3.4, t);
           airShelf.gain.setValueAtTime(2.6, t);
-          gaussianLp.frequency.setValueAtTime(16200, t);
+          gaussianLp.frequency.setValueAtTime(clampBiquadFrequency(ctx, 16200), t);
         } else if (profile === 'symphonic_ultra') {
           if (subWeightShelf) subWeightShelf.gain.setValueAtTime(3.0, t);
           warmShelf.gain.setValueAtTime(3.8, t);
           presencePeak.gain.setValueAtTime(1.8, t);
           airShelf.gain.setValueAtTime(3.2, t);
-          gaussianLp.frequency.setValueAtTime(18800, t);
+          gaussianLp.frequency.setValueAtTime(clampBiquadFrequency(ctx, 18800), t);
         } else if (profile === 'workstation_128bit') {
           if (subWeightShelf) subWeightShelf.gain.setValueAtTime(3.7, t);
           warmShelf.gain.setValueAtTime(2.9, t);
           presencePeak.gain.setValueAtTime(3.1, t);
           airShelf.gain.setValueAtTime(4.2, t);
-          gaussianLp.frequency.setValueAtTime(23800, t);
+          gaussianLp.frequency.setValueAtTime(clampBiquadFrequency(ctx, 23800), t);
         } else if (profile === 'workstation_64bit') {
           if (subWeightShelf) subWeightShelf.gain.setValueAtTime(3.4, t);
           warmShelf.gain.setValueAtTime(2.6, t);
           presencePeak.gain.setValueAtTime(2.8, t);
           airShelf.gain.setValueAtTime(3.8, t);
-          gaussianLp.frequency.setValueAtTime(22000, t);
+          gaussianLp.frequency.setValueAtTime(clampBiquadFrequency(ctx, 22000), t);
         } else if (profile === 'workstation_32bit') {
           if (subWeightShelf) subWeightShelf.gain.setValueAtTime(3.2, t);
           warmShelf.gain.setValueAtTime(2.8, t);
           presencePeak.gain.setValueAtTime(2.5, t);
           airShelf.gain.setValueAtTime(3.6, t);
-          gaussianLp.frequency.setValueAtTime(20000, t);
+          gaussianLp.frequency.setValueAtTime(clampBiquadFrequency(ctx, 20000), t);
         } else {
           // studio_hd
           if (subWeightShelf) subWeightShelf.gain.setValueAtTime(2.4, t);
           warmShelf.gain.setValueAtTime(3.2, t);
           presencePeak.gain.setValueAtTime(2.2, t);
           airShelf.gain.setValueAtTime(2.4, t);
-          gaussianLp.frequency.setValueAtTime(17500, t);
+          gaussianLp.frequency.setValueAtTime(clampBiquadFrequency(ctx, 17500), t);
         }
       }
       if (earlyRefReturnGain) {

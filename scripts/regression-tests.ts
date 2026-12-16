@@ -388,8 +388,25 @@ import {
   formatSmtUpdateId,
   formatSmtUpdateIdFromDate,
   isValidSmtUpdateId,
+  parseCentralReportUpdateId,
   parseSmtUpdateId,
 } from '../src/game/updateIds.ts';
+import {
+  ALL_DIGITAL_AUDIO_FORMATS,
+  GEW_DIGITAL_FORMATS,
+  SMT_DIGITAL_FORMATS,
+  buildGewEcosystemDigitalBank,
+  buildSmtStudioDigitalBank,
+  decodeBrrSample,
+  decodeVagSample,
+  decodeXaAdpcmSector,
+  encodeBrrBlocks,
+  encodeVagBlocks,
+  loadDigitalAudioPayload,
+  parseSeqToCustomMidi,
+  parseSf2File,
+  parseSpcFile,
+} from '../src/game/digitalAudioData.ts';
 import {
   getAgeRatingBadgeLabel,
   getAgeRatingSettings,
@@ -11675,7 +11692,7 @@ async function main() {
 
   await test('SMT.B.C.FA.0846: Definição de novos IDs de updates "Super Mario TypeScript"', () => {
     // 1. Geração conforme especificação: SMT + (Dia em hex) + (Mês em hex) + Frase + Horário (HHMM)
-    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.C.C.2204.7EA');
+    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.10.C.1040.7EA');
     assert.equal(
       formatSmtUpdateId({ day: 11, month: 12, phrase: 'FA', hours: 8, minutes: 46 }),
       'SMT.B.C.FA.0846'
@@ -11713,7 +11730,9 @@ async function main() {
     assert.equal(new Set(uids).size, uids.length, 'Todas as UIDs em GAME_UPDATES devem permanecer únicas');
     const smtEntry = GAME_UPDATES.find(u => u.uid === 'SMT.B.C.FA.0846');
     assert.ok(smtEntry, 'GAME_UPDATES deve registrar SMT.B.C.FA.0846');
-    assert.equal(GAME_UPDATES[0]?.uid, 'SMT.C.C.2204.7EA', 'SMT.C.C.2204.7EA deve ser a atualização mais recente');
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'SMT.C.C.2204.7EA'), 'GAME_UPDATES deve registrar SMT.C.C.2204.7EA');
+    assert.equal(GAME_UPDATES[0]?.uid, 'GEW.10.C.1043.7EA', 'GEW.10.C.1043.7EA deve ser a atualização mais recente do relatório');
+    assert.equal(GAME_UPDATES[1]?.uid, 'SMT.10.C.1040.7EA', 'SMT.10.C.1040.7EA deve constar como atualização SMT mais recente');
     assert.equal(smtEntry?.title, 'Definição de novos ID de updates "Super Mario TypeScript"');
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.08.MIDI.ED'), 'Log anterior de 10/12/2026 do Editor MIDI deve constar no histórico');
 
@@ -12126,7 +12145,7 @@ async function main() {
       ['SMT.C.C.2107.7EA', 'Implementação de animação de entrada no jogo no modo World', '12/12/2026, 21:12'],
     ];
 
-    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.C.C.2204.7EA');
+    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.10.C.1040.7EA');
     assert.equal(
       formatSmtUpdateId({ day: 12, month: 12, hours: 22, minutes: 4, phrase: '7EA', style: 'central' }),
       'SMT.C.C.2204.7EA'
@@ -13037,6 +13056,23 @@ async function main() {
     assert.ok(gameCanvasSrc.includes("isExtensionEnabled(extensionsState.states, 'smw_castle_fx')"));
     assert.ok(settingsSrc.includes('onOpenExtensionsManager'));
     assert.ok(modalSrc.includes('saveGameExtensionsByBureaucrat'));
+
+    // 7) Carregamento público (sem login), assinatura em tempo real, guarda de AudioContext e clamping Nyquist
+    const extModuleSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/game/extensions.ts'), 'utf8');
+    const commercialSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/WazzimaCommercialOverlay.tsx'), 'utf8');
+    const audioSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/game/audio.ts'), 'utf8');
+    const dspSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/game/snesDsp.ts'), 'utf8');
+
+    assert.ok(extModuleSrc.includes('export function subscribeGameExtensions'));
+    assert.ok(extModuleSrc.includes("source: 'default'") && extModuleSrc.includes('publishedOnServer: false'));
+    assert.ok(extModuleSrc.includes('snap.metadata?.fromCache'));
+    assert.ok(gameCanvasSrc.includes('subscribeGameExtensions'));
+    assert.ok(gameCanvasSrc.includes('saveGameExtensionsByBureaucrat'));
+    assert.ok(commercialSrc.includes('userActivation') && commercialSrc.includes('handleUnlockAudioGesture'));
+    assert.ok(audioSrc.includes('userActivation'));
+    assert.ok(audioSrc.includes('nyquistSafeMax'));
+    assert.ok(dspSrc.includes('function clampBiquadFrequency'));
+    assert.ok(dspSrc.includes('clampBiquadFrequency(ctx, 23500)') && dspSrc.includes('clampBiquadFrequency(ctx, 23800)'));
   });
 
   await test('Página Exclusiva dos Administradores Burocratas & Bots Anti-Trapaça (Usuários, Extensões, Pontuações e Tempos Suspeitos)', async () => {
@@ -13458,6 +13494,135 @@ async function main() {
     assert.ok(composerSrc.includes('128-Bit Quad Full HD'), 'MidiComposerModal deve expor opção 128-Bit Quad Full HD');
     assert.ok(composerSrc.includes('S-DSP (112):'), 'MidiComposerModal deve exibir seletor S-DSP (112)');
     assert.ok(extSrc.includes('128-Bit Full HD'), 'extensions.ts deve documentar S-DSP 128-Bit Full HD');
+  });
+
+  await test('GEW.10.C.1043.7EA & SMT.10.C.1040.7EA: Dados Digitais Ultra HD (.spc/.brr/.sf2 e .xa/.str/.dat/.pak/.iso/.vb/.seq/.vh) com ou sem .MIDI', () => {
+    // 1. Catálogo completo de formatos e bancos internos SMT & GEW
+    assert.deepEqual([...SMT_DIGITAL_FORMATS], ['.spc', '.brr', '.sf2']);
+    assert.deepEqual([...GEW_DIGITAL_FORMATS], ['.xa', '.str', '.dat', '.pak', '.iso', '.vb', '.seq', '.vh']);
+    assert.equal(ALL_DIGITAL_AUDIO_FORMATS.length, 11);
+
+    const smtBank = buildSmtStudioDigitalBank();
+    const gewBank = buildGewEcosystemDigitalBank();
+    assert.ok(smtBank.some(s => s.sourceFormat === '.spc' && s.pcm.length > 0));
+    assert.ok(smtBank.some(s => s.sourceFormat === '.brr' && s.pcm.length > 0));
+    assert.ok(smtBank.some(s => s.sourceFormat === '.sf2' && s.pcm.length > 0));
+    for (const fmt of ['.xa', '.str', '.dat', '.pak', '.iso', '.vb', '.vh'] as const) {
+      assert.ok(gewBank.some(s => s.sourceFormat === fmt && s.pcm.length > 0), `Banco GEW deve conter amostra ${fmt}`);
+    }
+
+    // 2. Round-trip BRR 9 bytes (SMT) + interpolação gaussiana
+    const sine = new Float32Array(128);
+    for (let i = 0; i < sine.length; i++) sine[i] = Math.sin((2 * Math.PI * i) / 32) * 0.6;
+    const brrEncoded = encodeBrrBlocks(sine, { loop: true, filter: 1 });
+    assert.equal(brrEncoded.length % 9, 0);
+    const brrDecoded = decodeBrrSample(brrEncoded, { applyGaussian: true });
+    assert.equal(brrDecoded.endedCleanly, true);
+    assert.equal(brrDecoded.pcm.length, 128);
+
+    // 3. Round-trip VAG 16 bytes (GEW .vb / .vh)
+    const vagEncoded = encodeVagBlocks(sine, true);
+    assert.equal(vagEncoded.length % 16, 0);
+    const vagDecoded = decodeVagSample(vagEncoded, 44100);
+    assert.ok(vagDecoded.pcm.length >= 112);
+
+    // 4. Parser .SPC (SNES-SPC700), .SF2 (RIFF/sfbk), .XA/.STR, .SEQ (pQES) e .PAK/.DAT/.ISO
+    const spcBuf = new Uint8Array(0x10200);
+    const spcSig = 'SNES-SPC700 Sound File Data v0.30';
+    for (let i = 0; i < spcSig.length; i++) spcBuf[i] = spcSig.charCodeAt(i);
+    const songTitle = 'Yoshi Island Theme';
+    for (let i = 0; i < songTitle.length; i++) spcBuf[0x2e + i] = songTitle.charCodeAt(i);
+    spcBuf[0x1015d] = 0x02; // DIR page = 0x0200
+    spcBuf[0x100 + 0x200] = 0x00;
+    spcBuf[0x100 + 0x201] = 0x04; // Sample 0 @ 0x0400
+    spcBuf.set(brrEncoded, 0x100 + 0x400);
+    const spcRes = parseSpcFile(spcBuf, 'yoshi.spc');
+    assert.equal(spcRes.format, '.spc');
+    assert.equal(spcRes.ecosystem, 'SMT');
+    assert.equal(spcRes.spcMeta?.songTitle, 'Yoshi Island Theme');
+    assert.ok(spcRes.samples.length >= 1);
+
+    // Minimal valid .SF2 RIFF/sfbk check + fallback
+    const sf2Fallback = parseSf2File(new Uint8Array(16), 'studio.sf2');
+    assert.equal(sf2Fallback.format, '.sf2');
+    assert.ok(sf2Fallback.samples.length > 0);
+
+    // Minimal CD-XA 128-byte sound group check
+    const xaBytes = new Uint8Array(256);
+    xaBytes[0] = 0x14;
+    xaBytes[1] = 0x14;
+    for (let i = 16; i < 128; i++) xaBytes[i] = 0x35;
+    const xaRes = decodeXaAdpcmSector(xaBytes, 37800);
+    assert.ok(xaRes.pcmLeft.length > 0 && xaRes.pcmRight.length > 0);
+
+    // Minimal pQES .SEQ binary parser
+    const seqBytes = new Uint8Array([
+      0x70, 0x51, 0x45, 0x53, 0, 0, 0, 1,
+      0x01, 0xe0, // resolution = 480
+      0x07, 0xa1, 0x20, // tempo = 500000 us (120 BPM)
+      0, 0,
+      0x00, 0x90, 60, 100, // Note on C4
+      0x83, 0x60, 0x80, 60, 0, // Delta 480, Note off C4
+      0x00, 0xff, 0x2f, 0x00, // End of track
+    ]);
+    const parsedSeq = parseSeqToCustomMidi(seqBytes, 'stage.seq');
+    assert.ok(parsedSeq && parsedSeq.notes.length === 1);
+    assert.equal(parsedSeq?.bpm, 120);
+    assert.equal(parsedSeq?.notes[0].m, 60);
+
+    // Unified loader across all 11 extensions
+    for (const ext of ALL_DIGITAL_AUDIO_FORMATS) {
+      const payload = ext === '.seq' ? seqBytes : ext === '.spc' ? spcBuf : vagEncoded;
+      const loaded = loadDigitalAudioPayload(payload, `sample${ext}`);
+      assert.equal(loaded.format, ext);
+      assert.ok(loaded.samples.length > 0);
+    }
+
+    // 5. SoundEngine Ultra HD Digital Toggle (combinado com .midi / sem .midi / desativado apenas .midi)
+    const snd = SoundEngine.get();
+    const prevMode = snd.getDigitalAudioMode();
+    try {
+      snd.setDigitalAudioMode('hybrid');
+      assert.equal(snd.isDigitalAudioUltraHdEnabled(), true);
+      assert.equal(snd.isDigitalCombinedWithMidi(), true);
+
+      snd.setDigitalCombineWithMidi(false);
+      assert.equal(snd.getDigitalAudioMode(), 'digital_only');
+      assert.equal(snd.isDigitalAudioUltraHdEnabled(), true);
+      assert.equal(snd.isDigitalCombinedWithMidi(), false);
+
+      snd.setDigitalAudioUltraHdEnabled(false);
+      assert.equal(snd.getDigitalAudioMode(), 'midi_only');
+      assert.equal(snd.isDigitalAudioUltraHdEnabled(), false);
+
+      const imported = snd.importDigitalAudioFile(brrEncoded, 'custom_lead.brr');
+      assert.equal(imported.format, '.brr');
+      assert.equal(snd.getStatus().loadedDigitalAsset?.format, '.brr');
+      assert.equal(snd.getStatus().digitalAudioUltraHdEnabled, true);
+      snd.clearImportedDigitalAudio();
+      assert.equal(snd.getStatus().loadedDigitalAsset, null);
+    } finally {
+      snd.setDigitalAudioMode(prevMode);
+    }
+
+    // 6. Central de Updates IDs (GEW.10.C.1043.7EA & SMT.10.C.1040.7EA) + SettingsModal UI
+    const gewParsed = parseCentralReportUpdateId('GEW.10.C.1043.7EA');
+    const smtParsed = parseCentralReportUpdateId('SMT.10.C.1040.7EA');
+    assert.equal(gewParsed?.prefix, 'GEW');
+    assert.equal(gewParsed?.day, 16);
+    assert.equal(gewParsed?.month, 12);
+    assert.equal(gewParsed?.formattedTime, '10:43');
+    assert.equal(smtParsed?.prefix, 'SMT');
+    assert.equal(smtParsed?.formattedTime, '10:40');
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'GEW.10.C.1043.7EA'));
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'SMT.10.C.1040.7EA'));
+
+    const settingsSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/SettingsModal.tsx'), 'utf8');
+    assert.ok(settingsSrc.includes('Dados Digitais de Som (Ultra HD)'));
+    assert.ok(settingsSrc.includes('Ultra HD + .MIDI'));
+    assert.ok(settingsSrc.includes('Digital Sem .MIDI'));
+    assert.ok(settingsSrc.includes('Apenas .MIDI'));
+    assert.ok(settingsSrc.includes('importDigitalAudioFile'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

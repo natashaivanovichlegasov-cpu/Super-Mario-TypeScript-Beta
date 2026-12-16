@@ -7,6 +7,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  onSnapshot,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -59,7 +60,7 @@ export const GAME_EXTENSIONS_CATALOG: readonly GameExtensionDefinition[] = [
     id: 'snes_dsp_64bit',
     name: 'Sintetizador S-DSP 128-Bit Full HD & MIDIs',
     description:
-      'Motor de áudio 128-bit quad-precisão com eco estéreo SPC700, 112 timbres Full HD e trilhas/fanfarras .MID nativas.',
+      'Motor de áudio 128-bit quad-precisão, dados digitais Ultra HD (.spc, .brr, .sf2, .xa, .str, .dat, .pak, .iso, .vb, .seq, .vh) e trilhas/fanfarras .MID.',
     impactWhenDisabled:
       'Reduz o áudio para ondas 8-bit simples sem Ultra S-DSP ou reprodução avançada de MIDI.',
     category: 'audio_graphics',
@@ -169,7 +170,8 @@ export type GameExtensionsLoadStatus = 'loading' | 'loaded' | 'missing' | 'error
 export interface GameExtensionsLoadResult {
   status: GameExtensionsLoadStatus;
   loaded: boolean;
-  source: 'firestore' | 'fallback';
+  source: 'firestore' | 'default' | 'fallback';
+  publishedOnServer?: boolean;
   states: GameExtensionStates;
   notes: string;
   updatedByUid: string | null;
@@ -184,6 +186,7 @@ export function createInitialGameExtensionsState(): GameExtensionsLoadResult {
     status: 'loading',
     loaded: false,
     source: 'fallback',
+    publishedOnServer: false,
     states: { ...DEFAULT_GAME_EXTENSION_STATES },
     notes: '',
     updatedByUid: null,
@@ -343,28 +346,45 @@ export async function loadGameExtensionsAtStartup(options?: {
   let timeoutId: ReturnType<typeof setTimeout> | null = null;
   try {
     const ref = doc(db, GAME_EXTENSIONS_COLLECTION, GAME_EXTENSIONS_REGISTRY_DOC_ID);
-    const snap = await Promise.race([
-      getDocFromServer(ref),
-      new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => {
-          reject(new Error('network timeout'));
-        }, timeoutMs);
-      }),
-    ]);
+    let snap;
+    try {
+      snap = await Promise.race([
+        getDocFromServer(ref),
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => {
+            reject(new Error('network timeout'));
+          }, timeoutMs);
+        }),
+      ]);
+    } catch (serverErr) {
+      const msg = serverErr instanceof Error ? serverErr.message.toLowerCase() : '';
+      const isPermDenied = msg.includes('permission') || msg.includes('insufficient');
+      if (isPermDenied) {
+        throw serverErr;
+      }
+      // Try Firestore local cache if server request timed out or device is offline
+      const cachedSnap = await getDoc(ref);
+      if (!cachedSnap.exists()) {
+        throw serverErr;
+      }
+      snap = cachedSnap;
+    }
 
     if (!snap.exists()) {
-      const warning = buildExtensionsLoadWarning('missing');
+      // Server responded cleanly (works even without login) and no bureaucrat override doc exists yet:
+      // all built-in extensions start active cleanly without false failure warnings.
       return {
-        status: 'missing',
-        loaded: false,
-        source: 'fallback',
+        status: 'loaded',
+        loaded: true,
+        source: 'default',
+        publishedOnServer: false,
         states: { ...DEFAULT_GAME_EXTENSION_STATES },
         notes: '',
         updatedByUid: null,
         updatedAtMs: 0,
-        warningTitle: warning.title,
-        warningMessage: warning.message,
-        errorDetail: 'Registro de extensões ainda não publicado no Firestore.',
+        warningTitle: null,
+        warningMessage: null,
+        errorDetail: null,
       };
     }
 
@@ -375,6 +395,7 @@ export async function loadGameExtensionsAtStartup(options?: {
         status: 'error',
         loaded: false,
         source: 'fallback',
+        publishedOnServer: false,
         states: { ...DEFAULT_GAME_EXTENSION_STATES },
         notes: '',
         updatedByUid: null,
@@ -389,6 +410,7 @@ export async function loadGameExtensionsAtStartup(options?: {
       status: 'loaded',
       loaded: true,
       source: 'firestore',
+      publishedOnServer: true,
       states: sanitizeExtensionStates(data.states),
       notes: typeof data.notes === 'string' ? data.notes.slice(0, GAME_EXTENSIONS_NOTES_MAX_LEN) : '',
       updatedByUid: typeof data.updatedByUid === 'string' ? data.updatedByUid : null,
@@ -404,6 +426,7 @@ export async function loadGameExtensionsAtStartup(options?: {
       status: 'error',
       loaded: false,
       source: 'fallback',
+      publishedOnServer: false,
       states: { ...DEFAULT_GAME_EXTENSION_STATES },
       notes: '',
       updatedByUid: null,
@@ -417,6 +440,57 @@ export async function loadGameExtensionsAtStartup(options?: {
       clearTimeout(timeoutId);
     }
   }
+}
+
+export function subscribeGameExtensions(
+  onUpdate: (res: GameExtensionsLoadResult) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const ref = doc(db, GAME_EXTENSIONS_COLLECTION, GAME_EXTENSIONS_REGISTRY_DOC_ID);
+  const path = `${GAME_EXTENSIONS_COLLECTION}/${GAME_EXTENSIONS_REGISTRY_DOC_ID}`;
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        if (snap.metadata?.fromCache) {
+          return;
+        }
+        onUpdate({
+          status: 'loaded',
+          loaded: true,
+          source: 'default',
+          publishedOnServer: false,
+          states: { ...DEFAULT_GAME_EXTENSION_STATES },
+          notes: '',
+          updatedByUid: null,
+          updatedAtMs: 0,
+          warningTitle: null,
+          warningMessage: null,
+          errorDetail: null,
+        });
+        return;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      if (!isValidExtensionStatesMap(data?.states)) return;
+      onUpdate({
+        status: 'loaded',
+        loaded: true,
+        source: 'firestore',
+        publishedOnServer: true,
+        states: sanitizeExtensionStates(data.states),
+        notes: typeof data.notes === 'string' ? data.notes.slice(0, GAME_EXTENSIONS_NOTES_MAX_LEN) : '',
+        updatedByUid: typeof data.updatedByUid === 'string' ? data.updatedByUid : null,
+        updatedAtMs: timestampToMs(data.updatedAt),
+        warningTitle: null,
+        warningMessage: null,
+        errorDetail: null,
+      });
+    },
+    (error) => {
+      logStartupExtensionsReadFailure(error, path);
+      onError?.(error);
+    }
+  );
 }
 
 export async function saveGameExtensionsByBureaucrat(input: {
@@ -461,6 +535,7 @@ export async function saveGameExtensionsByBureaucrat(input: {
       status: 'loaded',
       loaded: true,
       source: 'firestore',
+      publishedOnServer: true,
       states: cleanStates,
       notes: cleanNotes,
       updatedByUid: user.uid,

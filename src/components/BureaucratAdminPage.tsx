@@ -865,7 +865,9 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
                     }`}
                   >
                     {extensionsState.loaded
-                      ? 'Publicadas no servidor'
+                      ? extensionsState.publishedOnServer === false
+                        ? 'Ativas (padrão · aguardando publicação)'
+                        : 'Publicadas no servidor'
                       : 'Aguardando publicação'}
                   </div>
                 </div>
@@ -1409,7 +1411,9 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
                     }
                     className="min-h-[42px] px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                   >
-                    {extensionsState.loaded ? 'Ativar Todas' : 'Publicar e Ativar Todas'}
+                    {extensionsState.loaded && extensionsState.publishedOnServer !== false
+                      ? 'Ativar Todas'
+                      : 'Publicar e Ativar Todas'}
                   </button>
 
                   <button

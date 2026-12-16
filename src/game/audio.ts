@@ -29,13 +29,37 @@ import {
   SnesWavetableId,
 } from './snesDsp.ts';
 
+import {
+  ALL_DIGITAL_AUDIO_FORMATS,
+  DecodedDigitalSample,
+  DigitalAudioBufferBank,
+  DigitalAudioUltraHdMode,
+  DigitalSampleFamily,
+  GEW_DIGITAL_FORMATS,
+  loadDigitalAudioPayload,
+  mapPresetToDigitalFamily,
+  ParsedDigitalAssetResult,
+  SMT_DIGITAL_FORMATS,
+} from './digitalAudioData.ts';
+
 export {
+  ALL_DIGITAL_AUDIO_FORMATS,
   classifySnesInstrument,
+  GEW_DIGITAL_FORMATS,
   getSnesInstrumentCatalogEntry,
   getSnesInstrumentSpec,
+  loadDigitalAudioPayload,
+  SMT_DIGITAL_FORMATS,
   SNES_INSTRUMENT_CATALOG,
 };
-export type { SnesEchoMode, SnesInstrumentCatalogEntry, SnesInstrumentPreset, SnesSynthProfile };
+export type {
+  DigitalAudioUltraHdMode,
+  ParsedDigitalAssetResult,
+  SnesEchoMode,
+  SnesInstrumentCatalogEntry,
+  SnesInstrumentPreset,
+  SnesSynthProfile,
+};
 
 export type GmInstrumentPatch =
   | 'piano'
@@ -141,6 +165,11 @@ export class SoundEngine {
   private static readonly MAX_ACTIVE_MUSIC_VOICES = 512;
   private soundTestBypassMusicDisable: boolean = false;
   private lastPlayedMidiJingle: RepoMidiJingleId | null = null;
+  private digitalAudioMode: DigitalAudioUltraHdMode = 'hybrid';
+  private lastActiveDigitalMode: 'hybrid' | 'digital_only' = 'hybrid';
+  private digitalBufferBank: DigitalAudioBufferBank | null = null;
+  private pendingCustomDigitalSamples: DecodedDigitalSample[] = [];
+  private loadedDigitalAssetSummary: ParsedDigitalAssetResult | null = null;
 
   private constructor() {
     try {
@@ -156,6 +185,17 @@ export class SoundEngine {
           savedProfile === 'symphonic_ultra'
         ) {
           this.snesSynthProfile = savedProfile;
+        }
+        const savedDigitalMode = localStorage.getItem('smb_digital_audio_mode');
+        if (
+          savedDigitalMode === 'hybrid' ||
+          savedDigitalMode === 'digital_only' ||
+          savedDigitalMode === 'midi_only'
+        ) {
+          this.digitalAudioMode = savedDigitalMode;
+          if (savedDigitalMode !== 'midi_only') {
+            this.lastActiveDigitalMode = savedDigitalMode;
+          }
         }
       }
     } catch {
@@ -250,6 +290,10 @@ export class SoundEngine {
 
       // 128-Bit Quad-Precision Full HD + SNES S-DSP mastering chain: 512-harmonic Two-Sum wavetables + 8192pt 4x saturator + FIR echo + 8-tap ER + stereo convolution hall
       try {
+        this.digitalBufferBank = new DigitalAudioBufferBank(this.ctx);
+        if (this.pendingCustomDigitalSamples.length > 0) {
+          this.digitalBufferBank.setCustomSamples(this.pendingCustomDigitalSamples);
+        }
         this.snesWavetableBank = new SnesWavetableBank(this.ctx, 512);
         this.snesOverdriveCurve = createSnesSoftClipCurve(8192, 3.2);
         this.snesDspBus = buildSnesDspBus(
@@ -318,6 +362,16 @@ export class SoundEngine {
 
   public resume() {
     if (this.commercialSuspended) return;
+    if (
+      !this.ctx &&
+      typeof navigator !== 'undefined' &&
+      'userActivation' in navigator
+    ) {
+      const userAct = (navigator as { userActivation?: { hasBeenActive?: boolean } }).userActivation;
+      if (userAct && !userAct.hasBeenActive) {
+        return;
+      }
+    }
     this.init();
     if (this.ctx && this.ctx.state === 'suspended') {
       this.ctx
@@ -500,6 +554,99 @@ export class SoundEngine {
     return this.isEffectiveUltraSynth();
   }
 
+  public setDigitalAudioMode(mode: DigitalAudioUltraHdMode) {
+    this.digitalAudioMode = mode;
+    if (mode !== 'midi_only') {
+      this.lastActiveDigitalMode = mode;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('smb_digital_audio_mode', mode);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  public getDigitalAudioMode(): DigitalAudioUltraHdMode {
+    return this.digitalAudioMode;
+  }
+
+  public isDigitalAudioUltraHdEnabled(): boolean {
+    return this.digitalAudioMode !== 'midi_only' && this.extensionSnesDspAllowed;
+  }
+
+  public setDigitalAudioUltraHdEnabled(enabled: boolean) {
+    if (enabled) {
+      this.setDigitalAudioMode(this.lastActiveDigitalMode || 'hybrid');
+    } else {
+      this.setDigitalAudioMode('midi_only');
+    }
+  }
+
+  public isDigitalCombinedWithMidi(): boolean {
+    return this.digitalAudioMode === 'hybrid';
+  }
+
+  public setDigitalCombineWithMidi(combine: boolean) {
+    this.setDigitalAudioMode(combine ? 'hybrid' : 'digital_only');
+  }
+
+  public importDigitalAudioFile(bytes: Uint8Array, fileName: string): ParsedDigitalAssetResult {
+    const parsed = loadDigitalAudioPayload(bytes, fileName);
+    this.loadedDigitalAssetSummary = parsed;
+    this.pendingCustomDigitalSamples = parsed.samples;
+    if (this.digitalBufferBank) {
+      this.digitalBufferBank.setCustomSamples(parsed.samples);
+    }
+    if (this.digitalAudioMode === 'midi_only') {
+      this.setDigitalAudioMode('hybrid');
+    }
+    if (parsed.sequenceMidi && parsed.sequenceMidi.notes.length > 0 && !this.commercialSuspended) {
+      this.playCustomMidi(parsed.sequenceMidi, { bypassMusicDisabled: true });
+    }
+    return parsed;
+  }
+
+  public clearImportedDigitalAudio() {
+    this.loadedDigitalAssetSummary = null;
+    this.pendingCustomDigitalSamples = [];
+    this.digitalBufferBank?.clearCustomSamples();
+  }
+
+  public previewImportedDigitalSample(index = 0): boolean {
+    if (this.commercialSuspended || this.isMuted) return false;
+    this.init();
+    if (!this.ctx || !this.digitalBufferBank || typeof this.ctx.createBufferSource !== 'function') {
+      return false;
+    }
+    const sample =
+      this.pendingCustomDigitalSamples[index] ||
+      this.digitalBufferBank.findBestSample('piano', { allowSmt: true, allowGew: true });
+    if (!sample) return false;
+    const buf = this.digitalBufferBank.getAudioBuffer(sample);
+    if (!buf) return false;
+    const play = () => {
+      if (!this.ctx || this.commercialSuspended || this.isMuted) return;
+      const now = this.ctx.currentTime + 0.01;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.42, now);
+      src.connect(g);
+      const disconnect = this.connectMusicOut(g, 0, 0.2, 0.15);
+      src.onended = () => disconnect();
+      src.start(now);
+      src.stop(now + Math.min(2.4, Math.max(0.25, buf.duration)));
+    };
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().then(play).catch(() => {});
+    } else {
+      play();
+    }
+    return true;
+  }
+
   public getStatus() {
     return {
       muted: this.isMuted,
@@ -519,6 +666,21 @@ export class SoundEngine {
       ultraSynthEnabled: this.isEffectiveUltraSynth(),
       snesDspExtensionActive: this.extensionSnesDspAllowed,
       lastPlayedMidiJingle: this.lastPlayedMidiJingle,
+      digitalAudioMode: this.digitalAudioMode,
+      digitalAudioUltraHdEnabled: this.isDigitalAudioUltraHdEnabled(),
+      digitalCombineWithMidi: this.isDigitalCombinedWithMidi(),
+      digitalSmtFormats: [...SMT_DIGITAL_FORMATS],
+      digitalGewFormats: [...GEW_DIGITAL_FORMATS],
+      digitalSampleCount: this.digitalBufferBank?.getSampleCount() ?? 0,
+      loadedDigitalAsset: this.loadedDigitalAssetSummary
+        ? {
+            fileName: this.loadedDigitalAssetSummary.fileName,
+            format: this.loadedDigitalAssetSummary.format,
+            ecosystem: this.loadedDigitalAssetSummary.ecosystem,
+            summary: this.loadedDigitalAssetSummary.summary,
+            sampleCount: this.loadedDigitalAssetSummary.samples.length,
+          }
+        : null,
     };
   }
 
@@ -1783,6 +1945,84 @@ export class SoundEngine {
     this.stopActiveVoices();
   }
 
+  private triggerDigitalSampleLayer(
+    playAt: number,
+    dur: number,
+    midiNote: number,
+    vel: number,
+    pan: number,
+    echoAmt: number,
+    chorusAmt: number,
+    family: DigitalSampleFamily,
+    isStandalone: boolean
+  ): boolean {
+    if (
+      !this.ctx ||
+      !this.digitalBufferBank ||
+      !this.isDigitalAudioUltraHdEnabled() ||
+      typeof this.ctx.createBufferSource !== 'function'
+    ) {
+      return false;
+    }
+    const sample = this.digitalBufferBank.findBestSample(family, {
+      allowSmt: true,
+      allowGew: true,
+    });
+    if (!sample) return false;
+    const buffer = this.digitalBufferBank.getAudioBuffer(sample);
+    if (!buffer || buffer.duration <= 0) return false;
+
+    try {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      const semitones = family.startsWith('drum_') ? 0 : midiNote - sample.baseMidiNote;
+      const rate = Math.max(0.25, Math.min(4, Math.pow(2, semitones / 12)));
+      if (src.playbackRate && typeof src.playbackRate.setValueAtTime === 'function') {
+        src.playbackRate.setValueAtTime(rate, playAt);
+      }
+      if (!family.startsWith('drum_') && sample.loopStart !== undefined && sample.loopEnd !== undefined && sample.loopEnd > sample.loopStart) {
+        src.loop = true;
+        src.loopStart = sample.loopStart / sample.sampleRate;
+        src.loopEnd = sample.loopEnd / sample.sampleRate;
+      }
+
+      const layerGain = this.ctx.createGain();
+      const peakAmp = (isStandalone ? 0.34 : 0.14) * vel;
+      const attack = family.startsWith('drum_') ? 0.002 : 0.008;
+      const stopAt = playAt + Math.max(0.05, dur + (family.startsWith('drum_') ? 0.08 : 0.14));
+      layerGain.gain.setValueAtTime(0.001, playAt);
+      layerGain.gain.linearRampToValueAtTime(peakAmp, playAt + attack);
+      layerGain.gain.exponentialRampToValueAtTime(0.001, stopAt);
+
+      src.connect(layerGain);
+      const disconnect = this.connectMusicOut(layerGain, pan, echoAmt, chorusAmt);
+      src.start(playAt);
+      src.stop(stopAt + 0.01);
+
+      const entry = this.registerActiveMusicVoice(
+        stopAt + 0.015,
+        t => {
+          try {
+            layerGain.gain.cancelScheduledValues(0);
+            layerGain.gain.setValueAtTime(0.0001, t);
+            src.stop(Math.max(playAt + 0.002, t + 0.014));
+          } catch {
+            // Ignore
+          }
+          disconnect();
+        },
+        family.startsWith('drum_') ? 3 : 0
+      );
+      src.onended = () => {
+        if (entry) this.activeMusicVoices.delete(entry);
+        disconnect();
+      };
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private triggerMidiDrumHit(playAt: number, note: MidiBgmNote) {
     if (!this.ctx || !this.getMusicTargetNode()) return;
     const m = note.m;
@@ -1790,6 +2030,34 @@ export class SoundEngine {
     const pan = note.pan ?? (m === 42 || m === 44 || m === 46 ? 0.28 : m === 49 || m === 57 ? -0.32 : m === 51 ? 0.34 : 0);
     const echoAmt = note.echo ?? (m === 38 || m === 39 || m === 40 || (m >= 49 && m <= 59) ? 0.42 : 0.1);
     const noiseBuf = this.getOrCreateNoiseBuffer();
+
+    if (this.isDigitalAudioUltraHdEnabled()) {
+      const drumFamily: DigitalSampleFamily =
+        m === 35 || m === 36
+          ? 'drum_kick'
+          : m === 42 || m === 44 || m === 46
+          ? 'drum_hat'
+          : m === 49 || m === 51 || m === 52 || m === 55 || m === 57
+          ? 'drum_cymbal'
+          : m === 41 || m === 43 || m === 45 || m === 47 || m === 48 || m === 50
+          ? 'drum_tom'
+          : 'drum_snare';
+      const digitalOnly = this.digitalAudioMode === 'digital_only';
+      const firedDigital = this.triggerDigitalSampleLayer(
+        playAt,
+        0.22,
+        m,
+        vel,
+        pan,
+        echoAmt,
+        0,
+        drumFamily,
+        digitalOnly
+      );
+      if (digitalOnly && firedDigital) {
+        return;
+      }
+    }
 
     const silenceGain = (g: GainNode, t: number) => {
       try {
@@ -2561,6 +2829,25 @@ export class SoundEngine {
     const defaultPan = note.r === 1 ? 0 : note.r === 0 ? 0.06 : note.m % 2 === 0 ? -0.34 : 0.34;
     const pan = note.pan ?? defaultPan;
 
+    if (this.isDigitalAudioUltraHdEnabled()) {
+      const family = mapPresetToDigitalFamily(preset, note.r);
+      const digitalOnly = this.digitalAudioMode === 'digital_only';
+      const firedDigital = this.triggerDigitalSampleLayer(
+        playAt,
+        dur,
+        targetPitchMidi,
+        vel,
+        pan,
+        note.echo ?? spec.echoSend,
+        note.chorus ?? spec.chorusSend ?? 0,
+        family,
+        digitalOnly
+      );
+      if (digitalOnly && firedDigital) {
+        return;
+      }
+    }
+
     const isWorkstation128Bit = this.snesSynthProfile === 'workstation_128bit';
     const isWorkstation64Bit = this.snesSynthProfile === 'workstation_64bit';
     const isWorkstation32Bit = this.snesSynthProfile === 'workstation_32bit';
@@ -2728,13 +3015,21 @@ export class SoundEngine {
         : isWorkstation32Bit
         ? Math.min(1.38, 0.92 + vel * 0.34)
         : 1.0;
-      const filterCeilingHz = isWorkstation128Bit
-        ? 23500
-        : isWorkstation64Bit
-        ? 21500
-        : isWorkstation32Bit
-        ? 19500
-        : 16500;
+      const sampleRate =
+        typeof this.ctx.sampleRate === 'number' && Number.isFinite(this.ctx.sampleRate) && this.ctx.sampleRate > 0
+          ? this.ctx.sampleRate
+          : 44100;
+      const nyquistSafeMax = Math.max(18000, sampleRate * 0.495);
+      const filterCeilingHz = Math.min(
+        nyquistSafeMax,
+        isWorkstation128Bit
+          ? 23500
+          : isWorkstation64Bit
+          ? 21500
+          : isWorkstation32Bit
+          ? 19500
+          : 16500
+      );
       const brightFactor = (note.bright ? Math.pow(2, note.bright * 0.85) : 1) * profileBright * velocityExcite;
       const endBrightFactor =
         note.brightEnd !== undefined
@@ -2757,13 +3052,13 @@ export class SoundEngine {
         spec.preset === 'synth_brass' ||
         spec.preset === 'tuba_low_brass'
       ) {
-        filter.frequency.setValueAtTime(Math.max(220, freq * 1.35), playAt);
+        filter.frequency.setValueAtTime(Math.min(filterCeilingHz, Math.max(220, freq * 1.35)), playAt);
         filter.frequency.linearRampToValueAtTime(peakCutoff, playAt + Math.min(0.068, dur * 0.42));
-        filter.frequency.exponentialRampToValueAtTime(Math.max(280, decayCutoff), playAt + dur);
+        filter.frequency.exponentialRampToValueAtTime(Math.min(filterCeilingHz, Math.max(280, decayCutoff)), playAt + dur);
       } else {
         filter.frequency.setValueAtTime(peakCutoff, playAt);
         filter.frequency.exponentialRampToValueAtTime(
-          Math.max(80, decayCutoff),
+          Math.min(filterCeilingHz, Math.max(80, decayCutoff)),
           playAt + (note.brightEnd !== undefined ? dur : Math.min(0.48, dur))
         );
       }

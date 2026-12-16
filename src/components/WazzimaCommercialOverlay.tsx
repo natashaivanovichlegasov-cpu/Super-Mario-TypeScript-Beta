@@ -176,35 +176,20 @@ export const WazzimaCommercialOverlay: React.FC<WazzimaCommercialOverlayProps> =
   }, [stopSpeechNarration]);
 
   // Commercial Background Sound (kept soft underneath speech narration; completely independent from suspended Game SoundEngine)
-  useEffect(() => {
-    const cleanupAudio = () => {
-      if (underscoreTimerRef.current !== null) {
-        window.clearInterval(underscoreTimerRef.current);
-        underscoreTimerRef.current = null;
-      }
-      if (audioCtxRef.current) {
-        audioCtxRef.current.close().catch(() => {});
-        audioCtxRef.current = null;
-      }
-      setAudioSuspendedByBrowser(false);
-    };
-
-    if (!isOpen || isMuted) {
-      cleanupAudio();
-      return;
-    }
-
+  const startCommercialUnderscore = useCallback(() => {
+    if (!isOpen || isMuted) return;
     try {
       const AudioCtx =
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
 
-      const ctx = new AudioCtx();
-      audioCtxRef.current = ctx;
+      if (!audioCtxRef.current) {
+        audioCtxRef.current = new AudioCtx();
+      }
+      const ctx = audioCtxRef.current;
 
       if (ctx.state === 'suspended') {
-        setAudioSuspendedByBrowser(true);
         ctx.resume().then(() => {
           if (ctx.state === 'running') {
             setAudioSuspendedByBrowser(false);
@@ -212,6 +197,11 @@ export const WazzimaCommercialOverlay: React.FC<WazzimaCommercialOverlayProps> =
         }).catch(() => {});
       } else {
         setAudioSuspendedByBrowser(false);
+      }
+
+      if (underscoreTimerRef.current !== null) {
+        window.clearInterval(underscoreTimerRef.current);
+        underscoreTimerRef.current = null;
       }
 
       // Background underscore patterns per commercial theme
@@ -262,14 +252,58 @@ export const WazzimaCommercialOverlay: React.FC<WazzimaCommercialOverlayProps> =
     } catch {
       // Audio playback skipped cleanly if unsupported
     }
-
-    return cleanupAudio;
   }, [isOpen, isMuted, commercial.audioTheme]);
+
+  useEffect(() => {
+    const cleanupAudio = () => {
+      if (underscoreTimerRef.current !== null) {
+        window.clearInterval(underscoreTimerRef.current);
+        underscoreTimerRef.current = null;
+      }
+      if (audioCtxRef.current) {
+        audioCtxRef.current.close().catch(() => {});
+        audioCtxRef.current = null;
+      }
+      setAudioSuspendedByBrowser(false);
+    };
+
+    if (!isOpen || isMuted) {
+      cleanupAudio();
+      return;
+    }
+
+    const userAct =
+      typeof navigator !== 'undefined'
+        ? (navigator as { userActivation?: { hasBeenActive?: boolean } }).userActivation
+        : undefined;
+    const hasUserActivation = !userAct || Boolean(userAct.hasBeenActive);
+
+    if (hasUserActivation) {
+      startCommercialUnderscore();
+      return cleanupAudio;
+    }
+
+    setAudioSuspendedByBrowser(true);
+    const unlockOnGesture = () => {
+      startCommercialUnderscore();
+      window.removeEventListener('pointerdown', unlockOnGesture, true);
+      window.removeEventListener('keydown', unlockOnGesture, true);
+    };
+    window.addEventListener('pointerdown', unlockOnGesture, true);
+    window.addEventListener('keydown', unlockOnGesture, true);
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture, true);
+      window.removeEventListener('keydown', unlockOnGesture, true);
+      cleanupAudio();
+    };
+  }, [isOpen, isMuted, startCommercialUnderscore]);
 
   const handleUnlockAudioGesture = useCallback(() => {
     if (isMuted) {
       setIsMuted(false);
     }
+    startCommercialUnderscore();
     if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
       audioCtxRef.current
         .resume()
@@ -282,7 +316,7 @@ export const WazzimaCommercialOverlay: React.FC<WazzimaCommercialOverlayProps> =
       setAudioSuspendedByBrowser(false);
       speakCommercialText(activeScene.spokenText);
     }
-  }, [isMuted, audioSuspendedByBrowser, activeScene.spokenText, speakCommercialText]);
+  }, [isMuted, audioSuspendedByBrowser, activeScene.spokenText, speakCommercialText, startCommercialUnderscore]);
 
   const handleSkipClick = () => {
     if (!canSkip) return;

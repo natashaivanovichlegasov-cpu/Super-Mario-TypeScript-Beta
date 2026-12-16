@@ -4,7 +4,8 @@
  */
 
 export const SMT_UPDATE_ID_PREFIX = 'SMT' as const;
-export const SMT_CURRENT_UPDATE_ID = 'SMT.C.C.2204.7EA' as const;
+export const GEW_UPDATE_ID_PREFIX = 'GEW' as const;
+export const SMT_CURRENT_UPDATE_ID = 'SMT.10.C.1040.7EA' as const;
 
 export interface SmtUpdateIdInput {
   day: number;
@@ -223,4 +224,45 @@ export function parseSmtUpdateId(id: string): SmtUpdateIdParts | null {
 
 export function isValidSmtUpdateId(id: string): boolean {
   return parseSmtUpdateId(id) !== null;
+}
+
+const CENTRAL_REPORT_ID_REGEX =
+  /^(SMT|GEW)\.([1-9A-F]|1[0-9A-F])\.([1-9ABC])\.(\d{4}|\d{6})\.([A-Z0-9]+)$/;
+
+export function parseCentralReportUpdateId(
+  id: string
+): (Omit<SmtUpdateIdParts, 'prefix'> & { prefix: 'SMT' | 'GEW' }) | null {
+  const smt = parseSmtUpdateId(id);
+  if (smt) return smt;
+  const trimmed = id.trim();
+  const match = CENTRAL_REPORT_ID_REGEX.exec(trimmed);
+  if (!match) return null;
+  const [, prefix, dayHex, monthHex, time, suffix] = match;
+  const day = Number.parseInt(dayHex, 16);
+  const month = Number.parseInt(monthHex, 16);
+  const hours = Number.parseInt(time.slice(0, 2), 10);
+  const minutes = Number.parseInt(time.slice(2, 4), 10);
+  const seconds = time.length === 6 ? Number.parseInt(time.slice(4, 6), 10) : undefined;
+  if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  if (seconds !== undefined && (seconds < 0 || seconds > 59)) return null;
+  return {
+    prefix: prefix as 'SMT' | 'GEW',
+    version: `${prefix}.${dayHex}.${monthHex}`,
+    day,
+    dayHex,
+    month,
+    monthHex,
+    phrase: suffix,
+    time,
+    hours,
+    minutes,
+    ...(seconds !== undefined ? { seconds } : {}),
+    formattedTime:
+      seconds !== undefined
+        ? `${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4, 6)}`
+        : `${time.slice(0, 2)}:${time.slice(2, 4)}`,
+    format: 'central',
+    fullId: trimmed,
+  };
 }

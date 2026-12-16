@@ -8,6 +8,7 @@ import { ScrollText, Wrench, X } from 'lucide-react';
 import {
   SMT_CURRENT_UPDATE_ID,
   SMT_UPDATE_ID_SPEC,
+  parseCentralReportUpdateId,
   parseSmtUpdateId,
 } from '../game/updateIds.ts';
 
@@ -32,6 +33,34 @@ export interface UpdateEntry {
 }
 
 export const GAME_UPDATES: UpdateEntry[] = [
+  {
+    uid: 'GEW.10.C.1043.7EA',
+    version: '16/12/2026 · 10:43',
+    label: 'Sistema · Gerenciador do Ecossistema WazzimaGiygg',
+    title: 'Dados Digitais de Sons Digitais Ultra HD (.xa, .str, .dat, .pak, .iso, .vb, .seq, .vh)',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '16/12/2026, 10:43',
+    items: [
+      'Implementação de decodificadores e banco digital de sons digitais nível .xa, .str, .dat, .pak, .iso, .vb, .seq e .vh com ou sem combinação com os arquivos .midi.',
+      'Opção dedicada de Áudio Digital Ultra HD nas Configurações permitindo alternar entre Combinado (.MIDI + Digital), Digital Puro (sem .MIDI) ou Desativado para uso apenas do .midi.',
+      'Suporte direto a importação e prévia de fluxos CD-XA (.xa/.str), cabeçalhos e corpos VAB/VAG (.vh/.vb), sequências pQES (.seq) e contêineres (.dat/.pak/.iso).',
+    ],
+  },
+  {
+    uid: 'SMT.10.C.1040.7EA',
+    version: '16/12/2026 · 10:40',
+    label: 'Sistema · Super Mario TypeScript',
+    title: 'Dados Digitais de Sons Digitais Ultra HD (.spc, .brr, .sf2) com .MIDI',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '16/12/2026, 10:40',
+    items: [
+      'Implementação de dados digitais de sons digitais nível .spc, .brr e .sf2 com combinação com os arquivos .midi em qualidade Ultra HD no motor SoundEngine.',
+      'Decodificação autêntica de blocos BRR ADPCM de 9 bytes com interpolação gaussiana SNES S-DSP, extração de amostras SRCN de snapshots .spc e leitura de bancos SoundFont 2 RIFF/sfbk (.sf2).',
+      'Opção de áudio Ultra HD nas Configurações que pode ser desativada a qualquer momento para uso exclusivo apenas do .midi.',
+    ],
+  },
   {
     uid: 'SMT.C.C.2204.7EA',
     version: '12/12/2026 · 22:09',
@@ -1353,14 +1382,14 @@ export const UpdatesModal: React.FC<UpdatesModalProps> = ({
             {SMT_UPDATE_ID_SPEC.pattern}
           </span>
           <span className="text-amber-300 font-semibold">
-            Atual: {GAME_UPDATES[0]?.uid}
+            Atual: {SMT_CURRENT_UPDATE_ID}
           </span>
         </div>
 
         {/* Changelog entries */}
         <div className="space-y-4 pt-4">
           {visibleEntries.map((entry, idx) => {
-            const smtMeta = parseSmtUpdateId(entry.uid);
+            const smtMeta = parseSmtUpdateId(entry.uid) ?? parseCentralReportUpdateId(entry.uid);
             return (
               <section
                 key={entry.uid}
