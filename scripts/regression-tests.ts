@@ -258,6 +258,22 @@ import {
   sanitizeExtensionStates,
 } from '../src/game/extensions.ts';
 import {
+  buildSystemExtensionsFileTree,
+  classifyFirebaseEntityKind,
+  EXTENSION_APP_FILE_CLASSIFICATION,
+  EXTENSIONS_INNER_FOLDER_ID,
+  EXTENSIONS_PARENT_FOLDER_ID,
+  FIREBASE_COLLECTIONS_CATALOG,
+  FIREBASE_FOLDER_CLASSIFICATION,
+  FIREBASE_JSON_FILE_CLASSIFICATION,
+  getSystemFolderApplicationFiles,
+  getSystemFolderBreadcrumbs,
+  getSystemFolderDirectSubfolders,
+  parseEditableExtensionAppJson,
+  serializeFirestoreValueForJson,
+  SYSTEM_ROOT_FOLDER_ID,
+} from '../src/game/adminFileExplorer.ts';
+import {
   PATROL_BOT_CATALOG,
   DEFAULT_ANTI_CHEAT_BOT_CONFIG,
   sanitizeAntiCheatBotConfig,
@@ -13192,7 +13208,7 @@ async function main() {
     assert.ok(rulesSrc.includes('match /anti_cheat_bots/{configId}'));
     assert.ok(rulesSrc.includes('match /anti_cheat_incidents/{incidentId}'));
     assert.ok(rulesSrc.includes('allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isBureaucrat());'));
-    assert.ok(rulesSrc.includes('allow list: if isBureaucrat() && resource.data.uid is string;'));
+    assert.ok(/match \/user_moderation\/\{userId\}[\s\S]*?allow list:\s*if isBureaucrat\(\);/.test(rulesSrc));
 
     // 3) Detecção de tempo suspeito, manipulação de relógio e pontuação suspeita
     const minExp = computeExpectedMinClearSeconds(200, DEFAULT_ANTI_CHEAT_BOT_CONFIG, false);
@@ -14088,6 +14104,92 @@ async function main() {
       const dirItems = unified.filter((item) => item.folder === dirName && item.ext === ext);
       assert.ok(dirItems.length >= 16, `Pasta ${dirName} deve conter todas as 16 faixas SMW em ${ext}`);
     }
+  });
+
+  await test('Navegadores OS Admin (Banco Firebase: Pasta vs Arquivo de Texto; Sistema > Extensões > Extensões: Aplicação Editável) e Regras list burocrata', () => {
+    // 1. Regras Firestore sem resource.data.uid is string bloqueando list de users/user_moderation
+    const rulesSrc = fs.readFileSync(path.resolve(process.cwd(), 'firestore.rules'), 'utf8');
+    assert.ok(!rulesSrc.includes('isBureaucrat() && resource.data.uid is string'));
+    assert.ok(/match \/users\/\{userId\}[\s\S]*?allow list:\s*if isBureaucrat\(\);/.test(rulesSrc));
+    assert.ok(/match \/user_moderation\/\{userId\}[\s\S]*?allow list:\s*if isBureaucrat\(\);/.test(rulesSrc));
+    assert.ok(/match \/world_online_stages\/\{mapKey\}[\s\S]*?allow list:\s*if isBureaucrat\(\);/.test(rulesSrc));
+    assert.ok(/match \/world_online_worlds\/\{worldKey\}[\s\S]*?allow list:\s*if isBureaucrat\(\);/.test(rulesSrc));
+    assert.ok(/match \/game_extensions\/\{registryId\}[\s\S]*?allow list:\s*if isBureaucrat\(\);/.test(rulesSrc));
+
+    // 2. Classificação Firebase Explorer: coleções = Pasta, JSONs = Arquivo de Texto
+    assert.equal(classifyFirebaseEntityKind('collection'), FIREBASE_FOLDER_CLASSIFICATION);
+    assert.equal(classifyFirebaseEntityKind('subcollection'), FIREBASE_FOLDER_CLASSIFICATION);
+    assert.equal(classifyFirebaseEntityKind('json_document'), FIREBASE_JSON_FILE_CLASSIFICATION);
+    assert.equal(FIREBASE_FOLDER_CLASSIFICATION, 'Pasta');
+    assert.equal(FIREBASE_JSON_FILE_CLASSIFICATION, 'Arquivo de Texto');
+    assert.ok(FIREBASE_COLLECTIONS_CATALOG.some((c) => c.id === 'users' && c.classification === 'Pasta'));
+    assert.ok(FIREBASE_COLLECTIONS_CATALOG.some((c) => c.id === 'user_moderation' && c.classification === 'Pasta'));
+    assert.ok(FIREBASE_COLLECTIONS_CATALOG.some((c) => c.id === 'world_online_stages' && c.classification === 'Pasta'));
+
+    const serialized = serializeFirestoreValueForJson({
+      id: 'demo',
+      createdAt: { toDate: () => new Date('2026-12-17T12:00:00.000Z') },
+      nested: [{ flag: true }],
+    }) as Record<string, unknown>;
+    assert.equal(serialized.createdAt, '2026-12-17T12:00:00.000Z');
+
+    // 3. Hierarquia Sistema > Extensões > Extensões e Extensões = Arquivo de Aplicação Editável
+    const tree = buildSystemExtensionsFileTree({
+      states: { ...DEFAULT_GAME_EXTENSION_STATES, multiplayer_sync: false },
+      notes: 'Manutenção programada',
+      updatedAtMs: 1700000000000,
+    });
+    assert.equal(tree.folders[SYSTEM_ROOT_FOLDER_ID].name, 'Sistema');
+    assert.equal(tree.folders[SYSTEM_ROOT_FOLDER_ID].parentId, null);
+    assert.equal(tree.folders[EXTENSIONS_PARENT_FOLDER_ID].name, 'Extensões');
+    assert.equal(tree.folders[EXTENSIONS_PARENT_FOLDER_ID].parentId, SYSTEM_ROOT_FOLDER_ID);
+    assert.equal(tree.folders[EXTENSIONS_INNER_FOLDER_ID].name, 'Extensões');
+    assert.equal(tree.folders[EXTENSIONS_INNER_FOLDER_ID].parentId, EXTENSIONS_PARENT_FOLDER_ID);
+
+    const crumbs = getSystemFolderBreadcrumbs(EXTENSIONS_INNER_FOLDER_ID, tree);
+    assert.deepEqual(
+      crumbs.map((c) => c.name),
+      ['Sistema', 'Extensões', 'Extensões']
+    );
+    assert.equal(getSystemFolderDirectSubfolders(SYSTEM_ROOT_FOLDER_ID, tree)[0]?.name, 'Extensões');
+    assert.equal(getSystemFolderDirectSubfolders(EXTENSIONS_PARENT_FOLDER_ID, tree)[0]?.name, 'Extensões');
+
+    const appFiles = getSystemFolderApplicationFiles(EXTENSIONS_INNER_FOLDER_ID, tree);
+    assert.equal(appFiles.length, GAME_EXTENSIONS_CATALOG.length);
+    for (const file of appFiles) {
+      assert.equal(file.classification, EXTENSION_APP_FILE_CLASSIFICATION);
+      assert.equal(file.classification, 'Arquivo de Aplicação Editável');
+      assert.ok(file.fullPath.startsWith('Sistema/Extensões/Extensões/'));
+    }
+
+    const editedParsed = parseEditableExtensionAppJson({
+      rawJsonText: JSON.stringify({
+        id: 'multiplayer_sync',
+        enabled: true,
+        adminNotes: 'Reativado via explorador',
+      }),
+      extensionId: 'multiplayer_sync',
+      fallbackEnabled: false,
+      fallbackNotes: '',
+    });
+    assert.equal(editedParsed.enabled, true);
+    assert.equal(editedParsed.notes, 'Reativado via explorador');
+    assert.throws(() =>
+      parseEditableExtensionAppJson({
+        rawJsonText: JSON.stringify({ id: 'outro_id', enabled: true }),
+        extensionId: 'multiplayer_sync',
+        fallbackEnabled: true,
+        fallbackNotes: '',
+      })
+    );
+
+    // 4. Componentes UI montam ambos os navegadores
+    const adminPageSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/BureaucratAdminPage.tsx'), 'utf8');
+    const extModalSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/ExtensionsManagerModal.tsx'), 'utf8');
+    assert.ok(adminPageSrc.includes('FirebaseDatabaseExplorer'));
+    assert.ok(adminPageSrc.includes('ExtensionsOsExplorer'));
+    assert.ok(adminPageSrc.includes("activeSection === 'database'"));
+    assert.ok(extModalSrc.includes('ExtensionsOsExplorer'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

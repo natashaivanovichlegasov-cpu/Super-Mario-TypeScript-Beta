@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  FolderTree,
   LogIn,
   Power,
   Puzzle,
@@ -18,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { formatFirebaseUploadError } from '../firebase.ts';
+import { ExtensionsOsExplorer } from './ExtensionsOsExplorer.tsx';
 import {
   DEFAULT_GAME_EXTENSION_STATES,
   GAME_EXTENSIONS_CATALOG,
@@ -60,6 +62,7 @@ export const ExtensionsManagerModal: React.FC<ExtensionsManagerModalProps> = ({
   onSignInGoogle,
 }) => {
   const [activeCategory, setActiveCategory] = useState<'all' | GameExtensionCategory>('all');
+  const [displayMode, setDisplayMode] = useState<'explorer' | 'list'>('explorer');
   const [draftStates, setDraftStates] = useState<GameExtensionStates>(() => ({
     ...extensionsState.states,
   }));
@@ -214,7 +217,7 @@ export const ExtensionsManagerModal: React.FC<ExtensionsManagerModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-label="Gerenciador de Extensões do Burocrata"
-        className="relative w-full max-w-2xl bg-stone-900 border border-stone-700 rounded-xl shadow-2xl p-5 sm:p-6 text-stone-100 max-h-[90vh] overflow-y-auto"
+        className="relative w-full max-w-5xl bg-stone-900 border border-stone-700 rounded-xl shadow-2xl p-5 sm:p-6 text-stone-100 max-h-[92vh] overflow-y-auto"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 pb-4 border-b border-stone-800">
@@ -346,62 +349,94 @@ export const ExtensionsManagerModal: React.FC<ExtensionsManagerModalProps> = ({
 
           {/* Action Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-1 p-1 bg-stone-950 rounded-lg border border-stone-800 overflow-x-auto">
-              {CATEGORY_TABS.map((tab) => (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 p-1 bg-stone-950 rounded-lg border border-stone-800">
                 <button
-                  key={tab.id}
                   type="button"
-                  onClick={() => setActiveCategory(tab.id)}
-                  className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    activeCategory === tab.id
-                      ? 'bg-stone-800 text-amber-300'
+                  onClick={() => setDisplayMode('explorer')}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
+                    displayMode === 'explorer'
+                      ? 'bg-amber-500 text-stone-950 font-bold'
                       : 'text-stone-400 hover:text-stone-200'
                   }`}
                 >
-                  {tab.label}
+                  <FolderTree className="w-3.5 h-3.5" />
+                  <span>Navegador Sistema</span>
                 </button>
-              ))}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => setDisplayMode('list')}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    displayMode === 'list'
+                      ? 'bg-amber-500 text-stone-950 font-bold'
+                      : 'text-stone-400 hover:text-stone-200'
+                  }`}
+                >
+                  Lista Rápida
+                </button>
+              </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={reloading}
-                onClick={() => void handleReload()}
-                className="min-h-[40px] px-3.5 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${reloading ? 'animate-spin' : ''}`} />
-                <span>{reloading ? 'Carregando...' : 'Recarregar'}</span>
-              </button>
-
-              {isBureaucrat && (
-                <>
-                  <button
-                    type="button"
-                    disabled={busyKey !== null}
-                    onClick={() => void handleDisableOptional()}
-                    className="min-h-[40px] px-3.5 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                  >
-                    <Power className="w-3.5 h-3.5 text-stone-400" />
-                    <span>Só Essenciais</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={busyKey !== null}
-                    onClick={() => void handleEnableAllDefaults()}
-                    className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-stone-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>
-                      {extensionsState.status === 'missing' || extensionsState.publishedOnServer === false
-                        ? 'Publicar e Ativar Todas'
-                        : 'Ativar Todas'}
-                    </span>
-                  </button>
-                </>
+              {displayMode === 'list' && (
+                <div className="flex items-center gap-1 p-1 bg-stone-950 rounded-lg border border-stone-800 overflow-x-auto">
+                  {CATEGORY_TABS.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveCategory(tab.id)}
+                      className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        activeCategory === tab.id
+                          ? 'bg-stone-800 text-amber-300'
+                          : 'text-stone-400 hover:text-stone-200'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
+
+            {displayMode === 'list' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={reloading}
+                  onClick={() => void handleReload()}
+                  className="min-h-[40px] px-3.5 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${reloading ? 'animate-spin' : ''}`} />
+                  <span>{reloading ? 'Carregando...' : 'Recarregar'}</span>
+                </button>
+
+                {isBureaucrat && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={busyKey !== null}
+                      onClick={() => void handleDisableOptional()}
+                      className="min-h-[40px] px-3.5 py-2 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      <Power className="w-3.5 h-3.5 text-stone-400" />
+                      <span>Só Essenciais</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={busyKey !== null}
+                      onClick={() => void handleEnableAllDefaults()}
+                      className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-stone-950 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>
+                        {extensionsState.status === 'missing' || extensionsState.publishedOnServer === false
+                          ? 'Publicar e Ativar Todas'
+                          : 'Ativar Todas'}
+                      </span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Inline Operation Feedback */}
@@ -416,77 +451,95 @@ export const ExtensionsManagerModal: React.FC<ExtensionsManagerModalProps> = ({
             </div>
           )}
 
-          {/* Extensions List */}
-          <div className="divide-y divide-stone-800 border border-stone-800 rounded-xl bg-stone-950/65">
-            {filteredCatalog.map((ext) => {
-              const enabled = isExtensionEnabled(draftStates, ext.id);
-              const isBusy = busyKey === ext.id || busyKey === 'enable_all' || busyKey === 'minimal_mode';
+          {/* Extensions Explorer or Quick List */}
+          {displayMode === 'explorer' ? (
+            <ExtensionsOsExplorer
+              states={draftStates}
+              notes={draftNotes}
+              updatedAtMs={extensionsState.updatedAtMs}
+              publishedOnServer={extensionsState.publishedOnServer}
+              loaded={extensionsState.loaded}
+              isBureaucrat={isBureaucrat}
+              busyKey={busyKey}
+              reloading={reloading}
+              onPersistExtensions={persistStates}
+              onReload={handleReload}
+            />
+          ) : (
+            <div className="divide-y divide-stone-800 border border-stone-800 rounded-xl bg-stone-950/65">
+              {filteredCatalog.map((ext) => {
+                const enabled = isExtensionEnabled(draftStates, ext.id);
+                const isBusy = busyKey === ext.id || busyKey === 'enable_all' || busyKey === 'minimal_mode';
 
-              return (
-                <div
-                  key={ext.id}
-                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                      <span className="font-bold text-sm text-stone-100">{ext.name}</span>
-                      <span className="text-[11px] font-mono text-stone-400 tabular-nums">
-                        v{ext.version}
-                      </span>
-                      {ext.critical && (
-                        <>
-                          <span aria-hidden="true" className="text-stone-600">
-                            ·
-                          </span>
-                          <span className="text-[11px] font-medium text-amber-300">
-                            Essencial
-                          </span>
-                        </>
+                return (
+                  <div
+                    key={ext.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-bold text-sm text-stone-100">{ext.name}</span>
+                        <span className="text-[11px] font-mono text-stone-400 tabular-nums">
+                          v{ext.version}
+                        </span>
+                        <span className="text-[11px] text-stone-400">
+                          · Arquivo de Aplicação Editável
+                        </span>
+                        {ext.critical && (
+                          <>
+                            <span aria-hidden="true" className="text-stone-600">
+                              ·
+                            </span>
+                            <span className="text-[11px] font-medium text-amber-300">
+                              Essencial
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-xs text-stone-400 leading-relaxed">{ext.description}</p>
+                      {!enabled && (
+                        <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                          Impacto atual: {ext.impactWhenDisabled}
+                        </p>
                       )}
                     </div>
-                    <p className="text-xs text-stone-400 leading-relaxed">{ext.description}</p>
-                    {!enabled && (
-                      <p className="text-[11px] text-amber-300/90 leading-relaxed">
-                        Impacto atual: {ext.impactWhenDisabled}
-                      </p>
-                    )}
-                  </div>
 
-                  <div className="flex items-center justify-end gap-3 shrink-0">
-                    <span
-                      className={`inline-flex items-center gap-1.5 text-xs font-medium ${
-                        enabled ? 'text-emerald-300' : 'text-red-300'
-                      }`}
-                    >
-                      {enabled ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      ) : (
-                        <XCircle className="w-4 h-4 text-red-400" />
-                      )}
-                      <span>{enabled ? 'Ativada' : 'Desativada'}</span>
-                    </span>
-
-                    {isBureaucrat && (
-                      <button
-                        type="button"
-                        disabled={busyKey !== null}
-                        aria-pressed={enabled}
-                        aria-label={`${enabled ? 'Desativar' : 'Ativar'} extensão ${ext.name}`}
-                        onClick={() => void handleToggleExtension(ext.id)}
-                        className={`min-h-[44px] px-4 py-2 rounded-lg border text-xs font-bold transition cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
-                          enabled
-                            ? 'bg-stone-800 hover:bg-red-950/80 border-stone-600 hover:border-red-500/70 text-stone-200 hover:text-red-200'
-                            : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-stone-950'
+                    <div className="flex items-center justify-end gap-3 shrink-0">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium ${
+                          enabled ? 'text-emerald-300' : 'text-red-300'
                         }`}
                       >
-                        {isBusy ? 'Salvando...' : enabled ? 'Desativar' : 'Ativar'}
-                      </button>
-                    )}
+                        {enabled ? (
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        ) : (
+                          <XCircle className="w-4 h-4 text-red-400" />
+                        )}
+                        <span>{enabled ? 'Ativada' : 'Desativada'}</span>
+                      </span>
+
+                      {isBureaucrat && (
+                        <button
+                          type="button"
+                          disabled={busyKey !== null}
+                          aria-pressed={enabled}
+                          aria-label={`${enabled ? 'Desativar' : 'Ativar'} extensão ${ext.name}`}
+                          onClick={() => void handleToggleExtension(ext.id)}
+                          className={`min-h-[44px] px-4 py-2 rounded-lg border text-xs font-bold transition cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
+                            enabled
+                              ? 'bg-stone-800 hover:bg-red-950/80 border-stone-600 hover:border-red-500/70 text-stone-200 hover:text-red-200'
+                              : 'bg-emerald-600 hover:bg-emerald-500 border-emerald-400 text-stone-950'
+                          }`}
+                        >
+                          {isBusy ? 'Salvando...' : enabled ? 'Desativar' : 'Ativar'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* Optional Bureaucrat Note */}
           {isBureaucrat ? (

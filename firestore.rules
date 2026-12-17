@@ -564,7 +564,7 @@ service cloud.firestore {
     // Private User Profile (PII isolated strictly to verified owner or verified bureaucrat)
     match /users/{userId} {
       allow get: if isVerified() && isValidId(userId) && (isOwner(userId) || isBureaucrat());
-      allow list: if isBureaucrat() && resource.data.uid is string;
+      allow list: if isBureaucrat();
       allow create: if isVerified() && isOwner(userId) && isValidId(userId)
         && isValidUserProfile(incoming())
         && (!('email' in request.auth.token) || request.auth.token.email == null || incoming().email.lower() == request.auth.token.email.lower())
@@ -588,7 +588,7 @@ service cloud.firestore {
     // Multiplayer Rooms
     match /rooms/{roomId} {
       allow get: if isSignedIn() && isValidRoomId(roomId);
-      allow list: if isSignedIn() && resource.data.status in ['open', 'playing'];
+      allow list: if isBureaucrat() || (isSignedIn() && resource.data.status in ['open', 'playing']);
       allow create: if isVerified() && isValidRoomId(roomId)
         && isValidRoom(incoming())
         && incoming().roomId == roomId
@@ -619,7 +619,7 @@ service cloud.firestore {
       // Active Players in Room
       match /players/{playerId} {
         allow get: if isSignedIn() && isValidRoomId(roomId) && isValidId(playerId);
-        allow list: if isSignedIn() && resource.data.roomId == roomId;
+        allow list: if isBureaucrat() || (isSignedIn() && resource.data.roomId == roomId);
         allow create: if isVerified() && isValidRoomId(roomId) && isValidId(playerId)
           && playerId == request.auth.uid
           && isValidRoomPlayer(incoming())
@@ -645,7 +645,7 @@ service cloud.firestore {
       // Room Chat Messages
       match /messages/{messageId} {
         allow get: if isSignedIn() && isValidRoomId(roomId) && isValidId(messageId);
-        allow list: if isSignedIn() && resource.data.roomId == roomId;
+        allow list: if isBureaucrat() || (isSignedIn() && resource.data.roomId == roomId);
         allow create: if isVerified() && isValidRoomId(roomId) && isValidId(messageId)
           && isValidRoomMessage(incoming())
           && incoming().roomId == roomId
@@ -658,7 +658,7 @@ service cloud.firestore {
       // Room Gameplay Events
       match /events/{eventId} {
         allow get: if isSignedIn() && isValidRoomId(roomId) && isValidId(eventId);
-        allow list: if isSignedIn() && resource.data.roomId == roomId;
+        allow list: if isBureaucrat() || (isSignedIn() && resource.data.roomId == roomId);
         allow create: if isVerified() && isValidRoomId(roomId) && isValidId(eventId)
           && isValidRoomEvent(incoming())
           && incoming().roomId == roomId
@@ -673,8 +673,9 @@ service cloud.firestore {
     match /community_levels/{levelId} {
       allow get: if isValidId(levelId)
         && resource != null
-        && (resource.data.published == true || isOwner(resource.data.authorUid));
-      allow list: if resource.data.published == true
+        && (resource.data.published == true || isOwner(resource.data.authorUid) || isBureaucrat());
+      allow list: if isBureaucrat()
+        || resource.data.published == true
         || (isSignedIn() && resource.data.authorUid == request.auth.uid);
       allow create: if isVerified() && isValidId(levelId)
         && isValidCommunityLevel(incoming())
@@ -720,13 +721,13 @@ service cloud.firestore {
             && incoming().clearsCount == existing().clearsCount + 1
           )
         );
-      allow delete: if isVerified() && isValidId(levelId) && existing().authorUid == request.auth.uid;
+      allow delete: if isVerified() && isValidId(levelId) && (existing().authorUid == request.auth.uid || isBureaucrat());
     }
 
     // Super Mario TypeScript World Online — Cloud Stage Maps (Bureaucrat Upload Only)
     match /world_online_stages/{mapKey} {
       allow get: if isValidId(mapKey);
-      allow list: if false;
+      allow list: if isBureaucrat();
       allow create: if isBureaucrat() && isValidId(mapKey)
         && isValidWorldOnlineStage(incoming())
         && incoming().mapKey == mapKey
@@ -773,7 +774,7 @@ service cloud.firestore {
     // Super Mario TypeScript World Online — Cloud World/Subworld Maps (Bureaucrat Upload Only)
     match /world_online_worlds/{worldKey} {
       allow get: if isValidId(worldKey);
-      allow list: if false;
+      allow list: if isBureaucrat();
       allow create: if isBureaucrat() && isValidId(worldKey)
         && isValidWorldOnlineWorld(incoming())
         && incoming().worldKey == worldKey
@@ -819,7 +820,8 @@ service cloud.firestore {
       allow get: if isValidId(trackId)
         && resource != null
         && (resource.data.published == true || isOwner(resource.data.ownerUid) || isBureaucrat());
-      allow list: if resource.data.published == true
+      allow list: if isBureaucrat()
+        || resource.data.published == true
         || (isSignedIn() && resource.data.ownerUid == request.auth.uid);
       allow create: if isVerified() && isValidId(trackId)
         && isValidCloudMidiTrack(incoming())
@@ -846,8 +848,8 @@ service cloud.firestore {
       allow get: if isVerified() && isValidId(reportId)
         && resource != null
         && (isOwner(existing().reporterUid) || isBureaucrat());
-      allow list: if isVerified()
-        && (resource.data.reporterUid == request.auth.uid || isBureaucrat());
+      allow list: if isBureaucrat()
+        || (isVerified() && resource.data.reporterUid == request.auth.uid);
       allow create: if isVerified() && isValidId(reportId)
         && isValidContentReport(incoming())
         && incoming().reportId == reportId
@@ -875,7 +877,7 @@ service cloud.firestore {
     // Global Game Extensions Registry (Bureaucrat Managed, Read at Startup)
     match /game_extensions/{registryId} {
       allow get: if isValidId(registryId) && registryId == 'registry';
-      allow list: if false;
+      allow list: if isBureaucrat();
       allow create: if isBureaucrat() && isValidId(registryId)
         && registryId == 'registry'
         && isValidGameExtensionsRegistry(incoming())
@@ -897,7 +899,7 @@ service cloud.firestore {
     // Bureaucrat User Moderation & Anti-Cheat Standing
     match /user_moderation/{userId} {
       allow get: if isValidId(userId) && (isBureaucrat() || (isVerified() && isOwner(userId)));
-      allow list: if isBureaucrat() && resource.data.uid is string;
+      allow list: if isBureaucrat();
       allow create: if isBureaucrat() && isValidId(userId)
         && isValidUserModeration(incoming())
         && incoming().uid == userId
@@ -917,7 +919,7 @@ service cloud.firestore {
     // Automated Anti-Cheat Patrol Bots Configuration (Bureaucrat Managed)
     match /anti_cheat_bots/{configId} {
       allow get: if isValidId(configId) && configId == 'registry';
-      allow list: if false;
+      allow list: if isBureaucrat();
       allow create: if isBureaucrat() && isValidId(configId)
         && configId == 'registry'
         && isValidAntiCheatBotRegistry(incoming())

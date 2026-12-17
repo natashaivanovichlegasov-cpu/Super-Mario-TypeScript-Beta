@@ -588,7 +588,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span>Portal Administrativo Burocrata</span>
                     </div>
                     <div className="text-[10px] text-stone-400 mt-0.5">
-                      Gestão de usuários, extensões e bots de patrulha anti-trapaça
+                      Usuários, Banco Firebase, extensões e bots anti-trapaça
                     </div>
                   </div>
                   <button

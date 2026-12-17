@@ -11,7 +11,9 @@ import {
   Bot,
   CheckCircle2,
   Clock,
+  Database,
   Flag,
+  FolderTree,
   LogIn,
   Power,
   Puzzle,
@@ -28,6 +30,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { formatFirebaseUploadError } from '../firebase.ts';
+import { ExtensionsOsExplorer } from './ExtensionsOsExplorer.tsx';
+import { FirebaseDatabaseExplorer } from './FirebaseDatabaseExplorer.tsx';
 import {
   DEFAULT_GAME_EXTENSION_STATES,
   GAME_EXTENSIONS_CATALOG,
@@ -59,7 +63,7 @@ import {
   UserModerationStatus,
 } from '../game/antiCheatBots.ts';
 
-export type BureaucratAdminSection = 'overview' | 'users' | 'extensions' | 'bots';
+export type BureaucratAdminSection = 'overview' | 'users' | 'extensions' | 'database' | 'bots';
 
 interface BureaucratAdminPageProps {
   isOpen: boolean;
@@ -136,6 +140,7 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
 
   // Extensions state
   const [extCategory, setExtCategory] = useState<'all' | GameExtensionCategory>('all');
+  const [extDisplayMode, setExtDisplayMode] = useState<'explorer' | 'list'>('explorer');
   const [draftExtStates, setDraftExtStates] = useState<GameExtensionStates>(() => ({
     ...extensionsState.states,
   }));
@@ -718,6 +723,21 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
 
             <button
               type="button"
+              onClick={() => setActiveSection('database')}
+              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer transition whitespace-nowrap shrink-0 ${
+                activeSection === 'database'
+                  ? 'bg-amber-500 text-stone-950'
+                  : 'text-stone-300 hover:bg-stone-800 hover:text-stone-100'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <Database className="w-4 h-4 shrink-0" />
+                <span>Banco Firebase</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveSection('bots')}
               className={`min-h-[44px] px-3.5 py-2 rounded-lg text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer transition whitespace-nowrap shrink-0 ${
                 activeSection === 'bots'
@@ -773,7 +793,9 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
                 : activeSection === 'users'
                 ? 'Gestão de Usuários'
                 : activeSection === 'extensions'
-                ? 'Gestão de Extensões'
+                ? 'Sistema / Extensões / Extensões'
+                : activeSection === 'database'
+                ? 'Gerenciamento do Banco Firebase'
                 : 'Bots Anti-Trapaça e Incidentes'}
             </span>
           </div>
@@ -1360,134 +1382,183 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-1.5 bg-stone-900 border border-stone-800 p-1 rounded-lg">
-                  {EXT_CATEGORY_TABS.map((tab) => (
+                <div className="flex items-center gap-1.5 bg-stone-900 border border-stone-800 p-1 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setExtDisplayMode('explorer')}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
+                      extDisplayMode === 'explorer'
+                        ? 'bg-amber-500 text-stone-950'
+                        : 'text-stone-300 hover:bg-stone-800'
+                    }`}
+                  >
+                    <FolderTree className="w-3.5 h-3.5" />
+                    <span>Navegador Sistema</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setExtDisplayMode('list')}
+                    className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition whitespace-nowrap ${
+                      extDisplayMode === 'list'
+                        ? 'bg-amber-500 text-stone-950'
+                        : 'text-stone-300 hover:bg-stone-800'
+                    }`}
+                  >
+                    Lista Rápida
+                  </button>
+                </div>
+
+                {extDisplayMode === 'list' && (
+                  <div className="flex flex-wrap items-center gap-1.5 bg-stone-900 border border-stone-800 p-1 rounded-lg">
+                    {EXT_CATEGORY_TABS.map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setExtCategory(tab.id)}
+                        className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition whitespace-nowrap ${
+                          extCategory === tab.id
+                            ? 'bg-amber-500 text-stone-950'
+                            : 'text-stone-300 hover:bg-stone-800'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {extDisplayMode === 'list' && (
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
-                      key={tab.id}
                       type="button"
-                      onClick={() => setExtCategory(tab.id)}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition whitespace-nowrap ${
-                        extCategory === tab.id
-                          ? 'bg-amber-500 text-stone-950'
-                          : 'text-stone-300 hover:bg-stone-800'
-                      }`}
+                      disabled={Boolean(extBusyKey)}
+                      onClick={async () => {
+                        const minimal = { ...draftExtStates };
+                        for (const ext of GAME_EXTENSIONS_CATALOG) {
+                          if (!ext.critical) minimal[ext.id] = false;
+                        }
+                        await persistExt(
+                          minimal,
+                          draftExtNotes,
+                          'minimal',
+                          'Apenas extensões essenciais mantidas ativas.'
+                        );
+                      }}
+                      className="min-h-[42px] px-3.5 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
                     >
-                      {tab.label}
+                      Só Essenciais
                     </button>
-                  ))}
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={Boolean(extBusyKey)}
-                    onClick={async () => {
-                      const minimal = { ...draftExtStates };
-                      for (const ext of GAME_EXTENSIONS_CATALOG) {
-                        if (!ext.critical) minimal[ext.id] = false;
+                    <button
+                      type="button"
+                      disabled={Boolean(extBusyKey)}
+                      onClick={() =>
+                        void persistExt(
+                          { ...DEFAULT_GAME_EXTENSION_STATES },
+                          draftExtNotes,
+                          'enable_all',
+                          'Todas as extensões foram ativadas e publicadas no servidor.'
+                        )
                       }
-                      await persistExt(
-                        minimal,
-                        draftExtNotes,
-                        'minimal',
-                        'Apenas extensões essenciais mantidas ativas.'
-                      );
-                    }}
-                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                  >
-                    Só Essenciais
-                  </button>
+                      className="min-h-[42px] px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      {extensionsState.loaded && extensionsState.publishedOnServer !== false
+                        ? 'Ativar Todas'
+                        : 'Publicar e Ativar Todas'}
+                    </button>
 
-                  <button
-                    type="button"
-                    disabled={Boolean(extBusyKey)}
-                    onClick={() =>
-                      void persistExt(
-                        { ...DEFAULT_GAME_EXTENSION_STATES },
-                        draftExtNotes,
-                        'enable_all',
-                        'Todas as extensões foram ativadas e publicadas no servidor.'
-                      )
-                    }
-                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                  >
-                    {extensionsState.loaded && extensionsState.publishedOnServer !== false
-                      ? 'Ativar Todas'
-                      : 'Publicar e Ativar Todas'}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={Boolean(extBusyKey)}
-                    onClick={() => void onReloadExtensions()}
-                    className="min-h-[42px] px-3.5 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    <span>Recarregar</span>
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      disabled={Boolean(extBusyKey)}
+                      onClick={() => void onReloadExtensions()}
+                      className="min-h-[42px] px-3.5 py-2 rounded-lg bg-stone-900 hover:bg-stone-800 border border-stone-700 text-stone-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Recarregar</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <div className="space-y-2.5">
-                {filteredExtensions.map((ext) => {
-                  const enabled = isExtensionEnabled(draftExtStates, ext.id);
-                  const busy = extBusyKey === ext.id;
-                  return (
-                    <div
-                      key={ext.id}
-                      className="rounded-xl bg-stone-900 border border-stone-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm font-bold text-stone-100">{ext.name}</h3>
-                          <span className="text-xs text-stone-400 font-mono tabular-nums">
-                            v{ext.version}
-                          </span>
-                          {ext.critical && (
-                            <span className="text-xs text-amber-300 font-medium">· Essencial</span>
+              {extDisplayMode === 'explorer' ? (
+                <ExtensionsOsExplorer
+                  states={draftExtStates}
+                  notes={draftExtNotes}
+                  updatedAtMs={extensionsState.updatedAtMs}
+                  publishedOnServer={extensionsState.publishedOnServer}
+                  loaded={extensionsState.loaded}
+                  isBureaucrat={isBureaucrat}
+                  busyKey={extBusyKey}
+                  onPersistExtensions={persistExt}
+                  onReload={async () => {
+                    await onReloadExtensions();
+                  }}
+                />
+              ) : (
+                <div className="space-y-2.5">
+                  {filteredExtensions.map((ext) => {
+                    const enabled = isExtensionEnabled(draftExtStates, ext.id);
+                    const busy = extBusyKey === ext.id;
+                    return (
+                      <div
+                        key={ext.id}
+                        className="rounded-xl bg-stone-900 border border-stone-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-bold text-stone-100">{ext.name}</h3>
+                            <span className="text-xs text-stone-400 font-mono tabular-nums">
+                              v{ext.version}
+                            </span>
+                            <span className="text-xs text-stone-400">
+                              · Arquivo de Aplicação Editável
+                            </span>
+                            {ext.critical && (
+                              <span className="text-xs text-amber-300 font-medium">· Essencial</span>
+                            )}
+                          </div>
+                          <p className="text-xs text-stone-300 leading-relaxed">{ext.description}</p>
+                          {!enabled && (
+                            <p className="text-xs text-amber-300">
+                              Impacto desativada: {ext.impactWhenDisabled}
+                            </p>
                           )}
                         </div>
-                        <p className="text-xs text-stone-300 leading-relaxed">{ext.description}</p>
-                        {!enabled && (
-                          <p className="text-xs text-amber-300">
-                            Impacto desativada: {ext.impactWhenDisabled}
-                          </p>
-                        )}
-                      </div>
 
-                      <div className="flex items-center gap-3 shrink-0 justify-end">
-                        <span
-                          className={`text-xs font-semibold flex items-center gap-1.5 ${
-                            enabled ? 'text-emerald-300' : 'text-red-300'
-                          }`}
-                        >
-                          {enabled ? (
-                            <CheckCircle2 className="w-4 h-4" />
-                          ) : (
-                            <XCircle className="w-4 h-4" />
-                          )}
-                          <span>{enabled ? 'Ativa' : 'Desativada'}</span>
-                        </span>
+                        <div className="flex items-center gap-3 shrink-0 justify-end">
+                          <span
+                            className={`text-xs font-semibold flex items-center gap-1.5 ${
+                              enabled ? 'text-emerald-300' : 'text-red-300'
+                            }`}
+                          >
+                            {enabled ? (
+                              <CheckCircle2 className="w-4 h-4" />
+                            ) : (
+                              <XCircle className="w-4 h-4" />
+                            )}
+                            <span>{enabled ? 'Ativa' : 'Desativada'}</span>
+                          </span>
 
-                        <button
-                          type="button"
-                          disabled={Boolean(extBusyKey)}
-                          onClick={() => void handleToggleExt(ext.id)}
-                          aria-pressed={enabled}
-                          className={`min-h-[44px] min-w-[116px] px-4 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
-                            enabled
-                              ? 'bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100'
-                              : 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                          }`}
-                        >
-                          <Power className="w-3.5 h-3.5" />
-                          <span>{busy ? 'Salvando...' : enabled ? 'Desativar' : 'Ativar'}</span>
-                        </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(extBusyKey)}
+                            onClick={() => void handleToggleExt(ext.id)}
+                            aria-pressed={enabled}
+                            className={`min-h-[44px] min-w-[116px] px-4 py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                              enabled
+                                ? 'bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-100'
+                                : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                            }`}
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                            <span>{busy ? 'Salvando...' : enabled ? 'Desativar' : 'Ativar'}</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
+                    );
+                  })}
+                </div>
+              )}
 
               <div className="rounded-xl bg-stone-900 border border-stone-800 p-4 space-y-2.5">
                 <label className="block text-xs font-semibold text-stone-300">
@@ -1519,6 +1590,16 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
                   </button>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* SECTION 3.5: FIREBASE DATABASE OS FILE EXPLORER */}
+          {activeSection === 'database' && (
+            <div className="space-y-4">
+              <FirebaseDatabaseExplorer
+                isBureaucrat={isBureaucrat}
+                onDataMutated={() => void loadAllAdminData()}
+              />
             </div>
           )}
 
