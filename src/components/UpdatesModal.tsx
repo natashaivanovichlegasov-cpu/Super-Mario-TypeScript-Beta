@@ -34,6 +34,35 @@ export interface UpdateEntry {
 
 export const GAME_UPDATES: UpdateEntry[] = [
   {
+    uid: 'GEW.12.C.1634.7EA',
+    version: '18/12/2026 · 16:34',
+    label: 'Sistema · Gerenciador do Ecossistema WazzimaGiygg',
+    title: 'Correção dos mapas para verificar se há defeitos em suas configurações',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '18/12/2026, 16:34',
+    isFix: true,
+    items: [
+      'Auditoria e correção automática de 359 mapas HEX com hitboxes de Cano Warp deslocadas em 1 bloco (verticais e horizontais), restaurando todos os warps que eram descartados silenciosamente.',
+      'Novo módulo de diagnóstico de mapas no Portal Administrativo Burocrata verificando dimensões, spawn do Mário, alinhamento de warps, objetivos finais, saídas conectoras e integridade topológica dos 18 mundos e submundos.',
+      'Parser e validador endurecidos para realinhar hitboxes de warps deslocadas em JSONs importados, reconhecer todos os pisos de bioma e exportar relatórios completos de diagnóstico em JSON.',
+    ],
+  },
+  {
+    uid: 'SMT.12.C.1631.7EA',
+    version: '18/12/2026 · 16:31',
+    label: 'Sistema · Super Mario TypeScript',
+    title: 'Implementação de sandbox para usuários editarem seus mapas com exportação JSON',
+    category: 'Sistema',
+    statusLabel: 'Publicado',
+    registeredAt: '18/12/2026, 16:31',
+    items: [
+      'Novo Sandbox de Mapas acessível diretamente pelo menu principal (sem necessidade de login), permitindo criar mapas do zero, clonar fases existentes ou importar arquivos .json.',
+      'Editor visual interativo com pincéis de blocos, biomas, canos, inimigos, itens, objetivos, desfazer/refazer, aba de configurações completas e editor JSON bruto com validação em tempo real.',
+      'Verificação ao vivo de defeitos com correção automática em 1 clique, teste imediato no jogo, cópia rápida e exportação direta dos mapas para arquivo .json.',
+    ],
+  },
+  {
     uid: 'GEW.10.C.1043.7EA',
     version: '16/12/2026 · 10:43',
     label: 'Sistema · Gerenciador do Ecossistema WazzimaGiygg',

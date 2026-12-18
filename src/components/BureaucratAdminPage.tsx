@@ -32,6 +32,7 @@ import {
 import { formatFirebaseUploadError } from '../firebase.ts';
 import { ExtensionsOsExplorer } from './ExtensionsOsExplorer.tsx';
 import { FirebaseDatabaseExplorer } from './FirebaseDatabaseExplorer.tsx';
+import { MapConfigAuditPanel } from './MapConfigAuditPanel.tsx';
 import {
   DEFAULT_GAME_EXTENSION_STATES,
   GAME_EXTENSIONS_CATALOG,
@@ -63,7 +64,7 @@ import {
   UserModerationStatus,
 } from '../game/antiCheatBots.ts';
 
-export type BureaucratAdminSection = 'overview' | 'users' | 'extensions' | 'database' | 'bots';
+export type BureaucratAdminSection = 'overview' | 'users' | 'extensions' | 'database' | 'mapAudit' | 'bots';
 
 interface BureaucratAdminPageProps {
   isOpen: boolean;
@@ -738,6 +739,21 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
 
             <button
               type="button"
+              onClick={() => setActiveSection('mapAudit')}
+              className={`min-h-[44px] px-3.5 py-2 rounded-lg text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer transition whitespace-nowrap shrink-0 ${
+                activeSection === 'mapAudit'
+                  ? 'bg-amber-500 text-stone-950'
+                  : 'text-stone-300 hover:bg-stone-800 hover:text-stone-100'
+              }`}
+            >
+              <span className="flex items-center gap-2.5">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>Diagnóstico Mapas</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveSection('bots')}
               className={`min-h-[44px] px-3.5 py-2 rounded-lg text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer transition whitespace-nowrap shrink-0 ${
                 activeSection === 'bots'
@@ -796,6 +812,8 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
                 ? 'Sistema / Extensões / Extensões'
                 : activeSection === 'database'
                 ? 'Gerenciamento do Banco Firebase'
+                : activeSection === 'mapAudit'
+                ? 'Diagnóstico de Configuração dos Mapas'
                 : 'Bots Anti-Trapaça e Incidentes'}
             </span>
           </div>
@@ -1600,6 +1618,13 @@ export const BureaucratAdminPage: React.FC<BureaucratAdminPageProps> = ({
                 isBureaucrat={isBureaucrat}
                 onDataMutated={() => void loadAllAdminData()}
               />
+            </div>
+          )}
+
+          {/* SECTION 3.7: MAP CONFIGURATION AUDIT (GEW.12.C.1634.7EA) */}
+          {activeSection === 'mapAudit' && (
+            <div className="space-y-4">
+              <MapConfigAuditPanel />
             </div>
           )}
 

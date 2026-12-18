@@ -274,6 +274,12 @@ import {
   SYSTEM_ROOT_FOLDER_ID,
 } from '../src/game/adminFileExplorer.ts';
 import {
+  auditAllGameMaps,
+  auditLevelConfiguration,
+  repairLevelConfigurationDefects,
+  repairPipeWarpHitboxesInLevel,
+} from '../src/game/mapConfigAudit.ts';
+import {
   PATROL_BOT_CATALOG,
   DEFAULT_ANTI_CHEAT_BOT_CONFIG,
   sanitizeAntiCheatBotConfig,
@@ -11725,7 +11731,7 @@ async function main() {
 
   await test('SMT.B.C.FA.0846: Definição de novos IDs de updates "Super Mario TypeScript"', () => {
     // 1. Geração conforme especificação: SMT + (Dia em hex) + (Mês em hex) + Frase + Horário (HHMM)
-    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.10.C.1040.7EA');
+    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.12.C.1631.7EA');
     assert.equal(
       formatSmtUpdateId({ day: 11, month: 12, phrase: 'FA', hours: 8, minutes: 46 }),
       'SMT.B.C.FA.0846'
@@ -11764,8 +11770,10 @@ async function main() {
     const smtEntry = GAME_UPDATES.find(u => u.uid === 'SMT.B.C.FA.0846');
     assert.ok(smtEntry, 'GAME_UPDATES deve registrar SMT.B.C.FA.0846');
     assert.ok(GAME_UPDATES.some(u => u.uid === 'SMT.C.C.2204.7EA'), 'GAME_UPDATES deve registrar SMT.C.C.2204.7EA');
-    assert.equal(GAME_UPDATES[0]?.uid, 'GEW.10.C.1043.7EA', 'GEW.10.C.1043.7EA deve ser a atualização mais recente do relatório');
-    assert.equal(GAME_UPDATES[1]?.uid, 'SMT.10.C.1040.7EA', 'SMT.10.C.1040.7EA deve constar como atualização SMT mais recente');
+    assert.equal(GAME_UPDATES[0]?.uid, 'GEW.12.C.1634.7EA', 'GEW.12.C.1634.7EA deve ser a atualização mais recente do relatório');
+    assert.equal(GAME_UPDATES[1]?.uid, 'SMT.12.C.1631.7EA', 'SMT.12.C.1631.7EA deve constar como atualização SMT mais recente');
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'GEW.10.C.1043.7EA'), 'GEW.10.C.1043.7EA deve permanecer no histórico');
+    assert.ok(GAME_UPDATES.some(u => u.uid === 'SMT.10.C.1040.7EA'), 'SMT.10.C.1040.7EA deve permanecer no histórico');
     assert.equal(smtEntry?.title, 'Definição de novos ID de updates "Super Mario TypeScript"');
     assert.ok(GAME_UPDATES.some(u => u.uid === 'R1.08.MIDI.ED'), 'Log anterior de 10/12/2026 do Editor MIDI deve constar no histórico');
 
@@ -12178,7 +12186,7 @@ async function main() {
       ['SMT.C.C.2107.7EA', 'Implementação de animação de entrada no jogo no modo World', '12/12/2026, 21:12'],
     ];
 
-    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.10.C.1040.7EA');
+    assert.equal(SMT_CURRENT_UPDATE_ID, 'SMT.12.C.1631.7EA');
     assert.equal(
       formatSmtUpdateId({ day: 12, month: 12, hours: 22, minutes: 4, phrase: '7EA', style: 'central' }),
       'SMT.C.C.2204.7EA'
@@ -14190,6 +14198,72 @@ async function main() {
     assert.ok(adminPageSrc.includes('ExtensionsOsExplorer'));
     assert.ok(adminPageSrc.includes("activeSection === 'database'"));
     assert.ok(extModalSrc.includes('ExtensionsOsExplorer'));
+  });
+
+  await test('GEW.12.C.1634.7EA & SMT.12.C.1631.7EA: Auditoria/Correção de Mapas (532 HEX + 18 Mundos) e Sandbox JSON', () => {
+    // 1. Auditoria completa de todos os mapas HEX e mundos/submundos sem defeitos
+    const report = auditAllGameMaps(HEX_LEVEL_LIST, getDefaultWorldMapJson());
+    assert.equal(report.stagesChecked, HEX_LEVEL_LIST.length);
+    assert.equal(report.stagesWithErrors, 0, 'Nenhum mapa HEX deve conter erros de configuração');
+    assert.equal(report.stagesWithWarnings, 0, 'Nenhum mapa HEX deve conter avisos de configuração');
+    assert.equal(report.islandsChecked, 18);
+    assert.equal(report.islandsWithErrors, 0, 'Nenhum mundo/submundo deve conter erros de topologia');
+    assert.equal(report.totalErrors, 0);
+    assert.equal(report.totalWarnings, 0);
+    assert.equal(report.autoFixableCount, 0);
+
+    // 2. Parser preserva warps com hitbox deslocada em 1 bloco em vez de descartá-los
+    const sampleWithOffsetPipe = createBlankCustomLevel('OFFSET PIPE', 'overworld', 40);
+    sampleWithOffsetPipe.tiles[11][10] = { type: 'pipe_top_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    sampleWithOffsetPipe.tiles[11][11] = { type: 'pipe_top_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    sampleWithOffsetPipe.tiles[12][10] = { type: 'pipe_body_left', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    sampleWithOffsetPipe.tiles[12][11] = { type: 'pipe_body_right', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    sampleWithOffsetPipe.pipeWarps = [
+      {
+        from: { x: 160, y: 176, width: 32, height: 16 }, // colocado sobre a boca (row 11) em vez de acima (row 10)
+        toLevel: 'hex:0105',
+        targetHex: '0105',
+        toPos: { x: 48, y: 192 },
+        type: 'down',
+      },
+    ];
+    const aligned = repairPipeWarpHitboxesInLevel(sampleWithOffsetPipe);
+    assert.equal(aligned.repairedCount, 1);
+    assert.equal(aligned.warps[0].from.y, 160);
+
+    const reimported = parseImportedLevelFile(serializeLevelToFileJson(sampleWithOffsetPipe));
+    assert.equal(reimported.pipeWarps?.length, 1, 'Parser deve realinhar e preservar warp deslocado em 1 bloco');
+    assert.equal(reimported.pipeWarps?.[0].from.y, 160);
+
+    // 3. Auto-reparo de configurações inválidas (timeLimit, bgColor, marioStart bloqueado e warp deslocado)
+    const broken = structuredClone(sampleWithOffsetPipe);
+    broken.timeLimit = 10;
+    broken.bgColor = 'invalido';
+    broken.tiles[12][3] = { type: 'brick', content: 'none', bumpOffset: 0, bumpVel: 0 };
+    broken.marioStart = { x: 48, y: 192 };
+    const preAudit = auditLevelConfiguration(broken);
+    assert.ok(preAudit.errorsCount >= 3, 'Auditoria deve detectar defeitos críticos');
+    const repaired = repairLevelConfigurationDefects(broken);
+    assert.ok(repaired.fixesApplied.length >= 4);
+    assert.equal(repaired.level.timeLimit, 60);
+    assert.match(repaired.level.bgColor, /^#[0-9a-fA-F]{6}$/);
+    assert.equal(repaired.level.pipeWarps?.[0].from.y, 160);
+    const postAudit = auditLevelConfiguration(repaired.level);
+    assert.equal(postAudit.errorsCount, 0);
+
+    // 4. Integração UI do Sandbox de Mapas, Diagnóstico Admin e Central de Updates
+    const sandboxSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MapSandboxModal.tsx'), 'utf8');
+    const auditPanelSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/MapConfigAuditPanel.tsx'), 'utf8');
+    const gameCanvasSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/GameCanvas.tsx'), 'utf8');
+    const adminPageSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/components/BureaucratAdminPage.tsx'), 'utf8');
+
+    assert.ok(sandboxSrc.includes('serializeLevelToFileJson') && sandboxSrc.includes('Exportar JSON'));
+    assert.ok(sandboxSrc.includes('auditLevelConfiguration') && sandboxSrc.includes('repairLevelConfigurationDefects'));
+    assert.ok(auditPanelSrc.includes('auditAllGameMaps') && auditPanelSrc.includes('GEW.12.C.1634.7EA'));
+    assert.ok(gameCanvasSrc.includes('MapSandboxModal') && gameCanvasSrc.includes('SANDBOX'));
+    assert.ok(adminPageSrc.includes('MapConfigAuditPanel') && adminPageSrc.includes("activeSection === 'mapAudit'"));
+    assert.ok(parseCentralReportUpdateId('GEW.12.C.1634.7EA'));
+    assert.ok(parseCentralReportUpdateId('SMT.12.C.1631.7EA'));
   });
 
   console.log(`\nResultado final: ${passed} testes aprovados, 0 falhas.`);

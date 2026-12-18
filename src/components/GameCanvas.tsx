@@ -12,6 +12,7 @@ import { LeaderboardModal } from './LeaderboardModal.tsx';
 import { CheatMenuModal } from './CheatMenuModal.tsx';
 import { MultiplayerModal } from './MultiplayerModal.tsx';
 import { LevelEditorModal } from './LevelEditorModal.tsx';
+import { MapSandboxModal } from './MapSandboxModal.tsx';
 import { UpdatesModal, UpdatesModalFilter } from './UpdatesModal.tsx';
 import { SMT_CURRENT_UPDATE_ID } from '../game/updateIds.ts';
 import { LegalComplianceModal, LegalModalTab } from './LegalComplianceModal.tsx';
@@ -151,6 +152,7 @@ import {
   CheckCircle2,
   WifiOff,
   Hammer,
+  Box,
   ShieldAlert,
   Shield,
   ScrollText,
@@ -2822,6 +2824,7 @@ export const GameCanvas: React.FC = () => {
   const graphicsBackingScale = GameEngine.getGraphicsQualityScale(effectiveGraphicsQuality);
   const [isMultiplayerOpen, setIsMultiplayerOpen] = useState(false);
   const [isLevelEditorOpen, setIsLevelEditorOpen] = useState(false);
+  const [isMapSandboxOpen, setIsMapSandboxOpen] = useState(false);
   const [isCommunityOpen, setIsCommunityOpen] = useState(false);
   const [activeCommunityLevel, setActiveCommunityLevel] = useState<CommunityLevelRecord | null>(null);
   const [isUpdatesOpen, setIsUpdatesOpen] = useState(false);
@@ -4204,6 +4207,7 @@ export const GameCanvas: React.FC = () => {
           else if (isSettingsOpen) setIsSettingsOpen(false);
           else if (isMultiplayerOpen) setIsMultiplayerOpen(false);
           else if (isLevelEditorOpen) setIsLevelEditorOpen(false);
+          else if (isMapSandboxOpen) setIsMapSandboxOpen(false);
           else if (isCommunityOpen) setIsCommunityOpen(false);
         }
         return;
@@ -4214,6 +4218,7 @@ export const GameCanvas: React.FC = () => {
         isSettingsOpen ||
         isLeaderboardOpen ||
         isLevelEditorOpen ||
+        isMapSandboxOpen ||
         isCommunityOpen ||
         isUpdatesOpen ||
         isLegalModalOpen ||
@@ -6876,6 +6881,16 @@ export const GameCanvas: React.FC = () => {
 
                   <button
                     type="button"
+                    onClick={() => setIsMapSandboxOpen(true)}
+                    title="Abrir Sandbox de Mapas para editar e exportar JSON sem login"
+                    className="px-3 py-2 rounded-lg bg-emerald-950/85 hover:bg-emerald-900 border border-emerald-400/70 text-emerald-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <Box className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Sandbox</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setIsLeaderboardOpen(true)}
                     className="px-3 py-2 rounded-lg bg-stone-900/90 hover:bg-stone-800 border border-amber-500/60 text-amber-300 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition"
                   >
@@ -7130,6 +7145,15 @@ export const GameCanvas: React.FC = () => {
                     <Hammer className="w-3.5 h-3.5 text-sky-400" />
                   )}
                   EDITOR DE FASES
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsMapSandboxOpen(true)}
+                  title="Abrir Sandbox de Mapas para editar e exportar JSON"
+                  className="px-4 py-2.5 rounded-lg bg-emerald-950 hover:bg-emerald-900 border border-emerald-400/70 text-emerald-200 font-['Press_Start_2P',monospace] text-xs shadow flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Box className="w-3.5 h-3.5 text-emerald-400" />
+                  SANDBOX
                 </button>
                 {activeCommunityLevel && (
                   <button
@@ -8325,6 +8349,32 @@ export const GameCanvas: React.FC = () => {
               selectedNodeId: firstIsland.nodes[0]?.id || 'wiki-1-overworld',
             }));
           }
+        }}
+      />
+
+      {/* Sandbox de Mapas (Edição rápida + Diagnóstico + Exportação JSON sem login) */}
+      <MapSandboxModal
+        isOpen={isMapSandboxOpen}
+        onClose={() => setIsMapSandboxOpen(false)}
+        customLevels={customLevels}
+        onSaveToCustomLevels={savedLevel => {
+          setCustomLevels(prev => {
+            const exists = prev.some(l => l.id === savedLevel.id);
+            const next = exists
+              ? prev.map(l => (l.id === savedLevel.id ? savedLevel : l))
+              : [...prev, savedLevel].slice(-EDITOR_MAX_CUSTOM_LEVELS);
+            return next;
+          });
+          setActiveCustomLevelId(savedLevel.id);
+        }}
+        onPlayLevel={(lvl, opts) => {
+          setIsMapSandboxOpen(false);
+          handlePlayCustomLevel(lvl, opts);
+        }}
+        onOpenFullEditor={lvl => {
+          setIsMapSandboxOpen(false);
+          setActiveCustomLevelId(lvl.id);
+          setIsLevelEditorOpen(true);
         }}
       />
 

@@ -2678,35 +2678,103 @@ export function pruneKeyCavePipeWarps(level: LevelData): void {
       );
     });
     if (level.isCustom) {
-      level.pipeWarps = level.pipeWarps.filter(pw => {
-        if (pw.type === 'door') return true;
-        if (pw.toLevel === KEY_CAVE_PIPE_TARGET || isSurfaceExitPipeWarp(level, pw)) return true;
-        if (pw.type === 'down') {
-          const lipTx = Math.floor(pw.from.x / 16);
-          const lipTy = Math.floor((pw.from.y + pw.from.height) / 16);
-          const leftTile = level.tiles[lipTy]?.[lipTx];
-          const rightTile = level.tiles[lipTy]?.[lipTx + 1];
-          return (
-            (leftTile?.type === 'pipe_warp_top_left' || leftTile?.type === 'pipe_top_left') &&
-            (rightTile?.type === 'pipe_warp_top_right' || rightTile?.type === 'pipe_top_right')
-          );
-        }
-        if (pw.type === 'right') {
-          const mouthTx = Math.floor((pw.from.x + pw.from.width) / 16);
-          const topTy = Math.floor(pw.from.y / 16);
-          const topTile = level.tiles[topTy]?.[mouthTx];
-          const botTile = level.tiles[topTy + 1]?.[mouthTx];
-          return topTile?.type === 'pipe_horiz_top' && botTile?.type === 'pipe_horiz_bottom';
-        }
-        if (pw.type === 'left') {
-          const mouthTx = Math.floor(pw.from.x / 16) - 1;
-          const topTy = Math.floor(pw.from.y / 16);
-          const topTile = level.tiles[topTy]?.[mouthTx];
-          const botTile = level.tiles[topTy + 1]?.[mouthTx];
-          return topTile?.type === 'pipe_horiz_right_top' && botTile?.type === 'pipe_horiz_right_bottom';
-        }
-        return true;
-      });
+      const maxPxX = level.width * 16;
+      const maxPxY = level.height * 16;
+      level.pipeWarps = level.pipeWarps
+        .map(pw => {
+          if (pw.type === 'down') {
+            const lipTx = Math.floor(pw.from.x / 16);
+            const lipTyBelow = Math.floor((pw.from.y + pw.from.height) / 16);
+            const belowL = level.tiles[lipTyBelow]?.[lipTx];
+            const belowR = level.tiles[lipTyBelow]?.[lipTx + 1];
+            const okBelow =
+              (belowL?.type === 'pipe_warp_top_left' || belowL?.type === 'pipe_top_left') &&
+              (belowR?.type === 'pipe_warp_top_right' || belowR?.type === 'pipe_top_right');
+            if (!okBelow) {
+              const insideTy = Math.floor(pw.from.y / 16);
+              const inL = level.tiles[insideTy]?.[lipTx];
+              const inR = level.tiles[insideTy]?.[lipTx + 1];
+              const okInside =
+                (inL?.type === 'pipe_warp_top_left' || inL?.type === 'pipe_top_left') &&
+                (inR?.type === 'pipe_warp_top_right' || inR?.type === 'pipe_top_right');
+              if (okInside) {
+                return {
+                  ...pw,
+                  from: {
+                    ...pw.from,
+                    y: Math.max(0, Math.min(maxPxY - pw.from.height, insideTy * 16 - pw.from.height)),
+                  },
+                };
+              }
+            }
+          } else if (pw.type === 'right') {
+            const mouthTx = Math.floor((pw.from.x + pw.from.width) / 16);
+            const topTy = Math.floor(pw.from.y / 16);
+            const okAhead =
+              level.tiles[topTy]?.[mouthTx]?.type === 'pipe_horiz_top' &&
+              level.tiles[topTy + 1]?.[mouthTx]?.type === 'pipe_horiz_bottom';
+            if (!okAhead) {
+              const insideTx = Math.floor(pw.from.x / 16);
+              const okInside =
+                level.tiles[topTy]?.[insideTx]?.type === 'pipe_horiz_top' &&
+                level.tiles[topTy + 1]?.[insideTx]?.type === 'pipe_horiz_bottom';
+              if (okInside && insideTx * 16 - pw.from.width >= 0) {
+                return {
+                  ...pw,
+                  from: { ...pw.from, x: insideTx * 16 - pw.from.width },
+                };
+              }
+            }
+          } else if (pw.type === 'left') {
+            const mouthTx = Math.floor(pw.from.x / 16) - 1;
+            const topTy = Math.floor(pw.from.y / 16);
+            const okBehind =
+              level.tiles[topTy]?.[mouthTx]?.type === 'pipe_horiz_right_top' &&
+              level.tiles[topTy + 1]?.[mouthTx]?.type === 'pipe_horiz_right_bottom';
+            if (!okBehind) {
+              const insideTx = Math.floor(pw.from.x / 16);
+              const okInside =
+                level.tiles[topTy]?.[insideTx]?.type === 'pipe_horiz_right_top' &&
+                level.tiles[topTy + 1]?.[insideTx]?.type === 'pipe_horiz_right_bottom';
+              if (okInside && (insideTx + 1) * 16 + pw.from.width <= maxPxX) {
+                return {
+                  ...pw,
+                  from: { ...pw.from, x: (insideTx + 1) * 16 },
+                };
+              }
+            }
+          }
+          return pw;
+        })
+        .filter(pw => {
+          if (pw.type === 'door') return true;
+          if (pw.toLevel === KEY_CAVE_PIPE_TARGET || isSurfaceExitPipeWarp(level, pw)) return true;
+          if (pw.type === 'down') {
+            const lipTx = Math.floor(pw.from.x / 16);
+            const lipTy = Math.floor((pw.from.y + pw.from.height) / 16);
+            const leftTile = level.tiles[lipTy]?.[lipTx];
+            const rightTile = level.tiles[lipTy]?.[lipTx + 1];
+            return (
+              (leftTile?.type === 'pipe_warp_top_left' || leftTile?.type === 'pipe_top_left') &&
+              (rightTile?.type === 'pipe_warp_top_right' || rightTile?.type === 'pipe_top_right')
+            );
+          }
+          if (pw.type === 'right') {
+            const mouthTx = Math.floor((pw.from.x + pw.from.width) / 16);
+            const topTy = Math.floor(pw.from.y / 16);
+            const topTile = level.tiles[topTy]?.[mouthTx];
+            const botTile = level.tiles[topTy + 1]?.[mouthTx];
+            return topTile?.type === 'pipe_horiz_top' && botTile?.type === 'pipe_horiz_bottom';
+          }
+          if (pw.type === 'left') {
+            const mouthTx = Math.floor(pw.from.x / 16) - 1;
+            const topTy = Math.floor(pw.from.y / 16);
+            const topTile = level.tiles[topTy]?.[mouthTx];
+            const botTile = level.tiles[topTy + 1]?.[mouthTx];
+            return topTile?.type === 'pipe_horiz_right_top' && botTile?.type === 'pipe_horiz_right_bottom';
+          }
+          return true;
+        });
     }
   }
   pruneSurfaceExitPipeWarps(level);
@@ -4229,12 +4297,22 @@ export function validateLevelPlayability(
   const startTx = Math.max(0, Math.min(level.width - 1, Math.floor((level.marioStart?.x ?? 48) / 16)));
   const startTy = Math.max(0, Math.min(level.height - 1, Math.floor((level.marioStart?.y ?? 192) / 16)));
 
-  if (!hasValidStageGoal(level)) {
+  const hasConnectorWarpExit = (level.pipeWarps ?? []).some(pw => {
+    const hex = normalizeHexLevelCode(pw.targetHex || pw.toLevel?.replace(/^hex:/i, ''));
+    if (hex && (!hexValidator || hexValidator(hex))) return true;
+    return (
+      pw.toLevel === KEY_CAVE_PIPE_TARGET ||
+      pw.toLevel === '__SURFACE_EXIT__' ||
+      pw.toLevel === '__GHOST_OUTSIDE_EXIT__' ||
+      pw.toLevel === 'wiki-1-overworld'
+    );
+  });
+  if (!hasValidStageGoal(level) && !hasConnectorWarpExit) {
     const goalHintTx = Math.max(0, level.width - 8);
     issues.push({
       severity: 'error',
       code: 'NO_GOAL',
-      message: 'Fase sem objetivo final (Poste SMW, Machado de Castelo, Switch [!] ou Fechadura).',
+      message: 'Fase sem objetivo final (Poste SMW, Machado de Castelo, Switch [!], Fechadura ou Warp de saída).',
       tx: goalHintTx,
       ty: 11,
     });

@@ -5,7 +5,7 @@
 
 export const SMT_UPDATE_ID_PREFIX = 'SMT' as const;
 export const GEW_UPDATE_ID_PREFIX = 'GEW' as const;
-export const SMT_CURRENT_UPDATE_ID = 'SMT.10.C.1040.7EA' as const;
+export const SMT_CURRENT_UPDATE_ID = 'SMT.12.C.1631.7EA' as const;
 
 export interface SmtUpdateIdInput {
   day: number;

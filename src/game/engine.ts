@@ -4,6 +4,10 @@
  */
 
 import {
+  beginHdSpriteDrawScope,
+  resolveHdUpscaleTier,
+} from './hdSpriteUpscaler.ts';
+import {
   MarioPower,
   MarioState,
   Rect,
@@ -119,6 +123,7 @@ export class GameEngine {
   public static readonly TILE_SIZE = 16;
 
   public graphicsQuality: GraphicsQuality = 'hd';
+  public sharpHdContours: boolean = true;
 
   public static getGraphicsQualityScale(quality: GraphicsQuality): number {
     if (quality === 'ultrahd') return 8;
@@ -128,6 +133,10 @@ export class GameEngine {
 
   public setGraphicsQuality(quality: GraphicsQuality): void {
     this.graphicsQuality = quality;
+  }
+
+  public setSharpHdContours(enabled: boolean): void {
+    this.sharpHdContours = enabled;
   }
 
   // Level State
@@ -11401,20 +11410,36 @@ export class GameEngine {
 
   // --- RENDERING PIPELINE ---
   public render(ctx: CanvasRenderingContext2D) {
-    const renderScale = GameEngine.getGraphicsQualityScale(this.graphicsQuality);
+    const baseScale = GameEngine.getGraphicsQualityScale(this.graphicsQuality);
+    const canvasRef = ctx.canvas;
+    const renderScaleX =
+      canvasRef && canvasRef.width > 0 ? canvasRef.width / GameEngine.NES_WIDTH : baseScale;
+    const renderScaleY =
+      canvasRef && canvasRef.height > 0 ? canvasRef.height / GameEngine.NES_HEIGHT : baseScale;
+    const upscaleTier = resolveHdUpscaleTier(this.graphicsQuality, this.sharpHdContours);
+    const restoreHdDraw = beginHdSpriteDrawScope(ctx, upscaleTier);
+
     ctx.save();
     if (typeof ctx.setTransform === 'function') {
-      ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+      ctx.setTransform(renderScaleX, 0, 0, renderScaleY, 0, 0);
     }
     try {
-      this.renderScene(ctx, renderScale);
+      this.renderScene(ctx, Math.max(renderScaleX, renderScaleY));
     } finally {
       ctx.restore();
+      restoreHdDraw();
     }
   }
 
   private renderScene(ctx: CanvasRenderingContext2D, renderScale: number = 1) {
-    ctx.imageSmoothingEnabled = false;
+    const useSmoothCurves =
+      this.sharpHdContours &&
+      (this.graphicsQuality === 'ultrahd' ||
+        (this.graphicsQuality === 'hd' && renderScale !== 4));
+    ctx.imageSmoothingEnabled = useSmoothCurves;
+    if (useSmoothCurves && 'imageSmoothingQuality' in ctx) {
+      ctx.imageSmoothingQuality = 'high';
+    }
 
     // 0. Intermission Screen (Classic NES World & Lives Card)
     if (this.intermissionTimer > 0) {
@@ -11794,10 +11819,19 @@ export class GameEngine {
     ctx.save();
     ctx.font = '8px "Press Start 2P", monospace';
 
-    // Helper for crisp 1px NES drop-shadow text
+    // Helper for crisp NES drop-shadow text (enhanced 4-way dark ink outline in HD/ULTRA HD)
     const drawShadowText = (text: string, x: number, y: number, color: string = '#ffffff') => {
-      ctx.fillStyle = '#000000';
-      ctx.fillText(text, x + 1, y + 1);
+      if (this.graphicsQuality !== 'classic' && this.sharpHdContours) {
+        ctx.fillStyle = '#080812';
+        ctx.fillText(text, x - 0.5, y);
+        ctx.fillText(text, x + 0.5, y);
+        ctx.fillText(text, x, y - 0.5);
+        ctx.fillText(text, x, y + 0.75);
+        ctx.fillText(text, x + 0.75, y + 0.75);
+      } else {
+        ctx.fillStyle = '#000000';
+        ctx.fillText(text, x + 1, y + 1);
+      }
       ctx.fillStyle = color;
       ctx.fillText(text, x, y);
     };
