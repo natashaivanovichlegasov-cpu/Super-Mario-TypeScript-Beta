@@ -314,6 +314,11 @@ export class GameEngine {
   // Checkpoint State
   public activeCheckpoint: Point | null = null;
   public activatedCheckpointIndices: Set<number> = new Set();
+  private savedStageCheckpoint: {
+    stageKey: string;
+    point: Point;
+    activatedIndices: number[];
+  } | null = null;
 
   // Entities
   public enemies: Enemy[] = [];
@@ -799,6 +804,9 @@ export class GameEngine {
       const nextDeathKey = this.computeStageDeathKey(resolvedLevel);
       if (nextDeathKey !== this.stageDeathsKey) {
         this.resetStageDeathTracker(nextDeathKey);
+      }
+      if (this.savedStageCheckpoint && this.savedStageCheckpoint.stageKey !== nextDeathKey) {
+        this.clearSavedStageCheckpoint();
       }
     }
     this.stats.stageDeaths = this.stageDeaths;
@@ -3015,6 +3023,7 @@ export class GameEngine {
         if (!this.activatedCheckpointIndices.has(idx) && this.marioX >= cp.x) {
           this.activatedCheckpointIndices.add(idx);
           this.activeCheckpoint = { ...cp.respawnPos };
+          this.persistActiveCheckpointForStage(this.level);
           this.sound.playPowerUpEat();
           this.particleSystem.emitScoreText('CHECKPOINT!', this.marioX - 24, this.marioY - 20, {
             maxLife: 60,
@@ -5955,7 +5964,10 @@ export class GameEngine {
     } else if (this.infiniteLives) {
       this.stats.lives = 99;
       if (this.gameMode === 'smw_world_map') {
-        this.returnToSmwOverworldState({ preserveStageDeathTracker: true });
+        this.returnToSmwOverworldState({
+          preserveStageDeathTracker: true,
+          preserveCheckpoint: true,
+        });
         this.sound.stopMusic();
         this.onSmwReturnToWorldOnDeath?.({
           livesRemaining: 99,
@@ -5977,10 +5989,11 @@ export class GameEngine {
       if (!this.isMultiplayerMatchOver) {
         this.persistRunScoreToRanking();
         this.isGameOver = true;
+        this.clearSavedStageCheckpoint();
+        this.activeCheckpoint = null;
+        this.activatedCheckpointIndices.clear();
         this.sound.playGameOver();
         if (this.gameMode === 'smw_world_map') {
-          this.activeCheckpoint = null;
-          this.activatedCheckpointIndices.clear();
           this.onSmwReturnToWorldOnDeath?.({
             livesRemaining: 0,
             isGameOver: true,
@@ -5990,7 +6003,10 @@ export class GameEngine {
       }
     } else if (this.gameMode === 'smw_world_map') {
       // No Modo World, morrer em uma fase com vidas restantes volta para o Mapa do World
-      this.returnToSmwOverworldState({ preserveStageDeathTracker: true });
+      this.returnToSmwOverworldState({
+        preserveStageDeathTracker: true,
+        preserveCheckpoint: true,
+      });
       this.sound.stopMusic();
       this.onSmwReturnToWorldOnDeath?.({
         livesRemaining: this.stats.lives,
@@ -10552,6 +10568,27 @@ export class GameEngine {
     this.stats.suggestEasyMode = false;
   }
 
+  private clearSavedStageCheckpoint(): void {
+    this.savedStageCheckpoint = null;
+  }
+
+  private persistActiveCheckpointForStage(level: LevelData | null = this.level): void {
+    if (!level || !this.activeCheckpoint) return;
+    if (this.gameMode === 'smw_world_map' && this.smwStageTemplate) {
+      const sameMapId =
+        Boolean(level.hexId && this.smwStageTemplate.hexId)
+          ? level.hexId === this.smwStageTemplate.hexId
+          : level.id === this.smwStageTemplate.id;
+      if (!sameMapId) return;
+    }
+    const stageKey = this.computeStageDeathKey(level);
+    this.savedStageCheckpoint = {
+      stageKey,
+      point: { ...this.activeCheckpoint },
+      activatedIndices: Array.from(this.activatedCheckpointIndices),
+    };
+  }
+
   public setDifficulty(diff: GameDifficulty) {
     this.difficulty = diff;
     this.stats.difficulty = diff;
@@ -10582,6 +10619,7 @@ export class GameEngine {
     this.allPlayersClearedCountdown = 0;
     this.notifiedArrivedPlayerIds.clear();
 
+    this.clearSavedStageCheckpoint();
     this.activeCheckpoint = null;
     this.activatedCheckpointIndices.clear();
 
@@ -10676,6 +10714,7 @@ export class GameEngine {
     this.allPlayersClearedReady = false;
     this.allPlayersClearedCountdown = 0;
     this.notifiedArrivedPlayerIds.clear();
+    this.clearSavedStageCheckpoint();
     this.activeCheckpoint = null;
     this.activatedCheckpointIndices.clear();
 
@@ -10781,6 +10820,7 @@ export class GameEngine {
     this.allPlayersClearedReady = false;
     this.allPlayersClearedCountdown = 0;
     this.notifiedArrivedPlayerIds.clear();
+    this.clearSavedStageCheckpoint();
     this.activeCheckpoint = null;
     this.activatedCheckpointIndices.clear();
 
@@ -10876,6 +10916,7 @@ export class GameEngine {
     this.allPlayersClearedCountdown = 0;
     this.notifiedArrivedPlayerIds.clear();
 
+    this.clearSavedStageCheckpoint();
     this.activeCheckpoint = null;
     this.activatedCheckpointIndices.clear();
 
@@ -10946,8 +10987,22 @@ export class GameEngine {
     this.allPlayersClearedCountdown = 0;
     this.notifiedArrivedPlayerIds.clear();
 
-    this.activeCheckpoint = null;
-    this.activatedCheckpointIndices.clear();
+    const nextStageKey = this.computeStageDeathKey(level);
+    const shouldRestoreCheckpoint =
+      !resetSession &&
+      !this.isGameOver &&
+      this.stats.lives > 0 &&
+      this.savedStageCheckpoint !== null &&
+      this.savedStageCheckpoint.stageKey === nextStageKey;
+
+    if (shouldRestoreCheckpoint && this.savedStageCheckpoint) {
+      this.activeCheckpoint = { ...this.savedStageCheckpoint.point };
+      this.activatedCheckpointIndices = new Set(this.savedStageCheckpoint.activatedIndices);
+    } else {
+      this.clearSavedStageCheckpoint();
+      this.activeCheckpoint = null;
+      this.activatedCheckpointIndices.clear();
+    }
 
     const initialLives = this.difficulty === 'easy' ? 5 : this.difficulty === 'hard' ? 1 : 3;
     const topScore = getTopScore();
@@ -10990,7 +11045,7 @@ export class GameEngine {
     this.endlessStage = 0;
     this.marioStarTimer = 0;
     this.resetControls();
-    this.loadLevel(level, true, false);
+    this.loadLevel(level, true, shouldRestoreCheckpoint);
   }
 
   public getActiveSmwNodeId(): string | null {
@@ -11025,8 +11080,14 @@ export class GameEngine {
 
   public returnToSmwOverworldState(options?: {
     preserveStageDeathTracker?: boolean;
+    preserveCheckpoint?: boolean;
     resetRunTracking?: boolean;
   }) {
+    if (options?.preserveCheckpoint) {
+      this.persistActiveCheckpointForStage(this.level);
+    } else {
+      this.clearSavedStageCheckpoint();
+    }
     this.gameMode = 'smw_world_map';
     this.smwStageTemplate = null;
     this.smwActiveNodeId = null;
@@ -11165,6 +11226,7 @@ export class GameEngine {
     this.allPlayersClearedCountdown = 0;
     this.notifiedArrivedPlayerIds.clear();
 
+    this.clearSavedStageCheckpoint();
     this.activeCheckpoint = null;
     this.activatedCheckpointIndices.clear();
 
@@ -11253,6 +11315,9 @@ export class GameEngine {
     this.isGameOver = false;
     this.isStageClear = false;
     this.resetStageDeathTracker();
+    this.clearSavedStageCheckpoint();
+    this.activeCheckpoint = null;
+    this.activatedCheckpointIndices.clear();
     this.endlessStage = 0;
     this.marioPower = 'small';
     this.marioStarTimer = 0;

@@ -3976,7 +3976,7 @@ export const GameCanvas: React.FC = () => {
       pause: false,
     });
     if (engineRef.current) {
-      engineRef.current.returnToSmwOverworldState();
+      engineRef.current.returnToSmwOverworldState({ preserveCheckpoint: true });
     }
   }, []);
 
@@ -6205,6 +6205,10 @@ export const GameCanvas: React.FC = () => {
         engineRef.current.goalPointsWallet = updated.goalPointsWallet ?? 0;
         engineRef.current.stats.goalPointsWallet = engineRef.current.goalPointsWallet;
         engineRef.current.startSmwStage(stageLevel, false);
+        if (engineRef.current.activeCheckpoint) {
+          setCheatToast('Retomando do checkpoint!');
+          setTimeout(() => setCheatToast(''), 2500);
+        }
         setIsPaused(false);
         setIsGameOver(false);
         setIsStageClear(false);

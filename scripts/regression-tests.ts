@@ -11854,7 +11854,7 @@ async function main() {
     assert.equal(engine.isGameOver, false);
     assert.equal(engine.gameMode, 'smw_world_map');
     assert.equal(engine.isGameStarted, false, 'Morrer em fase do Modo World deve sair da fase e voltar ao mapa World');
-    assert.equal(engine.activeCheckpoint, null, 'Voltar ao World na morte deve limpar checkpoint interno da fase');
+    assert.equal(engine.activeCheckpoint, null, 'No mapa World, checkpoint ativo interno fica limpo até reentrar na fase');
     assert.equal(engine.stageDeaths, 1, 'Contador de mortes da fase deve ser preservado ao voltar ao World');
     assert.deepEqual(deathEvents[0], {
       livesRemaining: 2,
@@ -11862,11 +11862,14 @@ async function main() {
       nodeId: 'wiki-1-overworld',
     });
 
-    // Reentrar na mesma fase preserva o acumulador de mortes (para sugestão de Modo Fácil > 6 mortes)
+    // Reentrar na mesma fase preserva o acumulador de mortes e restaura o checkpoint acionado
     engine.startSmwStage(createSmwWikiWorldStage('wiki-1-overworld'), false);
     assert.equal(engine.stageDeaths, 1);
+    assert.deepEqual(engine.activeCheckpoint, { x: 160, y: 176 }, 'Reentrar na mesma fase deve restaurar o checkpoint acionado');
+    assert.equal(engine.marioX, 160);
+    assert.equal(engine.marioY, 176);
 
-    // Mesmo com vidas infinitas no Modo World, morrer na fase volta ao Modo World
+    // Mesmo com vidas infinitas no Modo World, morrer na fase volta ao Modo World e mantém o checkpoint
     engine.infiniteLives = true;
     engine.intermissionTimer = 0;
     engine.killMario(false);
@@ -11877,10 +11880,26 @@ async function main() {
     assert.equal(engine.gameMode, 'smw_world_map');
     assert.equal(deathEvents.length, 2);
 
-    // 2. Perder a última vida entra em Game Over e reiniciar NUNCA renasce na mesma fase
+    // Reentrar novamente na mesma fase após morte com vidas infinitas ainda volta ao checkpoint
+    engine.startSmwStage(createSmwWikiWorldStage('wiki-1-overworld'), false);
+    assert.deepEqual(engine.activeCheckpoint, { x: 160, y: 176 }, 'Checkpoint deve permanecer após morte com vidas infinitas');
+
+    // Sair da fase manualmente para o mapa e ir para OUTRA fase zera o checkpoint
+    engine.returnToSmwOverworldState({ preserveCheckpoint: true });
+    engine.infiniteLives = false;
+    engine.startSmwStage(createSmwWikiWorldStage('wiki-2-caverna'), false);
+    assert.equal(engine.activeCheckpoint, null, 'Entrar em outra fase deve zerar o checkpoint anterior');
+
+    // Voltar para wiki-1-overworld após ir em outra fase começa do início (checkpoint foi zerado)
+    engine.returnToSmwOverworldState({ preserveCheckpoint: true });
+    engine.startSmwStage(createSmwWikiWorldStage('wiki-1-overworld'), false);
+    assert.equal(engine.activeCheckpoint, null, 'Após visitar outra fase, checkpoint da fase antiga deve permanecer zerado');
+
+    // 2. Perder a última vida entra em Game Over, zera o checkpoint e reiniciar NUNCA renasce na mesma fase
     engine.infiniteLives = false;
     engine.startSmwStage(createSmwWikiWorldStage('wiki-2-caverna'), false);
     engine.intermissionTimer = 0;
+    engine.activeCheckpoint = { x: 192, y: 176 };
     engine.stats.lives = 1;
     engine.killMario(false);
     engine.marioDeathTimer = 140;
@@ -11888,6 +11907,7 @@ async function main() {
 
     assert.equal(engine.stats.lives, 0);
     assert.equal(engine.isGameOver, true);
+    assert.equal(engine.activeCheckpoint, null, 'Game Over deve zerar o checkpoint');
     assert.deepEqual(deathEvents[2], {
       livesRemaining: 0,
       isGameOver: true,
@@ -11900,6 +11920,11 @@ async function main() {
     assert.equal(engine.isGameStarted, false, 'Não deve renascer dentro da mesma fase após perder a última vida');
     assert.equal(engine.isGameOver, false);
     assert.equal(engine.getActiveSmwNodeId(), null);
+
+    // Após Game Over, entrar novamente na fase começa sem checkpoint
+    engine.stats.lives = 3;
+    engine.startSmwStage(createSmwWikiWorldStage('wiki-2-caverna'), false);
+    assert.equal(engine.activeCheckpoint, null, 'Após Game Over, reentrar na fase deve começar sem checkpoint');
 
     // 3. Resolução do último ponto salvo (com slots salvos vs início limpo sem save)
     const memMap = new Map<string, string>();
