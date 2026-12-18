@@ -9,7 +9,7 @@ import { UniversalTranslatorProvider } from './components/UniversalTranslator.ts
 export default function App() {
   return (
     <UniversalTranslatorProvider>
-      <main className="w-full min-h-screen bg-stone-950 flex flex-col justify-between text-stone-100">
+      <main className="w-full min-h-screen bg-black flex flex-col justify-between text-stone-100">
         <GameCanvas />
       </main>
     </UniversalTranslatorProvider>

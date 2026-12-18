@@ -6304,7 +6304,7 @@ export const GameCanvas: React.FC = () => {
   return (
     <div
       ref={containerRef}
-      className={`relative flex flex-col items-center justify-start w-full min-h-[100dvh] bg-stone-950 select-none overflow-x-hidden ${
+      className={`relative flex flex-col items-center justify-start w-full min-h-[100dvh] bg-black select-none overflow-x-hidden ${
         smartTvMode ? 'px-4 py-2 sm:px-6 sm:py-3' : ''
       }`}
     >
@@ -6498,12 +6498,12 @@ export const GameCanvas: React.FC = () => {
             ? `fixed inset-0 z-40 w-screen h-[100dvh] bg-black flex flex-col items-center justify-center overflow-hidden ${
                 smartTvMode ? 'p-3 sm:p-4' : 'p-0 m-0'
               }`
-            : 'w-full flex-1 min-h-0 flex flex-col items-center justify-start'
+            : 'w-full flex-1 min-h-0 bg-black flex flex-col items-center justify-start'
         }
       >
       {/* Main Arcade Frame / TV Screen Bezel */}
       <div
-        className={`relative flex-1 min-h-0 w-full flex items-center justify-center ${
+        className={`relative flex-1 min-h-0 w-full bg-black flex items-center justify-center ${
           isFullscreen ? 'h-full p-0 m-0 overflow-hidden' : 'p-2 sm:p-4 overflow-auto'
         }`}
       >
