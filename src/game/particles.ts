@@ -772,7 +772,13 @@ export class ParticleSystem {
 
   // --- RENDERING ---
 
-  public render(ctx: CanvasRenderingContext2D, cameraX: number, nesWidth: number, atlas: SpriteAtlas) {
+  public render(
+    ctx: CanvasRenderingContext2D,
+    cameraX: number,
+    nesWidth: number,
+    atlas: SpriteAtlas,
+    isHdMode: boolean = false
+  ) {
     for (let i = 0; i < this.particles.length; i++) {
       const p = this.particles[i];
       const px = p.x - cameraX;
@@ -824,12 +830,18 @@ export class ParticleSystem {
         ctx.globalAlpha = alpha * 0.9;
         ctx.strokeStyle = p.color || '#ffffff';
         ctx.lineWidth = progress < 0.4 ? 2 : 1;
-        ctx.strokeRect(
-          Math.round(px - radius / 2),
-          Math.round(p.y - radius / 2),
-          Math.round(radius),
-          Math.round(radius)
-        );
+        if (isHdMode) {
+          ctx.beginPath();
+          ctx.arc(px, p.y, radius * 0.55, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.strokeRect(
+            Math.round(px - radius / 2),
+            Math.round(p.y - radius / 2),
+            Math.round(radius),
+            Math.round(radius)
+          );
+        }
         ctx.restore();
       } else if (p.type === 'coin_glint') {
         const alpha = Math.max(0, 1 - p.life / p.maxLife);
@@ -837,9 +849,25 @@ export class ParticleSystem {
         ctx.globalAlpha = alpha;
         ctx.fillStyle = p.color || '#fce078';
         const sz = p.size || 2;
-        ctx.fillRect(px - sz, p.y, sz * 2 + 1, 1);
-        ctx.fillRect(px, p.y - sz, 1, sz * 2 + 1);
-        ctx.fillRect(px - 1, p.y - 1, 3, 3);
+        if (isHdMode) {
+          // Razor-sharp 4-point twinkle star
+          ctx.beginPath();
+          ctx.moveTo(px, p.y - sz * 1.45);
+          ctx.quadraticCurveTo(px + sz * 0.25, p.y - sz * 0.25, px + sz * 1.45, p.y);
+          ctx.quadraticCurveTo(px + sz * 0.25, p.y + sz * 0.25, px, p.y + sz * 1.45);
+          ctx.quadraticCurveTo(px - sz * 0.25, p.y + sz * 0.25, px - sz * 1.45, p.y);
+          ctx.quadraticCurveTo(px - sz * 0.25, p.y - sz * 0.25, px, p.y - sz * 1.45);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(px, p.y, Math.max(0.8, sz * 0.35), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(px - sz, p.y, sz * 2 + 1, 1);
+          ctx.fillRect(px, p.y - sz, 1, sz * 2 + 1);
+          ctx.fillRect(px - 1, p.y - 1, 3, 3);
+        }
         ctx.restore();
       } else if (p.type === 'star_burst') {
         const alpha = Math.max(0, 1 - p.life / p.maxLife);
@@ -851,11 +879,26 @@ export class ParticleSystem {
         }
         ctx.fillStyle = p.color || '#fffa50';
         const sz = p.size || 3;
-        ctx.fillRect(-sz * 1.8, -1, sz * 3.6, 2);
-        ctx.fillRect(-1, -sz * 1.8, 2, sz * 3.6);
-        ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(-1, -1, 2, 2);
+        if (isHdMode) {
+          ctx.beginPath();
+          ctx.moveTo(0, -sz * 2.1);
+          ctx.quadraticCurveTo(sz * 0.35, -sz * 0.35, sz * 2.1, 0);
+          ctx.quadraticCurveTo(sz * 0.35, sz * 0.35, 0, sz * 2.1);
+          ctx.quadraticCurveTo(-sz * 0.35, sz * 0.35, -sz * 2.1, 0);
+          ctx.quadraticCurveTo(-sz * 0.35, -sz * 0.35, 0, -sz * 2.1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(1.0, sz * 0.45), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(-sz * 1.8, -1, sz * 3.6, 2);
+          ctx.fillRect(-1, -sz * 1.8, 2, sz * 3.6);
+          ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-1, -1, 2, 2);
+        }
         ctx.restore();
       } else if (p.type === 'dust') {
         const progress = p.life / p.maxLife;
@@ -864,9 +907,19 @@ export class ParticleSystem {
         ctx.save();
         ctx.globalAlpha = alpha * 0.85;
         ctx.fillStyle = p.color || '#e8e4dc';
-        ctx.fillRect(Math.round(px - sz / 2), Math.round(p.y - sz / 2), Math.round(sz), Math.round(sz));
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(Math.round(px - sz / 4), Math.round(p.y - sz / 4), Math.max(1, Math.round(sz / 2)), Math.max(1, Math.round(sz / 2)));
+        if (isHdMode) {
+          ctx.beginPath();
+          ctx.arc(px, p.y, sz * 0.52, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.beginPath();
+          ctx.arc(px - sz * 0.12, p.y - sz * 0.12, sz * 0.25, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(Math.round(px - sz / 2), Math.round(p.y - sz / 2), Math.round(sz), Math.round(sz));
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(Math.round(px - sz / 4), Math.round(p.y - sz / 4), Math.max(1, Math.round(sz / 2)), Math.max(1, Math.round(sz / 2)));
+        }
         ctx.restore();
       } else if (p.type === 'smoke' || p.type === 'enemy_poof') {
         const alpha = Math.max(0, 1 - p.life / p.maxLife);
@@ -874,9 +927,19 @@ export class ParticleSystem {
         ctx.save();
         ctx.globalAlpha = alpha * 0.9;
         ctx.fillStyle = p.color || '#f8f8f8';
-        ctx.fillRect(px - sz / 2, p.y - sz / 2, sz, sz);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px - sz / 4, p.y - sz / 4, sz / 2, sz / 2);
+        if (isHdMode) {
+          ctx.beginPath();
+          ctx.arc(px, p.y, sz * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+          ctx.beginPath();
+          ctx.arc(px - sz * 0.14, p.y - sz * 0.14, sz * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(px - sz / 2, p.y - sz / 2, sz, sz);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(px - sz / 4, p.y - sz / 4, sz / 2, sz / 2);
+        }
         ctx.restore();
       } else if (p.type === 'sparkle') {
         const alpha = Math.max(0, 1 - (p.life / p.maxLife) * 0.6);
@@ -884,14 +947,40 @@ export class ParticleSystem {
         ctx.globalAlpha = alpha;
         ctx.fillStyle = p.color || '#fce078';
         const sz = p.size || 4;
-        ctx.fillRect(px, p.y, sz, sz);
+        if (isHdMode) {
+          ctx.beginPath();
+          ctx.arc(px + sz * 0.5, p.y + sz * 0.5, sz * 0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(px + sz * 0.5, p.y + sz * 0.5, sz * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillRect(px, p.y, sz, sz);
+        }
         ctx.restore();
       } else if (p.type === 'bubble') {
         const sz = p.size || 3;
-        ctx.fillStyle = '#88e8ff';
-        ctx.fillRect(px, p.y, sz, sz);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(px, p.y, 1, 1);
+        if (isHdMode) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(205, 248, 255, 0.9)';
+          ctx.lineWidth = 0.75;
+          ctx.fillStyle = 'rgba(136, 232, 255, 0.28)';
+          ctx.beginPath();
+          ctx.arc(px + sz * 0.5, p.y + sz * 0.5, sz * 0.55, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+          ctx.beginPath();
+          ctx.arc(px + sz * 0.3, p.y + sz * 0.3, Math.max(0.5, sz * 0.18), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#88e8ff';
+          ctx.fillRect(px, p.y, sz, sz);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(px, p.y, 1, 1);
+        }
       } else if (p.type === 'heart') {
         const alpha = p.life > p.maxLife * 0.65
           ? Math.max(0, 1 - (p.life - p.maxLife * 0.65) / (p.maxLife * 0.35))
@@ -900,31 +989,50 @@ export class ParticleSystem {
         const hy = Math.round(p.y) - 4;
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = '#4a0020';
-        ctx.fillRect(hx + 1, hy - 1, 2, 1);
-        ctx.fillRect(hx + 6, hy - 1, 2, 1);
-        ctx.fillRect(hx, hy, 4, 1);
-        ctx.fillRect(hx + 5, hy, 4, 1);
-        ctx.fillRect(hx - 1, hy + 1, 11, 3);
-        ctx.fillRect(hx, hy + 4, 9, 1);
-        ctx.fillRect(hx + 1, hy + 5, 7, 1);
-        ctx.fillRect(hx + 2, hy + 6, 5, 1);
-        ctx.fillRect(hx + 3, hy + 7, 3, 1);
-        ctx.fillRect(hx + 4, hy + 8, 1, 1);
+        if (isHdMode) {
+          const cx = px;
+          const cy = p.y;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy + 4.4);
+          ctx.bezierCurveTo(cx - 6.2, cy + 0.6, cx - 5.2, cy - 4.8, cx, cy - 1.6);
+          ctx.bezierCurveTo(cx + 5.2, cy - 4.8, cx + 6.2, cy + 0.6, cx, cy + 4.4);
+          ctx.closePath();
+          ctx.fillStyle = p.color || '#ff4d94';
+          ctx.fill();
+          ctx.lineWidth = 0.9;
+          ctx.strokeStyle = '#5c0026';
+          ctx.stroke();
+          ctx.fillStyle = '#ffd6eb';
+          ctx.beginPath();
+          ctx.ellipse(cx - 1.9, cy - 1.4, 1.1, 0.7, -0.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#4a0020';
+          ctx.fillRect(hx + 1, hy - 1, 2, 1);
+          ctx.fillRect(hx + 6, hy - 1, 2, 1);
+          ctx.fillRect(hx, hy, 4, 1);
+          ctx.fillRect(hx + 5, hy, 4, 1);
+          ctx.fillRect(hx - 1, hy + 1, 11, 3);
+          ctx.fillRect(hx, hy + 4, 9, 1);
+          ctx.fillRect(hx + 1, hy + 5, 7, 1);
+          ctx.fillRect(hx + 2, hy + 6, 5, 1);
+          ctx.fillRect(hx + 3, hy + 7, 3, 1);
+          ctx.fillRect(hx + 4, hy + 8, 1, 1);
 
-        ctx.fillStyle = p.color || '#ff4d94';
-        ctx.fillRect(hx + 1, hy, 2, 1);
-        ctx.fillRect(hx + 6, hy, 2, 1);
-        ctx.fillRect(hx, hy + 1, 4, 1);
-        ctx.fillRect(hx + 5, hy + 1, 4, 1);
-        ctx.fillRect(hx, hy + 2, 9, 2);
-        ctx.fillRect(hx + 1, hy + 4, 7, 1);
-        ctx.fillRect(hx + 2, hy + 5, 5, 1);
-        ctx.fillRect(hx + 3, hy + 6, 3, 1);
-        ctx.fillRect(hx + 4, hy + 7, 1, 1);
+          ctx.fillStyle = p.color || '#ff4d94';
+          ctx.fillRect(hx + 1, hy, 2, 1);
+          ctx.fillRect(hx + 6, hy, 2, 1);
+          ctx.fillRect(hx, hy + 1, 4, 1);
+          ctx.fillRect(hx + 5, hy + 1, 4, 1);
+          ctx.fillRect(hx, hy + 2, 9, 2);
+          ctx.fillRect(hx + 1, hy + 4, 7, 1);
+          ctx.fillRect(hx + 2, hy + 5, 5, 1);
+          ctx.fillRect(hx + 3, hy + 6, 3, 1);
+          ctx.fillRect(hx + 4, hy + 7, 1, 1);
 
-        ctx.fillStyle = '#ffd6eb';
-        ctx.fillRect(hx + 1, hy + 1, 1, 2);
+          ctx.fillStyle = '#ffd6eb';
+          ctx.fillRect(hx + 1, hy + 1, 1, 2);
+        }
         ctx.restore();
       } else if (p.type === 'score_text' && p.text) {
         const alpha = Math.max(0, 1 - (p.life / p.maxLife) * 0.5);

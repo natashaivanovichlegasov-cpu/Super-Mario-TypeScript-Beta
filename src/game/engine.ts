@@ -11799,7 +11799,13 @@ export class GameEngine {
     this.renderFlagpoleForeground(ctx);
 
     // 11. Particles & Floating Scores
-    this.particleSystem.render(ctx, camX, GameEngine.NES_WIDTH, this.atlas);
+    this.particleSystem.render(
+      ctx,
+      camX,
+      GameEngine.NES_WIDTH,
+      this.atlas,
+      this.graphicsQuality !== 'classic' && this.sharpHdContours
+    );
 
     ctx.restore();
 
@@ -14361,6 +14367,71 @@ export class GameEngine {
               ctx.fillRect(screenX + T - 3.2, screenY + T - 3.2, 1.2, 1.2);
             }
 
+            // Fine mortar bevels on brick / sandstone / castle masonry tiles
+            if (
+              isUltra &&
+              (tType === 'brick' ||
+                tType === 'underground_brick' ||
+                tType === 'castle_brick' ||
+                tType === 'castle_stone' ||
+                tType === 'sandstone_brick')
+            ) {
+              ctx.fillStyle = 'rgba(255, 248, 224, 0.14)';
+              ctx.fillRect(screenX + 1, screenY + 1, 6, 0.7);
+              ctx.fillRect(screenX + 9, screenY + 1, 6, 0.7);
+              ctx.fillRect(screenX + 5, screenY + 9, 6, 0.7);
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+              ctx.fillRect(screenX + 1, screenY + 7.3, 6, 0.7);
+              ctx.fillRect(screenX + 9, screenY + 7.3, 6, 0.7);
+            }
+
+            // Wood grain sheen & iron nail heads on planks and bridges
+            if (isUltra && (tType === 'wood_plank' || tType === 'bridge')) {
+              ctx.fillStyle = 'rgba(255, 228, 175, 0.20)';
+              ctx.fillRect(screenX + 1, screenY + 3, T - 2, 0.8);
+              ctx.fillRect(screenX + 2, screenY + 10, T - 4, 0.7);
+              ctx.fillStyle = 'rgba(28, 18, 12, 0.45)';
+              ctx.beginPath();
+              ctx.arc(screenX + 2.5, screenY + 2.5, 0.85, 0, Math.PI * 2);
+              ctx.arc(screenX + T - 2.5, screenY + 2.5, 0.85, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
+            // Organic emerald moss tufts on moss stone
+            if (isUltra && tType === 'moss_stone' && !hasSolidUp) {
+              ctx.fillStyle = 'rgba(110, 232, 118, 0.62)';
+              ctx.beginPath();
+              ctx.arc(screenX + 3.5, screenY + 0.5, 2.2, Math.PI, 0);
+              ctx.arc(screenX + 9.5, screenY + 0.5, 2.6, Math.PI, 0);
+              ctx.arc(screenX + 13.5, screenY + 0.5, 1.8, Math.PI, 0);
+              ctx.fill();
+            }
+
+            // Puffy sunlit crest on cloud blocks
+            if (isUltra && tType === 'cloud_block') {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+              ctx.beginPath();
+              ctx.arc(screenX + 4.5, screenY + 3.5, 2.5, Math.PI, 0);
+              ctx.arc(screenX + 10.5, screenY + 3, 3.0, Math.PI, 0);
+              ctx.fill();
+            }
+
+            // Warm hearth glow inside castle windows & specular brass knob on doors
+            if (tType === 'castle_window' && typeof ctx.createRadialGradient === 'function') {
+              const wg = ctx.createRadialGradient(screenX + 8, screenY + 8, 1, screenX + 8, screenY + 8, 9);
+              wg.addColorStop(0, 'rgba(255, 198, 92, 0.28)');
+              wg.addColorStop(1, 'rgba(255, 120, 30, 0)');
+              ctx.fillStyle = wg;
+              ctx.beginPath();
+              ctx.arc(screenX + 8, screenY + 8, 9, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (isUltra && (tType === 'castle_door' || tType === 'ghost_door_bottom')) {
+              ctx.fillStyle = '#ffe588';
+              ctx.beginPath();
+              ctx.arc(screenX + 11.2, screenY + 9, 1.1, 0, Math.PI * 2);
+              ctx.fill();
+            }
+
             // Tactile ledge highlight & underside/side ambient shadow pass
             if (!hasSolidUp) {
               ctx.fillStyle = isUltra ? 'rgba(255, 255, 232, 0.26)' : 'rgba(255, 255, 232, 0.14)';
@@ -14387,6 +14458,7 @@ export class GameEngine {
   private renderFloatingPlatforms(ctx: CanvasRenderingContext2D) {
     if (this.floatingPlatforms.length === 0) return;
     const camX = this.camera.renderX;
+    const isHd = this.graphicsQuality !== 'classic' && this.sharpHdContours;
     const pulse = (Math.sin(Date.now() / 180) + 1) * 0.5;
 
     for (const plat of this.floatingPlatforms) {
@@ -14394,29 +14466,66 @@ export class GameEngine {
       const sy = Math.round(plat.y);
       if (sx + plat.width < -16 || sx > GameEngine.NES_WIDTH + 16) continue;
 
-      // Spectral purple aura beneath platform
-      ctx.fillStyle = `rgba(168, 120, 255, ${(0.18 + pulse * 0.14).toFixed(2)})`;
-      ctx.fillRect(sx + 2, sy + plat.height, plat.width - 4, 4);
-      ctx.fillRect(sx + 6, sy + plat.height + 4, plat.width - 12, 2);
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        // Soft spectral aura beneath platform
+        const aura = ctx.createLinearGradient(0, sy + plat.height, 0, sy + plat.height + 9);
+        aura.addColorStop(0, `rgba(182, 132, 255, ${(0.34 + pulse * 0.16).toFixed(3)})`);
+        aura.addColorStop(1, 'rgba(130, 80, 220, 0)');
+        ctx.fillStyle = aura;
+        ctx.fillRect(sx + 1, sy + plat.height, plat.width - 2, 9);
 
-      // Dark wood/stone haunted platform body
-      ctx.fillStyle = '#180c28';
-      ctx.fillRect(sx, sy, plat.width, plat.height);
-      ctx.fillStyle = '#483068';
-      ctx.fillRect(sx + 1, sy + 1, plat.width - 2, plat.height - 2);
+        // Beveled haunted stone/wood body
+        const bodyGrad = ctx.createLinearGradient(0, sy, 0, sy + plat.height);
+        bodyGrad.addColorStop(0, '#9d7cd8');
+        bodyGrad.addColorStop(0.28, '#54387a');
+        bodyGrad.addColorStop(1, '#24143c');
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.roundRect(sx, sy, plat.width, plat.height, 2);
+        ctx.fill();
+        ctx.strokeStyle = '#140924';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
 
-      // Top plank highlight
-      ctx.fillStyle = '#9070c8';
-      ctx.fillRect(sx + 1, sy + 1, plat.width - 2, 2);
+        // Crisp top specular strip
+        ctx.fillStyle = 'rgba(235, 220, 255, 0.58)';
+        ctx.fillRect(sx + 1.5, sy + 0.8, plat.width - 3, 1.1);
 
-      // Plank seams & glowing rivets
-      ctx.fillStyle = '#241438';
-      for (let px = 12; px < plat.width - 4; px += 12) {
-        ctx.fillRect(sx + px, sy + 1, 1, plat.height - 2);
+        // Plank seams & glowing amethyst rivets
+        ctx.fillStyle = 'rgba(20, 10, 36, 0.6)';
+        for (let px = 12; px < plat.width - 4; px += 12) {
+          ctx.fillRect(sx + px, sy + 1, 0.8, plat.height - 2);
+        }
+        ctx.fillStyle = '#f2dcff';
+        ctx.beginPath();
+        ctx.arc(sx + 4, sy + plat.height * 0.55, 1.15, 0, Math.PI * 2);
+        ctx.arc(sx + plat.width - 4, sy + plat.height * 0.55, 1.15, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Spectral purple aura beneath platform
+        ctx.fillStyle = `rgba(168, 120, 255, ${(0.18 + pulse * 0.14).toFixed(2)})`;
+        ctx.fillRect(sx + 2, sy + plat.height, plat.width - 4, 4);
+        ctx.fillRect(sx + 6, sy + plat.height + 4, plat.width - 12, 2);
+
+        // Dark wood/stone haunted platform body
+        ctx.fillStyle = '#180c28';
+        ctx.fillRect(sx, sy, plat.width, plat.height);
+        ctx.fillStyle = '#483068';
+        ctx.fillRect(sx + 1, sy + 1, plat.width - 2, plat.height - 2);
+
+        // Top plank highlight
+        ctx.fillStyle = '#9070c8';
+        ctx.fillRect(sx + 1, sy + 1, plat.width - 2, 2);
+
+        // Plank seams & glowing rivets
+        ctx.fillStyle = '#241438';
+        for (let px = 12; px < plat.width - 4; px += 12) {
+          ctx.fillRect(sx + px, sy + 1, 1, plat.height - 2);
+        }
+        ctx.fillStyle = '#e8c8ff';
+        ctx.fillRect(sx + 3, sy + 4, 2, 2);
+        ctx.fillRect(sx + plat.width - 5, sy + 4, 2, 2);
       }
-      ctx.fillStyle = '#e8c8ff';
-      ctx.fillRect(sx + 3, sy + 4, 2, 2);
-      ctx.fillRect(sx + plat.width - 5, sy + 4, 2, 2);
     }
   }
 
@@ -14520,20 +14629,45 @@ export class GameEngine {
     // 2.5D angled top crossbeam arch connecting back cap (x+8, y:39) to front cap (x+28, y:45)
     const archStartX = poleScreenX + 9;
     const archStartY = 2 * T + 7; // 39
-    const archSteps = 20;
-    for (let i = 0; i <= archSteps; i++) {
-      const px = archStartX + i;
-      const py = archStartY + Math.round((i / archSteps) * 6);
-      // Crisp 1px top & bottom border
-      ctx.fillStyle = '#181828';
-      ctx.fillRect(px, py - 1, 1, 7);
-      // Silver-white beveled arch bar
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(px, py, 1, 1);
-      ctx.fillStyle = '#dce4f2';
-      ctx.fillRect(px, py + 1, 1, 2);
-      ctx.fillStyle = '#647490';
-      ctx.fillRect(px, py + 3, 1, 2);
+    const isHdGate = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    if (isHdGate && typeof ctx.createLinearGradient === 'function') {
+      const x1 = archStartX;
+      const y1 = archStartY;
+      const x2 = archStartX + 20;
+      const y2 = archStartY + 6;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 - 1);
+      ctx.lineTo(x2, y2 - 1);
+      ctx.lineTo(x2, y2 + 5.5);
+      ctx.lineTo(x1, y1 + 5.5);
+      ctx.closePath();
+      const beamGrad = ctx.createLinearGradient(0, y1 - 1, 0, y2 + 5);
+      beamGrad.addColorStop(0, '#ffffff');
+      beamGrad.addColorStop(0.35, '#dce4f2');
+      beamGrad.addColorStop(1, '#586884');
+      ctx.fillStyle = beamGrad;
+      ctx.fill();
+      ctx.strokeStyle = '#181828';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      const archSteps = 20;
+      for (let i = 0; i <= archSteps; i++) {
+        const px = archStartX + i;
+        const py = archStartY + Math.round((i / archSteps) * 6);
+        // Crisp 1px top & bottom border
+        ctx.fillStyle = '#181828';
+        ctx.fillRect(px, py - 1, 1, 7);
+        // Silver-white beveled arch bar
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(px, py, 1, 1);
+        ctx.fillStyle = '#dce4f2';
+        ctx.fillRect(px, py + 1, 1, 2);
+        ctx.fillStyle = '#647490';
+        ctx.fillRect(px, py + 3, 1, 2);
+      }
     }
 
     // Centered SMW Golden Goal Crest / Checkered Header Plaque on top arch
@@ -14748,7 +14882,13 @@ export class GameEngine {
 
     // 5. Mario & Particles & HUD
     this.renderMario(ctx);
-    this.particleSystem.render(ctx, 0, GameEngine.NES_WIDTH, this.atlas);
+    this.particleSystem.render(
+      ctx,
+      0,
+      GameEngine.NES_WIDTH,
+      this.atlas,
+      this.graphicsQuality !== 'classic' && this.sharpHdContours
+    );
     this.renderInCanvasHUD(ctx);
 
     // 6. SMW Circular Iris-Out Closing Curtain
