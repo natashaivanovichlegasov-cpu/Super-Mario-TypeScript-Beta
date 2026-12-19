@@ -2842,16 +2842,20 @@ export const GameCanvas: React.FC = () => {
     effectiveGraphicsQuality === 'classic'
       ? 1
       : effectiveGraphicsQuality === 'ultrahd'
-      ? viewportDpr > 1.25
-        ? 1.25
-        : 1
-      : viewportDpr > 1.25
-      ? 1.5
-      : 1;
+      ? viewportDpr >= 2
+        ? 2
+        : viewportDpr > 1.1
+        ? 1.5
+        : 1.25
+      : viewportDpr >= 2
+      ? 2
+      : viewportDpr > 1.1
+      ? 1.75
+      : 1.5;
   const effectiveCanvasScale =
     effectiveGraphicsQuality === 'classic'
       ? 1
-      : Math.min(10, graphicsBackingScale * dprBoostFactor);
+      : Math.min(16, graphicsBackingScale * dprBoostFactor);
   const canvasBackingWidth = Math.round(GameEngine.NES_WIDTH * effectiveCanvasScale);
   const canvasBackingHeight = Math.round(GameEngine.NES_HEIGHT * effectiveCanvasScale);
   const [isMultiplayerOpen, setIsMultiplayerOpen] = useState(false);
@@ -6688,8 +6692,8 @@ export const GameCanvas: React.FC = () => {
               filter:
                 effectiveGraphicsQuality !== 'classic' && sharpHdContours && !crtFilter
                   ? effectiveGraphicsQuality === 'ultrahd'
-                    ? 'contrast(1.05) saturate(1.06)'
-                    : 'contrast(1.03) saturate(1.04)'
+                    ? 'contrast(1.07) saturate(1.09)'
+                    : 'contrast(1.05) saturate(1.06)'
                   : undefined,
             }}
           />

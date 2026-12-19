@@ -12058,30 +12058,57 @@ export class GameEngine {
       }
     }
 
-    // 3. Ambient Ultra HD drifting micro-details (embers, bubbles, dust motes, sunlit pollen)
+    // 3. Ambient Ultra HD drifting micro-details (embers, bubbles, dust motes, snowflakes, desert sand, sunlit pollen)
     if (isUltraHd) {
-      const moteCount = isCastle ? 14 : isWater ? 12 : isGhost ? 10 : 9;
+      const isSnow = theme === 'snow';
+      const isDesert = theme === 'desert';
+      const moteCount = isCastle ? 16 : isWater ? 15 : isSnow ? 18 : isDesert ? 12 : isGhost ? 12 : 10;
       ctx.globalCompositeOperation = isCastle || isWater ? 'lighter' : 'source-over';
       for (let i = 0; i < moteCount; i++) {
         const seed = i * 73.137;
-        const speedY = isCastle ? -18 - (i % 4) * 6 : isWater ? -14 - (i % 3) * 5 : 4 + (i % 3) * 2;
-        const rawX = (seed * 19.3 + nowSec * (8 + (i % 5) * 3) + Math.sin(nowSec * 1.4 + seed) * 10 - camX * (0.2 + (i % 3) * 0.08));
+        const speedX = isDesert ? -24 - (i % 4) * 7 : isSnow ? 10 + (i % 3) * 4 : 8 + (i % 5) * 3;
+        const speedY = isCastle
+          ? -20 - (i % 4) * 6
+          : isWater
+          ? -15 - (i % 3) * 5
+          : isSnow
+          ? 16 + (i % 4) * 5
+          : isDesert
+          ? 2 + (i % 3) * 1.5
+          : 4 + (i % 3) * 2;
+        const rawX =
+          seed * 19.3 +
+          nowSec * speedX +
+          Math.sin(nowSec * (isSnow ? 2.1 : 1.4) + seed) * (isSnow ? 12 : 10) -
+          camX * (0.2 + (i % 3) * 0.08);
         const mx = ((rawX % (GameEngine.NES_WIDTH + 16)) + (GameEngine.NES_WIDTH + 16)) % (GameEngine.NES_WIDTH + 16) - 8;
         const rawY = seed * 11.7 + nowSec * speedY;
         const my = ((rawY % GameEngine.NES_HEIGHT) + GameEngine.NES_HEIGHT) % GameEngine.NES_HEIGHT;
-        const r = isCastle ? 0.9 + (i % 2) * 0.45 : isWater ? 0.85 + (i % 3) * 0.35 : 0.75;
+        const r = isCastle
+          ? 0.95 + (i % 2) * 0.45
+          : isWater
+          ? 0.9 + (i % 3) * 0.35
+          : isSnow
+          ? 0.85 + (i % 3) * 0.45
+          : isDesert
+          ? 0.8 + (i % 2) * 0.35
+          : 0.75;
         const pulse = 0.55 + 0.45 * Math.sin(nowSec * 3.1 + seed);
 
         if (isCastle) {
-          ctx.fillStyle = `rgba(255, ${145 + (i % 3) * 35}, 45, ${(0.38 * pulse).toFixed(3)})`;
+          ctx.fillStyle = `rgba(255, ${145 + (i % 3) * 35}, 45, ${(0.42 * pulse).toFixed(3)})`;
         } else if (isWater) {
-          ctx.fillStyle = `rgba(205, 248, 255, ${(0.36 * pulse).toFixed(3)})`;
+          ctx.fillStyle = `rgba(205, 248, 255, ${(0.40 * pulse).toFixed(3)})`;
+        } else if (isSnow) {
+          ctx.fillStyle = `rgba(242, 250, 255, ${(0.62 * pulse).toFixed(3)})`;
+        } else if (isDesert) {
+          ctx.fillStyle = `rgba(255, 224, 155, ${(0.34 * pulse).toFixed(3)})`;
         } else if (isGhost) {
-          ctx.fillStyle = `rgba(200, 220, 255, ${(0.28 * pulse).toFixed(3)})`;
+          ctx.fillStyle = `rgba(200, 220, 255, ${(0.32 * pulse).toFixed(3)})`;
         } else if (isUnderground) {
-          ctx.fillStyle = `rgba(170, 225, 255, ${(0.24 * pulse).toFixed(3)})`;
+          ctx.fillStyle = `rgba(170, 225, 255, ${(0.28 * pulse).toFixed(3)})`;
         } else {
-          ctx.fillStyle = `rgba(255, 250, 210, ${(0.28 * pulse).toFixed(3)})`;
+          ctx.fillStyle = `rgba(255, 250, 210, ${(0.30 * pulse).toFixed(3)})`;
         }
         ctx.beginPath();
         ctx.arc(mx, my, r, 0, Math.PI * 2);
@@ -12134,15 +12161,25 @@ export class GameEngine {
       drawBloom(mCx, mCy, isUltraHd ? 18 : 13, isUltraHd ? 'rgba(255, 220, 90, 0.14)' : 'rgba(255, 215, 80, 0.08)');
     }
 
+    if (this.localCoopEnabled && this.p2 && !this.p2.inBubble) {
+      const p2Cx = this.p2.x + 8 - camX;
+      const p2Cy = this.p2.y + (this.p2.power === 'small' ? 8 : 16);
+      if (this.p2.starTimer > 0) {
+        drawBloom(p2Cx, p2Cy, isUltraHd ? 30 : 22, isUltraHd ? 'rgba(130, 255, 165, 0.36)' : 'rgba(110, 245, 145, 0.24)');
+      } else if (this.p2.power === 'fire') {
+        drawBloom(p2Cx, p2Cy, isUltraHd ? 18 : 13, isUltraHd ? 'rgba(255, 145, 65, 0.16)' : 'rgba(255, 140, 60, 0.10)');
+      }
+    }
+
     if (isUltraHd) {
       for (const item of this.items) {
         if (item.collected) continue;
         if (item.type === 'star' || item.type === 'fireflower' || item.type === 'w_coin' || item.type === 'coin' || item.type === 'feather') {
-          drawBloom(item.x + 8 - camX, item.y + 8, 13, 'rgba(255, 232, 125, 0.19)');
+          drawBloom(item.x + 8 - camX, item.y + 8, 14, 'rgba(255, 232, 125, 0.21)');
         } else if (item.type === '1up') {
-          drawBloom(item.x + 8 - camX, item.y + 8, 12, 'rgba(95, 255, 135, 0.16)');
+          drawBloom(item.x + 8 - camX, item.y + 8, 13, 'rgba(95, 255, 135, 0.18)');
         } else if (item.type === 'leaf' || item.type === 'femboy') {
-          drawBloom(item.x + 8 - camX, item.y + 8, 12, 'rgba(255, 200, 145, 0.16)');
+          drawBloom(item.x + 8 - camX, item.y + 8, 13, 'rgba(255, 200, 145, 0.18)');
         }
       }
     }
@@ -12601,6 +12638,7 @@ export class GameEngine {
   private renderUnderwaterParallax(ctx: CanvasRenderingContext2D, camX: number, waterEndScreenX: number) {
     if (waterEndScreenX <= 0) return;
     const timeSec = Date.now() / 1000;
+    const isHd = this.graphicsQuality !== 'classic' && this.sharpHdContours;
 
     ctx.save();
     ctx.beginPath();
@@ -12610,56 +12648,134 @@ export class GameEngine {
     // Layer 1a: Shimmering diagonal surface sunbeams (0.12x parallax)
     this.renderParallaxPeriod(144, camX * 0.12, (sx, idx) => {
       const sway = Math.sin(timeSec * 1.4 + idx) * 6;
-      ctx.fillStyle = 'rgba(130, 215, 255, 0.08)';
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        const beam = ctx.createLinearGradient(sx + 36, 18, sx + 64 + sway, 208);
+        beam.addColorStop(0, 'rgba(175, 242, 255, 0.22)');
+        beam.addColorStop(0.55, 'rgba(95, 205, 250, 0.08)');
+        beam.addColorStop(1, 'rgba(20, 110, 190, 0)');
+        ctx.fillStyle = beam;
+      } else {
+        ctx.fillStyle = 'rgba(130, 215, 255, 0.08)';
+      }
       ctx.beginPath();
-      ctx.moveTo(sx + 20, 26);
-      ctx.lineTo(sx + 52, 26);
-      ctx.lineTo(sx + 84 + sway, 208);
-      ctx.lineTo(sx + 38 + sway, 208);
+      ctx.moveTo(sx + 20, 22);
+      ctx.lineTo(sx + 54, 22);
+      ctx.lineTo(sx + 88 + sway, 208);
+      ctx.lineTo(sx + 36 + sway, 208);
       ctx.closePath();
       ctx.fill();
     });
 
     // Layer 1b: Distant deep-sea trench silhouettes (0.20x parallax)
     this.renderParallaxPeriod(240, camX * 0.20, (sx) => {
-      ctx.fillStyle = '#0e3694';
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        const trench = ctx.createLinearGradient(0, 126, 0, 208);
+        trench.addColorStop(0, '#164bb0');
+        trench.addColorStop(1, '#08205f');
+        ctx.fillStyle = trench;
+      } else {
+        ctx.fillStyle = '#0e3694';
+      }
       ctx.beginPath();
       ctx.moveTo(sx, 208);
-      ctx.lineTo(sx + 36, 148);
-      ctx.lineTo(sx + 92, 166);
-      ctx.lineTo(sx + 148, 128);
-      ctx.lineTo(sx + 204, 162);
-      ctx.lineTo(sx + 240, 208);
+      if (isHd) {
+        ctx.quadraticCurveTo(sx + 38, 134, sx + 88, 162);
+        ctx.quadraticCurveTo(sx + 144, 114, sx + 196, 158);
+        ctx.quadraticCurveTo(sx + 220, 174, sx + 240, 208);
+      } else {
+        ctx.lineTo(sx + 36, 148);
+        ctx.lineTo(sx + 92, 166);
+        ctx.lineTo(sx + 148, 128);
+        ctx.lineTo(sx + 204, 162);
+        ctx.lineTo(sx + 240, 208);
+      }
       ctx.closePath();
       ctx.fill();
     });
 
-    // Layer 2: Mid-ground reef silhouettes & rising parallax bubbles (0.42x parallax)
+    // Layer 2: Mid-ground reef silhouettes, swaying kelp & glossy rising bubbles (0.42x parallax)
     this.renderParallaxPeriod(192, camX * 0.42, (sx, idx) => {
-      ctx.fillStyle = '#1850b8';
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        const reef = ctx.createLinearGradient(0, 174, 0, 210);
+        reef.addColorStop(0, '#2772dc');
+        reef.addColorStop(1, '#103c94');
+        ctx.fillStyle = reef;
+      } else {
+        ctx.fillStyle = '#1850b8';
+      }
       ctx.beginPath();
       ctx.arc(sx + 44, 208, 30, Math.PI, 0);
       ctx.arc(sx + 132, 208, 24, Math.PI, 0);
       ctx.fill();
 
+      if (isHd) {
+        // Subtle sunlit reef rim highlight
+        ctx.strokeStyle = 'rgba(130, 224, 255, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(sx + 44, 208, 29.5, Math.PI + 0.15, -0.35);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sx + 132, 208, 23.5, Math.PI + 0.15, -0.35);
+        ctx.stroke();
+
+        // Swaying multi-segment kelp frond
+        ctx.strokeStyle = 'rgba(26, 168, 146, 0.55)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        const kx = sx + 162;
+        const kSway = Math.sin(timeSec * 1.6 + idx * 1.3) * 6;
+        ctx.moveTo(kx, 208);
+        ctx.bezierCurveTo(kx + kSway, 184, kx - kSway, 162, kx + kSway * 0.7, 138);
+        ctx.stroke();
+      }
+
       // Coral branching silhouette
+      ctx.fillStyle = isHd ? '#2864ca' : '#1850b8';
       ctx.fillRect(sx + 90, 168, 6, 40);
       ctx.fillRect(sx + 82, 176, 8, 5);
       ctx.fillRect(sx + 96, 172, 8, 5);
+      if (isHd) {
+        ctx.fillStyle = 'rgba(180, 236, 255, 0.35)';
+        ctx.fillRect(sx + 90, 168, 2, 34);
+      }
 
       // Gentle ambient background bubble
       const bubbleY = 200 - (((timeSec * 18 + Math.abs(idx) * 47) % 156));
-      ctx.fillStyle = 'rgba(184, 244, 255, 0.35)';
-      ctx.fillRect(Math.round(sx + 62 + Math.sin(timeSec * 2 + idx) * 3), Math.round(bubbleY), 3, 3);
+      const bx = sx + 62 + Math.sin(timeSec * 2 + idx) * 3;
+      if (isHd) {
+        ctx.strokeStyle = 'rgba(205, 248, 255, 0.55)';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.arc(bx, bubbleY, 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.beginPath();
+        ctx.arc(bx - 0.7, bubbleY - 0.8, 0.65, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(184, 244, 255, 0.35)';
+        ctx.fillRect(Math.round(bx), Math.round(bubbleY), 3, 3);
+      }
     });
 
     ctx.restore();
   }
 
   private renderGhostHouseParallax(ctx: CanvasRenderingContext2D, camX: number) {
+    const isHd = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const candleFlicker = Math.sin(Date.now() * 0.011);
+
     // Layer 1: Distant moonlit haunted towers & attic rafters (0.16x parallax)
-    this.renderParallaxPeriod(256, camX * 0.16, (sx) => {
-      ctx.fillStyle = '#120822';
+    this.renderParallaxPeriod(256, camX * 0.16, (sx, idx) => {
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        const towerGrad = ctx.createLinearGradient(0, 28, 0, 210);
+        towerGrad.addColorStop(0, '#1c0f36');
+        towerGrad.addColorStop(1, '#0e071a');
+        ctx.fillStyle = towerGrad;
+      } else {
+        ctx.fillStyle = '#120822';
+      }
       ctx.fillRect(sx + 24, 58, 40, 152);
       ctx.beginPath();
       ctx.moveTo(sx + 18, 58);
@@ -12676,40 +12792,140 @@ export class GameEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Distant faint tower window
-      ctx.fillStyle = '#2a2454';
-      ctx.fillRect(sx + 40, 68, 8, 14);
-      ctx.fillRect(sx + 178, 88, 8, 14);
+      // Moonlit gothic arched windows
+      if (isHd) {
+        const drawGothicWindow = (wx: number, wy: number, ww: number, wh: number) => {
+          ctx.fillStyle = '#5368a8';
+          ctx.beginPath();
+          ctx.moveTo(wx, wy + wh);
+          ctx.lineTo(wx, wy + 5);
+          ctx.quadraticCurveTo(wx + ww / 2, wy - 4, wx + ww, wy + 5);
+          ctx.lineTo(wx + ww, wy + wh);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = 'rgba(205, 224, 255, 0.35)';
+          ctx.fillRect(wx + 1.5, wy + 5, ww - 3, wh - 6);
+          ctx.fillStyle = '#180c2c';
+          ctx.fillRect(wx + ww / 2 - 0.5, wy + 1, 1, wh);
+          ctx.fillRect(wx, wy + wh * 0.52, ww, 1);
+        };
+        drawGothicWindow(sx + 39, 67, 10, 16);
+        drawGothicWindow(sx + 177, 86, 10, 16);
+        // Subtle moon glow halo around window
+        if (typeof ctx.createRadialGradient === 'function') {
+          const wg = ctx.createRadialGradient(sx + 44, 75, 2, sx + 44, 75, 22 + (idx % 2) * 4);
+          wg.addColorStop(0, 'rgba(165, 195, 255, 0.22)');
+          wg.addColorStop(1, 'rgba(110, 140, 220, 0)');
+          ctx.fillStyle = wg;
+          ctx.beginPath();
+          ctx.arc(sx + 44, 75, 24, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.fillStyle = '#2a2454';
+        ctx.fillRect(sx + 40, 68, 8, 14);
+        ctx.fillRect(sx + 178, 88, 8, 14);
+      }
     });
 
-    // Layer 2: Mid-ground gothic hallway pillars & archways (0.42x parallax)
+    // Layer 2: Mid-ground gothic hallway pillars, curved arches & flickering candles (0.42x parallax)
     this.renderParallaxPeriod(160, camX * 0.42, (sx) => {
-      ctx.fillStyle = '#1d1032';
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        const pillarGrad = ctx.createLinearGradient(sx + 12, 0, sx + 28, 0);
+        pillarGrad.addColorStop(0, '#140a24');
+        pillarGrad.addColorStop(0.35, '#2f1c4f');
+        pillarGrad.addColorStop(1, '#140a24');
+        ctx.fillStyle = pillarGrad;
+      } else {
+        ctx.fillStyle = '#1d1032';
+      }
       ctx.fillRect(sx + 12, 24, 16, 186);
       ctx.fillRect(sx + 104, 24, 16, 186);
-      // Gothic pointed arch connecting pillars
-      ctx.fillRect(sx + 28, 24, 76, 12);
-      ctx.fillStyle = '#2a1848';
-      ctx.fillRect(sx + 14, 24, 3, 186);
-      ctx.fillRect(sx + 106, 24, 3, 186);
-      // Wainscoting lower wall trim
+
+      if (isHd) {
+        // Pointed stone arch span
+        ctx.fillStyle = '#1d1034';
+        ctx.beginPath();
+        ctx.moveTo(sx + 28, 24);
+        ctx.lineTo(sx + 104, 24);
+        ctx.lineTo(sx + 104, 48);
+        ctx.quadraticCurveTo(sx + 66, 22, sx + 28, 48);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(128, 102, 184, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx + 28, 48);
+        ctx.quadraticCurveTo(sx + 66, 22, sx + 104, 48);
+        ctx.stroke();
+
+        // Warm ghostly floating candelabra glow
+        if (typeof ctx.createRadialGradient === 'function') {
+          const cg = ctx.createRadialGradient(sx + 66, 102, 1, sx + 66, 102, 22 + candleFlicker * 2);
+          cg.addColorStop(0, 'rgba(255, 220, 120, 0.25)');
+          cg.addColorStop(1, 'rgba(255, 160, 40, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(sx + 66, 102, 24, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#e8d8ff';
+        ctx.fillRect(sx + 65, 104, 2, 7);
+        ctx.fillStyle = '#ffbe48';
+        ctx.beginPath();
+        ctx.arc(sx + 66, 102.5 + candleFlicker * 0.5, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(sx + 28, 24, 76, 12);
+        ctx.fillStyle = '#2a1848';
+        ctx.fillRect(sx + 14, 24, 3, 186);
+        ctx.fillRect(sx + 106, 24, 3, 186);
+      }
+
+      // Wainscoting lower wall trim & recessed panels
       ctx.fillStyle = '#22133a';
       ctx.fillRect(sx, 174, 160, 36);
-      ctx.fillStyle = '#36205a';
+      ctx.fillStyle = '#3f2668';
       ctx.fillRect(sx, 174, 160, 2);
+      if (isHd) {
+        ctx.strokeStyle = 'rgba(104, 72, 152, 0.35)';
+        ctx.lineWidth = 1;
+        for (let px = 8; px < 152; px += 30) {
+          ctx.strokeRect(sx + px, 181, 22, 19);
+        }
+      }
     });
   }
 
   private renderCastleParallax(ctx: CanvasRenderingContext2D, camX: number) {
-    const flicker = Math.floor(Date.now() / 120) % 2;
+    const isHd = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const nowMs = Date.now();
+    const flicker = Math.floor(nowMs / 120) % 2;
+    const smoothFlicker = Math.sin(nowMs * 0.015);
 
-    // Layer 0: Subtle pulsing magma glow near bottom abyss
-    ctx.fillStyle = flicker === 0 ? 'rgba(180, 36, 0, 0.14)' : 'rgba(210, 54, 0, 0.18)';
-    ctx.fillRect(0, 178, GameEngine.NES_WIDTH, 62);
+    // Layer 0: Pulsing magma glow near bottom abyss
+    if (isHd && typeof ctx.createLinearGradient === 'function') {
+      const magma = ctx.createLinearGradient(0, 152, 0, 240);
+      magma.addColorStop(0, 'rgba(200, 40, 0, 0)');
+      magma.addColorStop(0.65, `rgba(215, 58, 12, ${(0.16 + smoothFlicker * 0.03).toFixed(3)})`);
+      magma.addColorStop(1, `rgba(255, 118, 28, ${(0.28 + smoothFlicker * 0.04).toFixed(3)})`);
+      ctx.fillStyle = magma;
+      ctx.fillRect(0, 152, GameEngine.NES_WIDTH, 88);
+    } else {
+      ctx.fillStyle = flicker === 0 ? 'rgba(180, 36, 0, 0.14)' : 'rgba(210, 54, 0, 0.18)';
+      ctx.fillRect(0, 178, GameEngine.NES_WIDTH, 62);
+    }
 
-    // Layer 1: Distant fortress towers & battlements (0.18x parallax)
+    // Layer 1: Distant fortress towers, battlements & glowing furnace slits (0.18x parallax)
     this.renderParallaxPeriod(240, camX * 0.18, (sx) => {
-      ctx.fillStyle = '#16090c';
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        const stone = ctx.createLinearGradient(0, 58, 0, 210);
+        stone.addColorStop(0, '#2a161c');
+        stone.addColorStop(1, '#12070a');
+        ctx.fillStyle = stone;
+      } else {
+        ctx.fillStyle = '#16090c';
+      }
       ctx.fillRect(sx + 18, 66, 48, 144);
       ctx.fillRect(sx + 18, 58, 10, 8);
       ctx.fillRect(sx + 37, 58, 10, 8);
@@ -12721,30 +12937,76 @@ export class GameEngine {
       ctx.fillRect(sx + 180, 76, 12, 8);
 
       // Slit castle windows glowing warmly
-      ctx.fillStyle = '#5c1810';
+      ctx.fillStyle = isHd ? '#e85d1a' : '#5c1810';
       ctx.fillRect(sx + 39, 82, 6, 14);
       ctx.fillRect(sx + 159, 102, 6, 14);
+      if (isHd) {
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(sx + 41, 86, 2, 7);
+        ctx.fillRect(sx + 161, 106, 2, 7);
+      }
     });
 
-    // Layer 2: Mid-ground stone arches, chains & flickering dungeon torches (0.44x parallax)
+    // Layer 2: Mid-ground stone arches, masonry seams, banners, chains & flickering dungeon torches (0.44x parallax)
     this.renderParallaxPeriod(176, camX * 0.44, (sx) => {
-      // Stone columns
-      ctx.fillStyle = '#24161a';
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        const col = ctx.createLinearGradient(sx + 16, 0, sx + 32, 0);
+        col.addColorStop(0, '#180e12');
+        col.addColorStop(0.32, '#3d272e');
+        col.addColorStop(1, '#180e12');
+        ctx.fillStyle = col;
+      } else {
+        ctx.fillStyle = '#24161a';
+      }
       ctx.fillRect(sx + 16, 24, 16, 186);
       ctx.fillRect(sx + 112, 24, 16, 186);
-      ctx.fillStyle = '#322026';
-      ctx.fillRect(sx + 18, 24, 3, 186);
-      ctx.fillRect(sx + 114, 24, 3, 186);
+
+      if (isHd) {
+        // Horizontal stone masonry courses on columns
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+        for (let my = 38; my < 206; my += 16) {
+          ctx.fillRect(sx + 16, my, 16, 1);
+          ctx.fillRect(sx + 112, my, 16, 1);
+        }
+        // Tattered crimson castle banner
+        const sway = smoothFlicker * 1.4;
+        ctx.fillStyle = '#7c121b';
+        ctx.beginPath();
+        ctx.moveTo(sx + 46, 28);
+        ctx.lineTo(sx + 58, 28);
+        ctx.lineTo(sx + 58 + sway, 68);
+        ctx.lineTo(sx + 52 + sway, 58);
+        ctx.lineTo(sx + 46 + sway, 68);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#d4a020';
+        ctx.fillRect(sx + 51, 34, 2, 16);
+      } else {
+        ctx.fillStyle = '#322026';
+        ctx.fillRect(sx + 18, 24, 3, 186);
+        ctx.fillRect(sx + 114, 24, 3, 186);
+      }
 
       // Hanging chain silhouette
-      ctx.fillStyle = '#3c2a30';
+      ctx.fillStyle = isHd ? '#4c3840' : '#3c2a30';
       for (let cy = 26; cy < 72; cy += 6) {
         ctx.fillRect(sx + 72, cy, 3, 4);
       }
 
-      // Dungeon wall torch with warm glow
-      ctx.fillStyle = 'rgba(248, 152, 40, 0.14)';
-      ctx.fillRect(sx + 62, 88, 22, 22);
+      // Dungeon wall torch with warm radial halo
+      if (isHd && typeof ctx.createRadialGradient === 'function') {
+        const tg = ctx.createRadialGradient(sx + 73, 98, 2, sx + 73, 98, 28 + smoothFlicker * 3);
+        tg.addColorStop(0, 'rgba(255, 198, 72, 0.34)');
+        tg.addColorStop(0.5, 'rgba(248, 108, 24, 0.14)');
+        tg.addColorStop(1, 'rgba(248, 80, 10, 0)');
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.arc(sx + 73, 98, 30, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(248, 152, 40, 0.14)';
+        ctx.fillRect(sx + 62, 88, 22, 22);
+      }
       ctx.fillStyle = '#4a3228';
       ctx.fillRect(sx + 71, 100, 4, 10);
       ctx.fillStyle = '#f87818';
@@ -12756,18 +13018,66 @@ export class GameEngine {
 
   private renderBonusBackdrop(ctx: CanvasRenderingContext2D, camX: number = 0) {
     // SMW Indigo Bonus Room & Switch Palace Backdrop with diamond checker pattern
-    ctx.fillStyle = this.level?.bgColor || '#0c1230';
+    const isHd = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    if (isHd && typeof ctx.createRadialGradient === 'function') {
+      const bg = ctx.createRadialGradient(
+        GameEngine.NES_WIDTH * 0.5,
+        GameEngine.NES_HEIGHT * 0.42,
+        18,
+        GameEngine.NES_WIDTH * 0.5,
+        GameEngine.NES_HEIGHT * 0.5,
+        GameEngine.NES_WIDTH * 0.72
+      );
+      bg.addColorStop(0, '#1f2e6e');
+      bg.addColorStop(0.55, this.level?.bgColor || '#101840');
+      bg.addColorStop(1, '#070a1c');
+      ctx.fillStyle = bg;
+    } else {
+      ctx.fillStyle = this.level?.bgColor || '#0c1230';
+    }
     ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
     const parallaxScroll = camX * 0.25;
-    this.renderParallaxPeriod(32, parallaxScroll, (sx) => {
+    const pulse = isHd ? 0.85 + 0.15 * Math.sin(Date.now() * 0.0025) : 1;
+    this.renderParallaxPeriod(32, parallaxScroll, (sx, idx) => {
       for (let rowIdx = 0, y = 32; y < 208; rowIdx++, y += 24) {
         const dx = sx + (rowIdx % 2 === 1 ? 16 : 0);
-        ctx.fillStyle = 'rgba(48, 84, 176, 0.24)';
-        ctx.fillRect(dx + 6, y + 2, 4, 4);
-        ctx.fillRect(dx + 2, y + 6, 12, 4);
-        ctx.fillRect(dx + 6, y + 10, 4, 4);
-        ctx.fillStyle = 'rgba(92, 136, 232, 0.12)';
-        ctx.fillRect(dx + 6, y + 6, 4, 4);
+        if (isHd) {
+          const cx = dx + 8;
+          const cy = y + 8;
+          ctx.fillStyle = `rgba(62, 108, 224, ${(0.22 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 6.5);
+          ctx.lineTo(cx + 6.5, cy);
+          ctx.lineTo(cx, cy + 6.5);
+          ctx.lineTo(cx - 6.5, cy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = `rgba(140, 185, 255, ${(0.28 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+          // Upper specular diamond facet
+          ctx.fillStyle = 'rgba(180, 215, 255, 0.14)';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 6);
+          ctx.lineTo(cx + 3.2, cy - 1);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(cx - 3.2, cy - 1);
+          ctx.closePath();
+          ctx.fill();
+          if ((idx + rowIdx) % 3 === 0) {
+            ctx.fillStyle = 'rgba(255, 255, 240, 0.35)';
+            ctx.beginPath();
+            ctx.arc(cx, cy, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = 'rgba(48, 84, 176, 0.24)';
+          ctx.fillRect(dx + 6, y + 2, 4, 4);
+          ctx.fillRect(dx + 2, y + 6, 12, 4);
+          ctx.fillRect(dx + 6, y + 10, 4, 4);
+          ctx.fillStyle = 'rgba(92, 136, 232, 0.12)';
+          ctx.fillRect(dx + 6, y + 6, 4, 4);
+        }
       }
     });
   }
@@ -13913,26 +14223,161 @@ export class GameEngine {
             break;
         }
 
-        // HD / ULTRA HD subtle tactile ledge highlight & underside ambient shadow pass
-        if (this.graphicsQuality !== 'classic' && this.sharpHdContours && this.isSolidTile(block.type)) {
+        // HD / ULTRA HD native vector surface micro-detail, specular sheen & depth pass
+        if (this.graphicsQuality !== 'classic' && this.sharpHdContours) {
           const isUltra = this.graphicsQuality === 'ultrahd';
-          const upTile = ty > 0 ? this.level.tiles[ty - 1]?.[tx] : null;
-          const downTile = ty < this.level.height - 1 ? this.level.tiles[ty + 1]?.[tx] : null;
-          const rightTile = tx < this.level.width - 1 ? this.level.tiles[ty]?.[tx + 1] : null;
-          const hasSolidUp = Boolean(upTile && !upTile.invisible && this.isSolidTile(upTile.type));
-          const hasSolidDown = Boolean(downTile && !downTile.invisible && this.isSolidTile(downTile.type));
-          const hasSolidRight = Boolean(rightTile && !rightTile.invisible && this.isSolidTile(rightTile.type));
-          if (!hasSolidUp) {
-            ctx.fillStyle = isUltra ? 'rgba(255, 255, 232, 0.22)' : 'rgba(255, 255, 232, 0.13)';
-            ctx.fillRect(screenX, screenY, GameEngine.TILE_SIZE, 1);
+          const T = GameEngine.TILE_SIZE;
+          const tType = block.type;
+          const nowMs = Date.now();
+
+          if (tType === 'lava') {
+            // Molten surface meniscus crest + animated rising lava bubbles
+            if (typeof ctx.createLinearGradient === 'function') {
+              const lg = ctx.createLinearGradient(screenX, screenY, screenX, screenY + T);
+              lg.addColorStop(0, 'rgba(255, 240, 120, 0.52)');
+              lg.addColorStop(0.28, 'rgba(255, 118, 22, 0.18)');
+              lg.addColorStop(1, 'rgba(180, 18, 0, 0)');
+              ctx.fillStyle = lg;
+              ctx.fillRect(screenX, screenY, T, T);
+            }
+            const wavePhase = nowMs * 0.006 + tx * 1.1;
+            const bubbleX = screenX + 4 + ((tx * 7) % 8);
+            const bubbleY = screenY + 3 + Math.sin(wavePhase) * 1.4;
+            ctx.fillStyle = 'rgba(255, 248, 175, 0.72)';
+            ctx.beginPath();
+            ctx.arc(bubbleX, bubbleY, isUltra ? 1.5 : 1.1, 0, Math.PI * 2);
+            ctx.fill();
           }
-          if (!hasSolidDown) {
-            ctx.fillStyle = isUltra ? 'rgba(6, 8, 22, 0.28)' : 'rgba(6, 8, 22, 0.18)';
-            ctx.fillRect(screenX + 1, screenY + GameEngine.TILE_SIZE, GameEngine.TILE_SIZE, isUltra ? 2.2 : 1.5);
-          }
-          if (!hasSolidRight) {
-            ctx.fillStyle = isUltra ? 'rgba(6, 8, 22, 0.16)' : 'rgba(6, 8, 22, 0.10)';
-            ctx.fillRect(screenX + GameEngine.TILE_SIZE - 1, screenY, 1, GameEngine.TILE_SIZE);
+
+          if (this.isSolidTile(tType)) {
+            const upTile = ty > 0 ? this.level.tiles[ty - 1]?.[tx] : null;
+            const downTile = ty < this.level.height - 1 ? this.level.tiles[ty + 1]?.[tx] : null;
+            const leftTile = tx > 0 ? this.level.tiles[ty]?.[tx - 1] : null;
+            const rightTile = tx < this.level.width - 1 ? this.level.tiles[ty]?.[tx + 1] : null;
+            const hasSolidUp = Boolean(upTile && !upTile.invisible && this.isSolidTile(upTile.type));
+            const hasSolidDown = Boolean(downTile && !downTile.invisible && this.isSolidTile(downTile.type));
+            const hasSolidLeft = Boolean(leftTile && !leftTile.invisible && this.isSolidTile(leftTile.type));
+            const hasSolidRight = Boolean(rightTile && !rightTile.invisible && this.isSolidTile(rightTile.type));
+
+            // Glossy cylindrical specular sheen on pipes
+            if (
+              tType === 'pipe_top_left' ||
+              tType === 'pipe_warp_top_left' ||
+              tType === 'pipe_body_left'
+            ) {
+              ctx.fillStyle = isUltra ? 'rgba(225, 255, 215, 0.30)' : 'rgba(220, 255, 210, 0.20)';
+              ctx.fillRect(screenX + 3, screenY, 2.5, T);
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+              ctx.fillRect(screenX + 4, screenY, 1, T);
+            } else if (
+              tType === 'pipe_top_right' ||
+              tType === 'pipe_warp_top_right' ||
+              tType === 'pipe_body_right'
+            ) {
+              ctx.fillStyle = isUltra ? 'rgba(4, 24, 10, 0.28)' : 'rgba(4, 24, 10, 0.18)';
+              ctx.fillRect(screenX + T - 4, screenY, 3.5, T);
+            } else if (tType === 'pipe_horiz_top' || tType === 'pipe_horiz_right_top') {
+              ctx.fillStyle = isUltra ? 'rgba(225, 255, 215, 0.28)' : 'rgba(220, 255, 210, 0.18)';
+              ctx.fillRect(screenX, screenY + 3, T, 2.2);
+            } else if (tType === 'pipe_horiz_bottom' || tType === 'pipe_horiz_right_bottom') {
+              ctx.fillStyle = 'rgba(4, 24, 10, 0.24)';
+              ctx.fillRect(screenX, screenY + T - 4, T, 3.2);
+            }
+
+            // Sweeping glass glint on active Question blocks
+            if (tType === 'question' || tType === 'bonus_block') {
+              const glintPos = ((nowMs * 0.032 + tx * 9 + ty * 5) % 44) - 10;
+              if (glintPos >= -6 && glintPos <= T + 4) {
+                ctx.save();
+                ctx.beginPath();
+                ctx.rect(screenX + 1, screenY + 1, T - 2, T - 2);
+                ctx.clip();
+                ctx.fillStyle = isUltra ? 'rgba(255, 255, 235, 0.34)' : 'rgba(255, 255, 230, 0.22)';
+                ctx.beginPath();
+                ctx.moveTo(screenX + glintPos, screenY);
+                ctx.lineTo(screenX + glintPos + 4.5, screenY);
+                ctx.lineTo(screenX + glintPos - 3.5, screenY + T);
+                ctx.lineTo(screenX + glintPos - 8, screenY + T);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+              }
+            }
+
+            // Sparkling translucent diagonal streaks on ice blocks
+            if (tType === 'ice_block') {
+              ctx.fillStyle = isUltra ? 'rgba(255, 255, 255, 0.42)' : 'rgba(255, 255, 255, 0.26)';
+              ctx.beginPath();
+              ctx.moveTo(screenX + 2, screenY + 1);
+              ctx.lineTo(screenX + 6, screenY + 1);
+              ctx.lineTo(screenX + 2, screenY + 9);
+              ctx.closePath();
+              ctx.fill();
+              ctx.beginPath();
+              ctx.moveTo(screenX + 9, screenY + 6);
+              ctx.lineTo(screenX + 12, screenY + 6);
+              ctx.lineTo(screenX + 6, screenY + 15);
+              ctx.lineTo(screenX + 4, screenY + 15);
+              ctx.closePath();
+              ctx.fill();
+            }
+
+            // Delicate overhanging icicles under exposed snow ledges
+            if (isUltra && tType === 'snow_ground' && !hasSolidDown) {
+              ctx.fillStyle = 'rgba(215, 244, 255, 0.78)';
+              const drawIcicle = (ix: number, len: number) => {
+                ctx.beginPath();
+                ctx.moveTo(ix, screenY + T);
+                ctx.lineTo(ix + 2.2, screenY + T);
+                ctx.lineTo(ix + 1.1, screenY + T + len);
+                ctx.closePath();
+                ctx.fill();
+              };
+              drawIcicle(screenX + 3, 2.8 + (tx % 2));
+              drawIcicle(screenX + 10, 3.6 - (tx % 2) * 0.9);
+            }
+
+            // Lush micro grass blades along exposed overworld/grass ground tops
+            if (isUltra && (tType === 'grass_ground' || tType === 'ground') && !hasSolidUp && this.level.theme === 'overworld') {
+              ctx.fillStyle = 'rgba(98, 224, 92, 0.62)';
+              const sway = Math.sin(nowMs * 0.003 + tx * 0.9) * 0.65;
+              for (let gx = 2; gx < T - 1; gx += 5) {
+                ctx.beginPath();
+                ctx.moveTo(screenX + gx, screenY);
+                ctx.lineTo(screenX + gx + 1.4, screenY);
+                ctx.lineTo(screenX + gx + 0.7 + sway, screenY - 2.1 - ((tx + gx) % 2) * 0.6);
+                ctx.closePath();
+                ctx.fill();
+              }
+            }
+
+            // Subtle corner rivets on hard/castle/obsidian blocks
+            if (isUltra && (tType === 'hard_block' || tType === 'obsidian_brick')) {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+              ctx.fillRect(screenX + 2, screenY + 2, 1.2, 1.2);
+              ctx.fillRect(screenX + T - 3.2, screenY + 2, 1.2, 1.2);
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+              ctx.fillRect(screenX + 2, screenY + T - 3.2, 1.2, 1.2);
+              ctx.fillRect(screenX + T - 3.2, screenY + T - 3.2, 1.2, 1.2);
+            }
+
+            // Tactile ledge highlight & underside/side ambient shadow pass
+            if (!hasSolidUp) {
+              ctx.fillStyle = isUltra ? 'rgba(255, 255, 232, 0.26)' : 'rgba(255, 255, 232, 0.14)';
+              ctx.fillRect(screenX, screenY, T, 1);
+            }
+            if (!hasSolidLeft) {
+              ctx.fillStyle = isUltra ? 'rgba(255, 255, 232, 0.14)' : 'rgba(255, 255, 232, 0.08)';
+              ctx.fillRect(screenX, screenY, 1, T);
+            }
+            if (!hasSolidDown) {
+              ctx.fillStyle = isUltra ? 'rgba(6, 8, 22, 0.30)' : 'rgba(6, 8, 22, 0.18)';
+              ctx.fillRect(screenX + 1, screenY + T, T, isUltra ? 2.4 : 1.6);
+            }
+            if (!hasSolidRight) {
+              ctx.fillStyle = isUltra ? 'rgba(6, 8, 22, 0.20)' : 'rgba(6, 8, 22, 0.11)';
+              ctx.fillRect(screenX + T - 1, screenY, 1, T);
+            }
           }
         }
       }
@@ -13990,6 +14435,7 @@ export class GameEngine {
   private renderMidwayCheckpoints(ctx: CanvasRenderingContext2D) {
     if (!this.level.checkpoints || this.level.checkpoints.length === 0) return;
     const camX = this.camera.renderX;
+    const isHd = this.graphicsQuality !== 'classic' && this.sharpHdContours;
     this.level.checkpoints.forEach((cp, idx) => {
       if (!cp.visible) return;
       const sx = Math.round(cp.x - camX);
@@ -13998,16 +14444,52 @@ export class GameEngine {
       const topY = sy - 34;
       const activated = this.activatedCheckpointIndices.has(idx);
 
+      if (isHd && activated && typeof ctx.createRadialGradient === 'function') {
+        const glow = ctx.createRadialGradient(sx + 9, topY + 6, 1, sx + 9, topY + 6, 18);
+        glow.addColorStop(0, 'rgba(88, 248, 152, 0.38)');
+        glow.addColorStop(1, 'rgba(16, 185, 129, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(sx + 9, topY + 6, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
       // Left & right SMW Midway Gate posts
       ctx.fillStyle = '#181828';
       ctx.fillRect(sx, topY, 4, 34);
       ctx.fillRect(sx + 14, topY, 4, 34);
-      ctx.fillStyle = '#dce4f2';
-      ctx.fillRect(sx + 1, topY + 2, 2, 31);
-      ctx.fillRect(sx + 15, topY + 2, 2, 31);
-      ctx.fillStyle = '#f8d838';
-      ctx.fillRect(sx, topY - 2, 4, 3);
-      ctx.fillRect(sx + 14, topY - 2, 4, 3);
+      if (isHd && typeof ctx.createLinearGradient === 'function') {
+        const postGrad = ctx.createLinearGradient(sx, 0, sx + 4, 0);
+        postGrad.addColorStop(0, '#9cb0cc');
+        postGrad.addColorStop(0.5, '#f2f7ff');
+        postGrad.addColorStop(1, '#7a8aa6');
+        ctx.fillStyle = postGrad;
+        ctx.fillRect(sx + 0.8, topY + 1, 2.4, 32.5);
+        const postGrad2 = ctx.createLinearGradient(sx + 14, 0, sx + 18, 0);
+        postGrad2.addColorStop(0, '#9cb0cc');
+        postGrad2.addColorStop(0.5, '#f2f7ff');
+        postGrad2.addColorStop(1, '#7a8aa6');
+        ctx.fillStyle = postGrad2;
+        ctx.fillRect(sx + 14.8, topY + 1, 2.4, 32.5);
+        // Rounded gold dome finials
+        ctx.fillStyle = '#f8d838';
+        ctx.beginPath();
+        ctx.arc(sx + 2, topY - 1, 2.4, 0, Math.PI * 2);
+        ctx.arc(sx + 16, topY - 1, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff9c4';
+        ctx.beginPath();
+        ctx.arc(sx + 1.3, topY - 1.7, 0.8, 0, Math.PI * 2);
+        ctx.arc(sx + 15.3, topY - 1.7, 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#dce4f2';
+        ctx.fillRect(sx + 1, topY + 2, 2, 31);
+        ctx.fillRect(sx + 15, topY + 2, 2, 31);
+        ctx.fillStyle = '#f8d838';
+        ctx.fillRect(sx, topY - 2, 4, 3);
+        ctx.fillRect(sx + 14, topY - 2, 4, 3);
+      }
 
       // Midway crossbar ribbon (rises to top when activated)
       const tapeY = activated ? topY + 5 : sy - 14;
@@ -14293,10 +14775,19 @@ export class GameEngine {
     const flowerFrame = Math.floor((Date.now() / 100) % 4);
     const starFrame = Math.floor((Date.now() / 70) % Math.max(1, this.atlas.itemStarFrames.length));
 
+    const isHdItems = this.graphicsQuality !== 'classic' && this.sharpHdContours;
     this.items.forEach(item => {
       const ix = Math.round(item.x - camX);
       const iy = Math.round(item.y);
       if (ix < -24 || ix > GameEngine.NES_WIDTH + 24) return;
+      if (isHdItems && !item.collected && item.grounded && item.type !== 'coin' && item.type !== 'w_coin') {
+        ctx.save();
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(ix + 8, iy + 15.5, 6.5, 1.8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
 
       // R1.16.OV.4: Giant Floating "W" Coin rendering
       if (item.type === 'w_coin') {
@@ -14591,11 +15082,39 @@ export class GameEngine {
 
   private renderEnemies(ctx: CanvasRenderingContext2D) {
     const camX = this.camera.renderX;
+    const isHdEnemies = this.graphicsQuality !== 'classic' && this.sharpHdContours;
     this.enemies.forEach(e => {
       if (!e.alive && e.state !== 'flipped' && e.state !== 'squashed') return;
       if (this.heldShellEnemyId === e.id) return;
       const ex = Math.round(e.x - camX);
       if (ex < -32 || ex > GameEngine.NES_WIDTH + 32) return;
+
+      // Grounded contact shadow beneath living enemies in HD / ULTRA HD
+      if (
+        isHdEnemies &&
+        e.alive &&
+        e.state !== 'flipped' &&
+        e.type !== 'boo' &&
+        e.type !== 'lava_bubble' &&
+        e.type !== 'cheep_cheep' &&
+        e.type !== 'blooper' &&
+        e.type !== 'bullet_bill'
+      ) {
+        ctx.save();
+        ctx.fillStyle = this.graphicsQuality === 'ultrahd' ? 'rgba(0, 0, 0, 0.26)' : 'rgba(0, 0, 0, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(
+          ex + e.width * 0.5,
+          e.y + e.height - 0.5,
+          Math.max(5.5, e.width * 0.44),
+          2.0,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.restore();
+      }
 
       ctx.save();
       if (e.state === 'flipped') {
@@ -15047,11 +15566,27 @@ export class GameEngine {
 
   private renderFireballs(ctx: CanvasRenderingContext2D) {
     const camX = this.camera.renderX;
+    const isHd = this.graphicsQuality !== 'classic' && this.sharpHdContours;
     const frame = Math.floor((Date.now() / 60) % 4);
     this.fireballs.forEach(fb => {
       const fx = Math.round(fb.x - camX);
       if (fx < -8 || fx > GameEngine.NES_WIDTH + 8) return;
       const frames = fb.color === 'white' ? this.atlas.whiteFireballFrames : this.atlas.fireballFrames;
+      if (isHd && !fb.exploding) {
+        // Hot incandescent trail spark behind fireball
+        ctx.save();
+        const trailX = fb.x - camX - fb.vx * 1.1;
+        const trailY = fb.y + 4 - fb.vy * 0.4;
+        ctx.fillStyle = fb.color === 'white' ? 'rgba(220, 248, 255, 0.55)' : 'rgba(255, 196, 65, 0.52)';
+        ctx.beginPath();
+        ctx.arc(trailX + 4, trailY, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = fb.color === 'white' ? 'rgba(255, 255, 255, 0.7)' : 'rgba(255, 110, 28, 0.40)';
+        ctx.beginPath();
+        ctx.arc(trailX + 4 - fb.vx * 0.8, trailY, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
       if (fb.exploding) {
         ctx.save();
         ctx.globalAlpha = Math.max(0, 1 - fb.explodeTimer / 10);
@@ -15101,10 +15636,21 @@ export class GameEngine {
       if (mx < -16 || mx > GameEngine.NES_WIDTH + 16 || my < -16 || my > GameEngine.NES_HEIGHT + 16) return;
       ctx.save();
       if (m.kind === 'fire' || m.kind === 'flame') {
-        ctx.fillStyle = Math.floor(m.animTimer / 2) % 2 === 0 ? '#fc5428' : '#fce058';
-        ctx.fillRect(mx + 1, my + 1, 8, 8);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(mx + 3, my + 3, 4, 4);
+        if (isHd) {
+          ctx.fillStyle = Math.floor(m.animTimer / 2) % 2 === 0 ? '#ff6420' : '#ffd848';
+          ctx.beginPath();
+          ctx.arc(mx + 5, my + 5, 4.6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(mx + 5, my + 5, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = Math.floor(m.animTimer / 2) % 2 === 0 ? '#fc5428' : '#fce058';
+          ctx.fillRect(mx + 1, my + 1, 8, 8);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(mx + 3, my + 3, 4, 4);
+        }
       } else if (m.kind === 'boomerang') {
         ctx.translate(mx + 5, my + 5);
         ctx.rotate(m.animTimer * 0.35);
@@ -15115,11 +15661,22 @@ export class GameEngine {
         ctx.fillRect(-2, -2, 4, 3);
       } else {
         const colors = ['#48f8f8', '#f858d8', '#fce058'];
-        ctx.fillStyle = colors[Math.floor(m.animTimer / 2) % colors.length];
-        ctx.fillRect(mx + 2, my + 1, 6, 8);
-        ctx.fillRect(mx + 1, my + 2, 8, 6);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(mx + 3, my + 3, 4, 4);
+        if (isHd) {
+          ctx.fillStyle = colors[Math.floor(m.animTimer / 2) % colors.length];
+          ctx.beginPath();
+          ctx.arc(mx + 5, my + 5, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(mx + 5, my + 5, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = colors[Math.floor(m.animTimer / 2) % colors.length];
+          ctx.fillRect(mx + 2, my + 1, 6, 8);
+          ctx.fillRect(mx + 1, my + 2, 8, 6);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(mx + 3, my + 3, 4, 4);
+        }
       }
       ctx.restore();
     });

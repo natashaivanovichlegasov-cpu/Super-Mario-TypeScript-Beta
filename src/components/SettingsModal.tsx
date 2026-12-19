@@ -1673,7 +1673,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           Desenho Definido &amp; Detalhes HD
                         </div>
                         <div className="text-[10px] text-stone-400">
-                          Scale4x/8x, contornos nítidos, relevo sutil, sombras e luzes por bioma
+                          Scale4x/8x, brilho em canos, blocos, gelo, lava, grama animada, portais e projeções vetoriais
                         </div>
                       </div>
                       <button
@@ -1697,7 +1697,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </div>
                   )}
                   <p className="text-[10px] text-stone-400 mt-1">
-                    HD e ULTRA HD usam upscaling de sprites, escala Retina/4K automática, luzes dinâmicas e contornos definidos.
+                    HD e ULTRA HD usam Scale4x/8x, resolução interna nativa até 4K (4096×3840), detalhes vetoriais em tiles e iluminação dinâmica por bioma.
                   </p>
                 </div>
               )}

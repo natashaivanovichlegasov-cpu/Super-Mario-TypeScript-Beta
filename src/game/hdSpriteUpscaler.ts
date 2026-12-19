@@ -8,7 +8,7 @@ import type { GraphicsQuality } from './types.ts';
 export type HdUpscaleTier = 'off' | 'hd' | 'ultrahd';
 
 const MAX_UPSCALED_SOURCE_DIM = 160;
-const MAX_SCALE8X_SOURCE_DIM = 36;
+const MAX_SCALE8X_SOURCE_DIM = 48;
 const UPSCALED_CACHE_BY_TIER: Record<'hd' | 'ultrahd', WeakMap<object, { canvas: HTMLCanvasElement; factor: number }>> = {
   hd: new WeakMap(),
   ultrahd: new WeakMap(),
@@ -220,7 +220,7 @@ export function enhanceSpriteDefinition(
           b = clampByte(b + (b - avgB) * edgeBoost);
         }
 
-        // Directional top-left rim highlight & bottom-right bevel shade for 16/32-bit volume
+        // Directional top-left warm rim highlight & bottom-right cool bevel shade for 16/32-bit volume
         if (addRimBevel) {
           const lumU = data[idxU + 3] >= 128 ? getLuminance(data, idxU) : 0;
           const lumL = data[idxL + 3] >= 128 ? getLuminance(data, idxL) : 0;
@@ -229,17 +229,23 @@ export function enhanceSpriteDefinition(
           const nearTopLeftEdge = lumU < 56 || lumL < 56;
           const nearBottomRightEdge = lumD < 56 || lumR < 56;
           if (nearTopLeftEdge && !nearBottomRightEdge) {
-            r = clampByte(r * rimBoost + 6);
-            g = clampByte(g * rimBoost + 6);
-            b = clampByte(b * rimBoost + 4);
+            r = clampByte(r * rimBoost + 9);
+            g = clampByte(g * rimBoost + 7);
+            b = clampByte(b * rimBoost + 3);
           } else if (nearBottomRightEdge && !nearTopLeftEdge) {
-            r = clampByte(r * bevelShade);
-            g = clampByte(g * bevelShade);
-            b = clampByte(b * bevelShade);
+            r = clampByte(r * bevelShade - 2);
+            g = clampByte(g * bevelShade - 1);
+            b = clampByte(b * bevelShade + 2);
           }
         }
 
-        // Subtle vibrancy / contrast polish around midpoint
+        // Subtle vibrancy / saturation & contrast polish around midpoint
+        const midLum = r * 0.299 + g * 0.587 + b * 0.114;
+        const satFactor = 1 + strength * (addRimBevel ? 0.11 : 0.06);
+        r = midLum + (r - midLum) * satFactor;
+        g = midLum + (g - midLum) * satFactor;
+        b = midLum + (b - midLum) * satFactor;
+
         r = clampByte((r - 128) * contrastFactor + 128);
         g = clampByte((g - 128) * contrastFactor + 128);
         b = clampByte((b - 128) * contrastFactor + 128);
@@ -454,6 +460,17 @@ export function beginHdSpriteDrawScope(
   }
 
   const origDrawImage = ctx.drawImage;
+  const prevSmoothing = ctx.imageSmoothingEnabled;
+  const prevQuality = 'imageSmoothingQuality' in ctx ? ctx.imageSmoothingQuality : undefined;
+  ctx.imageSmoothingEnabled = true;
+  if ('imageSmoothingQuality' in ctx) {
+    try {
+      ctx.imageSmoothingQuality = 'high';
+    } catch {
+      // ignore unsupported quality values
+    }
+  }
+
   const patchedDrawImage = function (
     this: CanvasRenderingContext2D,
     image: CanvasImageSource,
@@ -491,5 +508,13 @@ export function beginHdSpriteDrawScope(
   ctx.drawImage = patchedDrawImage as typeof ctx.drawImage;
   return () => {
     ctx.drawImage = origDrawImage;
+    ctx.imageSmoothingEnabled = prevSmoothing;
+    if (prevQuality !== undefined && 'imageSmoothingQuality' in ctx) {
+      try {
+        ctx.imageSmoothingQuality = prevQuality;
+      } catch {
+        // ignore unsupported quality values
+      }
+    }
   };
 }
