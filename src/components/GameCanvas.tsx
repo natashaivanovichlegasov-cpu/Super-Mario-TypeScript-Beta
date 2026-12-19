@@ -2845,13 +2845,13 @@ export const GameCanvas: React.FC = () => {
       ? viewportDpr >= 2
         ? 2
         : viewportDpr > 1.1
-        ? 1.5
-        : 1.25
+        ? 1.75
+        : 1.5
       : viewportDpr >= 2
       ? 2
       : viewportDpr > 1.1
       ? 1.75
-      : 1.5;
+      : 1.75;
   const effectiveCanvasScale =
     effectiveGraphicsQuality === 'classic'
       ? 1
@@ -6692,8 +6692,8 @@ export const GameCanvas: React.FC = () => {
               filter:
                 effectiveGraphicsQuality !== 'classic' && sharpHdContours && !crtFilter
                   ? effectiveGraphicsQuality === 'ultrahd'
-                    ? 'contrast(1.07) saturate(1.09)'
-                    : 'contrast(1.05) saturate(1.06)'
+                    ? 'contrast(1.08) saturate(1.10)'
+                    : 'contrast(1.06) saturate(1.07)'
                   : undefined,
             }}
           />

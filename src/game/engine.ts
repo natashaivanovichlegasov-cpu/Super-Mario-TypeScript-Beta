@@ -12578,25 +12578,69 @@ export class GameEngine {
   }
 
   private renderUndergroundParallax(ctx: CanvasRenderingContext2D, camX: number) {
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function';
+
+    if (canGrad) {
+      const cavBg = ctx.createLinearGradient(0, 28, 0, 212);
+      cavBg.addColorStop(0, '#070b18');
+      cavBg.addColorStop(0.55, '#0e1732');
+      cavBg.addColorStop(1, '#122142');
+      ctx.fillStyle = cavBg;
+      ctx.fillRect(0, 28, GameEngine.NES_WIDTH, 184);
+    }
+
     // Layer 1: Deep cavern rock silhouettes & ceiling stalactites (0.18x parallax)
     this.renderParallaxPeriod(224, camX * 0.18, (sx, idx) => {
-      ctx.fillStyle = '#0c1024';
-      ctx.fillRect(sx, 28, 224, 182);
+      if (!canGrad) {
+        ctx.fillStyle = '#0c1024';
+        ctx.fillRect(sx, 28, 224, 182);
+      }
 
       // Deep stalactite clusters
-      ctx.fillStyle = '#141c3c';
       const peaks = [24, 72, 128, 184];
       peaks.forEach((px, pIdx) => {
         const len = 28 + (((Math.abs(idx) + pIdx) * 13) % 26);
-        ctx.beginPath();
-        ctx.moveTo(sx + px - 14, 28);
-        ctx.lineTo(sx + px, 28 + len);
-        ctx.lineTo(sx + px + 14, 28);
-        ctx.closePath();
-        ctx.fill();
+        if (canGrad) {
+          const sg = ctx.createLinearGradient(sx + px - 14, 28, sx + px + 14, 28 + len);
+          sg.addColorStop(0, '#121a36');
+          sg.addColorStop(0.55, '#1d2b54');
+          sg.addColorStop(1, '#2a4270');
+          ctx.fillStyle = sg;
+          ctx.beginPath();
+          ctx.moveTo(sx + px - 14, 28);
+          ctx.lineTo(sx + px, 28 + len);
+          ctx.lineTo(sx + px + 14, 28);
+          ctx.closePath();
+          ctx.fill();
+          // Cool rim highlight facet
+          ctx.fillStyle = 'rgba(110, 178, 232, 0.24)';
+          ctx.beginPath();
+          ctx.moveTo(sx + px - 14, 28);
+          ctx.lineTo(sx + px, 28 + len);
+          ctx.lineTo(sx + px - 2, 28);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#141c3c';
+          ctx.beginPath();
+          ctx.moveTo(sx + px - 14, 28);
+          ctx.lineTo(sx + px, 28 + len);
+          ctx.lineTo(sx + px + 14, 28);
+          ctx.closePath();
+          ctx.fill();
+        }
       });
 
       // Deep stalagmites
+      if (canGrad) {
+        const stg = ctx.createLinearGradient(0, 144, 0, 212);
+        stg.addColorStop(0, '#2a406c');
+        stg.addColorStop(1, '#101830');
+        ctx.fillStyle = stg;
+      } else {
+        ctx.fillStyle = '#141c3c';
+      }
       ctx.beginPath();
       ctx.moveTo(sx + 40, 212);
       ctx.lineTo(sx + 64, 152);
@@ -12605,39 +12649,89 @@ export class GameEngine {
       ctx.lineTo(sx + 178, 144);
       ctx.lineTo(sx + 208, 212);
       ctx.fill();
+
+      if (canGrad) {
+        ctx.fillStyle = 'rgba(120, 185, 240, 0.16)';
+        ctx.beginPath();
+        ctx.moveTo(sx + 40, 212);
+        ctx.lineTo(sx + 64, 152);
+        ctx.lineTo(sx + 64, 212);
+        ctx.closePath();
+        ctx.moveTo(sx + 148, 212);
+        ctx.lineTo(sx + 178, 144);
+        ctx.lineTo(sx + 178, 212);
+        ctx.closePath();
+        ctx.fill();
+      }
     });
 
     // Layer 2: Mid-ground stone arches & faint glowing crystals (0.42x parallax)
     this.renderParallaxPeriod(192, camX * 0.42, (sx, idx) => {
-      ctx.fillStyle = '#182448';
-      ctx.fillRect(sx + 18, 36, 18, 174);
-      ctx.fillRect(sx + 122, 36, 14, 174);
-      ctx.fillStyle = '#1f2e58';
-      ctx.fillRect(sx + 21, 36, 4, 174);
-      ctx.fillRect(sx + 125, 36, 3, 174);
+      if (canGrad) {
+        const drawPillar = (px: number, w: number) => {
+          const pg = ctx.createLinearGradient(px, 0, px + w, 0);
+          pg.addColorStop(0, '#263a68');
+          pg.addColorStop(0.28, '#30487c');
+          pg.addColorStop(0.75, '#19264c');
+          pg.addColorStop(1, '#0e1630');
+          ctx.fillStyle = pg;
+          ctx.fillRect(px, 34, w, 178);
+          ctx.fillStyle = 'rgba(130, 195, 245, 0.18)';
+          ctx.fillRect(px + 1, 34, 2, 178);
+        };
+        drawPillar(sx + 18, 18);
+        drawPillar(sx + 122, 14);
+      } else {
+        ctx.fillStyle = '#182448';
+        ctx.fillRect(sx + 18, 36, 18, 174);
+        ctx.fillRect(sx + 122, 36, 14, 174);
+        ctx.fillStyle = '#1f2e58';
+        ctx.fillRect(sx + 21, 36, 4, 174);
+        ctx.fillRect(sx + 125, 36, 3, 174);
+      }
 
       // Subtle glowing cavern crystal veins
       const glowPhase = Math.floor(Date.now() / 420 + idx) % 2 === 0;
-      if (this.graphicsQuality !== 'classic' && this.sharpHdContours && typeof ctx.createRadialGradient === 'function') {
-        const drawCrystalHalo = (cx: number, cy: number, r: number) => {
+      if (canGrad) {
+        const drawCrystalCluster = (cx: number, cy: number, r: number, h: number) => {
           const cg = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, r);
-          cg.addColorStop(0, glowPhase ? 'rgba(90, 225, 255, 0.42)' : 'rgba(70, 195, 240, 0.28)');
+          cg.addColorStop(0, glowPhase ? 'rgba(90, 232, 255, 0.48)' : 'rgba(70, 200, 245, 0.30)');
           cg.addColorStop(1, 'rgba(20, 90, 140, 0)');
           ctx.fillStyle = cg;
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
           ctx.fill();
+
+          // Faceted vector crystal shard
+          ctx.fillStyle = glowPhase ? '#3ed4f4' : '#26a0c8';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - h);
+          ctx.lineTo(cx + 3.2, cy - 1);
+          ctx.lineTo(cx + 1.4, cy + h * 0.65);
+          ctx.lineTo(cx - 2.2, cy + h * 0.55);
+          ctx.lineTo(cx - 3.0, cy - 1);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#d4faff';
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - h);
+          ctx.lineTo(cx - 0.3, cy + h * 0.3);
+          ctx.lineTo(cx - 2.5, cy - 1);
+          ctx.closePath();
+          ctx.fill();
         };
-        drawCrystalHalo(sx + 26, 92, 12);
-        drawCrystalHalo(sx + 130, 126, 13);
+        drawCrystalCluster(sx + 26, 92, 14, 6);
+        drawCrystalCluster(sx + 130, 126, 15, 7);
+      } else {
+        ctx.fillStyle = glowPhase ? '#287898' : '#206080';
+        ctx.fillRect(sx + 24, 88, 4, 8);
+        ctx.fillRect(sx + 30, 94, 3, 5);
+        ctx.fillRect(sx + 128, 122, 4, 9);
+        ctx.fillStyle = '#58b8d8';
+        ctx.fillRect(sx + 25, 89, 1, 3);
+        ctx.fillRect(sx + 129, 123, 1, 3);
       }
-      ctx.fillStyle = glowPhase ? '#287898' : '#206080';
-      ctx.fillRect(sx + 24, 88, 4, 8);
-      ctx.fillRect(sx + 30, 94, 3, 5);
-      ctx.fillRect(sx + 128, 122, 4, 9);
-      ctx.fillStyle = '#58b8d8';
-      ctx.fillRect(sx + 25, 89, 1, 3);
-      ctx.fillRect(sx + 129, 123, 1, 3);
     });
   }
 
@@ -13118,15 +13212,48 @@ export class GameEngine {
 
       if (waterEndScreenX > 0) {
         // Animated shimmering top water wave line
-        const phase = Math.floor(Date.now() / 160);
-        ctx.fillStyle = '#3898ff';
-        ctx.fillRect(0, 0, waterEndScreenX, 26);
-        for (let wx = 0; wx < waterEndScreenX; wx += 8) {
-          const offset = ((wx / 8 + phase) % 2 === 0) ? 0 : 2;
-          ctx.fillStyle = '#74d8ff';
-          ctx.fillRect(wx, 24 + offset, 6, 2);
-          ctx.fillStyle = '#b8f4ff';
-          ctx.fillRect(wx + 1, 24 + offset, 3, 1);
+        const isHdWater = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+        if (isHdWater && typeof ctx.createLinearGradient === 'function') {
+          const wt = Date.now() / 360;
+          const surfGrad = ctx.createLinearGradient(0, 0, 0, 29);
+          surfGrad.addColorStop(0, '#58b4ff');
+          surfGrad.addColorStop(0.7, '#2d8eff');
+          surfGrad.addColorStop(1, '#1864d0');
+          ctx.fillStyle = surfGrad;
+          ctx.fillRect(0, 0, waterEndScreenX, 26);
+
+          ctx.beginPath();
+          ctx.moveTo(0, 26);
+          for (let wx = 0; wx <= waterEndScreenX; wx += 4) {
+            const wy = 24.5 + Math.sin(wt + wx * 0.14) * 1.8;
+            ctx.lineTo(wx, wy);
+          }
+          ctx.lineTo(waterEndScreenX, 29);
+          ctx.lineTo(0, 29);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(116, 224, 255, 0.72)';
+          ctx.fill();
+
+          ctx.beginPath();
+          for (let wx = 0; wx <= waterEndScreenX; wx += 4) {
+            const wy = 24.5 + Math.sin(wt + wx * 0.14) * 1.8;
+            if (wx === 0) ctx.moveTo(wx, wy);
+            else ctx.lineTo(wx, wy);
+          }
+          ctx.strokeStyle = 'rgba(220, 252, 255, 0.95)';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else {
+          const phase = Math.floor(Date.now() / 160);
+          ctx.fillStyle = '#3898ff';
+          ctx.fillRect(0, 0, waterEndScreenX, 26);
+          for (let wx = 0; wx < waterEndScreenX; wx += 8) {
+            const offset = ((wx / 8 + phase) % 2 === 0) ? 0 : 2;
+            ctx.fillStyle = '#74d8ff';
+            ctx.fillRect(wx, 24 + offset, 6, 2);
+            ctx.fillStyle = '#b8f4ff';
+            ctx.fillRect(wx + 1, 24 + offset, 3, 1);
+          }
         }
       }
 
@@ -13232,57 +13359,182 @@ export class GameEngine {
         const sx = Math.round(s.x - bgCamX * parallaxFactor);
         if (sx < -80 || sx > GameEngine.NES_WIDTH + 80) return;
 
+        const isHdGhost = this.graphicsQuality !== 'classic' && this.sharpHdContours && typeof ctx.createRadialGradient === 'function' && typeof ctx.createLinearGradient === 'function';
         if (s.type === 'ghost_window') {
-          // Moonlit Gothic Arched Window
-          ctx.fillStyle = '#24143c';
-          ctx.fillRect(sx - 2, s.y + 8, 28, 38);
-          ctx.beginPath();
-          ctx.arc(sx + 12, s.y + 10, 14, Math.PI, 0);
-          ctx.fill();
-          ctx.fillStyle = '#1f2858';
-          ctx.fillRect(sx + 1, s.y + 10, 22, 33);
-          ctx.beginPath();
-          ctx.arc(sx + 12, s.y + 10, 11, Math.PI, 0);
-          ctx.fill();
-          // Pale moon glow
-          ctx.fillStyle = '#c8d4ff';
-          ctx.beginPath();
-          ctx.arc(sx + 15, s.y + 12, 4, 0, Math.PI * 2);
-          ctx.fill();
-          // Window mullions
-          ctx.fillStyle = '#140822';
-          ctx.fillRect(sx + 11, s.y, 2, 44);
-          ctx.fillRect(sx + 1, s.y + 24, 22, 2);
+          if (isHdGhost) {
+            // Ornate moonlit Gothic arched window with soft moonlight bloom
+            ctx.fillStyle = '#1b0f2f';
+            ctx.fillRect(sx - 2, s.y + 8, 28, 38);
+            ctx.beginPath();
+            ctx.arc(sx + 12, s.y + 10, 14, Math.PI, 0);
+            ctx.fill();
+
+            const glassG = ctx.createLinearGradient(0, s.y, 0, s.y + 44);
+            glassG.addColorStop(0, '#364488');
+            glassG.addColorStop(0.55, '#1e2758');
+            glassG.addColorStop(1, '#121434');
+            ctx.fillStyle = glassG;
+            ctx.fillRect(sx + 1, s.y + 10, 22, 33);
+            ctx.beginPath();
+            ctx.arc(sx + 12, s.y + 10, 11, Math.PI, 0);
+            ctx.fill();
+
+            const moonGlow = ctx.createRadialGradient(sx + 15, s.y + 12, 1.5, sx + 15, s.y + 12, 13);
+            moonGlow.addColorStop(0, 'rgba(232, 240, 255, 0.95)');
+            moonGlow.addColorStop(0.45, 'rgba(168, 192, 255, 0.42)');
+            moonGlow.addColorStop(1, 'rgba(90, 110, 200, 0)');
+            ctx.fillStyle = moonGlow;
+            ctx.beginPath();
+            ctx.arc(sx + 15, s.y + 12, 13, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#e8f0ff';
+            ctx.beginPath();
+            ctx.arc(sx + 15, s.y + 12, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Slender gothic mullions
+            ctx.strokeStyle = '#120820';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(sx + 12, s.y - 1);
+            ctx.lineTo(sx + 12, s.y + 43);
+            ctx.moveTo(sx + 1, s.y + 24);
+            ctx.lineTo(sx + 23, s.y + 24);
+            ctx.stroke();
+            ctx.strokeStyle = '#4e3876';
+            ctx.lineWidth = 1.0;
+            ctx.strokeRect(sx - 2, s.y + 8, 28, 38);
+          } else {
+            // Moonlit Gothic Arched Window
+            ctx.fillStyle = '#24143c';
+            ctx.fillRect(sx - 2, s.y + 8, 28, 38);
+            ctx.beginPath();
+            ctx.arc(sx + 12, s.y + 10, 14, Math.PI, 0);
+            ctx.fill();
+            ctx.fillStyle = '#1f2858';
+            ctx.fillRect(sx + 1, s.y + 10, 22, 33);
+            ctx.beginPath();
+            ctx.arc(sx + 12, s.y + 10, 11, Math.PI, 0);
+            ctx.fill();
+            // Pale moon glow
+            ctx.fillStyle = '#c8d4ff';
+            ctx.beginPath();
+            ctx.arc(sx + 15, s.y + 12, 4, 0, Math.PI * 2);
+            ctx.fill();
+            // Window mullions
+            ctx.fillStyle = '#140822';
+            ctx.fillRect(sx + 11, s.y, 2, 44);
+            ctx.fillRect(sx + 1, s.y + 24, 22, 2);
+          }
         } else if (s.type === 'ghost_chandelier') {
-          // Hanging Candle Chandelier
-          ctx.fillStyle = '#3c2a58';
-          ctx.fillRect(sx + 10, s.y, 2, 10);
-          ctx.fillRect(sx + 2, s.y + 10, 18, 3);
-          ctx.fillRect(sx + 2, s.y + 6, 2, 5);
-          ctx.fillRect(sx + 10, s.y + 4, 2, 7);
-          ctx.fillRect(sx + 18, s.y + 6, 2, 5);
-          // Flickering candle flames
-          ctx.fillStyle = '#f8d850';
-          ctx.fillRect(sx + 2, s.y + 3 + flicker, 2, 3);
-          ctx.fillRect(sx + 10, s.y + 1 + (1 - flicker), 2, 3);
-          ctx.fillRect(sx + 18, s.y + 3 + flicker, 2, 3);
-          ctx.fillStyle = 'rgba(248, 216, 80, 0.14)';
-          ctx.fillRect(sx - 2, s.y, 26, 16);
+          if (isHdGhost) {
+            const cPulse = 0.85 + 0.15 * Math.sin(Date.now() / 110 + s.x);
+            const warmBloom = ctx.createRadialGradient(sx + 11, s.y + 6, 2, sx + 11, s.y + 6, 24);
+            warmBloom.addColorStop(0, `rgba(255, 226, 128, ${(0.38 * cPulse).toFixed(3)})`);
+            warmBloom.addColorStop(0.55, `rgba(248, 178, 72, ${(0.14 * cPulse).toFixed(3)})`);
+            warmBloom.addColorStop(1, 'rgba(200, 110, 20, 0)');
+            ctx.fillStyle = warmBloom;
+            ctx.beginPath();
+            ctx.arc(sx + 11, s.y + 6, 24, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#6c5090';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(sx + 11, s.y);
+            ctx.lineTo(sx + 11, s.y + 12);
+            ctx.moveTo(sx + 3, s.y + 8);
+            ctx.quadraticCurveTo(sx + 11, s.y + 15, sx + 19, s.y + 8);
+            ctx.stroke();
+
+            // Wax candles & glowing tear-drop flames
+            const drawCandle = (cx: number, cy: number, phaseOff: number) => {
+              ctx.fillStyle = '#f2ead8';
+              ctx.fillRect(cx - 1, cy, 2, 4);
+              const fy = cy - 2 + Math.sin(Date.now() / 95 + phaseOff) * 0.6;
+              ctx.fillStyle = '#ff9828';
+              ctx.beginPath();
+              ctx.ellipse(cx, fy, 1.4, 2.2, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#fff8c8';
+              ctx.beginPath();
+              ctx.arc(cx, fy + 0.4, 0.85, 0, Math.PI * 2);
+              ctx.fill();
+            };
+            drawCandle(sx + 3, s.y + 5, 0);
+            drawCandle(sx + 11, s.y + 3, 2.1);
+            drawCandle(sx + 19, s.y + 5, 4.2);
+          } else {
+            // Hanging Candle Chandelier
+            ctx.fillStyle = '#3c2a58';
+            ctx.fillRect(sx + 10, s.y, 2, 10);
+            ctx.fillRect(sx + 2, s.y + 10, 18, 3);
+            ctx.fillRect(sx + 2, s.y + 6, 2, 5);
+            ctx.fillRect(sx + 10, s.y + 4, 2, 7);
+            ctx.fillRect(sx + 18, s.y + 6, 2, 5);
+            // Flickering candle flames
+            ctx.fillStyle = '#f8d850';
+            ctx.fillRect(sx + 2, s.y + 3 + flicker, 2, 3);
+            ctx.fillRect(sx + 10, s.y + 1 + (1 - flicker), 2, 3);
+            ctx.fillRect(sx + 18, s.y + 3 + flicker, 2, 3);
+            ctx.fillStyle = 'rgba(248, 216, 80, 0.14)';
+            ctx.fillRect(sx - 2, s.y, 26, 16);
+          }
         } else if (s.type === 'ghost_portrait') {
-          // Haunted Framed Painting
-          ctx.fillStyle = '#4a3260';
-          ctx.fillRect(sx, s.y, 20, 24);
-          ctx.fillStyle = '#1c102e';
-          ctx.fillRect(sx + 2, s.y + 2, 16, 20);
-          ctx.fillStyle = '#7868a0';
-          ctx.fillRect(sx + 6, s.y + 6, 8, 8);
-          ctx.fillStyle = '#f888b8';
-          ctx.fillRect(sx + 8, s.y + 9, 1, 1);
-          ctx.fillRect(sx + 11, s.y + 9, 1, 1);
+          if (isHdGhost) {
+            const frameG = ctx.createLinearGradient(sx, s.y, sx + 20, s.y + 24);
+            frameG.addColorStop(0, '#9c78b8');
+            frameG.addColorStop(0.5, '#5a3c74');
+            frameG.addColorStop(1, '#2c1840');
+            ctx.fillStyle = frameG;
+            ctx.fillRect(sx, s.y, 20, 24);
+            ctx.fillStyle = '#180e28';
+            ctx.fillRect(sx + 2.2, s.y + 2.2, 15.6, 19.6);
+            // Eerie ghostly silhouette & glowing eyes
+            ctx.fillStyle = 'rgba(136, 120, 182, 0.8)';
+            ctx.beginPath();
+            ctx.ellipse(sx + 10, s.y + 10.5, 4.2, 5.0, 0, 0, Math.PI * 2);
+            ctx.fill();
+            const eyeG = ctx.createRadialGradient(sx + 10, s.y + 10, 0.5, sx + 10, s.y + 10, 5.5);
+            eyeG.addColorStop(0, 'rgba(255, 112, 188, 0.45)');
+            eyeG.addColorStop(1, 'rgba(255, 112, 188, 0)');
+            ctx.fillStyle = eyeG;
+            ctx.beginPath();
+            ctx.arc(sx + 10, s.y + 10, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ff98c8';
+            ctx.beginPath();
+            ctx.arc(sx + 8.5, s.y + 9.8, 0.9, 0, Math.PI * 2);
+            ctx.arc(sx + 11.5, s.y + 9.8, 0.9, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            // Haunted Framed Painting
+            ctx.fillStyle = '#4a3260';
+            ctx.fillRect(sx, s.y, 20, 24);
+            ctx.fillStyle = '#1c102e';
+            ctx.fillRect(sx + 2, s.y + 2, 16, 20);
+            ctx.fillStyle = '#7868a0';
+            ctx.fillRect(sx + 6, s.y + 6, 8, 8);
+            ctx.fillStyle = '#f888b8';
+            ctx.fillRect(sx + 8, s.y + 9, 1, 1);
+            ctx.fillRect(sx + 11, s.y + 9, 1, 1);
+          }
         } else if (s.type === 'ghost_mist') {
-          ctx.fillStyle = 'rgba(130, 88, 190, 0.18)';
-          ctx.fillRect(Math.round(sx + mistShift), s.y, 44, 12);
-          ctx.fillRect(Math.round(sx + 10 + mistShift), s.y - 4, 26, 6);
+          if (isHdGhost) {
+            const mx = sx + 22 + mistShift;
+            const mg = ctx.createRadialGradient(mx, s.y + 4, 2, mx, s.y + 4, 28);
+            mg.addColorStop(0, 'rgba(168, 128, 232, 0.24)');
+            mg.addColorStop(1, 'rgba(110, 72, 178, 0)');
+            ctx.fillStyle = mg;
+            ctx.beginPath();
+            ctx.ellipse(mx, s.y + 4, 28, 10, 0, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = 'rgba(130, 88, 190, 0.18)';
+            ctx.fillRect(Math.round(sx + mistShift), s.y, 44, 12);
+            ctx.fillRect(Math.round(sx + 10 + mistShift), s.y - 4, 26, 6);
+          }
         }
       });
       ctx.restore();
@@ -13358,22 +13610,23 @@ export class GameEngine {
   private renderDesertParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
     const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function';
     // Layer 0: Warm sun & golden haze
-    if (isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function') {
-      const haze = ctx.createLinearGradient(0, 128, 0, 212);
+    if (canGrad) {
+      const haze = ctx.createLinearGradient(0, 118, 0, 212);
       haze.addColorStop(0, 'rgba(248, 200, 96, 0)');
-      haze.addColorStop(0.5, 'rgba(252, 208, 110, 0.42)');
-      haze.addColorStop(1, 'rgba(255, 232, 160, 0.65)');
+      haze.addColorStop(0.5, 'rgba(252, 208, 110, 0.44)');
+      haze.addColorStop(1, 'rgba(255, 236, 168, 0.72)');
       ctx.fillStyle = haze;
-      ctx.fillRect(0, 128, GameEngine.NES_WIDTH, 84);
+      ctx.fillRect(0, 118, GameEngine.NES_WIDTH, 94);
 
-      const sunHalo = ctx.createRadialGradient(204, 52, 8, 204, 52, 44);
-      sunHalo.addColorStop(0, 'rgba(255, 250, 210, 0.95)');
-      sunHalo.addColorStop(0.4, 'rgba(255, 230, 140, 0.38)');
+      const sunHalo = ctx.createRadialGradient(204, 52, 8, 204, 52, 52);
+      sunHalo.addColorStop(0, 'rgba(255, 252, 224, 0.98)');
+      sunHalo.addColorStop(0.38, 'rgba(255, 230, 140, 0.42)');
       sunHalo.addColorStop(1, 'rgba(255, 200, 90, 0)');
       ctx.fillStyle = sunHalo;
       ctx.beginPath();
-      ctx.arc(204, 52, 44, 0, Math.PI * 2);
+      ctx.arc(204, 52, 52, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.fillStyle = '#f8c860';
@@ -13388,65 +13641,179 @@ export class GameEngine {
 
     // Layer 1: Distant pyramids (0.16x parallax)
     this.renderParallaxPeriod(240, camX * 0.16, (sx) => {
-      ctx.fillStyle = '#c88038';
-      ctx.beginPath();
-      ctx.moveTo(sx + 10, 208);
-      ctx.lineTo(sx + 68, 118);
-      ctx.lineTo(sx + 126, 208);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#e09c48';
-      ctx.beginPath();
-      ctx.moveTo(sx + 68, 118);
-      ctx.lineTo(sx + 68, 208);
-      ctx.lineTo(sx + 10, 208);
-      ctx.closePath();
-      ctx.fill();
+      if (canGrad) {
+        const drawPyramid = (baseX: number, topY: number, halfW: number, litCol: string, shadeCol: string) => {
+          const shadowG = ctx.createLinearGradient(baseX, topY, baseX + halfW, 208);
+          shadowG.addColorStop(0, shadeCol);
+          shadowG.addColorStop(1, '#8c4c1c');
+          ctx.fillStyle = shadowG;
+          ctx.beginPath();
+          ctx.moveTo(baseX - halfW, 208);
+          ctx.lineTo(baseX, topY);
+          ctx.lineTo(baseX + halfW, 208);
+          ctx.closePath();
+          ctx.fill();
 
-      ctx.fillStyle = '#b87030';
-      ctx.beginPath();
-      ctx.moveTo(sx + 132, 208);
-      ctx.lineTo(sx + 182, 134);
-      ctx.lineTo(sx + 232, 208);
-      ctx.closePath();
-      ctx.fill();
+          const litG = ctx.createLinearGradient(baseX - halfW, 208, baseX, topY);
+          litG.addColorStop(0, '#c47a32');
+          litG.addColorStop(1, litCol);
+          ctx.fillStyle = litG;
+          ctx.beginPath();
+          ctx.moveTo(baseX, topY);
+          ctx.lineTo(baseX, 208);
+          ctx.lineTo(baseX - halfW, 208);
+          ctx.closePath();
+          ctx.fill();
+
+          // Subtle stepped sandstone stone courses
+          ctx.strokeStyle = 'rgba(110, 56, 18, 0.22)';
+          ctx.lineWidth = 0.6;
+          for (let py = topY + 14; py < 204; py += 12) {
+            const frac = (py - topY) / (208 - topY);
+            ctx.beginPath();
+            ctx.moveTo(baseX - halfW * frac, py);
+            ctx.lineTo(baseX + halfW * frac, py);
+            ctx.stroke();
+          }
+
+          // Sunlit sharp pyramid edge
+          ctx.strokeStyle = 'rgba(255, 240, 178, 0.55)';
+          ctx.lineWidth = 1.0;
+          ctx.beginPath();
+          ctx.moveTo(baseX - halfW, 208);
+          ctx.lineTo(baseX, topY);
+          ctx.stroke();
+        };
+        drawPyramid(sx + 68, 118, 58, '#f4ba64', '#c2742c');
+        drawPyramid(sx + 182, 134, 50, '#eaa854', '#ac6424');
+      } else {
+        ctx.fillStyle = '#c88038';
+        ctx.beginPath();
+        ctx.moveTo(sx + 10, 208);
+        ctx.lineTo(sx + 68, 118);
+        ctx.lineTo(sx + 126, 208);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#e09c48';
+        ctx.beginPath();
+        ctx.moveTo(sx + 68, 118);
+        ctx.lineTo(sx + 68, 208);
+        ctx.lineTo(sx + 10, 208);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#b87030';
+        ctx.beginPath();
+        ctx.moveTo(sx + 132, 208);
+        ctx.lineTo(sx + 182, 134);
+        ctx.lineTo(sx + 232, 208);
+        ctx.closePath();
+        ctx.fill();
+      }
     });
 
     // Layer 2: Rolling sand dunes & saguaro cacti (0.42x parallax)
     this.renderParallaxPeriod(192, camX * 0.42, (sx, idx) => {
-      ctx.fillStyle = '#e8aa50';
-      ctx.beginPath();
-      ctx.arc(sx + 48, 214, 48, Math.PI, 0);
-      ctx.arc(sx + 144, 216, 54, Math.PI, 0);
-      ctx.fill();
-      // Cactus silhouette
-      const cx = sx + 92 + ((Math.abs(idx) * 17) % 24);
-      ctx.fillStyle = '#2c8848';
-      ctx.fillRect(cx, 168, 6, 36);
-      ctx.fillRect(cx - 5, 178, 5, 4);
-      ctx.fillRect(cx - 5, 170, 3, 10);
-      ctx.fillRect(cx + 6, 182, 5, 4);
-      ctx.fillRect(cx + 8, 173, 3, 12);
+      if (canGrad) {
+        const duneG = ctx.createLinearGradient(0, 160, 0, 214);
+        duneG.addColorStop(0, '#ffd47e');
+        duneG.addColorStop(0.45, '#e8a84a');
+        duneG.addColorStop(1, '#b87428');
+        ctx.fillStyle = duneG;
+        ctx.beginPath();
+        ctx.arc(sx + 48, 214, 48, Math.PI, 0);
+        ctx.arc(sx + 144, 216, 54, Math.PI, 0);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 246, 204, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(sx + 48, 214, 47.4, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sx + 144, 216, 53.4, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+
+        // Smooth rounded ribbed saguaro cactus
+        const cx = sx + 92 + ((Math.abs(idx) * 17) % 24);
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#144424';
+        ctx.lineWidth = 7.4;
+        ctx.beginPath();
+        ctx.moveTo(cx + 3, 204);
+        ctx.lineTo(cx + 3, 170);
+        ctx.moveTo(cx + 2, 180);
+        ctx.lineTo(cx - 4, 180);
+        ctx.lineTo(cx - 4, 172);
+        ctx.moveTo(cx + 4, 184);
+        ctx.lineTo(cx + 10, 184);
+        ctx.lineTo(cx + 10, 174);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#2d9a4e';
+        ctx.lineWidth = 5.0;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#68d878';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + 1.8, 201);
+        ctx.lineTo(cx + 1.8, 171);
+        ctx.moveTo(cx - 4.8, 179);
+        ctx.lineTo(cx - 4.8, 172.5);
+        ctx.moveTo(cx + 9.2, 183);
+        ctx.lineTo(cx + 9.2, 174.5);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#e8aa50';
+        ctx.beginPath();
+        ctx.arc(sx + 48, 214, 48, Math.PI, 0);
+        ctx.arc(sx + 144, 216, 54, Math.PI, 0);
+        ctx.fill();
+        const cx = sx + 92 + ((Math.abs(idx) * 17) % 24);
+        ctx.fillStyle = '#2c8848';
+        ctx.fillRect(cx, 168, 6, 36);
+        ctx.fillRect(cx - 5, 178, 5, 4);
+        ctx.fillRect(cx - 5, 170, 3, 10);
+        ctx.fillRect(cx + 6, 182, 5, 4);
+        ctx.fillRect(cx + 8, 173, 3, 12);
+      }
     });
 
     // Gentle drifting heat shimmer specks
     this.renderParallaxPeriod(128, camX * 0.25 + timeSec * 12, (sx, idx) => {
-      ctx.fillStyle = 'rgba(255, 248, 200, 0.35)';
-      ctx.fillRect(sx + ((Math.abs(idx) * 29) % 90), 84 + ((Math.abs(idx) * 11) % 36), 6, 2);
+      if (canGrad) {
+        const hx = sx + ((Math.abs(idx) * 29) % 90);
+        const hy = 84 + ((Math.abs(idx) * 11) % 36);
+        const hg = ctx.createRadialGradient(hx + 4, hy, 0.5, hx + 4, hy, 6);
+        hg.addColorStop(0, 'rgba(255, 250, 212, 0.42)');
+        hg.addColorStop(1, 'rgba(255, 232, 160, 0)');
+        ctx.fillStyle = hg;
+        ctx.beginPath();
+        ctx.ellipse(hx + 4, hy, 8, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = 'rgba(255, 248, 200, 0.35)';
+        ctx.fillRect(sx + ((Math.abs(idx) * 29) % 90), 84 + ((Math.abs(idx) * 11) % 36), 6, 2);
+      }
     });
   }
 
   private renderSnowParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
     const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function';
     // Layer 0: Crisp winter horizon mist
-    if (isHdArt && typeof ctx.createLinearGradient === 'function') {
-      const mist = ctx.createLinearGradient(0, 126, 0, 212);
+    if (canGrad) {
+      const mist = ctx.createLinearGradient(0, 120, 0, 212);
       mist.addColorStop(0, 'rgba(170, 216, 255, 0)');
-      mist.addColorStop(0.55, 'rgba(186, 224, 255, 0.45)');
-      mist.addColorStop(1, 'rgba(232, 246, 255, 0.72)');
+      mist.addColorStop(0.55, 'rgba(186, 224, 255, 0.46)');
+      mist.addColorStop(1, 'rgba(236, 248, 255, 0.78)');
       ctx.fillStyle = mist;
-      ctx.fillRect(0, 126, GameEngine.NES_WIDTH, 86);
+      ctx.fillRect(0, 120, GameEngine.NES_WIDTH, 92);
     } else {
       ctx.fillStyle = '#9cccf8';
       ctx.fillRect(0, 140, GameEngine.NES_WIDTH, 72);
@@ -13454,7 +13821,15 @@ export class GameEngine {
 
     // Layer 1: Glacial alpine peaks (0.18x parallax)
     this.renderParallaxPeriod(240, camX * 0.18, (sx) => {
-      ctx.fillStyle = '#5c8cc8';
+      if (canGrad) {
+        const peakG = ctx.createLinearGradient(0, 106, 0, 208);
+        peakG.addColorStop(0, '#80b0e6');
+        peakG.addColorStop(0.55, '#5484c4');
+        peakG.addColorStop(1, '#365e9c');
+        ctx.fillStyle = peakG;
+      } else {
+        ctx.fillStyle = '#5c8cc8';
+      }
       ctx.beginPath();
       ctx.moveTo(sx, 208);
       ctx.lineTo(sx + 56, 106);
@@ -13464,8 +13839,22 @@ export class GameEngine {
       ctx.closePath();
       ctx.fill();
 
+      if (canGrad) {
+        ctx.fillStyle = 'rgba(220, 242, 255, 0.28)';
+        ctx.beginPath();
+        ctx.moveTo(sx, 208);
+        ctx.lineTo(sx + 56, 106);
+        ctx.lineTo(sx + 56, 208);
+        ctx.closePath();
+        ctx.moveTo(sx + 112, 208);
+        ctx.lineTo(sx + 174, 120);
+        ctx.lineTo(sx + 174, 208);
+        ctx.closePath();
+        ctx.fill();
+      }
+
       // Snow caps
-      ctx.fillStyle = '#eef8ff';
+      ctx.fillStyle = canGrad ? '#f6fcff' : '#eef8ff';
       ctx.beginPath();
       ctx.moveTo(sx + 56, 106);
       ctx.lineTo(sx + 74, 134);
@@ -13484,102 +13873,242 @@ export class GameEngine {
 
     // Layer 2: Frosted pine silhouettes & snowbanks (0.42x parallax)
     this.renderParallaxPeriod(160, camX * 0.42, (sx) => {
-      ctx.fillStyle = '#cce8ff';
+      if (canGrad) {
+        const bankG = ctx.createLinearGradient(0, 168, 0, 214);
+        bankG.addColorStop(0, '#f4fbff');
+        bankG.addColorStop(0.55, '#d2ecff');
+        bankG.addColorStop(1, '#9cc8f0');
+        ctx.fillStyle = bankG;
+      } else {
+        ctx.fillStyle = '#cce8ff';
+      }
       ctx.beginPath();
       ctx.arc(sx + 40, 214, 42, Math.PI, 0);
       ctx.arc(sx + 120, 214, 48, Math.PI, 0);
       ctx.fill();
 
       const drawPine = (px: number, py: number) => {
-        ctx.fillStyle = '#205858';
-        ctx.beginPath();
-        ctx.moveTo(px + 10, py - 28);
-        ctx.lineTo(px, py);
-        ctx.lineTo(px + 20, py);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#eef8ff';
-        ctx.beginPath();
-        ctx.moveTo(px + 10, py - 28);
-        ctx.lineTo(px + 5, py - 16);
-        ctx.lineTo(px + 15, py - 16);
-        ctx.closePath();
-        ctx.fill();
+        if (canGrad) {
+          // Layered frosted alpine pine
+          const drawTier = (ty: number, halfW: number, h: number) => {
+            ctx.fillStyle = '#184c4c';
+            ctx.beginPath();
+            ctx.moveTo(px + 10, ty - h);
+            ctx.lineTo(px + 10 - halfW, ty);
+            ctx.lineTo(px + 10 + halfW, ty);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#eaf8ff';
+            ctx.beginPath();
+            ctx.moveTo(px + 10, ty - h);
+            ctx.lineTo(px + 10 - halfW * 0.62, ty - h * 0.36);
+            ctx.lineTo(px + 10 + halfW * 0.62, ty - h * 0.36);
+            ctx.closePath();
+            ctx.fill();
+          };
+          drawTier(py, 11, 13);
+          drawTier(py - 9, 9, 12);
+          drawTier(py - 18, 6.5, 11);
+        } else {
+          ctx.fillStyle = '#205858';
+          ctx.beginPath();
+          ctx.moveTo(px + 10, py - 28);
+          ctx.lineTo(px, py);
+          ctx.lineTo(px + 20, py);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#eef8ff';
+          ctx.beginPath();
+          ctx.moveTo(px + 10, py - 28);
+          ctx.lineTo(px + 5, py - 16);
+          ctx.lineTo(px + 15, py - 16);
+          ctx.closePath();
+          ctx.fill();
+        }
       };
       drawPine(sx + 24, 186);
       drawPine(sx + 104, 184);
     });
 
     // Ambient falling snowflakes
-    for (let i = 0; i < 24; i++) {
-      const fx = Math.floor((i * 37 + timeSec * 14 - camX * 0.3) % GameEngine.NES_WIDTH);
+    for (let i = 0; i < (isHdArt ? 32 : 24); i++) {
+      const fx = ((i * 37 + timeSec * 14 - camX * 0.3 + (isHdArt ? Math.sin(timeSec * 1.4 + i) * 6 : 0)) % GameEngine.NES_WIDTH);
       const sx = fx < 0 ? fx + GameEngine.NES_WIDTH : fx;
-      const fy = Math.floor((i * 23 + timeSec * (18 + (i % 3) * 6)) % (GameEngine.NES_HEIGHT - 24));
-      ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#d8f0ff';
-      ctx.fillRect(sx, fy, 2, 2);
+      const fy = ((i * 23 + timeSec * (18 + (i % 3) * 6)) % (GameEngine.NES_HEIGHT - 24));
+      if (isHdArt) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255, 255, 255, 0.88)' : 'rgba(216, 240, 255, 0.65)';
+        ctx.beginPath();
+        ctx.arc(sx, fy, 0.75 + (i % 3) * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : '#d8f0ff';
+        ctx.fillRect(Math.floor(sx), Math.floor(fy), 2, 2);
+      }
     }
   }
 
   private renderSkyParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function';
     // Lower atmospheric cloud sea
-    ctx.fillStyle = '#a8d8ff';
-    ctx.fillRect(0, 152, GameEngine.NES_WIDTH, 88);
+    if (canGrad) {
+      const seaG = ctx.createLinearGradient(0, 128, 0, 240);
+      seaG.addColorStop(0, 'rgba(168, 216, 255, 0)');
+      seaG.addColorStop(0.35, 'rgba(168, 216, 255, 0.62)');
+      seaG.addColorStop(1, '#dcf0ff');
+      ctx.fillStyle = seaG;
+      ctx.fillRect(0, 128, GameEngine.NES_WIDTH, 112);
+    } else {
+      ctx.fillStyle = '#a8d8ff';
+      ctx.fillRect(0, 152, GameEngine.NES_WIDTH, 88);
+    }
 
     // Distant floating cloud islands (0.18x parallax)
     this.renderParallaxPeriod(200, camX * 0.18 + timeSec * 6, (sx, idx) => {
       const y = 52 + ((Math.abs(idx) * 23) % 44);
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(sx + 24, y + 10, 14, 0, Math.PI * 2);
-      ctx.arc(sx + 44, y + 6, 18, 0, Math.PI * 2);
-      ctx.arc(sx + 64, y + 10, 14, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#d4ecff';
-      ctx.fillRect(sx + 16, y + 14, 56, 8);
+      if (canGrad) {
+        const cg = ctx.createLinearGradient(0, y - 12, 0, y + 22);
+        cg.addColorStop(0, '#ffffff');
+        cg.addColorStop(0.68, '#eef7ff');
+        cg.addColorStop(1, '#bcdcf8');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(sx + 24, y + 10, 14, 0, Math.PI * 2);
+        ctx.arc(sx + 44, y + 6, 18, 0, Math.PI * 2);
+        ctx.arc(sx + 64, y + 10, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.beginPath();
+        ctx.arc(sx + 44, y + 5, 13.5, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(sx + 24, y + 10, 14, 0, Math.PI * 2);
+        ctx.arc(sx + 44, y + 6, 18, 0, Math.PI * 2);
+        ctx.arc(sx + 64, y + 10, 14, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#d4ecff';
+        ctx.fillRect(sx + 16, y + 14, 56, 8);
+      }
     });
 
     // Midground giant puffy cloud banks at horizon (0.40x parallax)
     this.renderParallaxPeriod(128, camX * 0.40, (sx) => {
-      ctx.fillStyle = '#eef8ff';
+      if (canGrad) {
+        const bg = ctx.createLinearGradient(0, 160, 0, 240);
+        bg.addColorStop(0, '#ffffff');
+        bg.addColorStop(0.55, '#eaf5ff');
+        bg.addColorStop(1, '#c4e2fc');
+        ctx.fillStyle = bg;
+      } else {
+        ctx.fillStyle = '#eef8ff';
+      }
       ctx.beginPath();
       ctx.arc(sx + 24, 198, 28, Math.PI, 0);
       ctx.arc(sx + 68, 194, 34, Math.PI, 0);
       ctx.arc(sx + 110, 200, 24, Math.PI, 0);
+      ctx.rect(sx, 198, 128, 42);
       ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(sx, 198, 128, 42);
+      if (canGrad) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(sx + 68, 194, 33, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(sx, 198, 128, 42);
+      }
     });
   }
 
   private renderForestParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function';
     // Deep forest mist backdrop
-    ctx.fillStyle = '#14442c';
-    ctx.fillRect(0, 32, GameEngine.NES_WIDTH, 180);
+    if (canGrad) {
+      const fBg = ctx.createLinearGradient(0, 24, 0, 212);
+      fBg.addColorStop(0, '#0a2a1c');
+      fBg.addColorStop(0.55, '#144c30');
+      fBg.addColorStop(1, '#226c40');
+      ctx.fillStyle = fBg;
+      ctx.fillRect(0, 24, GameEngine.NES_WIDTH, 188);
+    } else {
+      ctx.fillStyle = '#14442c';
+      ctx.fillRect(0, 32, GameEngine.NES_WIDTH, 180);
+    }
 
     // Layer 1: Distant giant ancient trunks & canopy arches (0.20x parallax)
     this.renderParallaxPeriod(192, camX * 0.20, (sx) => {
-      ctx.fillStyle = '#1e3824';
-      ctx.fillRect(sx + 20, 24, 24, 188);
-      ctx.fillRect(sx + 116, 24, 28, 188);
-      ctx.fillStyle = '#185834';
-      ctx.beginPath();
-      ctx.arc(sx + 32, 38, 36, 0, Math.PI);
-      ctx.arc(sx + 130, 34, 42, 0, Math.PI);
-      ctx.fill();
+      if (canGrad) {
+        const drawTrunk = (tx: number, w: number) => {
+          const tg = ctx.createLinearGradient(tx, 0, tx + w, 0);
+          tg.addColorStop(0, '#102418');
+          tg.addColorStop(0.35, '#2b4f34');
+          tg.addColorStop(0.85, '#17301e');
+          tg.addColorStop(1, '#0c1c12');
+          ctx.fillStyle = tg;
+          ctx.beginPath();
+          ctx.moveTo(tx - 4, 212);
+          ctx.quadraticCurveTo(tx + 2, 168, tx + 2, 24);
+          ctx.lineTo(tx + w - 2, 24);
+          ctx.quadraticCurveTo(tx + w - 2, 168, tx + w + 4, 212);
+          ctx.closePath();
+          ctx.fill();
+        };
+        drawTrunk(sx + 20, 26);
+        drawTrunk(sx + 116, 30);
+
+        const canG = ctx.createLinearGradient(0, 20, 0, 82);
+        canG.addColorStop(0, '#0c301c');
+        canG.addColorStop(1, '#227240');
+        ctx.fillStyle = canG;
+        ctx.beginPath();
+        ctx.arc(sx + 32, 38, 38, 0, Math.PI);
+        ctx.arc(sx + 130, 34, 44, 0, Math.PI);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#1e3824';
+        ctx.fillRect(sx + 20, 24, 24, 188);
+        ctx.fillRect(sx + 116, 24, 28, 188);
+        ctx.fillStyle = '#185834';
+        ctx.beginPath();
+        ctx.arc(sx + 32, 38, 36, 0, Math.PI);
+        ctx.arc(sx + 130, 34, 42, 0, Math.PI);
+        ctx.fill();
+      }
     });
 
     // Layer 2: Midground woodland foliage & glowing fireflies (0.44x parallax)
     this.renderParallaxPeriod(160, camX * 0.44, (sx, idx) => {
-      ctx.fillStyle = '#246e3c';
+      if (canGrad) {
+        const folG = ctx.createLinearGradient(0, 164, 0, 212);
+        folG.addColorStop(0, '#44b054');
+        folG.addColorStop(0.55, '#226c3a');
+        folG.addColorStop(1, '#103820');
+        ctx.fillStyle = folG;
+      } else {
+        ctx.fillStyle = '#246e3c';
+      }
       ctx.beginPath();
       ctx.arc(sx + 36, 204, 34, Math.PI, 0);
       ctx.arc(sx + 116, 208, 40, Math.PI, 0);
       ctx.fill();
 
       // Sunbeam filtering through canopy
-      ctx.fillStyle = 'rgba(184, 248, 144, 0.08)';
+      if (canGrad) {
+        const rayG = ctx.createLinearGradient(sx + 68, 24, sx + 88, 208);
+        rayG.addColorStop(0, 'rgba(205, 255, 165, 0.16)');
+        rayG.addColorStop(1, 'rgba(184, 248, 144, 0)');
+        ctx.fillStyle = rayG;
+      } else {
+        ctx.fillStyle = 'rgba(184, 248, 144, 0.08)';
+      }
       ctx.beginPath();
       ctx.moveTo(sx + 56, 24);
       ctx.lineTo(sx + 80, 24);
@@ -13591,22 +14120,57 @@ export class GameEngine {
       // Blinking forest firefly
       const fx = sx + 54 + Math.sin(timeSec * 2 + idx) * 14;
       const fy = 128 + Math.cos(timeSec * 1.7 + idx * 2) * 18;
-      ctx.fillStyle = Math.floor(timeSec * 3 + idx) % 2 === 0 ? '#d8fc68' : '#88d840';
-      ctx.fillRect(Math.round(fx), Math.round(fy), 3, 3);
+      if (canGrad) {
+        const pulse = 0.55 + 0.45 * Math.sin(timeSec * 4.2 + idx * 1.7);
+        const fg = ctx.createRadialGradient(fx, fy, 0.4, fx, fy, 7.5);
+        fg.addColorStop(0, `rgba(232, 255, 130, ${(0.9 * pulse).toFixed(3)})`);
+        fg.addColorStop(0.45, `rgba(148, 232, 68, ${(0.42 * pulse).toFixed(3)})`);
+        fg.addColorStop(1, 'rgba(80, 180, 40, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(fx, fy, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fffee0';
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.3, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = Math.floor(timeSec * 3 + idx) % 2 === 0 ? '#d8fc68' : '#88d840';
+        ctx.fillRect(Math.round(fx), Math.round(fy), 3, 3);
+      }
     });
   }
 
   private renderVolcanoParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function';
     const flicker = Math.floor(Date.now() / 140) % 2;
 
     // Layer 0: Molten crimson horizon glow
-    ctx.fillStyle = flicker === 0 ? 'rgba(232, 72, 16, 0.24)' : 'rgba(248, 104, 24, 0.30)';
-    ctx.fillRect(0, 144, GameEngine.NES_WIDTH, 96);
+    if (canGrad) {
+      const pulse = 0.85 + 0.15 * Math.sin(timeSec * 3.8);
+      const vg = ctx.createLinearGradient(0, 120, 0, 240);
+      vg.addColorStop(0, 'rgba(232, 72, 16, 0)');
+      vg.addColorStop(0.6, `rgba(232, 72, 16, ${(0.24 * pulse).toFixed(3)})`);
+      vg.addColorStop(1, `rgba(255, 120, 28, ${(0.46 * pulse).toFixed(3)})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 120, GameEngine.NES_WIDTH, 120);
+    } else {
+      ctx.fillStyle = flicker === 0 ? 'rgba(232, 72, 16, 0.24)' : 'rgba(248, 104, 24, 0.30)';
+      ctx.fillRect(0, 144, GameEngine.NES_WIDTH, 96);
+    }
 
     // Layer 1: Smoking volcanic calderas (0.18x parallax)
     this.renderParallaxPeriod(240, camX * 0.18, (sx) => {
-      ctx.fillStyle = '#2a0e12';
+      if (canGrad) {
+        const cg = ctx.createLinearGradient(0, 108, 0, 208);
+        cg.addColorStop(0, '#44161a');
+        cg.addColorStop(1, '#1e080c');
+        ctx.fillStyle = cg;
+      } else {
+        ctx.fillStyle = '#2a0e12';
+      }
       ctx.beginPath();
       ctx.moveTo(sx + 4, 208);
       ctx.lineTo(sx + 54, 108);
@@ -13615,15 +14179,41 @@ export class GameEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Glowing lava crater rim
-      ctx.fillStyle = '#f85810';
-      ctx.fillRect(sx + 55, 108, 22, 4);
-      // Lava fissure down slope
-      ctx.fillRect(sx + 64, 112, 3, 28);
-      ctx.fillRect(sx + 67, 136, 3, 22);
+      if (canGrad) {
+        // Crater ambient glow & ash plume
+        const plumeG = ctx.createRadialGradient(sx + 66, 108, 4, sx + 66, 104, 34);
+        plumeG.addColorStop(0, 'rgba(255, 130, 32, 0.55)');
+        plumeG.addColorStop(0.5, 'rgba(200, 48, 12, 0.18)');
+        plumeG.addColorStop(1, 'rgba(100, 20, 10, 0)');
+        ctx.fillStyle = plumeG;
+        ctx.beginPath();
+        ctx.arc(sx + 66, 104, 34, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Curving glowing lava fissure
+        ctx.strokeStyle = '#ff9828';
+        ctx.lineWidth = 2.6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sx + 55, 108.5);
+        ctx.lineTo(sx + 77, 108.5);
+        ctx.moveTo(sx + 66, 109);
+        ctx.quadraticCurveTo(sx + 62, 130, sx + 70, 152);
+        ctx.quadraticCurveTo(sx + 76, 174, sx + 68, 198);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fff080';
+        ctx.lineWidth = 1.0;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#f85810';
+        ctx.fillRect(sx + 55, 108, 22, 4);
+        ctx.fillRect(sx + 64, 112, 3, 28);
+        ctx.fillRect(sx + 67, 136, 3, 22);
+      }
 
       // Distant volcanic spire
-      ctx.fillStyle = '#381418';
+      ctx.fillStyle = canGrad ? '#301014' : '#381418';
       ctx.beginPath();
       ctx.moveTo(sx + 142, 208);
       ctx.lineTo(sx + 186, 126);
@@ -13634,7 +14224,7 @@ export class GameEngine {
 
     // Layer 2: Basalt ridges & rising embers (0.44x parallax)
     this.renderParallaxPeriod(176, camX * 0.44, (sx) => {
-      ctx.fillStyle = '#401818';
+      ctx.fillStyle = canGrad ? '#2c0e10' : '#401818';
       ctx.beginPath();
       ctx.moveTo(sx, 208);
       ctx.lineTo(sx + 42, 164);
@@ -13643,52 +14233,129 @@ export class GameEngine {
       ctx.lineTo(sx + 176, 208);
       ctx.closePath();
       ctx.fill();
+      if (canGrad) {
+        ctx.strokeStyle = 'rgba(255, 120, 40, 0.45)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(sx, 208);
+        ctx.lineTo(sx + 42, 164);
+        ctx.lineTo(sx + 92, 186);
+        ctx.lineTo(sx + 144, 158);
+        ctx.lineTo(sx + 176, 208);
+        ctx.stroke();
+      }
     });
 
     // Rising glowing embers
-    for (let i = 0; i < 16; i++) {
-      const ex = Math.floor((i * 41 + Math.sin(timeSec * 2 + i) * 10) % GameEngine.NES_WIDTH);
+    for (let i = 0; i < (isHdArt ? 24 : 16); i++) {
+      const ex = ((i * 41 + Math.sin(timeSec * 2 + i) * 10) % GameEngine.NES_WIDTH);
       const sx = ex < 0 ? ex + GameEngine.NES_WIDTH : ex;
-      const ey = GameEngine.NES_HEIGHT - Math.floor((timeSec * (24 + (i % 4) * 8) + i * 19) % 180);
-      ctx.fillStyle = i % 2 === 0 ? '#fce058' : '#f86818';
-      ctx.fillRect(sx, ey, 2, 2);
+      const ey = GameEngine.NES_HEIGHT - ((timeSec * (24 + (i % 4) * 8) + i * 19) % 180);
+      if (canGrad) {
+        const eg = ctx.createRadialGradient(sx, ey, 0.3, sx, ey, 3.6);
+        eg.addColorStop(0, i % 2 === 0 ? '#fff6a0' : '#ff9830');
+        eg.addColorStop(1, 'rgba(255, 60, 0, 0)');
+        ctx.fillStyle = eg;
+        ctx.beginPath();
+        ctx.arc(sx, ey, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = i % 2 === 0 ? '#fce058' : '#f86818';
+        ctx.fillRect(Math.floor(sx), Math.floor(ey), 2, 2);
+      }
     }
   }
 
   private renderNightParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function';
     // Starry midnight sky & crescent moon
-    ctx.fillStyle = '#08102c';
-    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 130);
-    ctx.fillStyle = '#101d48';
-    ctx.fillRect(0, 130, GameEngine.NES_WIDTH, 82);
+    if (canGrad) {
+      const skyG = ctx.createLinearGradient(0, 0, 0, 212);
+      skyG.addColorStop(0, '#04081c');
+      skyG.addColorStop(0.55, '#0c1842');
+      skyG.addColorStop(1, '#1c2f68');
+      ctx.fillStyle = skyG;
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 212);
+    } else {
+      ctx.fillStyle = '#08102c';
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 130);
+      ctx.fillStyle = '#101d48';
+      ctx.fillRect(0, 130, GameEngine.NES_WIDTH, 82);
+    }
 
     // Twinkling stars
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < (isHdArt ? 32 : 24); i++) {
       const sx = ((i * 53 + 17) % GameEngine.NES_WIDTH);
-      const sy = 16 + ((i * 31) % 112);
-      const bright = Math.floor(timeSec * 2.5 + i) % 3 !== 0;
-      ctx.fillStyle = bright ? '#fff8c8' : '#7898e8';
-      ctx.fillRect(sx, sy, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
+      const sy = 14 + ((i * 31) % 114);
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 3.0 + i * 1.3);
+      if (canGrad) {
+        if (i % 5 === 0) {
+          ctx.fillStyle = `rgba(255, 248, 200, ${(0.55 + 0.45 * pulse).toFixed(3)})`;
+          const sz = 2.6 + pulse * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - sz);
+          ctx.quadraticCurveTo(sx + 0.5, sy - 0.5, sx + sz, sy);
+          ctx.quadraticCurveTo(sx + 0.5, sy + 0.5, sx, sy + sz);
+          ctx.quadraticCurveTo(sx - 0.5, sy + 0.5, sx - sz, sy);
+          ctx.quadraticCurveTo(sx - 0.5, sy - 0.5, sx, sy - sz);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillStyle = i % 2 === 0 ? `rgba(255, 248, 208, ${(0.45 + 0.5 * pulse).toFixed(3)})` : `rgba(148, 186, 255, ${(0.45 + 0.5 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 0.7 + (i % 2) * 0.35, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        const bright = Math.floor(timeSec * 2.5 + i) % 3 !== 0;
+        ctx.fillStyle = bright ? '#fff8c8' : '#7898e8';
+        ctx.fillRect(sx, sy, i % 5 === 0 ? 2 : 1, i % 5 === 0 ? 2 : 1);
+      }
     }
 
     // Crescent Moon
+    if (canGrad) {
+      const mHalo = ctx.createRadialGradient(206, 46, 10, 206, 46, 42);
+      mHalo.addColorStop(0, 'rgba(252, 236, 168, 0.42)');
+      mHalo.addColorStop(0.5, 'rgba(150, 184, 255, 0.16)');
+      mHalo.addColorStop(1, 'rgba(20, 32, 80, 0)');
+      ctx.fillStyle = mHalo;
+      ctx.beginPath();
+      ctx.arc(206, 46, 42, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = '#fce898';
     ctx.beginPath();
     ctx.arc(206, 46, 15, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#08102c';
+    ctx.fillStyle = canGrad ? '#08102e' : '#08102c';
     ctx.beginPath();
     ctx.arc(212, 42, 13, 0, Math.PI * 2);
     ctx.fill();
 
     // Distant indigo hills (0.20x)
     this.renderParallaxPeriod(200, camX * 0.20, (sx) => {
-      ctx.fillStyle = '#182c58';
+      if (canGrad) {
+        const hg = ctx.createLinearGradient(0, 152, 0, 214);
+        hg.addColorStop(0, '#2a4484');
+        hg.addColorStop(1, '#101d42');
+        ctx.fillStyle = hg;
+      } else {
+        ctx.fillStyle = '#182c58';
+      }
       ctx.beginPath();
       ctx.arc(sx + 56, 212, 60, Math.PI, 0);
       ctx.arc(sx + 150, 214, 52, Math.PI, 0);
       ctx.fill();
+      if (canGrad) {
+        ctx.strokeStyle = 'rgba(182, 210, 255, 0.32)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(sx + 56, 212, 59.5, Math.PI * 1.15, Math.PI * 1.85);
+        ctx.stroke();
+      }
     });
 
     // Dark pine silhouettes (0.42x)
@@ -13701,20 +14368,50 @@ export class GameEngine {
         ctx.lineTo(sx + px + 14, 208);
         ctx.closePath();
         ctx.fill();
+        if (canGrad) {
+          ctx.strokeStyle = 'rgba(170, 210, 255, 0.24)';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(sx + px, 158);
+          ctx.lineTo(sx + px + 14, 208);
+          ctx.stroke();
+        }
       }
     });
   }
 
   private renderSunsetParallax(ctx: CanvasRenderingContext2D, camX: number) {
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function';
     // Multi-band warm dusk sky
-    ctx.fillStyle = '#703058';
-    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 60);
-    ctx.fillStyle = '#b44848';
-    ctx.fillRect(0, 60, GameEngine.NES_WIDTH, 56);
-    ctx.fillStyle = '#e87844';
-    ctx.fillRect(0, 116, GameEngine.NES_WIDTH, 48);
-    ctx.fillStyle = '#f8b458';
-    ctx.fillRect(0, 164, GameEngine.NES_WIDTH, 50);
+    if (canGrad) {
+      const dusk = ctx.createLinearGradient(0, 0, 0, 214);
+      dusk.addColorStop(0, '#4c204e');
+      dusk.addColorStop(0.28, '#9c3c4c');
+      dusk.addColorStop(0.58, '#e86e3c');
+      dusk.addColorStop(0.84, '#f8b454');
+      dusk.addColorStop(1, '#ffe492');
+      ctx.fillStyle = dusk;
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 214);
+
+      const sunBloom = ctx.createRadialGradient(178, 136, 14, 178, 136, 68);
+      sunBloom.addColorStop(0, 'rgba(255, 250, 200, 0.92)');
+      sunBloom.addColorStop(0.4, 'rgba(255, 198, 92, 0.42)');
+      sunBloom.addColorStop(1, 'rgba(232, 92, 48, 0)');
+      ctx.fillStyle = sunBloom;
+      ctx.beginPath();
+      ctx.arc(178, 136, 68, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#703058';
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 60);
+      ctx.fillStyle = '#b44848';
+      ctx.fillRect(0, 60, GameEngine.NES_WIDTH, 56);
+      ctx.fillStyle = '#e87844';
+      ctx.fillRect(0, 116, GameEngine.NES_WIDTH, 48);
+      ctx.fillStyle = '#f8b458';
+      ctx.fillRect(0, 164, GameEngine.NES_WIDTH, 50);
+    }
 
     // Giant setting sun
     ctx.fillStyle = '#fff098';
@@ -13724,15 +14421,35 @@ export class GameEngine {
 
     // Distant twilight mesas (0.18x)
     this.renderParallaxPeriod(220, camX * 0.18, (sx) => {
-      ctx.fillStyle = '#68243c';
+      if (canGrad) {
+        const mg = ctx.createLinearGradient(0, 126, 0, 212);
+        mg.addColorStop(0, '#883448');
+        mg.addColorStop(1, '#4c182c');
+        ctx.fillStyle = mg;
+      } else {
+        ctx.fillStyle = '#68243c';
+      }
       ctx.fillRect(sx + 18, 138, 64, 74);
       ctx.fillRect(sx + 30, 126, 40, 14);
       ctx.fillRect(sx + 124, 148, 72, 64);
+      if (canGrad) {
+        ctx.fillStyle = 'rgba(255, 200, 110, 0.45)';
+        ctx.fillRect(sx + 30, 126, 40, 2);
+        ctx.fillRect(sx + 18, 138, 64, 1.5);
+        ctx.fillRect(sx + 124, 148, 72, 1.5);
+      }
     });
 
     // Midground dark hills (0.40x)
     this.renderParallaxPeriod(180, camX * 0.40, (sx) => {
-      ctx.fillStyle = '#421828';
+      if (canGrad) {
+        const hg = ctx.createLinearGradient(0, 162, 0, 214);
+        hg.addColorStop(0, '#5a2034');
+        hg.addColorStop(1, '#2a0e18');
+        ctx.fillStyle = hg;
+      } else {
+        ctx.fillStyle = '#421828';
+      }
       ctx.beginPath();
       ctx.arc(sx + 48, 212, 48, Math.PI, 0);
       ctx.arc(sx + 136, 214, 52, Math.PI, 0);
@@ -13742,45 +14459,110 @@ export class GameEngine {
 
   private renderStarWorldParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
-    ctx.fillStyle = '#100c3c';
-    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 160);
-    ctx.fillStyle = '#1e165c';
-    ctx.fillRect(0, 160, GameEngine.NES_WIDTH, 56);
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const canGrad = isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function';
+    if (canGrad) {
+      const cosG = ctx.createLinearGradient(0, 0, 0, 216);
+      cosG.addColorStop(0, '#070424');
+      cosG.addColorStop(0.58, '#161052');
+      cosG.addColorStop(0.82, '#3a1a6c');
+      cosG.addColorStop(1, '#1c4478');
+      ctx.fillStyle = cosG;
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 216);
 
-    // Rainbow cosmic horizon glow
-    ctx.fillStyle = 'rgba(248, 104, 192, 0.20)';
-    ctx.fillRect(0, 174, GameEngine.NES_WIDTH, 18);
-    ctx.fillStyle = 'rgba(92, 224, 248, 0.22)';
-    ctx.fillRect(0, 192, GameEngine.NES_WIDTH, 20);
+      // Silky shimmering aurora glow band
+      const aurG = ctx.createLinearGradient(0, 152, GameEngine.NES_WIDTH, 212);
+      aurG.addColorStop(0, 'rgba(248, 104, 212, 0.28)');
+      aurG.addColorStop(0.5, 'rgba(130, 198, 255, 0.26)');
+      aurG.addColorStop(1, 'rgba(84, 248, 224, 0.30)');
+      ctx.fillStyle = aurG;
+      ctx.fillRect(0, 152, GameEngine.NES_WIDTH, 60);
+    } else {
+      ctx.fillStyle = '#100c3c';
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, 160);
+      ctx.fillStyle = '#1e165c';
+      ctx.fillRect(0, 160, GameEngine.NES_WIDTH, 56);
+      ctx.fillStyle = 'rgba(248, 104, 192, 0.20)';
+      ctx.fillRect(0, 174, GameEngine.NES_WIDTH, 18);
+      ctx.fillStyle = 'rgba(92, 224, 248, 0.22)';
+      ctx.fillRect(0, 192, GameEngine.NES_WIDTH, 20);
+    }
 
     // Twinkling 4-point cosmos stars (0.14x)
     this.renderParallaxPeriod(192, camX * 0.14, (sx, idx) => {
       for (let s = 0; s < 5; s++) {
         const stx = sx + 20 + s * 36;
         const sty = 28 + ((Math.abs(idx + s) * 29) % 104);
-        const pulse = Math.floor(timeSec * 3 + s + idx) % 2 === 0;
-        ctx.fillStyle = pulse ? '#ffe878' : '#78e8ff';
-        ctx.fillRect(stx - 2, sty, 5, 1);
-        ctx.fillRect(stx, sty - 2, 1, 5);
+        if (canGrad) {
+          const pulse = 0.55 + 0.45 * Math.sin(timeSec * 3.5 + s + idx);
+          const sz = 3.2 + pulse * 1.4;
+          const halo = ctx.createRadialGradient(stx, sty, 0.3, stx, sty, sz * 1.6);
+          halo.addColorStop(0, s % 2 === 0 ? 'rgba(255, 232, 128, 0.72)' : 'rgba(128, 236, 255, 0.72)');
+          halo.addColorStop(1, 'rgba(120, 180, 255, 0)');
+          ctx.fillStyle = halo;
+          ctx.beginPath();
+          ctx.arc(stx, sty, sz * 1.6, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.moveTo(stx, sty - sz);
+          ctx.quadraticCurveTo(stx + 0.6, sty - 0.6, stx + sz, sty);
+          ctx.quadraticCurveTo(stx + 0.6, sty + 0.6, stx, sty + sz);
+          ctx.quadraticCurveTo(stx - 0.6, sty + 0.6, stx - sz, sty);
+          ctx.quadraticCurveTo(stx - 0.6, sty - 0.6, stx, sty - sz);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          const pulse = Math.floor(timeSec * 3 + s + idx) % 2 === 0;
+          ctx.fillStyle = pulse ? '#ffe878' : '#78e8ff';
+          ctx.fillRect(stx - 2, sty, 5, 1);
+          ctx.fillRect(stx, sty - 2, 1, 5);
+        }
       }
     });
 
     // Floating Star World crystal spires (0.34x)
     this.renderParallaxPeriod(176, camX * 0.34, (sx) => {
-      ctx.fillStyle = '#2e2480';
-      ctx.beginPath();
-      ctx.moveTo(sx + 24, 212);
-      ctx.lineTo(sx + 44, 144);
-      ctx.lineTo(sx + 64, 212);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#4838a8';
-      ctx.beginPath();
-      ctx.moveTo(sx + 108, 212);
-      ctx.lineTo(sx + 132, 132);
-      ctx.lineTo(sx + 156, 212);
-      ctx.closePath();
-      ctx.fill();
+      if (canGrad) {
+        const drawSpire = (baseX: number, topY: number, halfW: number, cLight: string, cDark: string) => {
+          const cg = ctx.createLinearGradient(baseX, topY, baseX + halfW, 212);
+          cg.addColorStop(0, cLight);
+          cg.addColorStop(1, cDark);
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.moveTo(baseX - halfW, 212);
+          ctx.lineTo(baseX, topY);
+          ctx.lineTo(baseX + halfW, 212);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = 'rgba(220, 248, 255, 0.30)';
+          ctx.beginPath();
+          ctx.moveTo(baseX - halfW, 212);
+          ctx.lineTo(baseX, topY);
+          ctx.lineTo(baseX, 212);
+          ctx.closePath();
+          ctx.fill();
+        };
+        drawSpire(sx + 44, 144, 20, '#6254dc', '#1e165c');
+        drawSpire(sx + 132, 132, 24, '#8868f8', '#2a1e78');
+      } else {
+        ctx.fillStyle = '#2e2480';
+        ctx.beginPath();
+        ctx.moveTo(sx + 24, 212);
+        ctx.lineTo(sx + 44, 144);
+        ctx.lineTo(sx + 64, 212);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#4838a8';
+        ctx.beginPath();
+        ctx.moveTo(sx + 108, 212);
+        ctx.lineTo(sx + 132, 132);
+        ctx.lineTo(sx + 156, 212);
+        ctx.closePath();
+        ctx.fill();
+      }
     });
   }
 
@@ -14931,42 +15713,129 @@ export class GameEngine {
 
       // R1.16.OV.4: Giant Floating "W" Coin rendering
       if (item.type === 'w_coin') {
-        const bobY = Math.round(Math.sin(Date.now() / 220 + (item.wCoinIndex ?? 0) * 1.4) * 3);
-        const spinScale = Math.max(0.3, Math.abs(Math.cos(Date.now() / 320 + (item.wCoinIndex ?? 0) * 0.9)));
+        const nowMs = Date.now();
+        const phase = (item.wCoinIndex ?? 0);
+        const bobY = isHdItems
+          ? Math.sin(nowMs / 220 + phase * 1.4) * 3
+          : Math.round(Math.sin(nowMs / 220 + phase * 1.4) * 3);
+        const spinScale = Math.max(0.3, Math.abs(Math.cos(nowMs / 320 + phase * 0.9)));
         const cx = ix + 10;
         const cy = iy + 13 + bobY;
-        const rx = Math.max(3, Math.round(10 * spinScale));
-        const ry = 13;
+        const rx = isHdItems ? Math.max(3, 10.2 * spinScale) : Math.max(3, Math.round(10 * spinScale));
+        const ry = isHdItems ? 13.2 : 13;
 
         ctx.save();
-        // Outer golden rim
-        ctx.fillStyle = '#683800';
-        ctx.fillRect(cx - rx - 1, cy - ry + 2, (rx + 1) * 2, ry * 2 - 4);
-        ctx.fillRect(cx - rx + 1, cy - ry, Math.max(2, (rx - 1) * 2), ry * 2);
+        if (isHdItems && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function') {
+          // Soft radiant golden aura halo
+          const aura = ctx.createRadialGradient(cx, cy, 4, cx, cy, 20);
+          aura.addColorStop(0, 'rgba(255, 240, 120, 0.45)');
+          aura.addColorStop(0.55, 'rgba(252, 192, 32, 0.18)');
+          aura.addColorStop(1, 'rgba(252, 160, 0, 0)');
+          ctx.fillStyle = aura;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Main bright gold coin face
-        ctx.fillStyle = '#f8c818';
-        ctx.fillRect(cx - rx, cy - ry + 2, rx * 2, ry * 2 - 4);
-        ctx.fillRect(cx - Math.max(1, rx - 2), cy - ry + 1, Math.max(2, (rx - 2) * 2), ry * 2 - 2);
+          // Dark bronze metallic coin rim
+          ctx.fillStyle = '#5a2e00';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx + 1.0, ry + 1.0, 0, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Highlight & bevel
-        ctx.fillStyle = '#fff59d';
-        ctx.fillRect(cx - Math.max(1, rx - 2), cy - ry + 2, Math.max(2, rx), 2);
-        ctx.fillStyle = '#d48200';
-        ctx.fillRect(cx - Math.max(1, rx - 2), cy + ry - 4, Math.max(2, (rx - 2) * 2), 2);
+          // Brushed gold medallion face gradient
+          const goldG = ctx.createLinearGradient(cx - rx, cy - ry, cx + rx, cy + ry);
+          goldG.addColorStop(0, '#fff7a8');
+          goldG.addColorStop(0.35, '#ffd428');
+          goldG.addColorStop(0.75, '#f09e08');
+          goldG.addColorStop(1, '#c86c00');
+          ctx.fillStyle = goldG;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Crisp embossed "W" letter when coin faces camera
-        if (spinScale > 0.48) {
-          ctx.fillStyle = '#8c4800';
-          ctx.fillRect(cx - 5, cy - 5, 2, 8);
-          ctx.fillRect(cx - 3, cy + 1, 2, 4);
-          ctx.fillRect(cx - 1, cy - 2, 2, 4);
-          ctx.fillRect(cx + 1, cy + 1, 2, 4);
-          ctx.fillRect(cx + 3, cy - 5, 2, 8);
+          // Inner milled coin bezel ring
+          ctx.strokeStyle = 'rgba(130, 68, 0, 0.55)';
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, Math.max(1.2, rx * 0.78), ry * 0.80, 0, 0, Math.PI * 2);
+          ctx.stroke();
 
-          ctx.fillStyle = '#fff9c4';
-          ctx.fillRect(cx - 5, cy - 6, 2, 7);
-          ctx.fillRect(cx + 3, cy - 6, 2, 7);
+          // Crisp sunlit specular crescent
+          ctx.strokeStyle = 'rgba(255, 255, 224, 0.9)';
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, Math.max(1.5, rx * 0.88), ry * 0.88, 0, Math.PI * 1.12, Math.PI * 1.62);
+          ctx.stroke();
+
+          // Razor-sharp embossed "W" vector letter when facing camera
+          if (spinScale > 0.42) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(Math.min(1, spinScale * 1.05), 1);
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.strokeStyle = '#7c3c00';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(-5.0, -4.6);
+            ctx.lineTo(-2.7, 4.4);
+            ctx.lineTo(0, -1.6);
+            ctx.lineTo(2.7, 4.4);
+            ctx.lineTo(5.0, -4.6);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#fff9c4';
+            ctx.lineWidth = 1.1;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Twinkling corner sparkle on the coin edge
+          const sp = 0.5 + 0.5 * Math.sin(nowMs / 170 + phase);
+          if (sp > 0.55) {
+            const sx = cx + rx * 0.6;
+            const sy = cy - ry * 0.58;
+            const ss = 2.2 * sp;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - ss);
+            ctx.quadraticCurveTo(sx + 0.4, sy - 0.4, sx + ss, sy);
+            ctx.quadraticCurveTo(sx + 0.4, sy + 0.4, sx, sy + ss);
+            ctx.quadraticCurveTo(sx - 0.4, sy + 0.4, sx - ss, sy);
+            ctx.quadraticCurveTo(sx - 0.4, sy - 0.4, sx, sy - ss);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else {
+          // Outer golden rim
+          ctx.fillStyle = '#683800';
+          ctx.fillRect(cx - rx - 1, cy - ry + 2, (rx + 1) * 2, ry * 2 - 4);
+          ctx.fillRect(cx - rx + 1, cy - ry, Math.max(2, (rx - 1) * 2), ry * 2);
+
+          // Main bright gold coin face
+          ctx.fillStyle = '#f8c818';
+          ctx.fillRect(cx - rx, cy - ry + 2, rx * 2, ry * 2 - 4);
+          ctx.fillRect(cx - Math.max(1, rx - 2), cy - ry + 1, Math.max(2, (rx - 2) * 2), ry * 2 - 2);
+
+          // Highlight & bevel
+          ctx.fillStyle = '#fff59d';
+          ctx.fillRect(cx - Math.max(1, rx - 2), cy - ry + 2, Math.max(2, rx), 2);
+          ctx.fillStyle = '#d48200';
+          ctx.fillRect(cx - Math.max(1, rx - 2), cy + ry - 4, Math.max(2, (rx - 2) * 2), 2);
+
+          // Crisp embossed "W" letter when coin faces camera
+          if (spinScale > 0.48) {
+            ctx.fillStyle = '#8c4800';
+            ctx.fillRect(cx - 5, cy - 5, 2, 8);
+            ctx.fillRect(cx - 3, cy + 1, 2, 4);
+            ctx.fillRect(cx - 1, cy - 2, 2, 4);
+            ctx.fillRect(cx + 1, cy + 1, 2, 4);
+            ctx.fillRect(cx + 3, cy - 5, 2, 8);
+
+            ctx.fillStyle = '#fff9c4';
+            ctx.fillRect(cx - 5, cy - 6, 2, 7);
+            ctx.fillRect(cx + 3, cy - 6, 2, 7);
+          }
         }
         ctx.restore();
         return;

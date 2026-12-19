@@ -8,7 +8,7 @@ import type { GraphicsQuality } from './types.ts';
 export type HdUpscaleTier = 'off' | 'hd' | 'ultrahd';
 
 const MAX_UPSCALED_SOURCE_DIM = 160;
-const MAX_SCALE8X_SOURCE_DIM = 48;
+const MAX_SCALE8X_SOURCE_DIM = 64;
 const UPSCALED_CACHE_BY_TIER: Record<'hd' | 'ultrahd', WeakMap<object, { canvas: HTMLCanvasElement; factor: number }>> = {
   hd: new WeakMap(),
   ultrahd: new WeakMap(),
@@ -241,10 +241,22 @@ export function enhanceSpriteDefinition(
 
         // Subtle vibrancy / saturation & contrast polish around midpoint
         const midLum = r * 0.299 + g * 0.587 + b * 0.114;
-        const satFactor = 1 + strength * (addRimBevel ? 0.11 : 0.06);
+        const satFactor = 1 + strength * (addRimBevel ? 0.13 : 0.06);
         r = midLum + (r - midLum) * satFactor;
         g = midLum + (g - midLum) * satFactor;
         b = midLum + (b - midLum) * satFactor;
+
+        if (addRimBevel) {
+          if (midLum > 205) {
+            r += 5;
+            g += 5;
+            b += 4;
+          } else if (midLum < 92) {
+            r *= 0.96;
+            g *= 0.96;
+            b *= 0.97;
+          }
+        }
 
         r = clampByte((r - 128) * contrastFactor + 128);
         g = clampByte((g - 128) * contrastFactor + 128);
@@ -336,7 +348,7 @@ export function upscaleRgbaScale4xHd(
 
 /**
  * Ultra-sharp Scale8x pipeline (EPX 2x -> EPX 2x -> diagonal AA -> EPX 2x -> diagonal AA -> ink & bevel definition).
- * Used automatically in ULTRA HD for small hero, tile, item and enemy sprites (<= 36px).
+ * Used automatically in ULTRA HD for hero, tile, item, enemy and mid-sized boss sprites (<= 64px).
  */
 export function upscaleRgbaScale8xUltraHd(
   src: Uint8ClampedArray,
