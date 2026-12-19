@@ -8,6 +8,16 @@ import {
   resolveHdUpscaleTier,
 } from './hdSpriteUpscaler.ts';
 import {
+  createDefaultLocalCoopControls,
+  createInitialLocalCoopPlayer,
+  enterLocalCoopBubble,
+  getLocalCoopP2Height,
+  getLuigiTintedSprite,
+  stepLocalCoopPlayer,
+  type LocalCoopControls,
+  type LocalCoopPlayerState,
+} from './localCoop.ts';
+import {
   MarioPower,
   MarioState,
   Rect,
@@ -176,6 +186,34 @@ export class GameEngine {
   ) => void;
   public remotePlayers: Map<string, RemotePlayerState> = new Map();
   private remoteBadgeWidthCache: Map<string, number> = new Map();
+
+  // Local 2-Player Co-op State (Same keyboard & screen)
+  public localCoopEnabled: boolean = false;
+  public p2: LocalCoopPlayerState | null = null;
+  public p2Controls: LocalCoopControls = createDefaultLocalCoopControls();
+  private p2PrevControls: LocalCoopControls = createDefaultLocalCoopControls();
+
+  public setLocalCoopEnabled(enabled: boolean): void {
+    this.localCoopEnabled = enabled;
+    if (enabled) {
+      if (!this.p2) {
+        const spawnX = Math.max(8, Math.min(this.level.width * GameEngine.TILE_SIZE - 24, this.marioX + 18));
+        const spawnY = this.marioY;
+        this.p2 = createInitialLocalCoopPlayer(spawnX, spawnY, 'small');
+      }
+      this.p2Controls = createDefaultLocalCoopControls();
+      this.p2PrevControls = createDefaultLocalCoopControls();
+    } else {
+      this.p2 = null;
+      this.p2Controls = createDefaultLocalCoopControls();
+      this.p2PrevControls = createDefaultLocalCoopControls();
+    }
+  }
+
+  public clearLocalCoopControls(): void {
+    this.p2Controls = createDefaultLocalCoopControls();
+    this.p2PrevControls = createDefaultLocalCoopControls();
+  }
 
   private isNearCamera(worldX: number): boolean {
     const camCenter = this.camera.renderX + GameEngine.NES_WIDTH * 0.5;
@@ -1152,6 +1190,15 @@ export class GameEngine {
       }
     }
     this.marioInvulnerableTimer = isRespawn ? 40 : 0;
+    if (this.localCoopEnabled) {
+      const p2SpawnX = Math.max(8, Math.min(levelWidthPx - 24, this.marioX + 18));
+      const p2SpawnY = this.marioY + Math.max(0, this.getMarioHeight() - 16);
+      this.p2 = createInitialLocalCoopPlayer(p2SpawnX, p2SpawnY, 'small');
+      this.p2Controls = createDefaultLocalCoopControls();
+      this.p2PrevControls = createDefaultLocalCoopControls();
+    } else {
+      this.p2 = null;
+    }
     this.stats.world =
       newLevel.isCustom && this.customCampaignLevels.length > 0
         ? `${this.customCampaignIndex + 1}/${this.customCampaignLevels.length}`
@@ -2173,7 +2220,20 @@ export class GameEngine {
     // Update Camera
     this.updateCamera();
 
+    // Update Local 2-Player Co-op (P2 / Luigi)
+    if (
+      this.localCoopEnabled &&
+      this.p2 &&
+      this.isGameStarted &&
+      !this.isPaused &&
+      !this.isGameOver &&
+      !this.isStageClear
+    ) {
+      this.updateLocalCoopPlayer();
+    }
+
     this.prevControls = { ...this.controls };
+    this.p2PrevControls = { ...this.p2Controls };
   }
 
   // --- MARIO UPDATE ---
@@ -8190,7 +8250,19 @@ export class GameEngine {
           this.marioX = this.cameraX + GameEngine.NES_WIDTH - 16;
         }
       } else {
-        this.camera.follow(this.marioX, this.marioVx, levelWidthPx, this.getActiveCameraBounds());
+        const useCoopFraming =
+          this.localCoopEnabled &&
+          this.p2 &&
+          this.p2.alive &&
+          !this.p2.inBubble &&
+          Math.abs(this.p2.x - this.marioX) < 228;
+        if (useCoopFraming && this.p2) {
+          const midX = (this.marioX + this.p2.x) * 0.5;
+          const midVx = (this.marioVx + this.p2.vx) * 0.5;
+          this.camera.follow(midX, midVx, levelWidthPx, this.getActiveCameraBounds());
+        } else {
+          this.camera.follow(this.marioX, this.marioVx, levelWidthPx, this.getActiveCameraBounds());
+        }
         this.cameraX = this.camera.x;
       }
     }
@@ -11570,11 +11642,59 @@ export class GameEngine {
 
     // 1. Background Fill (Lunar Magic Sky Gradient + Split underwater/cavern vs open overworld sky)
     const getBgFillStyle = (bottomColor: string): string | CanvasGradient => {
-      if (this.level.bgColorTop && typeof ctx.createLinearGradient === 'function') {
-        const grad = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT);
-        grad.addColorStop(0, this.level.bgColorTop);
-        grad.addColorStop(1, bottomColor);
-        return grad;
+      if (typeof ctx.createLinearGradient === 'function') {
+        if (this.level.bgColorTop) {
+          const grad = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT);
+          grad.addColorStop(0, this.level.bgColorTop);
+          grad.addColorStop(1, bottomColor);
+          return grad;
+        }
+        if (this.graphicsQuality !== 'classic' && this.sharpHdContours) {
+          const grad = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT);
+          const theme = this.level.theme;
+          if (theme === 'underwater') {
+            grad.addColorStop(0, '#1060b8');
+            grad.addColorStop(0.45, bottomColor || '#00489c');
+            grad.addColorStop(1, '#041d46');
+          } else if (theme === 'castle' || theme === 'volcano') {
+            grad.addColorStop(0, '#07050c');
+            grad.addColorStop(0.65, bottomColor || '#18080a');
+            grad.addColorStop(1, '#36100a');
+          } else if (theme === 'ghost_house') {
+            grad.addColorStop(0, '#090614');
+            grad.addColorStop(0.6, bottomColor || '#18102c');
+            grad.addColorStop(1, '#26183e');
+          } else if (theme === 'underground') {
+            grad.addColorStop(0, '#050812');
+            grad.addColorStop(0.7, bottomColor || '#0d1424');
+            grad.addColorStop(1, '#162038');
+          } else if (theme === 'desert') {
+            grad.addColorStop(0, '#306ee8');
+            grad.addColorStop(0.5, '#78aef8');
+            grad.addColorStop(0.82, '#f8cc78');
+            grad.addColorStop(1, '#fce4a6');
+          } else if (theme === 'snow') {
+            grad.addColorStop(0, '#2a62b8');
+            grad.addColorStop(0.52, '#6ea8f0');
+            grad.addColorStop(1, '#d4ecff');
+          } else if (theme === 'sunset') {
+            grad.addColorStop(0, '#2e1d5c');
+            grad.addColorStop(0.45, '#b84258');
+            grad.addColorStop(0.82, '#f49048');
+            grad.addColorStop(1, '#fde08a');
+          } else if (theme === 'night' || theme === 'star_world') {
+            grad.addColorStop(0, '#060a22');
+            grad.addColorStop(0.6, '#142052');
+            grad.addColorStop(1, '#25397a');
+          } else {
+            // Classic bright sky upgraded to lush multi-stop daylight atmospheric gradient
+            grad.addColorStop(0, '#2f6ee8');
+            grad.addColorStop(0.46, bottomColor || '#5c94fc');
+            grad.addColorStop(0.84, '#92c4ff');
+            grad.addColorStop(1, '#c8e4ff');
+          }
+          return grad;
+        }
       }
       return bottomColor;
     };
@@ -11656,8 +11776,9 @@ export class GameEngine {
     // 7. Fireballs
     this.renderFireballs(ctx);
 
-    // 8. Remote Players (Multiplayer by IP)
+    // 8. Remote Players (Multiplayer by IP) & Local 2P Co-op (Luigi)
     this.renderRemotePlayers(ctx);
+    this.renderLocalCoopPlayer(ctx);
 
     // 9. Toodle / Princesa Femboy (Castle Victory Chamber)
     this.renderCastleToodle(ctx);
@@ -11812,20 +11933,164 @@ export class GameEngine {
   }
 
   private renderHdAtmospherePass(ctx: CanvasRenderingContext2D, camX: number) {
+    if (!this.sharpHdContours) return;
     if (typeof ctx.createLinearGradient !== 'function' || typeof ctx.createRadialGradient !== 'function') {
       return;
     }
     const isUltraHd = this.graphicsQuality === 'ultrahd';
+    const theme = this.level?.theme ?? 'overworld';
+    const isWater = theme === 'underwater' || Boolean(this.level?.isWaterLevel);
+    const isCastle = theme === 'castle';
+    const isGhost = theme === 'ghost_house';
+    const isUnderground = theme === 'underground';
+    const nowSec = this.isPaused
+      ? this.stageElapsedMs * 0.001
+      : typeof performance !== 'undefined'
+      ? performance.now() * 0.001
+      : this.stageElapsedMs * 0.001;
+
     ctx.save();
 
-    // Subtle atmospheric horizon sheen
-    const skyGlow = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT * 0.55);
-    skyGlow.addColorStop(0, isUltraHd ? 'rgba(255, 252, 232, 0.08)' : 'rgba(255, 250, 224, 0.05)');
-    skyGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = skyGlow;
-    ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT * 0.55);
+    // 1. Subtle grounded contact shadow beneath Mario when standing on terrain
+    if (this.marioGrounded && this.marioState !== 'dead' && this.marioState !== 'pipe_entering' && this.marioState !== 'pipe_exiting') {
+      const mShadowX = this.marioX + 8 - camX;
+      const mShadowY = this.marioY + this.getMarioHeight() - 0.5;
+      if (mShadowX >= -24 && mShadowX <= GameEngine.NES_WIDTH + 24) {
+        const sg = ctx.createRadialGradient(mShadowX, mShadowY, 0.5, mShadowX, mShadowY, 8.5);
+        sg.addColorStop(0, isUltraHd ? 'rgba(0, 0, 0, 0.34)' : 'rgba(0, 0, 0, 0.22)');
+        sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = sg;
+        ctx.save();
+        ctx.translate(mShadowX, mShadowY);
+        ctx.scale(1.15, 0.34);
+        ctx.beginPath();
+        ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
 
-    // Crisp additive light blooms for fireballs, Starman aura & active glow items
+    // 2. Biome-aware atmospheric horizon sheen & directional light shafts
+    if (isWater) {
+      // Shimmering underwater surface gradient
+      const waterTop = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT * 0.72);
+      waterTop.addColorStop(0, isUltraHd ? 'rgba(130, 238, 255, 0.16)' : 'rgba(120, 225, 250, 0.10)');
+      waterTop.addColorStop(1, 'rgba(10, 60, 110, 0)');
+      ctx.fillStyle = waterTop;
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT * 0.72);
+
+      // Animated caustic light shafts
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) {
+        const drift = Math.sin(nowSec * 0.9 + i * 1.7) * 14;
+        const baseX = ((i * 86 - camX * 0.18 + drift) % (GameEngine.NES_WIDTH + 100) + (GameEngine.NES_WIDTH + 100)) % (GameEngine.NES_WIDTH + 100) - 50;
+        const shaft = ctx.createLinearGradient(baseX, 0, baseX + 38, GameEngine.NES_HEIGHT * 0.78);
+        shaft.addColorStop(0, isUltraHd ? 'rgba(160, 245, 255, 0.14)' : 'rgba(140, 235, 255, 0.09)');
+        shaft.addColorStop(1, 'rgba(0, 120, 180, 0)');
+        ctx.fillStyle = shaft;
+        ctx.beginPath();
+        ctx.moveTo(baseX - 8, 0);
+        ctx.lineTo(baseX + 20, 0);
+        ctx.lineTo(baseX + 58, GameEngine.NES_HEIGHT * 0.78);
+        ctx.lineTo(baseX + 18, GameEngine.NES_HEIGHT * 0.78);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (isCastle) {
+      // Warm bottom-up lava ambient bounce glow
+      const lavaGlow = ctx.createLinearGradient(0, GameEngine.NES_HEIGHT, 0, GameEngine.NES_HEIGHT * 0.45);
+      lavaGlow.addColorStop(0, isUltraHd ? 'rgba(255, 92, 24, 0.18)' : 'rgba(255, 86, 20, 0.11)');
+      lavaGlow.addColorStop(1, 'rgba(255, 60, 10, 0)');
+      ctx.fillStyle = lavaGlow;
+      ctx.fillRect(0, GameEngine.NES_HEIGHT * 0.45, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT * 0.55);
+    } else if (isGhost) {
+      // Cool eerie moonlight shafts
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 2; i++) {
+        const baseX = ((i * 150 + 40 - camX * 0.12) % (GameEngine.NES_WIDTH + 120) + (GameEngine.NES_WIDTH + 120)) % (GameEngine.NES_WIDTH + 120) - 60;
+        const moon = ctx.createLinearGradient(baseX, 0, baseX + 46, GameEngine.NES_HEIGHT * 0.85);
+        moon.addColorStop(0, isUltraHd ? 'rgba(185, 208, 255, 0.13)' : 'rgba(170, 195, 245, 0.08)');
+        moon.addColorStop(1, 'rgba(80, 100, 180, 0)');
+        ctx.fillStyle = moon;
+        ctx.beginPath();
+        ctx.moveTo(baseX - 10, 0);
+        ctx.lineTo(baseX + 26, 0);
+        ctx.lineTo(baseX + 76, GameEngine.NES_HEIGHT * 0.85);
+        ctx.lineTo(baseX + 22, GameEngine.NES_HEIGHT * 0.85);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    } else if (isUnderground) {
+      // Subtle subterranean atmospheric depth
+      const caveGlow = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT * 0.45);
+      caveGlow.addColorStop(0, isUltraHd ? 'rgba(70, 115, 175, 0.11)' : 'rgba(65, 105, 160, 0.07)');
+      caveGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = caveGlow;
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT * 0.45);
+    } else {
+      // Warm daylight sky sheen + subtle diagonal sunbeams
+      const skyGlow = ctx.createLinearGradient(0, 0, 0, GameEngine.NES_HEIGHT * 0.58);
+      skyGlow.addColorStop(0, isUltraHd ? 'rgba(255, 252, 232, 0.11)' : 'rgba(255, 250, 224, 0.06)');
+      skyGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = skyGlow;
+      ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT * 0.58);
+
+      if (isUltraHd) {
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 3; i++) {
+          const sway = Math.sin(nowSec * 0.45 + i * 2.1) * 8;
+          const baseX = ((i * 115 - camX * 0.08 + sway) % (GameEngine.NES_WIDTH + 120) + (GameEngine.NES_WIDTH + 120)) % (GameEngine.NES_WIDTH + 120) - 60;
+          const ray = ctx.createLinearGradient(baseX, 0, baseX + 52, GameEngine.NES_HEIGHT * 0.65);
+          ray.addColorStop(0, 'rgba(255, 248, 200, 0.09)');
+          ray.addColorStop(1, 'rgba(255, 248, 200, 0)');
+          ctx.fillStyle = ray;
+          ctx.beginPath();
+          ctx.moveTo(baseX, 0);
+          ctx.lineTo(baseX + 26, 0);
+          ctx.lineTo(baseX + 82, GameEngine.NES_HEIGHT * 0.65);
+          ctx.lineTo(baseX + 38, GameEngine.NES_HEIGHT * 0.65);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+
+    // 3. Ambient Ultra HD drifting micro-details (embers, bubbles, dust motes, sunlit pollen)
+    if (isUltraHd) {
+      const moteCount = isCastle ? 14 : isWater ? 12 : isGhost ? 10 : 9;
+      ctx.globalCompositeOperation = isCastle || isWater ? 'lighter' : 'source-over';
+      for (let i = 0; i < moteCount; i++) {
+        const seed = i * 73.137;
+        const speedY = isCastle ? -18 - (i % 4) * 6 : isWater ? -14 - (i % 3) * 5 : 4 + (i % 3) * 2;
+        const rawX = (seed * 19.3 + nowSec * (8 + (i % 5) * 3) + Math.sin(nowSec * 1.4 + seed) * 10 - camX * (0.2 + (i % 3) * 0.08));
+        const mx = ((rawX % (GameEngine.NES_WIDTH + 16)) + (GameEngine.NES_WIDTH + 16)) % (GameEngine.NES_WIDTH + 16) - 8;
+        const rawY = seed * 11.7 + nowSec * speedY;
+        const my = ((rawY % GameEngine.NES_HEIGHT) + GameEngine.NES_HEIGHT) % GameEngine.NES_HEIGHT;
+        const r = isCastle ? 0.9 + (i % 2) * 0.45 : isWater ? 0.85 + (i % 3) * 0.35 : 0.75;
+        const pulse = 0.55 + 0.45 * Math.sin(nowSec * 3.1 + seed);
+
+        if (isCastle) {
+          ctx.fillStyle = `rgba(255, ${145 + (i % 3) * 35}, 45, ${(0.38 * pulse).toFixed(3)})`;
+        } else if (isWater) {
+          ctx.fillStyle = `rgba(205, 248, 255, ${(0.36 * pulse).toFixed(3)})`;
+        } else if (isGhost) {
+          ctx.fillStyle = `rgba(200, 220, 255, ${(0.28 * pulse).toFixed(3)})`;
+        } else if (isUnderground) {
+          ctx.fillStyle = `rgba(170, 225, 255, ${(0.24 * pulse).toFixed(3)})`;
+        } else {
+          ctx.fillStyle = `rgba(255, 250, 210, ${(0.28 * pulse).toFixed(3)})`;
+        }
+        ctx.beginPath();
+        ctx.arc(mx, my, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    // 4. Crisp additive light blooms for fireballs, projectiles, Starman aura & collectibles
     ctx.globalCompositeOperation = 'lighter';
     const drawBloom = (cx: number, cy: number, radius: number, rgbaInner: string) => {
       if (cx < -radius || cx > GameEngine.NES_WIDTH + radius) return;
@@ -11840,29 +12105,49 @@ export class GameEngine {
 
     for (const fb of this.fireballs) {
       if (!fb.alive) continue;
-      drawBloom(fb.x - camX, fb.y, isUltraHd ? 14 : 10, isUltraHd ? 'rgba(255, 165, 55, 0.34)' : 'rgba(255, 150, 45, 0.24)');
+      drawBloom(fb.x - camX, fb.y, isUltraHd ? 15 : 11, isUltraHd ? 'rgba(255, 168, 55, 0.36)' : 'rgba(255, 150, 45, 0.24)');
+    }
+
+    for (const bf of this.bossFireballs) {
+      drawBloom(bf.x + 8 - camX, bf.y + 4, isUltraHd ? 18 : 13, isUltraHd ? 'rgba(255, 110, 35, 0.38)' : 'rgba(255, 100, 30, 0.26)');
+    }
+
+    for (const mp of this.magicProjectiles) {
+      const magicColor =
+        mp.kind === 'fire' || mp.kind === 'flame'
+          ? isUltraHd ? 'rgba(255, 130, 40, 0.34)' : 'rgba(255, 120, 35, 0.22)'
+          : isUltraHd ? 'rgba(130, 220, 255, 0.34)' : 'rgba(120, 210, 255, 0.22)';
+      drawBloom(mp.x + 4 - camX, mp.y + 4, isUltraHd ? 14 : 10, magicColor);
     }
 
     if (this.marioStarTimer > 0) {
       const mCx = this.marioX + 8 - camX;
       const mCy = this.marioY + this.getMarioHeight() / 2;
-      drawBloom(mCx, mCy, isUltraHd ? 28 : 22, isUltraHd ? 'rgba(255, 235, 120, 0.34)' : 'rgba(255, 225, 100, 0.24)');
+      drawBloom(mCx, mCy, isUltraHd ? 32 : 24, isUltraHd ? 'rgba(255, 238, 130, 0.38)' : 'rgba(255, 225, 100, 0.26)');
     } else if (this.marioPower === 'fire') {
       const mCx = this.marioX + 8 - camX;
       const mCy = this.marioY + this.getMarioHeight() / 2;
-      drawBloom(mCx, mCy, isUltraHd ? 18 : 14, isUltraHd ? 'rgba(255, 140, 60, 0.16)' : 'rgba(255, 140, 60, 0.10)');
+      drawBloom(mCx, mCy, isUltraHd ? 20 : 15, isUltraHd ? 'rgba(255, 145, 65, 0.18)' : 'rgba(255, 140, 60, 0.11)');
+    } else if (this.marioPower === 'cape') {
+      const mCx = this.marioX + 8 - camX;
+      const mCy = this.marioY + this.getMarioHeight() / 2;
+      drawBloom(mCx, mCy, isUltraHd ? 18 : 13, isUltraHd ? 'rgba(255, 220, 90, 0.14)' : 'rgba(255, 215, 80, 0.08)');
     }
 
     if (isUltraHd) {
       for (const item of this.items) {
         if (item.collected) continue;
-        if (item.type === 'star' || item.type === 'fireflower' || item.type === 'w_coin' || item.type === 'coin') {
-          drawBloom(item.x + 8 - camX, item.y + 8, 12, 'rgba(255, 230, 120, 0.16)');
+        if (item.type === 'star' || item.type === 'fireflower' || item.type === 'w_coin' || item.type === 'coin' || item.type === 'feather') {
+          drawBloom(item.x + 8 - camX, item.y + 8, 13, 'rgba(255, 232, 125, 0.19)');
+        } else if (item.type === '1up') {
+          drawBloom(item.x + 8 - camX, item.y + 8, 12, 'rgba(95, 255, 135, 0.16)');
+        } else if (item.type === 'leaf' || item.type === 'femboy') {
+          drawBloom(item.x + 8 - camX, item.y + 8, 12, 'rgba(255, 200, 145, 0.16)');
         }
       }
     }
 
-    // Gentle UltraHD edge framing vignette for contrast depth
+    // 5. Gentle edge framing vignette for contrast depth
     ctx.globalCompositeOperation = 'source-over';
     const vignette = ctx.createRadialGradient(
       GameEngine.NES_WIDTH * 0.5,
@@ -11873,7 +12158,7 @@ export class GameEngine {
       GameEngine.NES_WIDTH * 0.72
     );
     vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vignette.addColorStop(1, isUltraHd ? 'rgba(4, 6, 14, 0.14)' : 'rgba(4, 6, 14, 0.08)');
+    vignette.addColorStop(1, isUltraHd ? 'rgba(4, 6, 14, 0.16)' : 'rgba(4, 6, 14, 0.09)');
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, GameEngine.NES_WIDTH, GameEngine.NES_HEIGHT);
 
@@ -11936,6 +12221,8 @@ export class GameEngine {
     // 2. MULTIPLAYER BADGE (Dynamic player count 2P..16P ON)
     if (this.remotePlayers.size > 0) {
       drawShadowText(`${1 + this.remotePlayers.size}P ON`, 84, 12, '#38f838');
+    } else if (this.localCoopEnabled) {
+      drawShadowText('2P CO-OP', 80, 12, '#48f868');
     }
 
     // CHEAT USE / DEBUG badge if active
@@ -12078,73 +12365,170 @@ export class GameEngine {
       ctx.clip();
     }
 
-    // Layer 0: Subtle horizon sky atmospheric bands
-    ctx.fillStyle = '#6ca2ff';
-    ctx.fillRect(0, 128, GameEngine.NES_WIDTH, 42);
-    ctx.fillStyle = '#84b6ff';
-    ctx.fillRect(0, 170, GameEngine.NES_WIDTH, 42);
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    const isUltraHdArt = isHdArt && this.graphicsQuality === 'ultrahd';
+
+    // Layer 0: Atmospheric horizon sky blend
+    if (isHdArt && typeof ctx.createLinearGradient === 'function') {
+      const horizGrad = ctx.createLinearGradient(0, 118, 0, 214);
+      horizGrad.addColorStop(0, 'rgba(140, 198, 255, 0)');
+      horizGrad.addColorStop(0.55, 'rgba(170, 216, 255, 0.34)');
+      horizGrad.addColorStop(1, 'rgba(222, 242, 255, 0.48)');
+      ctx.fillStyle = horizGrad;
+      ctx.fillRect(0, 118, GameEngine.NES_WIDTH, 96);
+    } else {
+      ctx.fillStyle = '#6ca2ff';
+      ctx.fillRect(0, 128, GameEngine.NES_WIDTH, 42);
+      ctx.fillStyle = '#84b6ff';
+      ctx.fillRect(0, 170, GameEngine.NES_WIDTH, 42);
+    }
 
     // Layer 1a: Distant drifting cirrus clouds (0.14x parallax + gentle wind drift)
     const farCloudScroll = camX * 0.14 + timeSec * 4.5;
     this.renderParallaxPeriod(160, farCloudScroll, (sx, idx) => {
       const cy = 34 + ((Math.abs(idx) * 19) % 34);
-      ctx.fillStyle = '#c8e0ff';
-      ctx.fillRect(sx + 14, cy + 4, 28, 6);
-      ctx.fillRect(sx + 20, cy + 1, 16, 4);
-      ctx.fillStyle = '#e8f2ff';
-      ctx.fillRect(sx + 16, cy + 3, 22, 4);
+      if (isHdArt && typeof ctx.createLinearGradient === 'function') {
+        const cGrad = ctx.createLinearGradient(0, cy, 0, cy + 12);
+        cGrad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+        cGrad.addColorStop(1, 'rgba(195, 224, 255, 0.38)');
+        ctx.fillStyle = cGrad;
+        ctx.beginPath();
+        ctx.arc(sx + 18, cy + 6, 5.5, 0, Math.PI * 2);
+        ctx.arc(sx + 27, cy + 4, 7, 0, Math.PI * 2);
+        ctx.arc(sx + 36, cy + 6, 5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#c8e0ff';
+        ctx.fillRect(sx + 14, cy + 4, 28, 6);
+        ctx.fillRect(sx + 20, cy + 1, 16, 4);
+        ctx.fillStyle = '#e8f2ff';
+        ctx.fillRect(sx + 16, cy + 3, 22, 4);
+      }
     });
 
     // Layer 1b: Distant mountain range silhouettes (0.18x parallax)
     this.renderParallaxPeriod(240, camX * 0.18, (sx) => {
-      // Twin distant peaks
-      ctx.fillStyle = '#487ce0';
-      ctx.beginPath();
-      ctx.moveTo(sx, 208);
-      ctx.lineTo(sx + 56, 118);
-      ctx.lineTo(sx + 114, 208);
-      ctx.lineTo(sx + 172, 132);
-      ctx.lineTo(sx + 240, 208);
-      ctx.closePath();
-      ctx.fill();
+      if (isHdArt && typeof ctx.createLinearGradient === 'function') {
+        // Shaded mountain body with atmospheric blue perspective
+        const mGrad = ctx.createLinearGradient(0, 114, 0, 210);
+        mGrad.addColorStop(0, '#5a90e8');
+        mGrad.addColorStop(0.55, '#4176d6');
+        mGrad.addColorStop(1, '#305ea8');
+        ctx.fillStyle = mGrad;
+        ctx.beginPath();
+        ctx.moveTo(sx, 210);
+        ctx.quadraticCurveTo(sx + 28, 152, sx + 56, 116);
+        ctx.quadraticCurveTo(sx + 84, 152, sx + 114, 210);
+        ctx.quadraticCurveTo(sx + 142, 164, sx + 172, 130);
+        ctx.quadraticCurveTo(sx + 206, 168, sx + 240, 210);
+        ctx.closePath();
+        ctx.fill();
 
-      // Subtle sunlit upper ridge highlights
-      ctx.fillStyle = '#6294ec';
-      ctx.beginPath();
-      ctx.moveTo(sx + 56, 118);
-      ctx.lineTo(sx + 76, 148);
-      ctx.lineTo(sx + 56, 142);
-      ctx.lineTo(sx + 38, 150);
-      ctx.closePath();
-      ctx.fill();
+        // Sunlit left faces
+        ctx.fillStyle = 'rgba(155, 206, 255, 0.36)';
+        ctx.beginPath();
+        ctx.moveTo(sx + 56, 116);
+        ctx.quadraticCurveTo(sx + 34, 150, sx + 14, 208);
+        ctx.lineTo(sx + 56, 208);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.beginPath();
-      ctx.moveTo(sx + 172, 132);
-      ctx.lineTo(sx + 190, 158);
-      ctx.lineTo(sx + 172, 152);
-      ctx.lineTo(sx + 156, 160);
-      ctx.closePath();
-      ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(sx + 172, 130);
+        ctx.quadraticCurveTo(sx + 148, 166, sx + 130, 208);
+        ctx.lineTo(sx + 172, 208);
+        ctx.closePath();
+        ctx.fill();
+
+        // Soft snow / mist caps
+        ctx.fillStyle = isUltraHdArt ? 'rgba(240, 248, 255, 0.72)' : 'rgba(220, 238, 255, 0.56)';
+        ctx.beginPath();
+        ctx.moveTo(sx + 56, 116);
+        ctx.lineTo(sx + 74, 144);
+        ctx.lineTo(sx + 56, 138);
+        ctx.lineTo(sx + 38, 146);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(sx + 172, 130);
+        ctx.lineTo(sx + 188, 154);
+        ctx.lineTo(sx + 172, 149);
+        ctx.lineTo(sx + 156, 156);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Twin distant peaks
+        ctx.fillStyle = '#487ce0';
+        ctx.beginPath();
+        ctx.moveTo(sx, 208);
+        ctx.lineTo(sx + 56, 118);
+        ctx.lineTo(sx + 114, 208);
+        ctx.lineTo(sx + 172, 132);
+        ctx.lineTo(sx + 240, 208);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle sunlit upper ridge highlights
+        ctx.fillStyle = '#6294ec';
+        ctx.beginPath();
+        ctx.moveTo(sx + 56, 118);
+        ctx.lineTo(sx + 76, 148);
+        ctx.lineTo(sx + 56, 142);
+        ctx.lineTo(sx + 38, 150);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(sx + 172, 132);
+        ctx.lineTo(sx + 190, 158);
+        ctx.lineTo(sx + 172, 152);
+        ctx.lineTo(sx + 156, 160);
+        ctx.closePath();
+        ctx.fill();
+      }
     });
 
     // Layer 2: Mid-ground rolling emerald hills & treeline silhouettes (0.40x parallax)
     this.renderParallaxPeriod(192, camX * 0.40, (sx) => {
-      ctx.fillStyle = '#2e7e46';
-      ctx.beginPath();
-      ctx.arc(sx + 48, 212, 46, Math.PI, 0);
-      ctx.arc(sx + 136, 214, 54, Math.PI, 0);
-      ctx.fill();
+      if (isHdArt && typeof ctx.createLinearGradient === 'function') {
+        const hGrad = ctx.createLinearGradient(0, 158, 0, 214);
+        hGrad.addColorStop(0, '#5ad070');
+        hGrad.addColorStop(0.45, '#349a52');
+        hGrad.addColorStop(1, '#1e6638');
+        ctx.fillStyle = hGrad;
+        ctx.beginPath();
+        ctx.arc(sx + 48, 212, 46, Math.PI, 0);
+        ctx.arc(sx + 136, 214, 54, Math.PI, 0);
+        ctx.fill();
 
-      ctx.fillStyle = '#3b9854';
-      ctx.beginPath();
-      ctx.arc(sx + 48, 214, 38, Math.PI, 0);
-      ctx.arc(sx + 136, 216, 44, Math.PI, 0);
-      ctx.fill();
+        // Crisp sunlit upper crest rim
+        ctx.strokeStyle = 'rgba(182, 255, 168, 0.55)';
+        ctx.lineWidth = isUltraHdArt ? 1.4 : 1;
+        ctx.beginPath();
+        ctx.arc(sx + 48, 212, 45.2, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(sx + 136, 214, 53.2, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#2e7e46';
+        ctx.beginPath();
+        ctx.arc(sx + 48, 212, 46, Math.PI, 0);
+        ctx.arc(sx + 136, 214, 54, Math.PI, 0);
+        ctx.fill();
 
-      // Distant hill ridge rim
-      ctx.fillStyle = '#52b868';
-      ctx.fillRect(sx + 26, 174, 44, 2);
-      ctx.fillRect(sx + 110, 170, 52, 2);
+        ctx.fillStyle = '#3b9854';
+        ctx.beginPath();
+        ctx.arc(sx + 48, 214, 38, Math.PI, 0);
+        ctx.arc(sx + 136, 216, 44, Math.PI, 0);
+        ctx.fill();
+
+        // Distant hill ridge rim
+        ctx.fillStyle = '#52b868';
+        ctx.fillRect(sx + 26, 174, 44, 2);
+        ctx.fillRect(sx + 110, 170, 52, 2);
+      }
     });
 
     ctx.restore();
@@ -12191,6 +12575,19 @@ export class GameEngine {
 
       // Subtle glowing cavern crystal veins
       const glowPhase = Math.floor(Date.now() / 420 + idx) % 2 === 0;
+      if (this.graphicsQuality !== 'classic' && this.sharpHdContours && typeof ctx.createRadialGradient === 'function') {
+        const drawCrystalHalo = (cx: number, cy: number, r: number) => {
+          const cg = ctx.createRadialGradient(cx, cy, 0.5, cx, cy, r);
+          cg.addColorStop(0, glowPhase ? 'rgba(90, 225, 255, 0.42)' : 'rgba(70, 195, 240, 0.28)');
+          cg.addColorStop(1, 'rgba(20, 90, 140, 0)');
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+        };
+        drawCrystalHalo(sx + 26, 92, 12);
+        drawCrystalHalo(sx + 130, 126, 13);
+      }
       ctx.fillStyle = glowPhase ? '#287898' : '#206080';
       ctx.fillRect(sx + 24, 88, 4, 8);
       ctx.fillRect(sx + 30, 94, 3, 5);
@@ -12644,11 +13041,30 @@ export class GameEngine {
 
   private renderDesertParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
-    // Layer 0: Warm sun & golden haze bands
-    ctx.fillStyle = '#f8c860';
-    ctx.fillRect(0, 146, GameEngine.NES_WIDTH, 32);
-    ctx.fillStyle = '#f8d888';
-    ctx.fillRect(0, 178, GameEngine.NES_WIDTH, 34);
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    // Layer 0: Warm sun & golden haze
+    if (isHdArt && typeof ctx.createLinearGradient === 'function' && typeof ctx.createRadialGradient === 'function') {
+      const haze = ctx.createLinearGradient(0, 128, 0, 212);
+      haze.addColorStop(0, 'rgba(248, 200, 96, 0)');
+      haze.addColorStop(0.5, 'rgba(252, 208, 110, 0.42)');
+      haze.addColorStop(1, 'rgba(255, 232, 160, 0.65)');
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, 128, GameEngine.NES_WIDTH, 84);
+
+      const sunHalo = ctx.createRadialGradient(204, 52, 8, 204, 52, 44);
+      sunHalo.addColorStop(0, 'rgba(255, 250, 210, 0.95)');
+      sunHalo.addColorStop(0.4, 'rgba(255, 230, 140, 0.38)');
+      sunHalo.addColorStop(1, 'rgba(255, 200, 90, 0)');
+      ctx.fillStyle = sunHalo;
+      ctx.beginPath();
+      ctx.arc(204, 52, 44, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#f8c860';
+      ctx.fillRect(0, 146, GameEngine.NES_WIDTH, 32);
+      ctx.fillStyle = '#f8d888';
+      ctx.fillRect(0, 178, GameEngine.NES_WIDTH, 34);
+    }
     ctx.fillStyle = '#fff4b0';
     ctx.beginPath();
     ctx.arc(204, 52, 16, 0, Math.PI * 2);
@@ -12706,9 +13122,19 @@ export class GameEngine {
 
   private renderSnowParallax(ctx: CanvasRenderingContext2D, camX: number) {
     const timeSec = Date.now() / 1000;
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
     // Layer 0: Crisp winter horizon mist
-    ctx.fillStyle = '#9cccf8';
-    ctx.fillRect(0, 140, GameEngine.NES_WIDTH, 72);
+    if (isHdArt && typeof ctx.createLinearGradient === 'function') {
+      const mist = ctx.createLinearGradient(0, 126, 0, 212);
+      mist.addColorStop(0, 'rgba(170, 216, 255, 0)');
+      mist.addColorStop(0.55, 'rgba(186, 224, 255, 0.45)');
+      mist.addColorStop(1, 'rgba(232, 246, 255, 0.72)');
+      ctx.fillStyle = mist;
+      ctx.fillRect(0, 126, GameEngine.NES_WIDTH, 86);
+    } else {
+      ctx.fillStyle = '#9cccf8';
+      ctx.fillRect(0, 140, GameEngine.NES_WIDTH, 72);
+    }
 
     // Layer 1: Glacial alpine peaks (0.18x parallax)
     this.renderParallaxPeriod(240, camX * 0.18, (sx) => {
@@ -13043,6 +13469,29 @@ export class GameEngine {
   }
 
   private drawSeaweed(ctx: CanvasRenderingContext2D, x: number, y: number, h: number) {
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    if (isHdArt) {
+      const t = Date.now() / 520;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x + 3, y);
+      for (let seg = 4; seg <= h; seg += 4) {
+        const wave = Math.sin(t + seg * 0.14 + x * 0.05) * (1.8 + seg * 0.04);
+        ctx.lineTo(x + 3 + wave, y - seg);
+      }
+      ctx.strokeStyle = '#063d28';
+      ctx.lineWidth = 5.4;
+      ctx.stroke();
+      ctx.strokeStyle = '#0c9a64';
+      ctx.lineWidth = 3.8;
+      ctx.stroke();
+      ctx.strokeStyle = '#3ef0a4';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     const sway = Math.floor(Date.now() / 320);
     for (let seg = 0; seg < h; seg += 6) {
       const dx = ((seg / 6 + sway) % 2 === 0) ? 0 : 2;
@@ -13054,6 +13503,38 @@ export class GameEngine {
   }
 
   private drawCloud(ctx: CanvasRenderingContext2D, x: number, y: number, w: number) {
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    if (isHdArt && typeof ctx.createLinearGradient === 'function') {
+      ctx.save();
+      const buildPath = () => {
+        ctx.beginPath();
+        ctx.arc(x + 12, y + 10, 8.2, 0, Math.PI * 2);
+        ctx.arc(x + w / 2, y + 6, 12.2, 0, Math.PI * 2);
+        ctx.arc(x + w - 12, y + 10, 8.2, 0, Math.PI * 2);
+        ctx.rect(x + 10, y + 8, Math.max(0, w - 20), 10.2);
+      };
+      // Crisp soft sky-blue ink outline
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = '#3a6eb8';
+      buildPath();
+      ctx.stroke();
+      // Shaded volumetric cloud fill
+      const cGrad = ctx.createLinearGradient(0, y - 6, 0, y + 18);
+      cGrad.addColorStop(0, '#ffffff');
+      cGrad.addColorStop(0.62, '#eef6ff');
+      cGrad.addColorStop(1, '#bdd9ff');
+      ctx.fillStyle = cGrad;
+      buildPath();
+      ctx.fill();
+      // Crisp sunlit top highlight arc
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(x + w / 2, y + 6, 10.2, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = NES_COLORS.CLOUD_WHITE;
     ctx.beginPath();
     ctx.arc(x + 12, y + 10, 8, 0, Math.PI * 2);
@@ -13064,6 +13545,52 @@ export class GameEngine {
   }
 
   private drawHill(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    if (isHdArt && typeof ctx.createLinearGradient === 'function') {
+      ctx.save();
+      const buildHill = () => {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + w * 0.25, y - h * 1.05, x + w * 0.5, y - h);
+        ctx.quadraticCurveTo(x + w * 0.75, y - h * 1.05, x + w, y);
+        ctx.closePath();
+      };
+      const grad = ctx.createLinearGradient(x, y - h, x + w * 0.2, y);
+      grad.addColorStop(0, '#5ce066');
+      grad.addColorStop(0.5, '#1ea83a');
+      grad.addColorStop(1, '#0d6e28');
+      buildHill();
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#093e18';
+      ctx.stroke();
+
+      // Sunlit left rim highlight
+      ctx.strokeStyle = 'rgba(200, 255, 165, 0.7)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x + 2, y - 1);
+      ctx.quadraticCurveTo(x + w * 0.25, y - h * 1.01, x + w * 0.48, y - h + 1);
+      ctx.stroke();
+
+      // Crisp rounded grass tufts / classic SMW/NES hill spots
+      ctx.fillStyle = '#0e5822';
+      const drawSpot = (sx: number, sy: number, r: number) => {
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      drawSpot(x + w * 0.5, y - h + 11, 2.2);
+      drawSpot(x + w * 0.5 - 7, y - h + 20, 1.9);
+      drawSpot(x + w * 0.5 + 7, y - h + 21, 1.9);
+      ctx.fillStyle = '#7cf27c';
+      drawSpot(x + w * 0.5 - 0.5, y - h + 10.5, 1.2);
+      drawSpot(x + w * 0.5 - 7.5, y - h + 19.5, 1.0);
+      drawSpot(x + w * 0.5 + 6.5, y - h + 20.5, 1.0);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = NES_COLORS.HILL_GREEN;
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -13079,6 +13606,39 @@ export class GameEngine {
   }
 
   private drawBush(ctx: CanvasRenderingContext2D, x: number, y: number, w: number) {
+    const isHdArt = this.graphicsQuality !== 'classic' && this.sharpHdContours;
+    if (isHdArt && typeof ctx.createLinearGradient === 'function') {
+      ctx.save();
+      const buildBush = () => {
+        ctx.beginPath();
+        ctx.arc(x + 8.5, y - 6, 8.2, 0, Math.PI * 2);
+        ctx.arc(x + w / 2, y - 10, 10.2, 0, Math.PI * 2);
+        ctx.arc(x + w - 8.5, y - 6, 8.2, 0, Math.PI * 2);
+        ctx.rect(x + 4, y - 6, Math.max(0, w - 8), 6);
+      };
+      ctx.lineWidth = 2.0;
+      ctx.strokeStyle = '#083a16';
+      buildBush();
+      ctx.stroke();
+
+      const bGrad = ctx.createLinearGradient(0, y - 20, 0, y);
+      bGrad.addColorStop(0, '#88f468');
+      bGrad.addColorStop(0.5, '#34b838');
+      bGrad.addColorStop(1, '#126e22');
+      ctx.fillStyle = bGrad;
+      buildBush();
+      ctx.fill();
+
+      // Sunlit leaf highlights
+      ctx.fillStyle = 'rgba(225, 255, 175, 0.72)';
+      ctx.beginPath();
+      ctx.arc(x + w / 2 - 2.5, y - 14.5, 3.2, 0, Math.PI * 2);
+      ctx.arc(x + 7, y - 9.5, 2.2, 0, Math.PI * 2);
+      ctx.arc(x + w - 10, y - 9.5, 2.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = NES_COLORS.HILL_GREEN;
     ctx.beginPath();
     ctx.arc(x + 8, y - 6, 8, 0, Math.PI * 2);
@@ -13351,6 +13911,29 @@ export class GameEngine {
           case 'message_block':
             ctx.drawImage(this.atlas.tileMessageBlock, screenX, screenY);
             break;
+        }
+
+        // HD / ULTRA HD subtle tactile ledge highlight & underside ambient shadow pass
+        if (this.graphicsQuality !== 'classic' && this.sharpHdContours && this.isSolidTile(block.type)) {
+          const isUltra = this.graphicsQuality === 'ultrahd';
+          const upTile = ty > 0 ? this.level.tiles[ty - 1]?.[tx] : null;
+          const downTile = ty < this.level.height - 1 ? this.level.tiles[ty + 1]?.[tx] : null;
+          const rightTile = tx < this.level.width - 1 ? this.level.tiles[ty]?.[tx + 1] : null;
+          const hasSolidUp = Boolean(upTile && !upTile.invisible && this.isSolidTile(upTile.type));
+          const hasSolidDown = Boolean(downTile && !downTile.invisible && this.isSolidTile(downTile.type));
+          const hasSolidRight = Boolean(rightTile && !rightTile.invisible && this.isSolidTile(rightTile.type));
+          if (!hasSolidUp) {
+            ctx.fillStyle = isUltra ? 'rgba(255, 255, 232, 0.22)' : 'rgba(255, 255, 232, 0.13)';
+            ctx.fillRect(screenX, screenY, GameEngine.TILE_SIZE, 1);
+          }
+          if (!hasSolidDown) {
+            ctx.fillStyle = isUltra ? 'rgba(6, 8, 22, 0.28)' : 'rgba(6, 8, 22, 0.18)';
+            ctx.fillRect(screenX + 1, screenY + GameEngine.TILE_SIZE, GameEngine.TILE_SIZE, isUltra ? 2.2 : 1.5);
+          }
+          if (!hasSolidRight) {
+            ctx.fillStyle = isUltra ? 'rgba(6, 8, 22, 0.16)' : 'rgba(6, 8, 22, 0.10)';
+            ctx.fillRect(screenX + GameEngine.TILE_SIZE - 1, screenY, 1, GameEngine.TILE_SIZE);
+          }
         }
       }
     }
@@ -15635,18 +16218,22 @@ export class GameEngine {
 
     ctx.restore();
 
-    // If multiplayer has connected players, render local overhead name badge too
-    if (this.remotePlayers.size > 0) {
+    // If multiplayer or local 2P co-op is active, render local overhead name badge too
+    if (this.remotePlayers.size > 0 || this.localCoopEnabled) {
       ctx.save();
       const badgeY = my - 8;
       const isW = this.playerCharacter === 'wazzima';
       const badgeColor = isW ? '#00a800' : '#d82800';
-      const nameText = isW ? 'WazzimaGiygg' : 'MARIO';
+      const nameText = this.localCoopEnabled && this.remotePlayers.size === 0
+        ? 'P1'
+        : isW
+        ? 'WazzimaGiygg'
+        : 'MARIO';
 
       ctx.font = '5px "Press Start 2P", monospace';
       ctx.textAlign = 'center';
       const textWidth = ctx.measureText(nameText).width;
-      const bgW = Math.max(26, textWidth + 6);
+      const bgW = Math.max(this.localCoopEnabled && this.remotePlayers.size === 0 ? 18 : 26, textWidth + 6);
       const bgX = mx + 8 - bgW / 2;
 
       ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
@@ -15766,5 +16353,324 @@ export class GameEngine {
 
       ctx.restore();
     });
+  }
+
+  // --- LOCAL 2-PLAYER CO-OP UPDATE & RENDER (P2 / LUIGI) ---
+  private updateLocalCoopPlayer() {
+    const p2 = this.p2;
+    if (!p2) return;
+
+    const isUnderwater =
+      (this.level.theme === 'underwater' || Boolean(this.level.isWaterLevel)) &&
+      !this.hasExitedToDryFinish;
+    const isIceLevel =
+      Boolean(this.level.slipperyFloor) ||
+      this.level.theme === 'snow';
+
+    stepLocalCoopPlayer(p2, this.p2PrevControls, this.p2Controls, {
+      tileSize: GameEngine.TILE_SIZE,
+      nesWidth: GameEngine.NES_WIDTH,
+      nesHeight: GameEngine.NES_HEIGHT,
+      levelWidthPx: this.level.width * GameEngine.TILE_SIZE,
+      cameraX: this.cameraX,
+      isUnderwater,
+      isIceLevel,
+      windMode: this.level.windMode,
+      p1X: this.marioX,
+      p1Y: this.marioY,
+      p1Width: 16,
+      p1Height: this.getMarioHeight(),
+      p1Alive: this.marioState !== 'dead' && this.marioState !== 'castle_entered',
+      p1Grounded: this.marioGrounded,
+      getTile: (tx, ty) => {
+        if (ty < 0 || ty >= this.level.height || tx < 0 || tx >= this.level.width) return null;
+        return this.level.tiles[ty]?.[tx] ?? null;
+      },
+      isBlockSolid: tile => this.isBlockTileSolid(tile),
+      isIceTile: tile => tile?.type === 'ice_block' || tile?.type === 'snow_ground',
+      enemies: this.enemies,
+      items: this.items,
+      flagX: this.level.flagX,
+      checkpoints: this.level.checkpoints ?? [],
+      activatedCheckpointIndices: this.activatedCheckpointIndices,
+      onHitBlock: (tx, ty, tile) => {
+        this.hitBlock(tx, ty, tile);
+      },
+      onShootFireball: actor => {
+        this.sound.playFireball();
+        const isCrouching = actor.power !== 'small' && actor.state === 'crouching';
+        const dir = actor.facing === 'right' ? 1 : -1;
+        this.fireballs.push({
+          id: this.nextEntityId++,
+          x: actor.facing === 'right' ? actor.x + 14 : actor.x - 4,
+          y: isCrouching ? actor.y + 14 : actor.y + 8,
+          vx: dir * 5.0,
+          vy: 1.5,
+          alive: true,
+          exploding: false,
+          explodeTimer: 0,
+        });
+      },
+      onCollectItem: (item, actor) => {
+        if (item.type === 'coin' || item.type === 'w_coin') {
+          this.sound.playCoin();
+          this.stats.coins++;
+          if (this.stats.coins >= 100) {
+            this.stats.coins -= 100;
+            this.awardExtraLife(actor.x, actor.y);
+          }
+          this.addScore(item.type === 'w_coin' ? 1000 : 200, item.x, item.y);
+          return;
+        }
+        this.spawnItemCollectParticles(
+          item.x,
+          item.y,
+          sanitizeItemTypeForAgeRating(item.type, this.isFamilySafeMode)
+        );
+        if (item.type === 'mushroom') {
+          this.sound.playPowerUpEat();
+          if (actor.power === 'small') {
+            actor.y -= 16;
+            actor.power = 'super';
+          }
+          this.addScore(1000, item.x, item.y, 'P2 SUPER!');
+          this.spawnPowerUpSparkles(actor.x, actor.y);
+        } else if (item.type === 'fireflower') {
+          this.sound.playPowerUpEat();
+          if (actor.power === 'small') actor.y -= 16;
+          actor.power = 'fire';
+          this.addScore(1000, item.x, item.y, 'P2 FIRE!');
+          this.spawnPowerUpSparkles(actor.x, actor.y);
+        } else if (item.type === 'leaf') {
+          this.sound.playPowerUpEat();
+          if (actor.power === 'small') actor.y -= 16;
+          actor.power = 'tanooki';
+          this.addScore(1000, item.x, item.y, 'P2 TANOOKI!');
+          this.spawnPowerUpSparkles(actor.x, actor.y);
+        } else if (item.type === 'feather') {
+          this.sound.playPowerUpEat();
+          if (actor.power === 'small') actor.y -= 16;
+          actor.power = 'cape';
+          this.addScore(1000, item.x, item.y, 'P2 PENA!');
+          this.spawnPowerUpSparkles(actor.x, actor.y);
+        } else if (item.type === 'femboy') {
+          this.sound.playPowerUpEat();
+          if (actor.power === 'small') actor.y -= 16;
+          actor.power = this.isFamilySafeMode ? 'cape' : 'femboy';
+          this.addScore(1000, item.x, item.y, this.isFamilySafeMode ? 'P2 PENA!' : 'P2 FEMBOY!');
+          this.spawnPowerUpSparkles(actor.x, actor.y);
+        } else if (item.type === 'star') {
+          this.sound.playPowerUpEat();
+          actor.starTimer = 600;
+          this.addScore(1000, item.x, item.y, 'P2 STAR!');
+          this.spawnPowerUpSparkles(actor.x, actor.y);
+        } else if (item.type === '1up') {
+          this.awardExtraLife(item.x, item.y);
+        }
+      },
+      onStompEnemy: (enemy, actor) => {
+        if (enemy.type === 'koopa' || enemy.type === 'red_koopa' || enemy.type === 'buzzy_beetle') {
+          if (enemy.state === 'shell_idle') {
+            enemy.state = 'shell_moving';
+            enemy.vx = actor.x < enemy.x ? 3.5 : -3.5;
+            this.sound.playKick();
+            this.addScore(400, enemy.x, enemy.y);
+          } else {
+            enemy.state = 'shell_idle';
+            enemy.vx = 0;
+            this.sound.playStomp();
+            this.addScore(100, enemy.x, enemy.y);
+          }
+        } else if (enemy.type === 'bowser' || enemy.type === 'boom_boom') {
+          enemy.hp = (enemy.hp ?? 3) - 1;
+          enemy.hitFlashTimer = 18;
+          this.sound.playKick();
+          if (enemy.hp <= 0) {
+            enemy.alive = false;
+            enemy.state = 'flipped';
+            enemy.vy = -5;
+            this.spawnEnemyDefeatParticles(enemy.x, enemy.y, enemy.type);
+            this.addScore(enemy.type === 'bowser' ? 5000 : 1500, enemy.x, enemy.y);
+          } else {
+            this.addScore(200, enemy.x, enemy.y);
+          }
+        } else {
+          enemy.alive = false;
+          enemy.state = 'squashed';
+          enemy.stateTimer = 20;
+          enemy.vx = 0;
+          this.sound.playStomp();
+          this.spawnEnemyDefeatParticles(enemy.x, enemy.y, enemy.type);
+          this.addScore(100, enemy.x, enemy.y);
+        }
+      },
+      onStarKillEnemy: enemy => {
+        if (enemy.type === 'lava_bubble') return;
+        enemy.alive = false;
+        enemy.state = 'flipped';
+        enemy.vy = -5;
+        this.sound.playKick();
+        this.spawnEnemyDefeatParticles(enemy.x, enemy.y, enemy.type, false, 'star');
+        this.addScore(200, enemy.x, enemy.y);
+      },
+      onDamageP2: (actor, fatal) => {
+        if (this.isEditorImmortality) return;
+        if (!fatal && actor.power !== 'small') {
+          actor.power = 'small';
+          actor.y += 16;
+          actor.invulnerableTimer = 120;
+          this.sound.playPipe();
+          this.spawnPowerUpSparkles(actor.x, actor.y);
+          return;
+        }
+        // In co-op, P2 enters a rescue bubble smoothly so P1 isn't abruptly interrupted
+        if (!this.infiniteLives && this.stats.lives > 1 && !this.isDebugMode) {
+          this.stats.lives = Math.max(1, this.stats.lives - 1);
+        }
+        this.sound.playPipe();
+        enterLocalCoopBubble(actor, true);
+        this.particleSystem.emitScoreText('P2 BOLHA!', actor.x - 8, Math.max(24, actor.y - 14), {
+          maxLife: 45,
+          vy: -0.9,
+          color: '#68f888',
+        });
+      },
+      onCheckpoint: (idx, cp, actor) => {
+        this.activatedCheckpointIndices.add(idx);
+        this.activeCheckpoint = { ...cp.respawnPos };
+        this.persistActiveCheckpointForStage(this.level);
+        this.sound.playPowerUpEat();
+        this.particleSystem.emitScoreText('CHECKPOINT!', actor.x - 24, actor.y - 20, {
+          maxLife: 60,
+          vy: -1.0,
+        });
+      },
+      onGoalReached: () => {
+        if (!this.isStageClear && this.hasGoalPointsPost()) {
+          this.marioX = Math.max(this.marioX, this.level.flagX);
+          this.checkFlagpoleCollision();
+        }
+      },
+      onJumpSound: (isBig, isSpin) => {
+        if (isSpin) this.sound.playSpinBounce();
+        else if (isBig) this.sound.playJumpSuper();
+        else this.sound.playJumpSmall();
+      },
+      onBounceOnP1: () => {
+        this.sound.playStomp();
+        this.spawnPowerUpSparkles(this.marioX + 4, this.marioY);
+      },
+      onBubblePop: actor => {
+        this.sound.playKick();
+        this.spawnPowerUpSparkles(actor.x, actor.y);
+      },
+      onBubbleEnter: () => {},
+    });
+  }
+
+  private renderLocalCoopPlayer(ctx: CanvasRenderingContext2D) {
+    if (!this.localCoopEnabled || !this.p2) return;
+    const p2 = this.p2;
+    const px = Math.round(p2.x - this.camera.renderX);
+    const py = Math.round(p2.y);
+    if (px < -40 || px > GameEngine.NES_WIDTH + 40) return;
+
+    const p2Height = getLocalCoopP2Height(p2.power, p2.state);
+    const shouldBlink = !p2.inBubble && p2.invulnerableTimer > 0 && Math.floor(p2.invulnerableTimer / 3) % 2 === 0;
+
+    // Ground contact shadow in HD / ULTRA HD
+    if (this.graphicsQuality !== 'classic' && !p2.inBubble && p2.grounded) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(px + 8, py + p2Height - 0.5, 7, 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (!shouldBlink) {
+      const baseSprite = this.atlas.getCharacterSprite(
+        'mario',
+        p2.power,
+        p2.state,
+        p2.animFrame,
+        {
+          marioVx: p2.vx,
+          isStatue: false,
+          tailWhipTimer: 0,
+          isFluttering: false,
+        }
+      );
+      const spriteCanvas =
+        this.playerCharacter === 'wazzima' ? baseSprite : getLuigiTintedSprite(baseSprite);
+      const drawnSprite =
+        p2.starTimer > 0
+          ? this.atlas.getStarmanSprite(spriteCanvas, Math.floor(p2.starTimer / 3))
+          : spriteCanvas;
+
+      if (drawnSprite) {
+        ctx.save();
+        const drawY = p2.state === 'crouching' && p2.power !== 'small' ? py - 16 : py;
+        if (p2.facing === 'left') {
+          ctx.translate(px + 16, py);
+          ctx.scale(-1, 1);
+          ctx.translate(-px, -py);
+        }
+        if (p2.inBubble) {
+          ctx.translate(px + 8, py + p2Height * 0.5);
+          ctx.scale(0.84, 0.84);
+          ctx.translate(-(px + 8), -(py + p2Height * 0.5));
+        }
+        if (p2.isSpinJumping) {
+          const spinStep = Math.floor(p2.spinJumpTimer / 2) % 4;
+          const spinScales = [1, 0.58, -1, -0.58];
+          ctx.translate(px + 8, drawY);
+          ctx.scale(spinScales[spinStep], 1);
+          ctx.translate(-(px + 8), -drawY);
+        }
+        ctx.drawImage(drawnSprite, px, drawY);
+        ctx.restore();
+      }
+    }
+
+    // Translucent glossy rescue bubble when floating back to P1
+    if (p2.inBubble) {
+      ctx.save();
+      const cx = px + 8;
+      const cy = py + p2Height * 0.5;
+      const r = 13 + Math.sin(p2.bubbleTimer * 0.18) * 1.2;
+      const grad = ctx.createRadialGradient(cx - 4, cy - 4, 2, cx, cy, r);
+      grad.addColorStop(0, 'rgba(220, 255, 240, 0.18)');
+      grad.addColorStop(0.75, 'rgba(80, 240, 160, 0.25)');
+      grad.addColorStop(1, 'rgba(180, 255, 220, 0.72)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(210, 255, 235, 0.88)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+      ctx.beginPath();
+      ctx.ellipse(cx - 4.5, cy - 5, 3, 1.5, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Overhead emerald P2 badge
+    ctx.save();
+    const badgeY = py - (p2.inBubble ? 12 : 8);
+    const nameText = 'P2';
+    ctx.font = '5px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    const bgW = 18;
+    const bgX = px + 8 - bgW / 2;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
+    ctx.fillRect(bgX, badgeY - 6, bgW, 8);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(bgX, badgeY - 6, bgW, 1);
+    ctx.fillStyle = '#dcfce7';
+    ctx.fillText(nameText, px + 8, badgeY);
+    ctx.restore();
   }
 }

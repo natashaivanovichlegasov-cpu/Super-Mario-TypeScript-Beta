@@ -50,6 +50,8 @@ interface SettingsModalProps {
   onSelectResolution: (scale: ResolutionScale) => void;
   graphicsQuality?: GraphicsQuality;
   onSelectGraphicsQuality?: (quality: GraphicsQuality) => void;
+  sharpHdContours?: boolean;
+  onToggleSharpHdContours?: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   touchOverlayOnCanvas?: boolean;
@@ -68,6 +70,8 @@ interface SettingsModalProps {
   onToggleSmartTvJumpWithUp?: () => void;
   smartTvAutoRun?: boolean;
   onToggleSmartTvAutoRun?: () => void;
+  localCoopEnabled?: boolean;
+  onToggleLocalCoop?: () => void;
   isModeAndEditorLocked?: boolean;
   currentEndlessSeedCode?: string;
   isSignedIn?: boolean;
@@ -109,6 +113,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSelectResolution,
   graphicsQuality = 'hd',
   onSelectGraphicsQuality,
+  sharpHdContours = true,
+  onToggleSharpHdContours,
   isFullscreen = false,
   onToggleFullscreen,
   touchOverlayOnCanvas = true,
@@ -123,6 +129,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onToggleDebugMode,
   smartTvMode = false,
   onToggleSmartTvMode,
+  localCoopEnabled = false,
+  onToggleLocalCoop,
   smartTvJumpWithUp = true,
   onToggleSmartTvJumpWithUp,
   smartTvAutoRun = false,
@@ -1612,9 +1620,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     <span className="text-stone-200 font-medium">Qualidade Gráfica</span>
                     <span className="text-cyan-300 font-mono font-bold">
                       {graphicsQuality === 'ultrahd'
-                        ? 'ULTRA HD (2048×1920 · 8X)'
+                        ? 'ULTRA HD (2048×1920 · 8X · Scale8x)'
                         : graphicsQuality === 'hd'
-                        ? 'HD (1024×960 · 4X)'
+                        ? 'HD (1024×960 · 4X · Scale4x)'
                         : 'CLÁSSICO (256×240 · 1X)'}
                     </span>
                   </div>
@@ -1627,8 +1635,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {(
                       [
                         { id: 'classic', label: 'CLÁSSICO', sub: '256×240' },
-                        { id: 'hd', label: 'HD', sub: '1024×960' },
-                        { id: 'ultrahd', label: 'ULTRA HD', sub: '2048×1920' },
+                        { id: 'hd', label: 'HD', sub: '1024×960 · 4x' },
+                        { id: 'ultrahd', label: 'ULTRA HD', sub: '2048×1920 · 8x' },
                       ] as const
                     ).map(opt => {
                       const hdDisabled = Boolean(
@@ -1658,8 +1666,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       );
                     })}
                   </div>
+                  {onToggleSharpHdContours && (
+                    <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-stone-700/40">
+                      <div>
+                        <div className="text-xs font-medium text-stone-200">
+                          Desenho Definido &amp; Detalhes HD
+                        </div>
+                        <div className="text-[10px] text-stone-400">
+                          Scale4x/8x, contornos nítidos, relevo sutil, sombras e luzes por bioma
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={
+                          graphicsQuality === 'classic' ||
+                          Boolean(
+                            extensionsState &&
+                              !isExtensionEnabled(extensionsState.states, 'hd_ultrahd_render')
+                          )
+                        }
+                        onClick={onToggleSharpHdContours}
+                        className={`px-3 py-1 rounded text-[11px] font-bold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ${
+                          sharpHdContours && graphicsQuality !== 'classic'
+                            ? 'bg-cyan-600 text-white'
+                            : 'bg-stone-700 text-stone-400'
+                        }`}
+                      >
+                        {sharpHdContours && graphicsQuality !== 'classic' ? 'ATIVO' : 'DESATIVO'}
+                      </button>
+                    </div>
+                  )}
                   <p className="text-[10px] text-stone-400 mt-1">
-                    HD e ULTRA HD renderizam textos, luzes e contornos em alta definição com pixels nítidos.
+                    HD e ULTRA HD usam upscaling de sprites, escala Retina/4K automática, luzes dinâmicas e contornos definidos.
                   </p>
                 </div>
               )}
@@ -1721,6 +1759,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   >
                     {touchOverlayOnCanvas ? 'SOBREPOSTO' : 'ABAIXO'}
                   </button>
+                </div>
+              )}
+
+              {/* Local 2-Player Co-op Section */}
+              {onToggleLocalCoop && (
+                <div className="pt-2 border-t border-stone-700/60">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <div className="font-medium text-emerald-300 flex items-center gap-1.5">
+                        <Gamepad2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <span>Co-op Local (2 Jogadores)</span>
+                      </div>
+                      <div className="text-[10px] text-stone-400">
+                        Mesmo teclado: P1 WASD + Espaço/ShiftE • P2 Setas + Enter/ShiftD
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onToggleLocalCoop}
+                      className={`px-3 py-1 rounded text-[11px] font-bold cursor-pointer shrink-0 ${
+                        localCoopEnabled ? 'bg-emerald-600 text-white' : 'bg-stone-700 text-stone-300'
+                      }`}
+                    >
+                      {localCoopEnabled ? 'ATIVO' : 'DESATIVO'}
+                    </button>
+                  </div>
                 </div>
               )}
 

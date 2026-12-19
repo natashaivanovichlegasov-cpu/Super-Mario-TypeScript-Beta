@@ -8,6 +8,7 @@ import type { GraphicsQuality } from './types.ts';
 export type HdUpscaleTier = 'off' | 'hd' | 'ultrahd';
 
 const MAX_UPSCALED_SOURCE_DIM = 160;
+const MAX_SCALE8X_SOURCE_DIM = 36;
 const UPSCALED_CACHE_BY_TIER: Record<'hd' | 'ultrahd', WeakMap<object, { canvas: HTMLCanvasElement; factor: number }>> = {
   hd: new WeakMap(),
   ultrahd: new WeakMap(),
@@ -151,12 +152,15 @@ export function enhanceSpriteDefinition(
   data: Uint8ClampedArray,
   width: number,
   height: number,
-  strength: number
+  strength: number,
+  addRimBevel: boolean = false
 ): Uint8ClampedArray {
   const out = new Uint8ClampedArray(data);
-  const contrastFactor = 1 + strength * 0.22;
-  const edgeBoost = strength * 0.34;
-  const outlineDarken = 1 - strength * 0.18;
+  const contrastFactor = 1 + strength * 0.24;
+  const edgeBoost = strength * 0.36;
+  const outlineDarken = 1 - strength * 0.20;
+  const rimBoost = addRimBevel ? 1 + strength * 0.14 : 1;
+  const bevelShade = addRimBevel ? 1 - strength * 0.10 : 1;
 
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -215,6 +219,26 @@ export function enhanceSpriteDefinition(
           g = clampByte(g + (g - avgG) * edgeBoost);
           b = clampByte(b + (b - avgB) * edgeBoost);
         }
+
+        // Directional top-left rim highlight & bottom-right bevel shade for 16/32-bit volume
+        if (addRimBevel) {
+          const lumU = data[idxU + 3] >= 128 ? getLuminance(data, idxU) : 0;
+          const lumL = data[idxL + 3] >= 128 ? getLuminance(data, idxL) : 0;
+          const lumD = data[idxD + 3] >= 128 ? getLuminance(data, idxD) : 0;
+          const lumR = data[idxR + 3] >= 128 ? getLuminance(data, idxR) : 0;
+          const nearTopLeftEdge = lumU < 56 || lumL < 56;
+          const nearBottomRightEdge = lumD < 56 || lumR < 56;
+          if (nearTopLeftEdge && !nearBottomRightEdge) {
+            r = clampByte(r * rimBoost + 6);
+            g = clampByte(g * rimBoost + 6);
+            b = clampByte(b * rimBoost + 4);
+          } else if (nearBottomRightEdge && !nearTopLeftEdge) {
+            r = clampByte(r * bevelShade);
+            g = clampByte(g * bevelShade);
+            b = clampByte(b * bevelShade);
+          }
+        }
+
         // Subtle vibrancy / contrast polish around midpoint
         r = clampByte((r - 128) * contrastFactor + 128);
         g = clampByte((g - 128) * contrastFactor + 128);
@@ -231,8 +255,52 @@ export function enhanceSpriteDefinition(
   return out;
 }
 
+function applyDiagonalSmoothingPass(
+  src: Uint8ClampedArray,
+  width: number,
+  height: number
+): Uint8ClampedArray {
+  const smoothed = new Uint8ClampedArray(src);
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const idx = (y * width + x) * 4;
+      if (src[idx + 3] < 128) continue;
+      const l = (y * width + (x - 1)) * 4;
+      const r = (y * width + (x + 1)) * 4;
+      const u = ((y - 1) * width + x) * 4;
+      const d = ((y + 1) * width + x) * 4;
+      const ul = ((y - 1) * width + (x - 1)) * 4;
+      const ur = ((y - 1) * width + (x + 1)) * 4;
+      const dl = ((y + 1) * width + (x - 1)) * 4;
+      const dr = ((y + 1) * width + (x + 1)) * 4;
+
+      // Soften 45° diagonal staircases in both "\" and "/" orientations
+      if (
+        pixelsEqual(src, u, l) &&
+        !pixelsEqual(src, u, idx) &&
+        pixelsEqual(src, r, d) &&
+        !pixelsEqual(src, u, r) &&
+        pixelsEqual(src, ul, idx) &&
+        pixelsEqual(src, dr, idx)
+      ) {
+        blendPixelHalf(smoothed, idx, src, idx, u);
+      } else if (
+        pixelsEqual(src, u, r) &&
+        !pixelsEqual(src, u, idx) &&
+        pixelsEqual(src, l, d) &&
+        !pixelsEqual(src, u, l) &&
+        pixelsEqual(src, ur, idx) &&
+        pixelsEqual(src, dl, idx)
+      ) {
+        blendPixelHalf(smoothed, idx, src, idx, u);
+      }
+    }
+  }
+  return smoothed;
+}
+
 /**
- * Full Scale4x (EPX 2x -> EPX 2x) pipeline with optional Ultra HD smooth diagonal & crisp contour pass.
+ * Full Scale4x (EPX 2x -> EPX 2x) pipeline with optional Ultra HD smooth diagonals & crisp contour/bevel pass.
  */
 export function upscaleRgbaScale4xHd(
   src: Uint8ClampedArray,
@@ -247,42 +315,42 @@ export function upscaleRgbaScale4xHd(
   const w4 = w2 * 2;
   const h4 = h2 * 2;
 
-  // Mild diagonal anti-staircase smoothing only where opposite diagonal pixels strongly agree
-  const smoothed = new Uint8ClampedArray(s4);
-  if (tier === 'ultrahd') {
-    for (let y = 1; y < h4 - 1; y++) {
-      for (let x = 1; x < w4 - 1; x++) {
-        const idx = (y * w4 + x) * 4;
-        if (s4[idx + 3] < 128) continue;
-        const l = (y * w4 + (x - 1)) * 4;
-        const r = (y * w4 + (x + 1)) * 4;
-        const u = ((y - 1) * w4 + x) * 4;
-        const d = ((y + 1) * w4 + x) * 4;
-        const ul = ((y - 1) * w4 + (x - 1)) * 4;
-        const dr = ((y + 1) * w4 + (x + 1)) * 4;
-        // Soften single-pixel diagonal teeth while keeping straight borders untouched
-        if (
-          pixelsEqual(s4, u, l) &&
-          !pixelsEqual(s4, u, idx) &&
-          pixelsEqual(s4, r, d) &&
-          !pixelsEqual(s4, u, r) &&
-          pixelsEqual(s4, ul, idx) &&
-          pixelsEqual(s4, dr, idx)
-        ) {
-          blendPixelHalf(smoothed, idx, s4, idx, u);
-        }
-      }
-    }
-  }
+  const smoothed = tier === 'ultrahd' ? applyDiagonalSmoothingPass(s4, w4, h4) : s4;
 
   const defined = enhanceSpriteDefinition(
     smoothed,
     w4,
     h4,
-    tier === 'ultrahd' ? 0.92 : 0.56
+    tier === 'ultrahd' ? 0.94 : 0.60,
+    tier === 'ultrahd'
   );
 
   return { data: defined, width: w4, height: h4 };
+}
+
+/**
+ * Ultra-sharp Scale8x pipeline (EPX 2x -> EPX 2x -> diagonal AA -> EPX 2x -> diagonal AA -> ink & bevel definition).
+ * Used automatically in ULTRA HD for small hero, tile, item and enemy sprites (<= 36px).
+ */
+export function upscaleRgbaScale8xUltraHd(
+  src: Uint8ClampedArray,
+  width: number,
+  height: number
+): { data: Uint8ClampedArray; width: number; height: number } {
+  const s2 = upscaleRgbaScale2x(src, width, height);
+  const w2 = width * 2;
+  const h2 = height * 2;
+  const s4 = upscaleRgbaScale2x(s2, w2, h2);
+  const w4 = w2 * 2;
+  const h4 = h2 * 2;
+  const s4Smooth = applyDiagonalSmoothingPass(s4, w4, h4);
+  const s8 = upscaleRgbaScale2x(s4Smooth, w4, h4);
+  const w8 = w4 * 2;
+  const h8 = h4 * 2;
+  const s8Smooth = applyDiagonalSmoothingPass(s8, w8, h8);
+  const defined = enhanceSpriteDefinition(s8Smooth, w8, h8, 0.98, true);
+
+  return { data: defined, width: w8, height: h8 };
 }
 
 function getSourceNaturalDimensions(source: CanvasImageSource): { width: number; height: number } {
@@ -339,7 +407,14 @@ export function getUpscaledSpriteCanvas(
     tmpCtx.drawImage(source, 0, 0, origW, origH);
     const imgData = tmpCtx.getImageData(0, 0, origW, origH);
 
-    const upscaled = upscaleRgbaScale4xHd(imgData.data, origW, origH, tier);
+    const useScale8x =
+      tier === 'ultrahd' &&
+      origW <= MAX_SCALE8X_SOURCE_DIM &&
+      origH <= MAX_SCALE8X_SOURCE_DIM;
+    const upscaled = useScale8x
+      ? upscaleRgbaScale8xUltraHd(imgData.data, origW, origH)
+      : upscaleRgbaScale4xHd(imgData.data, origW, origH, tier);
+    const factor = useScale8x ? 8 : 4;
     const outCanvas = document.createElement('canvas');
     outCanvas.width = upscaled.width;
     outCanvas.height = upscaled.height;
@@ -349,9 +424,9 @@ export function getUpscaledSpriteCanvas(
     outImg.data.set(upscaled.data);
     outCtx.putImageData(outImg, 0, 0);
 
-    const entry = { canvas: outCanvas, factor: 4 };
+    const entry = { canvas: outCanvas, factor };
     cache.set(source as object, entry);
-    return { canvas: outCanvas, factor: 4, origW, origH };
+    return { canvas: outCanvas, factor, origW, origH };
   } catch {
     return null;
   }

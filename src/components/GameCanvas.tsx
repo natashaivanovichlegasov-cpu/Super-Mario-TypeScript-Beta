@@ -5,6 +5,7 @@
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { GameEngine } from '../game/engine.ts';
+import { resolveLocalCoopP2Key } from '../game/localCoop.ts';
 import { RetroHUD } from './RetroHUD.tsx';
 import { TouchControls } from './TouchControls.tsx';
 import { SettingsModal } from './SettingsModal.tsx';
@@ -178,6 +179,7 @@ import {
   Puzzle,
   RefreshCw,
   ShieldCheck,
+  Gamepad2,
   X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
@@ -2793,6 +2795,20 @@ export const GameCanvas: React.FC = () => {
     }
     return 'hd';
   });
+  const [sharpHdContours, setSharpHdContours] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('smb_sharp_hd_contours');
+      if (saved === '0' || saved === 'false') return false;
+    } catch {
+      // ignore storage errors
+    }
+    return true;
+  });
+  const [localCoopEnabled, setLocalCoopEnabled] = useState<boolean>(false);
+  const [viewportDpr, setViewportDpr] = useState<number>(() => {
+    if (typeof window === 'undefined') return 1;
+    return Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+  });
   const [extensionsState, setExtensionsState] = useState<GameExtensionsLoadResult>(() =>
     createInitialGameExtensionsState()
   );
@@ -2822,6 +2838,22 @@ export const GameCanvas: React.FC = () => {
     ? graphicsQuality
     : 'classic';
   const graphicsBackingScale = GameEngine.getGraphicsQualityScale(effectiveGraphicsQuality);
+  const dprBoostFactor =
+    effectiveGraphicsQuality === 'classic'
+      ? 1
+      : effectiveGraphicsQuality === 'ultrahd'
+      ? viewportDpr > 1.25
+        ? 1.25
+        : 1
+      : viewportDpr > 1.25
+      ? 1.5
+      : 1;
+  const effectiveCanvasScale =
+    effectiveGraphicsQuality === 'classic'
+      ? 1
+      : Math.min(10, graphicsBackingScale * dprBoostFactor);
+  const canvasBackingWidth = Math.round(GameEngine.NES_WIDTH * effectiveCanvasScale);
+  const canvasBackingHeight = Math.round(GameEngine.NES_HEIGHT * effectiveCanvasScale);
   const [isMultiplayerOpen, setIsMultiplayerOpen] = useState(false);
   const [isLevelEditorOpen, setIsLevelEditorOpen] = useState(false);
   const [isMapSandboxOpen, setIsMapSandboxOpen] = useState(false);
@@ -3245,16 +3277,60 @@ export const GameCanvas: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => {
+      const next = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+      setViewportDpr(prev => (Math.abs(prev - next) > 0.05 ? next : prev));
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  useEffect(() => {
     const engine = engineRef.current;
     if (!engine) return;
     engine.setGraphicsQuality(effectiveGraphicsQuality);
+    engine.setSharpHdContours(sharpHdContours);
     if (canvasRef.current) {
       const ctx = canvasRef.current.getContext('2d');
       if (ctx) {
         engine.render(ctx);
       }
     }
-  }, [effectiveGraphicsQuality]);
+  }, [effectiveGraphicsQuality, sharpHdContours, canvasBackingWidth, canvasBackingHeight]);
+
+  const handleToggleSharpHdContours = useCallback(() => {
+    setSharpHdContours(prev => {
+      const next = !prev;
+      try {
+        if (canPersistOptionalLocalData()) {
+          localStorage.setItem('smb_sharp_hd_contours', next ? '1' : '0');
+        }
+      } catch {
+        // ignore storage errors
+      }
+      if (engineRef.current) {
+        engineRef.current.setSharpHdContours(next);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleLocalCoop = useCallback(() => {
+    setLocalCoopEnabled(prev => {
+      const next = !prev;
+      if (engineRef.current) {
+        engineRef.current.setLocalCoopEnabled(next);
+      }
+      setCheatToast(
+        next
+          ? 'Co-op 2P ativo! P1: WASD + Espaço/ShiftE • P2: Setas + Enter/ShiftD'
+          : 'Co-op 2P desativado (modo 1 jogador).'
+      );
+      setTimeout(() => setCheatToast(''), 4000);
+      return next;
+    });
+  }, []);
 
   const handleSelectGraphicsQuality = useCallback(
     (quality: GraphicsQuality) => {
@@ -3293,9 +3369,9 @@ export const GameCanvas: React.FC = () => {
     handleSelectGraphicsQuality(next);
     setCheatToast(
       next === 'ultrahd'
-        ? 'Qualidade Gráfica: ULTRA HD (2048×1920)'
+        ? 'Qualidade Gráfica: ULTRA HD (2048×1920 · Scale8x)'
         : next === 'hd'
-        ? 'Qualidade Gráfica: HD (1024×960)'
+        ? 'Qualidade Gráfica: HD (1024×960 · Scale4x)'
         : 'Qualidade Gráfica: Clássico (256×240)'
     );
     setTimeout(() => setCheatToast(''), 2200);
@@ -4138,6 +4214,7 @@ export const GameCanvas: React.FC = () => {
         engine.controls.spinJump = false;
         engine.controls.run = false;
         engine.controls.select = false;
+        engine.clearLocalCoopControls();
       }
       setControls({
         left: false,
@@ -4446,6 +4523,16 @@ export const GameCanvas: React.FC = () => {
       const engine = engineRef.current;
       if (!engine || engine.isPaused) return;
 
+      // Local 2P Co-op: route P2 keys strictly to P2 (never P1) with zero overlap
+      if (localCoopEnabled) {
+        const p2Action = resolveLocalCoopP2Key(rawKeyInput);
+        if (p2Action) {
+          e.preventDefault();
+          engine.p2Controls[p2Action] = true;
+          return;
+        }
+      }
+
       const isTvJumpInput = effectiveSmartTvMode || isTvHardwareKey;
 
       for (const action of tv.actions) {
@@ -4579,6 +4666,9 @@ export const GameCanvas: React.FC = () => {
       }
 
       const rawKeyInput = { code: e.code, key: e.key, keyCode: e.keyCode || e.which };
+      if (localCoopEnabled && resolveLocalCoopP2Key(rawKeyInput)) {
+        return;
+      }
       const tv = resolveTvRemoteAction(rawKeyInput, {
         smartTvMode: smartTvMode || !smartTvExplicitOffRef.current,
         jumpWithUp: smartTvJumpWithUp,
@@ -4633,6 +4723,15 @@ export const GameCanvas: React.FC = () => {
         !isEndingCreditsActive;
       if (inGameplay && tv.shouldPreventDefault) {
         e.preventDefault();
+      }
+
+      if (localCoopEnabled) {
+        const p2Action = resolveLocalCoopP2Key(rawKeyInput);
+        if (p2Action) {
+          if (inGameplay) e.preventDefault();
+          engine.p2Controls[p2Action] = false;
+          return;
+        }
       }
 
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -4799,6 +4898,7 @@ export const GameCanvas: React.FC = () => {
     smartTvMode,
     smartTvJumpWithUp,
     smartTvAutoRun,
+    localCoopEnabled,
     multiplayerStatus.connected,
     multiplayerStatus.isHost,
     multiplayerStatus.transport,
@@ -5811,6 +5911,26 @@ export const GameCanvas: React.FC = () => {
     startSingleplayerDirect();
   };
 
+  const handleStartLocalCoop = () => {
+    if (multiplayerStatus.connected) {
+      setCheatToast('Desconecte do multiplayer online para iniciar o Co-op Local 2P!');
+      setTimeout(() => setCheatToast(''), 3500);
+      return;
+    }
+    setLocalCoopEnabled(true);
+    if (engineRef.current) {
+      engineRef.current.setLocalCoopEnabled(true);
+    }
+    if (ageSettings.ageChoice === 'unset') {
+      setPendingStartAction('classic');
+      setIsAgeGateOpen(true);
+      return;
+    }
+    startClassicDirect();
+    setCheatToast('Co-op 2P ativo! P1: WASD + Espaço/ShiftE • P2: Setas + Enter/ShiftD');
+    setTimeout(() => setCheatToast(''), 4500);
+  };
+
   const handleReplaySingleplayerVictory = useCallback(() => {
     if (multiplayerStatus.connected) return;
     SoundEngine.get().resume();
@@ -6550,12 +6670,12 @@ export const GameCanvas: React.FC = () => {
               : undefined
           }
         >
-          {/* HTML5 Canvas (Classic 256x240, HD 1024x960, or ULTRA HD 2048x1920) */}
+          {/* HTML5 Canvas (Classic 256x240, HD 1024x960+, or ULTRA HD 2048x1920+) */}
           <canvas
             ref={canvasRef}
             tabIndex={0}
-            width={GameEngine.NES_WIDTH * graphicsBackingScale}
-            height={GameEngine.NES_HEIGHT * graphicsBackingScale}
+            width={canvasBackingWidth}
+            height={canvasBackingHeight}
             onPointerDown={handleCanvasPointerDown}
             onClick={handleCanvasDebugClick}
             className={`w-full h-full object-contain focus:outline-none ${
@@ -6565,6 +6685,12 @@ export const GameCanvas: React.FC = () => {
             }`}
             style={{
               imageRendering: effectiveGraphicsQuality === 'classic' ? 'pixelated' : 'auto',
+              filter:
+                effectiveGraphicsQuality !== 'classic' && sharpHdContours && !crtFilter
+                  ? effectiveGraphicsQuality === 'ultrahd'
+                    ? 'contrast(1.05) saturate(1.06)'
+                    : 'contrast(1.03) saturate(1.04)'
+                  : undefined,
             }}
           />
 
@@ -6872,6 +6998,16 @@ export const GameCanvas: React.FC = () => {
                   >
                     <Users className="w-3.5 h-3.5 text-emerald-400" />
                     <span>Multiplayer</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleStartLocalCoop}
+                    title="2 jogadores simultâneos no mesmo teclado e tela (P1: WASD + Espaço • P2: Setas + Enter)"
+                    className="px-3 py-2 rounded-lg bg-gradient-to-r from-green-900/95 to-emerald-800/95 hover:from-green-800 hover:to-emerald-700 border border-green-400/80 text-green-100 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition shadow-md shadow-green-950/50"
+                  >
+                    <Gamepad2 className="w-3.5 h-3.5 text-green-300" />
+                    <span>2P CO-OP LOCAL</span>
                   </button>
 
                   <button
@@ -7737,6 +7873,35 @@ export const GameCanvas: React.FC = () => {
         </div>
       </div>
 
+      {/* Local 2P Co-op Key Legend Bar */}
+      {localCoopEnabled && hasStarted && !isFullscreen && !isSmwMapOpen && (
+        <div className="w-full max-w-4xl px-3 py-1.5 mt-1.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1 rounded-lg bg-stone-950/90 border border-emerald-700/60 text-[10px] sm:text-[11px] font-mono text-stone-200">
+          <div className="flex items-center gap-1.5">
+            <span className="px-1.5 py-0.5 rounded bg-red-600/90 text-white font-bold text-[9px]">P1</span>
+            <span className="text-stone-300">Mover: <strong className="text-white">WASD</strong></span>
+            <span className="text-stone-500">•</span>
+            <span className="text-stone-300">Pular: <strong className="text-white">Espaço/Z</strong></span>
+            <span className="text-stone-500">•</span>
+            <span className="text-stone-300">Correr: <strong className="text-white">ShiftE/X</strong></span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="px-1.5 py-0.5 rounded bg-emerald-600/90 text-white font-bold text-[9px]">P2</span>
+            <span className="text-stone-300">Mover: <strong className="text-emerald-200">Setas</strong></span>
+            <span className="text-stone-500">•</span>
+            <span className="text-stone-300">Pular: <strong className="text-emerald-200">Enter/I</strong></span>
+            <span className="text-stone-500">•</span>
+            <span className="text-stone-300">Correr: <strong className="text-emerald-200">ShiftD/O</strong></span>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleLocalCoop}
+            className="px-2 py-0.5 rounded bg-stone-800 hover:bg-stone-700 border border-stone-600 text-[9px] text-stone-300 cursor-pointer"
+          >
+            Sair 2P
+          </button>
+        </div>
+      )}
+
       {/* Floating Bottom Toolbar (Audio, Settings, Fullscreen - for desktop/tablet, hidden during fullscreen) */}
       {!isFullscreen && (
         <div className="hidden sm:flex w-full max-w-4xl px-4 py-2 items-center justify-between text-stone-400 text-xs">
@@ -8129,6 +8294,8 @@ export const GameCanvas: React.FC = () => {
         }}
         graphicsQuality={effectiveGraphicsQuality}
         onSelectGraphicsQuality={handleSelectGraphicsQuality}
+        sharpHdContours={sharpHdContours}
+        onToggleSharpHdContours={handleToggleSharpHdContours}
         isFullscreen={isFullscreen}
         onToggleFullscreen={toggleFullscreen}
         touchOverlayOnCanvas={touchOverlayOnCanvas}
@@ -8146,6 +8313,8 @@ export const GameCanvas: React.FC = () => {
         onToggleSmartTvJumpWithUp={toggleSmartTvJumpWithUp}
         smartTvAutoRun={smartTvAutoRun}
         onToggleSmartTvAutoRun={toggleSmartTvAutoRun}
+        localCoopEnabled={localCoopEnabled}
+        onToggleLocalCoop={handleToggleLocalCoop}
         isModeAndEditorLocked={isModeAndEditorLocked}
         currentEndlessSeedCode={stats.endlessSeedCode}
         onOpenCommunityMode={handleOpenCommunityMode}
